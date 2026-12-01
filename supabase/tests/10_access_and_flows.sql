@@ -1631,4 +1631,19 @@ select tests.assert((select count(*) from payments where student_id = :'st1') = 
 :as_superuser
 alter table telegram_outbox drop constraint tg_test_break;
 
+\echo '43. an existing lead joins a group from Student 360'
+:as_admin
+select create_student(:'center_a', 'Lead Later', '+998 90 555 00 43') as lead43 \gset
+select tests.assert((select status from students where id = :'lead43') = 'lead', 'saved as a lead');
+select enroll_student(:'lead43', :'g3', 350000, 0, 12::smallint, app.local_today()) as e43 \gset
+select tests.assert((select status from students where id = :'lead43') = 'active', 'lead becomes active when added to a group');
+select tests.assert((select amount from invoices where enrollment_id = :'e43') = 350000, 'first invoice uses the fee chosen');
+select tests.assert((select count(*) from activities where student_id = :'lead43' and title = 'Enrolled') = 1, 'enrolment on the timeline');
+select tests.expect_fail(format($$select enroll_student(%L, %L)$$, :'lead43', :'g3'), 'already enrolled');
+-- a student of another centre cannot be put into this centre's group
+:as_ownerB
+insert into students (center_id, full_name) values (:'center_b', 'Other Centre Kid') returning id as kid_b \gset
+:as_admin
+select tests.expect_fail(format($$select enroll_student(%L, %L)$$, :'kid_b', :'g3'), 'foreign key');
+
 \echo 'ALL TESTS PASSED'

@@ -1010,4 +1010,11 @@ export const uz: Record<string, string> = {
   "Could not prepare the upload for this recording.": "Bu yozuvni yuklashga tayyorlab bo'lmadi.",
   "Rejected after listening.": "Tinglangandan keyin rad etildi.",
   "The recording failed.": "Yozuv muvaffaqiyatsiz tugadi.",
+  "Add to group": "Guruhga qo'shish",
+  "Choose a group": "Guruhni tanlang",
+  "There is no active group this student can join. Create a group first.": "Bu o'quvchi qo'shila oladigan faol guruh yo'q. Avval guruh yarating.",
+  "Choose a group.": "Guruhni tanlang.",
+  "Discount must be between 0 and 100.": "Chegirma 0 dan 100 gacha bo'lishi kerak.",
+  "This student is already in that group.": "Bu o'quvchi allaqachon shu guruhda.",
+  "That group is archived.": "Bu guruh arxivlangan.",
 };

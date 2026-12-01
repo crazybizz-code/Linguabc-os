@@ -267,6 +267,34 @@ export async function recordPayment(_: ActionState, form: FormData): Promise<Act
   return { ok: true, id: data?.[0]?.payment_id, link: data?.[0]?.receipt_no };
 }
 
+/** Owner or admin: put an existing student or lead into a group; issues the first invoice. */
+export async function enrollExisting(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const groupId = str(form.get("group_id"));
+  if (!groupId) return { error: "Choose a group." };
+  const due = Number(str(form.get("due_day")));
+  const discount = Number(str(form.get("discount_percent"))) || 0;
+  if (discount < 0 || discount > 100) return { error: "Discount must be between 0 and 100." };
+  const start = str(form.get("start_date"));
+  const { error } = await supabase.rpc("enroll_student", {
+    p_student: str(form.get("student_id")),
+    p_group: groupId,
+    p_monthly_fee: money(form.get("monthly_fee")) ?? undefined,
+    p_discount_percent: discount,
+    p_due_day: due >= 1 && due <= 28 ? due : 5,
+    p_start_date: /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : undefined,
+  });
+  if (error) {
+    if (/already enrolled/i.test(error.message)) return { error: "This student is already in that group." };
+    if (/group is archived/i.test(error.message)) return { error: "That group is archived." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/students", "layout");
+  revalidatePath("/groups", "layout");
+  revalidatePath("/payments");
+  return { ok: true };
+}
+
 export async function runMonthlyInvoices(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase, workspace } = await getStaffContext();
   const period = str(form.get("period"));

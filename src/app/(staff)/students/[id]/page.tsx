@@ -6,6 +6,8 @@ import { siteUrl } from "@/lib/supabase/config";
 import { Avatar, Badge, Card, Progress, buttonPrimary, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
 import { InviteLink } from "../../staff/invite-staff";
 import { RecordPayment } from "../../payments/record-payment";
+import { EnrollExisting } from "./enroll-existing";
+import type { GroupOption } from "../add-student";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
 import { intlLocale } from "@/i18n";
@@ -45,6 +47,22 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   ]);
 
   const active = (enrollments.data ?? []).find((e) => e.status === "active");
+  // Groups this student could join: active, and not already theirs.
+  let joinable: GroupOption[] = [];
+  if (isAdmin) {
+    const [gs, cs] = await Promise.all([
+      supabase.from("group_overview").select("id, name, course_id, capacity, student_count").eq("center_id", student.center_id).eq("status", "active").order("name"),
+      supabase.from("courses").select("id, name, default_monthly_fee").eq("center_id", student.center_id),
+    ]);
+    const mine = new Set((enrollments.data ?? []).filter((e) => e.status === "active").map((e) => e.group_id));
+    const course = new Map((cs.data ?? []).map((c) => [c.id, c]));
+    joinable = (gs.data ?? []).filter((g) => !mine.has(g.id!)).map((g) => ({
+      id: g.id!, name: g.name!, courseName: course.get(g.course_id!)?.name ?? "",
+      fee: Number(course.get(g.course_id!)?.default_monthly_fee ?? 0),
+      seatsLeft: g.capacity == null ? null : Math.max(0, g.capacity - (g.student_count ?? 0)),
+    }));
+  }
+  const todayLocal = new Date().toLocaleDateString("en-CA", { timeZone: TZ });
   const groupId = active?.group_id;
   const [mentor, nextLesson] = await Promise.all([
     active?.groups?.mentor_id ? supabase.from("memberships").select("full_name").eq("id", active.groups.mentor_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -87,6 +105,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             )}
             {isAdmin && !studentLogin && <LoginInvite label={t("Invite student")} field="student_id" value={student.id} action={inviteStudentLogin} who={student.full_name} />}
             {isAdmin && primary && !primary.membership_id && <LoginInvite label={t("Invite parent")} field="guardian_id" value={primary.id} action={inviteParentLogin} who={primary.full_name} />}
+            {isAdmin && <EnrollExisting studentId={student.id} student={student.full_name} groups={joinable} today={todayLocal} />}
             {groupId && <Link href="/groups" className={`${buttonPrimary} h-9 text-[12.5px]`}>{t("Open group")} <ArrowUpRight className="h-4 w-4" /></Link>}
           </div>
         </div>

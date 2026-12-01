@@ -1010,4 +1010,11 @@ export const ru: Record<string, string> = {
   "Could not prepare the upload for this recording.": "Не удалось подготовить загрузку этой записи.",
   "Rejected after listening.": "Отклонено после прослушивания.",
   "The recording failed.": "Запись не удалась.",
+  "Add to group": "Добавить в группу",
+  "Choose a group": "Выберите группу",
+  "There is no active group this student can join. Create a group first.": "Нет активной группы, в которую можно добавить этого ученика. Сначала создайте группу.",
+  "Choose a group.": "Выберите группу.",
+  "Discount must be between 0 and 100.": "Скидка должна быть от 0 до 100.",
+  "This student is already in that group.": "Этот ученик уже в этой группе.",
+  "That group is archived.": "Эта группа в архиве.",
 };
