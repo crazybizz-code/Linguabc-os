@@ -1631,4 +1631,65 @@ select tests.assert((select count(*) from payments where student_id = :'st1') = 
 :as_superuser
 alter table telegram_outbox drop constraint tg_test_break;
 
+\echo '40. lessons keep coming after 12 weeks'
+:as_admin
+-- started 10 weeks ago, so create_group's 12 weeks run out in about 2 weeks
+select create_group(:'center_a', 'Rolling 40', :'course_a', :'branch_a', null, 'Room 40', 10, app.local_today() - 70,
+                    '{1,3,5}'::smallint[], '07:00', '08:00') as g40 \gset
+select create_group(:'center_a', 'Ending 40', :'course_a', :'branch_a', null, 'Room 41', 10, app.local_today() - 80,
+                    '{2}'::smallint[], '07:00', '08:00') as g40end \gset
+select create_group(:'center_a', 'Archived 40', :'course_a', :'branch_a', null, 'Room 42', 10, app.local_today() - 80,
+                    '{4}'::smallint[], '07:00', '08:00') as g40arc \gset
+:as_superuser
+select max((starts_at at time zone 'Asia/Tashkent')::date) as g40_last from lessons where group_id = :'g40' \gset
+select tests.assert(:'g40_last'::date <= app.local_today() + 13, 'create_group stops after 12 weeks');
+select tests.assert((select lessons_generated_until from groups where id = :'g40') = :'g40_last'::date, 'watermark follows created lessons');
+-- staff move the last lesson a day earlier and cancel another one
+update lessons set starts_at = starts_at - interval '1 day', ends_at = ends_at - interval '1 day'
+ where group_id = :'g40' and (starts_at at time zone 'Asia/Tashkent')::date = :'g40_last'::date;
+select id as g40_cancel from lessons where group_id = :'g40' and starts_at > now() order by starts_at limit 1 \gset
+update lessons set status = 'cancelled' where id = :'g40_cancel';
+select tests.assert((select lessons_generated_until from groups where id = :'g40') = :'g40_last'::date, 'moving a lesson keeps the watermark');
+update groups set end_date = app.local_today() + 20 where id = :'g40end';
+update groups set status = 'archived' where id = :'g40arc';
+select count(*) as arc_before from lessons where group_id = :'g40arc' \gset
+-- only the daily job may run it
+:as_admin
+select tests.expect_fail('select app.extend_all_lessons()', 'permission denied');
+:as_ownerA
+select tests.expect_fail(format('select * from app.extend_group_lessons(%L, current_date + 83)', :'g40'), 'permission denied');
+:as_superuser
+select tests.assert(app.extend_all_lessons() > 0, 'daily job created lessons');
+select tests.assert((select max((starts_at at time zone 'Asia/Tashkent')::date) from lessons where group_id = :'g40')
+                    between app.local_today() + 77 and app.local_today() + 83, 'lessons now run 12 weeks ahead');
+select tests.assert((select lessons_generated_until from groups where id = :'g40') = app.local_today() + 83, 'watermark at the horizon');
+select tests.expect_count(format($$select * from lessons where group_id = %L and (starts_at at time zone 'Asia/Tashkent')::date = %L$$,
+                                 :'g40', :'g40_last'), 0);
+select tests.assert((select status from lessons where id = :'g40_cancel') = 'cancelled', 'cancelled lesson stays cancelled');
+select tests.expect_count(format($$select * from lessons l, lessons c where c.id = %L and l.group_id = c.group_id and l.starts_at = c.starts_at$$,
+                                 :'g40_cancel'), 1);
+select tests.assert((select bool_and(extract(isodow from (starts_at at time zone 'Asia/Tashkent')) in (1,3,5)
+                                     and (starts_at at time zone 'Asia/Tashkent')::time = '07:00')
+                       from lessons where group_id = :'g40' and status = 'scheduled'
+                        and (starts_at at time zone 'Asia/Tashkent')::date > :'g40_last'::date), 'new lessons follow the weekly slots');
+select tests.assert((select max((starts_at at time zone 'Asia/Tashkent')::date) from lessons where group_id = :'g40end')
+                    <= app.local_today() + 20, 'stops at the group end date');
+select tests.assert((select count(*) from lessons where group_id = :'g40arc') = :arc_before, 'archived group not extended');
+-- a second run the same day adds nothing to these groups
+select count(*) as g40_n from lessons where group_id in (:'g40', :'g40end') \gset
+select app.extend_all_lessons();
+select tests.assert((select count(*) from lessons where group_id in (:'g40', :'g40end')) = :g40_n, 'daily job is idempotent');
+-- a clash with another booking skips that lesson, the rest still come
+:as_admin
+select create_group(:'center_a', 'Clash 40', :'course_a', :'branch_a', null, 'Room 40', 10, app.local_today(),
+                    '{2}'::smallint[], '07:00', '08:00') as g40clash \gset
+:as_superuser
+update groups set lessons_generated_until = app.local_today() + 30 where id = :'g40clash';
+update group_schedule_slots set weekday = 1 where group_id = :'g40clash';
+select app.extend_all_lessons();
+select tests.assert((select count(*) from lessons where group_id = :'g40clash'
+                       and extract(isodow from (starts_at at time zone 'Asia/Tashkent')) = 1) = 0,
+                    'clashing slot skipped without stopping the job');
+select tests.assert((select lessons_generated_until from groups where id = :'g40clash') = app.local_today() + 83, 'job finished past the clash');
+
 \echo 'ALL TESTS PASSED'
