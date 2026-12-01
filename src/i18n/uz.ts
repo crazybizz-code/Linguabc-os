@@ -1010,4 +1010,7 @@ export const uz: Record<string, string> = {
   "Could not prepare the upload for this recording.": "Bu yozuvni yuklashga tayyorlab bo'lmadi.",
   "Rejected after listening.": "Tinglangandan keyin rad etildi.",
   "The recording failed.": "Yozuv muvaffaqiyatsiz tugadi.",
+  "Automatic monthly invoices": "Oylik hisob-fakturalar avtomatik",
+  "When on, every active student gets this month's invoice automatically early on the 1st. Cancelled invoices are never recreated.": "Yoqilganda har bir faol o'quvchiga oyning 1-sanasi erta tongda shu oy uchun hisob-faktura avtomatik yaratiladi. Bekor qilingan hisob-fakturalar qayta yaratilmaydi.",
+  "Off": "O'chirilgan",
 };

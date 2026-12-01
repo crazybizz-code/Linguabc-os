@@ -1631,4 +1631,54 @@ select tests.assert((select count(*) from payments where student_id = :'st1') = 
 :as_superuser
 alter table telegram_outbox drop constraint tg_test_break;
 
+\echo '42. monthly invoices are created automatically'
+:as_admin
+select create_student(:'center_a', 'Auto One', null, null, null, null, :'g3', 400000, 25, 7::smallint, 'P Auto1', '+998 91 777 00 51', 'mother') as ab1 \gset
+select create_student(:'center_a', 'Auto Two', null, null, null, null, :'g3', 400000, 0, 7::smallint, 'P Auto2', '+998 91 777 00 52', 'mother') as ab2 \gset
+select create_student(:'center_a', 'Auto Paused', null, null, null, null, :'g3', 400000, 0, 7::smallint, 'P Auto3', '+998 91 777 00 53', 'mother') as ab3 \gset
+select create_student(:'center_a', 'Auto Later', null, null, null, null, :'g3', 400000, 0, 7::smallint, 'P Auto4', '+998 91 777 00 54', 'mother') as ab4 \gset
+:as_superuser
+select date_trunc('month', app.local_today())::date as ab_period \gset
+-- as if this month had not been billed yet
+delete from invoices where student_id in (:'ab1', :'ab2', :'ab3', :'ab4');
+update enrollments set status = 'paused' where student_id = :'ab3';
+update enrollments set start_date = (:'ab_period'::date + interval '1 month')::date where student_id = :'ab4';
+-- only the daily job may run it
+:as_admin
+select tests.expect_fail('select app.run_auto_billing()', 'permission denied');
+:as_superuser
+select tests.assert(app.run_auto_billing() >= 2, 'daily job billed the month');
+select tests.assert((select amount from invoices where student_id = :'ab1' and period = :'ab_period') = 300000, 'discount applied as with the button');
+select tests.assert((select due_date from invoices where student_id = :'ab1' and period = :'ab_period') = :'ab_period'::date + 6, 'due day applied');
+select tests.assert((select count(*) from invoices where student_id = :'ab2' and period = :'ab_period') = 1, 'active enrolment billed');
+select tests.assert((select count(*) from invoices where student_id = :'ab3') = 0, 'paused enrolment not billed');
+select tests.assert((select count(*) from invoices where student_id = :'ab4') = 0, 'enrolment starting next month not billed yet');
+select tests.assert(app.run_auto_billing() = 0, 'second run the same month creates nothing');
+-- a voided invoice is never issued again
+:as_admin
+select void_invoice((select id from invoices where student_id = :'ab2' and period = :'ab_period'));
+:as_superuser
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab2' and period = :'ab_period' and status = 'void') = 1
+                and (select count(*) from invoices where student_id = :'ab2') = 1, 'voided invoice stays voided');
+-- the owner can switch it off and on; nobody else can
+:as_admin
+select tests.expect_fail(format('select set_auto_billing(%L, false)', :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format('select set_auto_billing(%L, false)', :'center_a'), 'forbidden');
+:as_ownerA
+select set_auto_billing(:'center_a', false);
+:as_superuser
+delete from invoices where student_id = :'ab1';
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab1') = 0, 'switched off: nothing billed');
+:as_ownerA
+select set_auto_billing(:'center_a', true);
+:as_superuser
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab1' and period = :'ab_period') = 1, 'switched back on: billed');
+-- the button still works the same way
+:as_admin
+select tests.assert(generate_invoices(:'center_a', :'ab_period') = 0, 'button finds everyone already billed');
+
 \echo 'ALL TESTS PASSED'

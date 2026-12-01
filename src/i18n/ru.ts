@@ -1010,4 +1010,7 @@ export const ru: Record<string, string> = {
   "Could not prepare the upload for this recording.": "Не удалось подготовить загрузку этой записи.",
   "Rejected after listening.": "Отклонено после прослушивания.",
   "The recording failed.": "Запись не удалась.",
+  "Automatic monthly invoices": "Ежемесячные счета автоматически",
+  "When on, every active student gets this month's invoice automatically early on the 1st. Cancelled invoices are never recreated.": "Когда включено, каждому активному ученику 1-го числа рано утром автоматически выставляется счёт за месяц. Аннулированные счета не создаются повторно.",
+  "Off": "Выключен",
 };

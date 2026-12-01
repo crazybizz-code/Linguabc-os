@@ -446,6 +446,7 @@ export type Database = {
       }
       centers: {
         Row: {
+          auto_billing: boolean
           created_at: string
           currency: string
           id: string
@@ -455,6 +456,7 @@ export type Database = {
           timezone: string
         }
         Insert: {
+          auto_billing?: boolean
           created_at?: string
           currency?: string
           id?: string
@@ -464,6 +466,7 @@ export type Database = {
           timezone?: string
         }
         Update: {
+          auto_billing?: boolean
           created_at?: string
           currency?: string
           id?: string
@@ -2250,6 +2253,10 @@ export type Database = {
       save_submission: {
         Args: { p_answers: Json; p_homework: string; p_submit?: boolean }
         Returns: Database["public"]["Enums"]["submission_status"]
+      }
+      set_auto_billing: {
+        Args: { p_center: string; p_on: boolean }
+        Returns: undefined
       }
       set_member_status: {
         Args: {

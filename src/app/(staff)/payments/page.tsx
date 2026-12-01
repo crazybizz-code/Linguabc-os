@@ -5,6 +5,7 @@ import { monthStartISO } from "@/lib/dates";
 import { Card, PageHeader, cn } from "@/components/ui/primitives";
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
 import { RunBilling } from "./run-billing";
+import { AutoBilling } from "./auto-billing";
 import { intlLocale } from "@/i18n";
 
 export const metadata = { title: "Payments" };
@@ -26,7 +27,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const period = typeof month === "string" && /^\d{4}-\d{2}-01$/.test(month) ? month : current;
   const center = workspace.centerId;
 
-  const [inv, students, enrollments, groups, guardians, payments, reminded] = await Promise.all([
+  const [inv, students, enrollments, groups, guardians, payments, reminded, centerRow] = await Promise.all([
     supabase.from("invoice_balances").select("*").eq("center_id", center).eq("period", period),
     supabase.from("students").select("id, full_name").eq("center_id", center),
     supabase.from("enrollments").select("id, group_id").eq("center_id", center),
@@ -34,6 +35,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
     supabase.from("guardians").select("student_id, full_name, is_primary").eq("center_id", center),
     supabase.from("payments").select("id, invoice_id, kind, amount, paid_at").eq("center_id", center).order("paid_at", { ascending: false }),
     supabase.from("invoices").select("id, last_reminded_at").eq("center_id", center).eq("period", period),
+    supabase.from("centers").select("auto_billing").eq("id", center).maybeSingle(),
   ]);
   const remindedAt = new Map((reminded.data ?? []).map((i) => [i.id, i.last_reminded_at]));
   const studentName = new Map((students.data ?? []).map((s) => [s.id, s.full_name]));
@@ -80,7 +82,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         eyebrow={t("Administrative operations")}
         title={t("Payments")}
         description={t("Student tuition — who has paid, who hasn't, and what to do about it. Families get an in-app reminder 3 days before a fee is due and weekly while it is overdue.")}
-        actions={<RunBilling period={period} label={monthOnly(period)} />}
+        actions={<div className="flex flex-wrap items-center justify-end gap-3"><AutoBilling on={centerRow.data?.auto_billing ?? true} canChange={workspace.role === "owner"} /><RunBilling period={period} label={monthOnly(period)} /></div>}
       />
       <Card className="grid grid-cols-2 divide-border/60 xl:grid-cols-4 xl:divide-x">
         {kpis.map((k) => (
