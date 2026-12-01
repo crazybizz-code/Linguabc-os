@@ -26,8 +26,9 @@ export function ReceiptView({ p, centerName, t, locale, receivedBy }: { p: Payme
       : t("Tuition")],
     [t("Method"), t(METHOD[p.method] ?? p.method)],
   ];
-  if (receivedBy !== undefined) rows.push([t("Received by"), receivedBy ?? "—"]);
-  if (p.note) rows.push([t("Note"), p.note]);
+  const refund = p.kind === "refund";
+  if (receivedBy !== undefined) rows.push([refund ? t("Refunded by") : t("Received by"), receivedBy ?? "—"]);
+  if (p.note) rows.push([refund ? t("Reason") : t("Note"), p.note]);
   return (
     <div className="rounded-[18px] border border-border/70 bg-white p-7 print:border-0 print:p-0">
       <p className="text-[12px] font-semibold tracking-[-0.01em] text-[#12392B]">{centerName}</p>

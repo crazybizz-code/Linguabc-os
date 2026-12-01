@@ -4,6 +4,7 @@ import { getStaffContext } from "@/lib/auth/current";
 import { monthStartISO } from "@/lib/dates";
 import { Card, PageHeader, cn } from "@/components/ui/primitives";
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
+import type { RefundablePayment } from "./refund-payment";
 import { RunBilling } from "./run-billing";
 import { intlLocale } from "@/i18n";
 
@@ -32,10 +33,23 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
     supabase.from("enrollments").select("id, group_id").eq("center_id", center),
     supabase.from("groups").select("id, name").eq("center_id", center),
     supabase.from("guardians").select("student_id, full_name, is_primary").eq("center_id", center),
-    supabase.from("payments").select("id, invoice_id, kind, amount, paid_at").eq("center_id", center).order("paid_at", { ascending: false }),
-    supabase.from("invoices").select("id, last_reminded_at").eq("center_id", center).eq("period", period),
+    supabase.from("payments").select("id, invoice_id, kind, amount, paid_at, receipt_no, refund_of").eq("center_id", center).order("paid_at", { ascending: false }),
+    supabase.from("invoices").select("id, last_reminded_at, void_reason").eq("center_id", center).eq("period", period),
   ]);
   const remindedAt = new Map((reminded.data ?? []).map((i) => [i.id, i.last_reminded_at]));
+  const voidReason = new Map((reminded.data ?? []).map((i) => [i.id, i.void_reason]));
+  // What is still refundable on each payment, grouped by invoice (newest payment first).
+  const refunded = new Map<string, number>();
+  (payments.data ?? []).forEach((p) => p.kind === "refund" && p.refund_of && refunded.set(p.refund_of, (refunded.get(p.refund_of) ?? 0) + Number(p.amount)));
+  const refundable = new Map<string, RefundablePayment[]>();
+  (payments.data ?? []).forEach((p) => {
+    if (p.kind !== "payment" || !p.invoice_id) return;
+    const left = Number(p.amount) - (refunded.get(p.id) ?? 0);
+    if (left <= 0) return;
+    const list = refundable.get(p.invoice_id) ?? [];
+    list.push({ id: p.id, receiptNo: p.receipt_no, date: p.paid_at.slice(0, 10), refundable: left });
+    refundable.set(p.invoice_id, list);
+  });
   const studentName = new Map((students.data ?? []).map((s) => [s.id, s.full_name]));
   const enrollGroup = new Map((enrollments.data ?? []).map((e) => [e.id, e.group_id]));
   const groupName = new Map((groups.data ?? []).map((g) => [g.id, g.name]));
@@ -58,6 +72,8 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       lastPaymentId: lastPay.get(i.id!)?.id ?? null,
       parent: parent.get(i.student_id!) ?? "—",
       remindedAt: remindedAt.get(i.id!) ?? null,
+      voidReason: voidReason.get(i.id!) ?? null,
+      refundable: refundable.get(i.id!) ?? [],
     }))
     .sort((a, b) => a.student.localeCompare(b.student));
 
@@ -100,7 +116,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           <Link href={`/payments?month=${nextMonth}`} className="rounded-[8px] border border-border/80 px-2.5 py-1 hover:bg-white">→</Link>
           {period !== current && <Link href="/payments" className="ml-2 text-[#12392B] hover:underline">{t("This month")}</Link>}
         </div>
-        <PaymentsTable rows={rows} periodLabel={label(period)} />
+        <PaymentsTable rows={rows} periodLabel={label(period)} isOwner={workspace.role === "owner"} />
       </Card>
     </div>
   );

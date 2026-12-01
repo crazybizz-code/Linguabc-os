@@ -863,6 +863,9 @@ export type Database = {
           period: string
           status: Database["public"]["Enums"]["invoice_status"]
           student_id: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
         Insert: {
           amount: number
@@ -875,6 +878,9 @@ export type Database = {
           period: string
           status?: Database["public"]["Enums"]["invoice_status"]
           student_id: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
           amount?: number
@@ -887,6 +893,9 @@ export type Database = {
           period?: string
           status?: Database["public"]["Enums"]["invoice_status"]
           student_id?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
           {
@@ -2258,7 +2267,9 @@ export type Database = {
         }
         Returns: undefined
       }
-      void_invoice: { Args: { p_invoice: string }; Returns: undefined }
+      void_invoice:
+        | { Args: { p_invoice: string }; Returns: undefined }
+        | { Args: { p_invoice: string; p_reason: string }; Returns: undefined }
     }
     Enums: {
       activity_type:

@@ -267,6 +267,49 @@ export async function recordPayment(_: ActionState, form: FormData): Promise<Act
   return { ok: true, id: data?.[0]?.payment_id, link: data?.[0]?.receipt_no };
 }
 
+/** Owner only: money back on one payment. A new ledger row, never an edit. */
+export async function refundPayment(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const amount = money(form.get("amount"));
+  const reason = str(form.get("reason"));
+  if (!str(form.get("payment_id"))) return { error: "Choose the payment to refund." };
+  if (!amount || amount <= 0) return { error: "Enter the amount to refund." };
+  if (reason.length < 3) return { error: "Write why the money is refunded." };
+  const { data, error } = await supabase.rpc("refund_payment", {
+    p_payment: str(form.get("payment_id")),
+    p_amount: amount,
+    p_reason: reason,
+  });
+  if (error) {
+    if (/exceeds refundable/i.test(error.message)) {
+      const rest = error.message.match(/refundable (-?\d+)/)?.[1];
+      return { error: `That's more than can be refunded on this payment${rest ? ` (${Number(rest).toLocaleString("en-US")} UZS)` : ""}.` };
+    }
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/payments");
+  revalidatePath("/students", "layout");
+  revalidatePath("/dashboard");
+  return { ok: true, id: data?.[0]?.payment_id, link: data?.[0]?.receipt_no };
+}
+
+/** Owner or admin: cancel an invoice that should not exist. Needs a reason. */
+export async function voidInvoice(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const reason = str(form.get("reason"));
+  if (reason.length < 3) return { error: "Write why this invoice is cancelled." };
+  const { error } = await supabase.rpc("void_invoice", { p_invoice: str(form.get("invoice_id")), p_reason: reason });
+  if (error) {
+    if (/refund the payments before voiding/i.test(error.message)) return { error: "Refund the payments on this invoice first." };
+    if (/already void/i.test(error.message)) return { error: "This invoice is already cancelled." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/payments");
+  revalidatePath("/students", "layout");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
 export async function runMonthlyInvoices(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase, workspace } = await getStaffContext();
   const period = str(form.get("period"));
