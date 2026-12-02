@@ -1643,13 +1643,14 @@ select create_group(:'center_a', 'Archived 40', :'course_a', :'branch_a', null, 
 :as_superuser
 select max((starts_at at time zone 'Asia/Tashkent')::date) as g40_last from lessons where group_id = :'g40' \gset
 select tests.assert(:'g40_last'::date <= app.local_today() + 13, 'create_group stops after 12 weeks');
-select tests.assert((select lessons_generated_until from groups where id = :'g40') = :'g40_last'::date, 'watermark follows created lessons');
+select lessons_generated_until as g40_wm from groups where id = :'g40' \gset
+select tests.assert(:'g40_wm'::date between :'g40_last'::date and :'g40_last'::date + 6, 'watermark follows the range create_group generated');
 -- staff move the last lesson a day earlier and cancel another one
 update lessons set starts_at = starts_at - interval '1 day', ends_at = ends_at - interval '1 day'
  where group_id = :'g40' and (starts_at at time zone 'Asia/Tashkent')::date = :'g40_last'::date;
 select id as g40_cancel from lessons where group_id = :'g40' and starts_at > now() order by starts_at limit 1 \gset
 update lessons set status = 'cancelled' where id = :'g40_cancel';
-select tests.assert((select lessons_generated_until from groups where id = :'g40') = :'g40_last'::date, 'moving a lesson keeps the watermark');
+select tests.assert((select lessons_generated_until from groups where id = :'g40') = :'g40_wm'::date, 'moving a lesson keeps the watermark');
 update groups set end_date = app.local_today() + 20 where id = :'g40end';
 update groups set status = 'archived' where id = :'g40arc';
 select count(*) as arc_before from lessons where group_id = :'g40arc' \gset
@@ -1663,6 +1664,20 @@ select tests.assert(app.extend_all_lessons() > 0, 'daily job created lessons');
 select tests.assert((select max((starts_at at time zone 'Asia/Tashkent')::date) from lessons where group_id = :'g40')
                     between app.local_today() + 77 and app.local_today() + 83, 'lessons now run 12 weeks ahead');
 select tests.assert((select lessons_generated_until from groups where id = :'g40') = app.local_today() + 83, 'watermark at the horizon');
+-- a lesson added by hand far ahead does not stop the job from filling the weeks before it
+:as_admin
+select create_group(:'center_a', 'Far 40', :'course_a', :'branch_a', null, 'Room 43', 10, app.local_today() - 70,
+                    '{1}'::smallint[], '07:00', '08:00') as g40far \gset
+:as_superuser
+select lessons_generated_until as g40far_wm from groups where id = :'g40far' \gset
+insert into lessons (center_id, group_id, starts_at, ends_at)
+values (:'center_a', :'g40far', ((app.local_today() + 200) + time '12:00') at time zone 'Asia/Tashkent',
+                                ((app.local_today() + 200) + time '13:00') at time zone 'Asia/Tashkent');
+select tests.assert((select lessons_generated_until from groups where id = :'g40far') = :'g40far_wm'::date, 'hand-added lesson does not move the watermark');
+select app.extend_all_lessons();
+select tests.assert((select count(*) from lessons where group_id = :'g40far'
+                       and (starts_at at time zone 'Asia/Tashkent')::date between :'g40far_wm'::date + 1 and app.local_today() + 83) >= 9,
+                    'weeks before a hand-added lesson are still generated');
 select tests.expect_count(format($$select * from lessons where group_id = %L and (starts_at at time zone 'Asia/Tashkent')::date = %L$$,
                                  :'g40', :'g40_last'), 0);
 select tests.assert((select status from lessons where id = :'g40_cancel') = 'cancelled', 'cancelled lesson stays cancelled');
@@ -1691,5 +1706,10 @@ select tests.assert((select count(*) from lessons where group_id = :'g40clash'
                        and extract(isodow from (starts_at at time zone 'Asia/Tashkent')) = 1) = 0,
                     'clashing slot skipped without stopping the job');
 select tests.assert((select lessons_generated_until from groups where id = :'g40clash') = app.local_today() + 83, 'job finished past the clash');
+select tests.assert((select count(*) from notifications n join memberships m on m.id = n.recipient_id
+                      where n.data->>'kind' = 'lessons_skipped' and n.data->>'group_id' = :'g40clash'
+                        and m.role in ('owner', 'admin')) > 0, 'owners and admins are told about skipped lessons');
+select tests.assert((select count(*) from notifications n join memberships m on m.id = n.recipient_id
+                      where n.data->>'kind' = 'lessons_skipped' and m.role not in ('owner', 'admin')) = 0, 'nobody else gets the skipped-lessons notice');
 
 \echo 'ALL TESTS PASSED'

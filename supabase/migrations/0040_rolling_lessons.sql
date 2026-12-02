@@ -7,38 +7,60 @@
 --
 -- groups.lessons_generated_until remembers the last day already generated.
 -- The job only adds days after it, so a lesson that staff cancelled or moved
--- is never recreated in its old place. A slot that clashes with another
--- booking is skipped (and counted) instead of stopping the whole job.
+-- is never recreated in its old place. Only generate_lessons and the job move
+-- it: a lesson added by hand far ahead must not make the job skip weeks.
+-- A slot that clashes with another booking is skipped, and the centre's
+-- owners and admins get an in-app notice naming the group and the days.
 
 alter table public.groups add column lessons_generated_until date;
 
--- Existing groups: the last day that already has a lesson, in the centre's time zone.
+-- Existing groups: the end of the unbroken run of lessons from today on
+-- (lessons at most 7 days apart). A lesson someone added by hand months
+-- ahead, after a gap, does not count, so the weeks before it still get made.
 update public.groups g
-   set lessons_generated_until = x.last_day
-  from (select l.group_id, max((l.starts_at at time zone c.timezone)::date) as last_day
-          from public.lessons l join public.centers c on c.id = l.center_id
-         group by l.group_id) x
+   set lessons_generated_until = x.covered
+  from (select group_id,
+               coalesce(min(day) filter (where day >= today and (next_day is null or next_day - day > 7)), max(day)) as covered
+          from (select l.group_id, (l.starts_at at time zone c.timezone)::date as day,
+                       lead((l.starts_at at time zone c.timezone)::date) over (partition by l.group_id order by l.starts_at) as next_day,
+                       (now() at time zone c.timezone)::date as today
+                  from public.lessons l join public.centers c on c.id = l.center_id) d
+         group by group_id) x
  where x.group_id = g.id;
 
--- Every way of creating lessons (create_group, generate_lessons, this job, and
--- timetable changes) moves the watermark forward. Moving a lesson is an
--- update, not an insert, so it never moves the watermark back.
-create function app.lessons_bump_watermark()
-returns trigger language plpgsql security definer set search_path = '' as $$
+-- create_group and timetable changes make lessons through generate_lessons.
+-- Same function as 0003, plus: the range it covered moves the watermark.
+-- A lesson inserted by hand does not, so it cannot make the job skip weeks.
+create or replace function public.generate_lessons(p_group uuid, p_from date, p_to date)
+returns int language plpgsql security definer set search_path = '' as $$
+declare v_g public.groups; v_tz text; v_count int := 0; v_day date; v_slot record; v_start timestamptz;
 begin
-  update public.groups g
-     set lessons_generated_until = greatest(coalesce(g.lessons_generated_until, date '-infinity'), x.last_day)
-    from (select n.group_id, max((n.starts_at at time zone c.timezone)::date) as last_day
-            from new_rows n join public.centers c on c.id = n.center_id
-           group by n.group_id) x
-   where g.id = x.group_id;
-  return null;
-end $$;
-revoke execute on function app.lessons_bump_watermark() from public, anon, authenticated;
+  select * into v_g from public.groups where id = p_group;
+  if v_g.id is null or not app.is_staff(v_g.center_id) then perform app.forbid(); end if;
+  if p_to < p_from or p_to - p_from > 366 then raise exception 'invalid date range'; end if;
+  select timezone into v_tz from public.centers where id = v_g.center_id;
 
-create trigger lessons_bump_watermark after insert on public.lessons
-  referencing new table as new_rows
-  for each statement execute function app.lessons_bump_watermark();
+  for v_day in select d::date from generate_series(p_from, p_to, interval '1 day') d loop
+    for v_slot in select * from public.group_schedule_slots
+                  where group_id = p_group and weekday = extract(isodow from v_day) loop
+      v_start := (v_day + v_slot.start_time) at time zone v_tz;
+      begin
+        insert into public.lessons (center_id, group_id, mentor_id, room_id, starts_at, ends_at)
+        values (v_g.center_id, p_group, v_g.mentor_id, coalesce(v_slot.room_id, v_g.room_id),
+                v_start, (v_day + v_slot.end_time) at time zone v_tz)
+        on conflict (group_id, starts_at) do nothing;
+        if found then v_count := v_count + 1; end if;
+      exception when exclusion_violation then
+        raise exception 'schedule conflict on % at %: room or mentor already booked',
+          v_day, v_slot.start_time using errcode = '23P01';
+      end;
+    end loop;
+  end loop;
+  -- Every day up to p_to is now covered, so the daily job carries on after it.
+  update public.groups set lessons_generated_until = greatest(coalesce(lessons_generated_until, p_to), p_to)
+   where id = p_group;
+  return v_count;
+end $$;
 
 -- Generates one group's lessons for days after its watermark, up to p_until.
 -- Internal: no role check, called by the daily job only.
@@ -47,7 +69,7 @@ returns table (created int, skipped int)
 language plpgsql security definer set search_path = '' as $$
 declare
   v_g public.groups; v_tz text; v_from date; v_to date; v_day date; v_slot record;
-  v_created int := 0; v_skipped int := 0;
+  v_created int := 0; v_skipped date[] := '{}';
 begin
   select * into v_g from public.groups where id = p_group for update;
   if v_g.id is null then return query select 0, 0; return; end if;
@@ -69,33 +91,44 @@ begin
         on conflict (group_id, starts_at) do nothing;
         if found then v_created := v_created + 1; end if;
       exception when exclusion_violation then
-        v_skipped := v_skipped + 1;
+        v_skipped := v_skipped || v_day;
       end;
     end loop;
   end loop;
 
   update public.groups set lessons_generated_until = v_to where id = p_group;
-  return query select v_created, v_skipped;
+
+  if cardinality(v_skipped) > 0 then
+    perform app.notify(v_g.center_id,
+      array(select m.id from public.memberships m
+             where m.center_id = v_g.center_id and m.status = 'active' and m.role in ('owner', 'admin')),
+      'lessons_skipped', 'Lessons not created',
+      format('%s: %s lesson(s) were not created because the room or mentor was already booked. Add them on the timetable.',
+             v_g.name, cardinality(v_skipped)),
+      jsonb_build_object('group', v_g.name, 'group_id', p_group, 'count', cardinality(v_skipped), 'days', to_jsonb(v_skipped)));
+  end if;
+  return query select v_created, cardinality(v_skipped);
 end $$;
 
 -- Daily job: every active group with a weekly timetable, 12 weeks ahead
--- (the same horizon as create_group). Returns lessons created.
+-- (the same horizon as create_group). Returns lessons created. One group's
+-- error is logged and the job moves on, so other centres still get lessons.
 create function app.extend_all_lessons()
 returns int language plpgsql security definer set search_path = '' as $$
-declare v_group record; v_r record; v_total int := 0; v_skipped int := 0;
+declare v_group record; v_r record; v_total int := 0;
 begin
   for v_group in
     select g.id, c.timezone from public.groups g join public.centers c on c.id = g.center_id
      where g.status = 'active'
        and exists (select 1 from public.group_schedule_slots s where s.group_id = g.id)
   loop
-    select * into v_r from app.extend_group_lessons(v_group.id, (now() at time zone v_group.timezone)::date + 83);
-    v_total := v_total + v_r.created;
-    v_skipped := v_skipped + v_r.skipped;
+    begin
+      select * into v_r from app.extend_group_lessons(v_group.id, (now() at time zone v_group.timezone)::date + 83);
+      v_total := v_total + v_r.created;
+    exception when others then
+      raise warning 'extend_all_lessons: group % failed: %', v_group.id, sqlerrm;
+    end;
   end loop;
-  if v_skipped > 0 then
-    raise warning 'extend_all_lessons: % lesson(s) skipped because the room or mentor was already booked', v_skipped;
-  end if;
   return v_total;
 end $$;
 
