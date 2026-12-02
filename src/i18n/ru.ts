@@ -1010,4 +1010,6 @@ export const ru: Record<string, string> = {
   "Could not prepare the upload for this recording.": "Не удалось подготовить загрузку этой записи.",
   "Rejected after listening.": "Отклонено после прослушивания.",
   "The recording failed.": "Запись не удалась.",
+  "This page could not be loaded": "Не удалось загрузить страницу",
+  "Nothing was changed. Try again in a moment; if it keeps happening, tell the LinguABC team.": "Ничего не изменилось. Попробуйте ещё раз чуть позже; если ошибка повторяется, сообщите команде LinguABC.",
 };

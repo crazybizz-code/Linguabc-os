@@ -1010,4 +1010,6 @@ export const uz: Record<string, string> = {
   "Could not prepare the upload for this recording.": "Bu yozuvni yuklashga tayyorlab bo'lmadi.",
   "Rejected after listening.": "Tinglangandan keyin rad etildi.",
   "The recording failed.": "Yozuv muvaffaqiyatsiz tugadi.",
+  "This page could not be loaded": "Bu sahifani yuklab bo'lmadi",
+  "Nothing was changed. Try again in a moment; if it keeps happening, tell the LinguABC team.": "Hech narsa o'zgarmadi. Birozdan keyin qayta urinib ko'ring; bu takrorlansa, LinguABC jamoasiga xabar bering.",
 };
