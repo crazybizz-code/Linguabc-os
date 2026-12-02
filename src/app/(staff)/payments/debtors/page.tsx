@@ -16,27 +16,33 @@ export default async function DebtorsPage() {
   const center = workspace.centerId;
   const today = todayISO();
 
+  // A failed query must show an error, never "nobody owes money".
+  const ok = <R,>(r: { data: R[] | null; error: { message: string } | null }) => {
+    if (r.error) throw new Error(r.error.message);
+    return r.data ?? [];
+  };
+
   // Unpaid, not void, already due. Paged so a big centre is not cut off at 1,000 invoices.
   type Inv = { id: string | null; student_id: string | null; enrollment_id: string | null; period: string | null; due_date: string | null; amount: number | null; balance: number | null };
   const invoices: Inv[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data } = await supabase.from("invoice_balances")
+    const data = ok(await supabase.from("invoice_balances")
       .select("id, student_id, enrollment_id, period, due_date, amount, balance")
       .eq("center_id", center).neq("payment_status", "void").gt("balance", 0).lt("due_date", today)
-      .order("due_date").order("id").range(from, from + PAGE - 1);
-    invoices.push(...(data ?? []));
-    if (!data || data.length < PAGE) break;
+      .order("due_date").order("id").range(from, from + PAGE - 1));
+    invoices.push(...data);
+    if (data.length < PAGE) break;
   }
   const studentIds = [...new Set(invoices.map((i) => i.student_id!))];
 
   // Look-ups go in chunks: a long list of ids in one URL can pass the gateway's limit.
   const chunks = <T,>(ids: string[], n = 150) => Array.from({ length: Math.ceil(ids.length / n) }, (_, k) => ids.slice(k * n, k * n + n)) as T[];
-  const each = async <R,>(ids: string[], q: (part: string[]) => PromiseLike<{ data: R[] | null }>, n = 150) =>
-    (await Promise.all(chunks<string[]>(ids, n).map(q))).flatMap((r) => r.data ?? []);
+  const each = async <R,>(ids: string[], q: (part: string[]) => PromiseLike<{ data: R[] | null; error: { message: string } | null }>, n = 150) =>
+    (await Promise.all(chunks<string[]>(ids, n).map(q))).flatMap(ok);
   const [students, enrollments, groups, guardians, payments, reminded] = await Promise.all([
     each(studentIds, (ids) => supabase.from("students").select("id, full_name, phone").in("id", ids)),
     each(studentIds, (ids) => supabase.from("enrollments").select("id, group_id").in("student_id", ids)),
-    supabase.from("groups").select("id, name").eq("center_id", center).then((r) => r.data ?? []),
+    supabase.from("groups").select("id, name").eq("center_id", center).then(ok),
     each(studentIds, (ids) => supabase.from("guardians").select("student_id, full_name, phone, is_primary").in("student_id", ids)),
     // Last payment per student, newest first. Small chunks so 1,000 rows cover about 50 payments per student.
     each(studentIds, (ids) => supabase.from("payments").select("student_id, paid_at").eq("kind", "payment").in("student_id", ids).order("paid_at", { ascending: false }).limit(PAGE), 20),
