@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/current";
-import { monthStartISO } from "@/lib/dates";
+import { localDateISO, monthStartISO } from "@/lib/dates";
 import { fetchAllPages, inChunks } from "@/lib/supabase/paging";
 import { Card, PageHeader, cn } from "@/components/ui/primitives";
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
@@ -34,7 +34,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const [inv, monthPayments] = await Promise.all([
     fetchAllPages((from, to) => supabase.from("invoice_balances").select("*")
       .eq("center_id", center).eq("period", period).order("id").range(from, to)),
-    // Money in during this month in Tashkent time (UTC+5, no daylight saving),
+    // Money in during this month in Tashkent time (CENTER_TZ, UTC+5 all year),
     // whatever invoice it was for. A payment at 02:00 on the 1st is this month's.
     fetchAllPages((from, to) => supabase.from("payments").select("kind, amount")
       .eq("center_id", center).gte("paid_at", `${period}T00:00:00+05:00`).lt("paid_at", `${nextMonth}T00:00:00+05:00`)
@@ -62,7 +62,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   // Chunks come back one after another, so sort again before taking the newest payment.
   payments.sort((a, b) => b.paid_at.localeCompare(a.paid_at));
   const lastPay = new Map<string, { id: string; date: string }>();
-  payments.forEach((p) => p.kind === "payment" && p.invoice_id && !lastPay.has(p.invoice_id) && lastPay.set(p.invoice_id, { id: p.id, date: p.paid_at.slice(0, 10) }));
+  payments.forEach((p) => p.kind === "payment" && p.invoice_id && !lastPay.has(p.invoice_id) && lastPay.set(p.invoice_id, { id: p.id, date: localDateISO(p.paid_at) }));
 
   const rows: InvoiceRow[] = inv
     .map((i) => ({
