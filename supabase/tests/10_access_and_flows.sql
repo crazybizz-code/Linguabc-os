@@ -1685,20 +1685,58 @@ select tests.assert((select lost_reason from leads where id = :'lead1b') is null
 -- history is append-only
 :as_superuser
 select tests.expect_fail(format($$update lead_events set note = 'x' where lead_id = %L$$, :'lead1'), 'append-only');
-select tests.assert((select count(*) from lead_events where lead_id = :'lead1') >= 6, 'every step in the history');
+select tests.assert((select string_agg(kind || ':' || coalesce(stage::text, '-'), ',' order by at, id) from lead_events where lead_id = :'lead1')
+                    = 'created:new,stage:contacted,note:-,trial:trial_booked,stage:trial_attended,converted:enrolled', 'every step in the history, in order');
 -- report
 :as_admin
 select tests.assert((select sum(enrolled) from lead_conversion where center_id = :'center_a' and source = 'instagram') >= 1, 'report counts enrolments by source');
 :as_mentor
 select tests.expect_count(format('select * from lead_conversion where center_id = %L', :'center_a'), 0);
--- an imported lead (a students row with status lead) is enrolled, not duplicated
+-- a student added as a lead on the students list gets a lead row; converting it enrols that student
 :as_admin
 select create_student(:'center_a', 'Old Lead', '+998 90 111 44 09') as old_lead_st \gset
-:as_superuser
-insert into leads (center_id, full_name, phone, student_id) values (:'center_a', 'Old Lead', '+998 90 111 44 09', :'old_lead_st') returning id as old_lead \gset
-:as_admin
+select id as old_lead from leads where student_id = :'old_lead_st' \gset
+select tests.assert((select stage from leads where id = :'old_lead') = 'new', 'Add student without a group makes a lead');
 select tests.assert(convert_lead(:'old_lead', :'g3') = :'old_lead_st'::uuid, 'imported lead keeps its student');
 select tests.assert((select count(*) from students where full_name = 'Old Lead' and center_id = :'center_a') = 1, 'no second student');
 select tests.assert((select status from students where id = :'old_lead_st') = 'active', 'imported lead now active');
+select tests.assert((select count(*) from lead_events where lead_id = :'old_lead' and kind = 'converted') = 1, 'one converted line, not two');
+-- enrolled from the students page instead: the lead closes, and converting it again is refused (no second enrolment)
+select create_student(:'center_a', 'Side Door', '+998 90 111 44 10') as side_st \gset
+select id as side_lead from leads where student_id = :'side_st' \gset
+select enroll_student(:'side_st', :'g3');
+select tests.assert((select stage from leads where id = :'side_lead') = 'enrolled', 'enrolling on the students page closes the lead');
+select tests.expect_fail(format($$select convert_lead(%L, %L)$$, :'side_lead', :'g3'), 'already enrolled');
+select tests.assert((select count(*) from enrollments where student_id = :'side_st') = 1, 'still one enrolment');
+-- duplicates: against any lead, students and parents; null does not skip the check
+select tests.expect_fail(format($$select create_lead(%L, 'Lost one back', '+998 90 111 44 01', p_allow_duplicate => null)$$, :'center_a'), 'duplicate phone: lead');
+select tests.expect_fail(format($$select create_lead(%L, 'A parent', %L)$$, :'center_a', (select phone from guardians where student_id = :'lead1_student')), 'duplicate phone');
+-- trial stages need a trial lesson; going back clears it
+select create_lead(:'center_a', 'Trial Less', '+998 90 111 44 11') as tl \gset
+select tests.expect_fail(format($$select move_lead(%L, 'trial_attended')$$, :'tl'), 'book a trial lesson first');
+select book_trial(:'tl', :'trial_lesson');
+select move_lead(:'tl', 'contacted', 'moved the trial');
+select tests.assert((select trial_lesson_id from leads where id = :'tl') is null, 'earlier stage clears the trial');
+-- a lesson that is not this centre's cannot be booked (the lookup filters by the lead's centre)
+select tests.expect_fail(format($$select book_trial(%L, %L)$$, :'tl', gen_random_uuid()), 'scheduled lesson in the future');
+-- the reason stays in the history and in the report after the lead is reopened
+select create_lead(:'center_a', 'Lost Then Back', '+998 90 111 44 12', 'telegram') as lb \gset
+select move_lead(:'lb', 'lost', 'said too expensive', 'price');
+select move_lead(:'lb', 'contacted', 'called back');
+select tests.assert((select lost_reason from lead_events where lead_id = :'lb' and stage = 'lost') = 'price', 'reason kept in the history');
+select tests.assert((select sum(ever_lost) from lead_conversion where center_id = :'center_a' and source = 'telegram') = 1, 'report keeps the loss after reopening');
+select tests.assert((select sum(lost) from lead_losses where center_id = :'center_a' and lost_reason = 'price') >= 2, 'losses per reason');
+-- grants: anon has nothing; authenticated only reads (RLS decides what)
+:as_superuser
+select tests.assert(not has_table_privilege('anon', 'public.leads', 'select') and not has_table_privilege('anon', 'public.lead_conversion', 'select')
+                    and not has_table_privilege('anon', 'public.lead_losses', 'select'), 'anon has no access');
+select tests.assert(not has_table_privilege('authenticated', 'public.leads', 'truncate') and not has_table_privilege('authenticated', 'public.lead_events', 'delete')
+                    and has_table_privilege('authenticated', 'public.leads', 'select'), 'authenticated only reads');
+:as_student
+select tests.expect_count('select * from leads', 0);
+select tests.expect_count('select * from lead_losses', 0);
+-- a student linked to an enrolled lead is not deleted on its own
+:as_superuser
+select tests.expect_fail(format($$delete from students where id = %L$$, :'lead1_student'), 'foreign key');
 
 \echo 'ALL TESTS PASSED'

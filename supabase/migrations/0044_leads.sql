@@ -45,7 +45,9 @@ create table public.leads (
   foreign key (course_id, center_id)       references public.courses(id, center_id),
   foreign key (assigned_to, center_id)     references public.memberships(id, center_id),
   foreign key (trial_lesson_id, center_id) references public.lessons(id, center_id) on delete set null (trial_lesson_id),
-  foreign key (student_id, center_id)      references public.students(id, center_id) on delete set null (student_id)
+  -- No action on delete: a student linked to a lead is deleted only with its
+  -- centre (both go in the same statement) or after its lead.
+  foreign key (student_id, center_id)      references public.students(id, center_id)
 );
 create index leads_center_stage_idx on public.leads (center_id, stage, next_follow_up_on);
 create index leads_phone_idx on public.leads (center_id, phone_digits);
@@ -58,6 +60,7 @@ create table public.lead_events (
   lead_id     uuid not null,
   kind        text not null check (kind in ('created', 'stage', 'note', 'trial', 'converted')),
   stage       public.lead_stage,
+  lost_reason public.lead_lost_reason,
   note        text,
   actor_id    uuid,
   at          timestamptz not null default now(),
@@ -66,7 +69,7 @@ create table public.lead_events (
 );
 create index lead_events_lead_idx on public.lead_events (lead_id, at);
 
--- History is append-only (a lead deleted with its centre takes its events with it).
+-- History is never edited. Rows go only when their lead (or centre) is deleted.
 create function app.lead_events_append_only()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -79,13 +82,15 @@ alter table public.leads enable row level security;
 alter table public.lead_events enable row level security;
 create policy leads_select on public.leads for select to authenticated using (app.is_admin(center_id));
 create policy lead_events_select on public.lead_events for select to authenticated using (app.is_admin(center_id));
-revoke insert, update, delete on public.leads, public.lead_events from anon, authenticated;
+revoke all on public.leads, public.lead_events from anon, authenticated;
+grant select on public.leads, public.lead_events to authenticated;
 
 -- Internal: one history line.
-create function app.lead_event(p_lead public.leads, p_kind text, p_stage public.lead_stage, p_note text)
+create function app.lead_event(p_lead public.leads, p_kind text, p_stage public.lead_stage, p_note text,
+                               p_lost_reason public.lead_lost_reason default null)
 returns void language sql security definer set search_path = '' as $$
-  insert into public.lead_events (center_id, lead_id, kind, stage, note, actor_id)
-  values (p_lead.center_id, p_lead.id, p_kind, p_stage, nullif(trim(p_note), ''), app.my_staff_membership(p_lead.center_id));
+  insert into public.lead_events (center_id, lead_id, kind, stage, lost_reason, note, actor_id)
+  values (p_lead.center_id, p_lead.id, p_kind, p_stage, p_lost_reason, nullif(trim(p_note), ''), app.my_staff_membership(p_lead.center_id));
 $$;
 
 -- Locks a lead and checks the caller is an owner or admin of its centre.
@@ -98,24 +103,30 @@ begin
   return v;
 end $$;
 
-revoke execute on function app.lead_event(public.leads, text, public.lead_stage, text), app.lead_for_update(uuid),
+revoke execute on function app.lead_event(public.leads, text, public.lead_stage, text, public.lead_lost_reason), app.lead_for_update(uuid),
   app.lead_events_append_only() from public, anon, authenticated;
 
--- New enquiry. A phone number already on an open lead in this centre is
--- refused unless p_allow_duplicate (a parent asking about a second child).
+-- New enquiry. A phone number already on a lead (any stage), a student or a
+-- parent in this centre is refused, naming the lead to reopen, unless
+-- p_allow_duplicate (for example a parent asking about a second child).
 create function public.create_lead(
   p_center uuid, p_full_name text, p_phone text default null, p_source public.lead_source default 'other',
   p_contact_name text default null, p_source_note text default null, p_course uuid default null,
   p_branch uuid default null, p_level text default null, p_next_follow_up date default null,
   p_note text default null, p_allow_duplicate boolean default false)
 returns uuid language plpgsql security definer set search_path = '' as $$
-declare v public.leads; v_digits text := nullif(right(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 9), '');
+declare v public.leads; v_digits text := nullif(right(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 9), ''); v_dup uuid;
 begin
   if not app.is_admin(p_center) then perform app.forbid(); end if;
   if coalesce(length(trim(p_full_name)), 0) < 2 then raise exception 'Enter the name.'; end if;
-  if v_digits is not null and not p_allow_duplicate and exists (
-       select 1 from public.leads where center_id = p_center and phone_digits = v_digits and stage not in ('enrolled', 'lost')) then
-    raise exception 'duplicate phone: an open lead already has this number';
+  if v_digits is not null and not coalesce(p_allow_duplicate, false) then
+    select id into v_dup from public.leads where center_id = p_center and phone_digits = v_digits
+     order by (stage in ('enrolled', 'lost')), created_at desc limit 1;
+    if v_dup is not null then raise exception 'duplicate phone: lead % already has this number', v_dup; end if;
+    if exists (select 1 from public.students where center_id = p_center and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 9) = v_digits)
+       or exists (select 1 from public.guardians where center_id = p_center and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 9) = v_digits) then
+      raise exception 'duplicate phone: a student or parent already has this number';
+    end if;
   end if;
   insert into public.leads (center_id, branch_id, full_name, phone, contact_name, source, source_note, course_id, level,
                             next_follow_up_on, assigned_to)
@@ -136,14 +147,19 @@ begin
   if v.stage = 'enrolled' then raise exception 'lead is already enrolled'; end if;
   if p_stage = 'enrolled' then raise exception 'use convert_lead to enrol a lead'; end if;
   if p_stage = 'lost' and p_lost_reason is null then raise exception 'a lost lead needs a reason'; end if;
+  if p_stage in ('trial_booked', 'trial_attended') and v.trial_lesson_id is null then
+    raise exception 'book a trial lesson first';
+  end if;
   update public.leads
      set stage = p_stage,
          lost_reason = case when p_stage = 'lost' then p_lost_reason end,
          lost_note = case when p_stage = 'lost' then nullif(trim(p_note), '') end,
          next_follow_up_on = case when p_stage = 'lost' then null else coalesce(p_next_follow_up, next_follow_up_on) end,
+         -- back to an earlier stage: the booked trial no longer applies
+         trial_lesson_id = case when p_stage in ('new', 'contacted') then null else trial_lesson_id end,
          updated_at = now()
    where id = p_lead returning * into v;
-  perform app.lead_event(v, 'stage', p_stage, coalesce(p_note, p_lost_reason::text));
+  perform app.lead_event(v, 'stage', p_stage, p_note, case when p_stage = 'lost' then p_lost_reason end);
 end $$;
 
 -- A call or message: a note and, optionally, the next follow-up date.
@@ -173,58 +189,102 @@ begin
   perform app.lead_event(v, 'trial', 'trial_booked', to_char(v_at at time zone v_tz, 'YYYY-MM-DD HH24:MI'));
 end $$;
 
--- Enrol: creates the student (and parent, enrolment and first invoice) with
--- create_student, then marks the lead enrolled. Returns the student id.
+-- Enrol. A new lead becomes a student (with parent, enrolment and first
+-- invoice) through create_student; a lead imported from the students list
+-- enrols that student through enroll_student, from p_start (default: today
+-- in Tashkent). Returns the student id.
 create function public.convert_lead(p_lead uuid, p_group uuid, p_monthly_fee bigint default null,
                                     p_discount_percent numeric default 0, p_due_day smallint default 5,
-                                    p_parent_relationship text default null)
+                                    p_parent_relationship text default null, p_start date default null)
 returns uuid language plpgsql security definer set search_path = '' as $$
-declare v public.leads := app.lead_for_update(p_lead); v_student uuid;
+declare v public.leads := app.lead_for_update(p_lead); v_student uuid; v_status public.student_status;
 begin
   if v.stage = 'enrolled' then raise exception 'lead is already enrolled'; end if;
   if p_group is null then raise exception 'choose a group'; end if;
   if v.student_id is not null then
-    -- Imported from the students list: enrol that student, do not make a second one.
-    perform public.enroll_student(v.student_id, p_group, p_monthly_fee, p_discount_percent, p_due_day);
+    select status into v_status from public.students where id = v.student_id for update;
+    if v_status <> 'lead' then raise exception 'lead is already enrolled: the student is %', v_status; end if;
+    perform public.enroll_student(v.student_id, p_group, p_monthly_fee, p_discount_percent, p_due_day,
+                                  coalesce(p_start, app.local_today()));
     v_student := v.student_id;
   else
-  v_student := public.create_student(v.center_id, v.full_name,
-                 case when v.contact_name is null then v.phone end, null, null, v.branch_id, p_group,
-                 p_monthly_fee, p_discount_percent, p_due_day,
-                 v.contact_name, case when v.contact_name is not null then v.phone end, p_parent_relationship);
+    v_student := public.create_student(v.center_id, v.full_name,
+                   case when v.contact_name is null then v.phone end, null, null, v.branch_id, p_group,
+                   p_monthly_fee, p_discount_percent, p_due_day,
+                   v.contact_name, case when v.contact_name is not null then v.phone end, p_parent_relationship);
   end if;
-  update public.leads set stage = 'enrolled', student_id = v_student, lost_reason = null, lost_note = null,
-         next_follow_up_on = null, updated_at = now()
-   where id = p_lead returning * into v;
-  perform app.lead_event(v, 'converted', 'enrolled', null);
+  -- The students trigger below may already have closed an imported lead.
+  select * into v from public.leads where id = p_lead;
+  if v.stage <> 'enrolled' then
+    update public.leads set stage = 'enrolled', student_id = v_student, lost_reason = null, lost_note = null,
+           next_follow_up_on = null, updated_at = now()
+     where id = p_lead returning * into v;
+    perform app.lead_event(v, 'converted', 'enrolled', null);
+  end if;
   return v_student;
 end $$;
+
+-- Keep leads in step with the students list, whichever page is used:
+-- a student added as a lead (Add student without a group) gets a lead row;
+-- a lead-status student who joins a group closes their lead as enrolled.
+create function app.leads_follow_students()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare v public.leads;
+begin
+  if tg_op = 'INSERT' and new.status = 'lead' then
+    insert into public.leads (center_id, branch_id, full_name, phone, source, stage, student_id)
+    values (new.center_id, new.branch_id, new.full_name, new.phone, 'other', 'new', new.id)
+    returning * into v;
+    perform app.lead_event(v, 'created', 'new', 'Added on the students list');
+  elsif tg_op = 'UPDATE' and old.status = 'lead' and new.status <> 'lead' then
+    for v in update public.leads set stage = 'enrolled', lost_reason = null, lost_note = null, next_follow_up_on = null,
+                                     updated_at = now()
+              where student_id = new.id and stage <> 'enrolled' returning * loop
+      perform app.lead_event(v, 'converted', 'enrolled', 'Joined a group from the students list');
+    end loop;
+  end if;
+  return null;
+end $$;
+create trigger leads_follow_students after insert or update of status on public.students
+  for each row execute function app.leads_follow_students();
 
 revoke execute on function
   public.create_lead(uuid, text, text, public.lead_source, text, text, uuid, uuid, text, date, text, boolean),
   public.move_lead(uuid, public.lead_stage, text, public.lead_lost_reason, date),
   public.add_lead_note(uuid, text, date),
   public.book_trial(uuid, uuid),
-  public.convert_lead(uuid, uuid, bigint, numeric, smallint, text)
+  public.convert_lead(uuid, uuid, bigint, numeric, smallint, text, date)
   from public, anon;
 grant execute on function
   public.create_lead(uuid, text, text, public.lead_source, text, text, uuid, uuid, text, date, text, boolean),
   public.move_lead(uuid, public.lead_stage, text, public.lead_lost_reason, date),
   public.add_lead_note(uuid, text, date),
   public.book_trial(uuid, uuid),
-  public.convert_lead(uuid, uuid, bigint, numeric, smallint, text)
+  public.convert_lead(uuid, uuid, bigint, numeric, smallint, text, date)
   to authenticated;
+revoke execute on function app.leads_follow_students() from public, anon, authenticated;
 
--- Conversion report: leads per source and month of enquiry, how many
--- enrolled, and how many were lost per reason. RLS on leads applies.
+-- Conversion report, counted from the history so a later change cannot
+-- rewrite it: leads per source and month of enquiry, how many were ever
+-- enrolled or lost, and how many are open now. RLS on leads applies.
 create view public.lead_conversion with (security_invoker = true) as
-select center_id, date_trunc('month', created_at)::date as month, source,
-       count(*)                                         as leads,
-       count(*) filter (where stage = 'enrolled')       as enrolled,
-       count(*) filter (where stage = 'lost')           as lost,
-       count(*) filter (where stage not in ('enrolled', 'lost')) as open
-  from public.leads
- group by center_id, date_trunc('month', created_at)::date, source;
+select l.center_id, date_trunc('month', l.created_at)::date as month, l.source,
+       count(*) as leads,
+       count(*) filter (where exists (select 1 from public.lead_events e where e.lead_id = l.id and e.stage = 'enrolled')) as enrolled,
+       count(*) filter (where exists (select 1 from public.lead_events e where e.lead_id = l.id and e.stage = 'lost'))     as ever_lost,
+       count(*) filter (where l.stage not in ('enrolled', 'lost')) as open
+  from public.leads l
+ group by l.center_id, date_trunc('month', l.created_at)::date, l.source;
+
+-- Losses per reason and month they happened, from the history.
+create view public.lead_losses with (security_invoker = true) as
+select e.center_id, date_trunc('month', e.at)::date as month, e.lost_reason, count(*) as lost
+  from public.lead_events e
+ where e.stage = 'lost'
+ group by e.center_id, date_trunc('month', e.at)::date, e.lost_reason;
+
+revoke all on public.lead_conversion, public.lead_losses from anon, authenticated;
+grant select on public.lead_conversion, public.lead_losses to authenticated;
 
 -- Existing leads (students with status 'lead') get a lead row, stage new,
 -- linked to their students row, so nothing disappears and converting one
