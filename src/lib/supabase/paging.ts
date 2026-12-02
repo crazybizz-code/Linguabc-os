@@ -36,3 +36,11 @@ export async function inChunks<R>(ids: string[], query: (part: string[]) => Resu
     return data ?? [];
   });
 }
+
+/**
+ * fetchAllPages in the `{ data, error }` shape of a single query, so a page
+ * can swap a capped query for a paged one without changing how it reads it.
+ */
+export async function allRows<R>(query: (from: number, to: number) => Result<R>): Promise<{ data: R[]; error: null }> {
+  return { data: await fetchAllPages(query), error: null };
+}

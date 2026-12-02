@@ -6,6 +6,7 @@ import { Card, EmptyState, PageHeader, Progress, StatCard, inputClass } from "@/
 import { FieldLabel } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/workspace/form-dialog";
 import { addBranch } from "../actions";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Branches" };
 
@@ -15,7 +16,7 @@ export default async function BranchesPage() {
   const center = workspace.centerId;
   const [branches, students, groups] = await Promise.all([
     supabase.from("branches").select("id, name, address, phone").eq("center_id", center).eq("status", "active").order("name"),
-    supabase.from("student_overview").select("branch_id, status, attendance_pct").eq("center_id", center),
+    allRows((from, to) => supabase.from("student_overview").select("branch_id, status, attendance_pct").eq("center_id", center).order("id").range(from, to)),
     supabase.from("group_overview").select("branch_id, mentor_id").eq("center_id", center).eq("status", "active"),
   ]);
   const br = branches.data ?? [];

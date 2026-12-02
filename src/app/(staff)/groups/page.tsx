@@ -3,6 +3,7 @@ import { BookOpen, CalendarDays, Layers, Users } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, Progress, cn, formatUZS } from "@/components/ui/primitives";
 import { CreateCourse, CreateGroup } from "./create-group";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Groups & courses" };
 const DAY = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -21,7 +22,8 @@ export default async function GroupsPage({ searchParams }: PageProps<"/groups">)
     supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor").in("status", ["active", "invited"]).order("full_name"),
     supabase.from("rooms").select("id, name").eq("center_id", center),
     supabase.from("group_schedule_slots").select("group_id, weekday, start_time, end_time").eq("center_id", center),
-    supabase.from("attendance_records").select("status, lessons!inner(group_id)").eq("center_id", center),
+    // All-time records, paged. TODO: count per group in the database once a migration is due.
+    allRows((from, to) => supabase.from("attendance_records").select("status, lessons!inner(group_id)").eq("center_id", center).order("id").range(from, to)),
   ]);
 
   const name = <T extends { id: string }>(rows: T[] | null, key: keyof T) => new Map((rows ?? []).map((r) => [r.id, String(r[key])]));

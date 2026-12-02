@@ -2,6 +2,7 @@ import { getStaffContext } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
 import { AddStudent, type GroupOption } from "./add-student";
 import { StudentsTable, type StudentRow } from "./students-table";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Students" };
 
@@ -10,13 +11,13 @@ export default async function StudentsPage() {
   const center = workspace.centerId;
 
   const [students, enrollments, groups, courses, branches, mentors, invoices] = await Promise.all([
-    supabase.from("student_overview").select("*").eq("center_id", center).order("full_name"),
-    supabase.from("enrollments").select("student_id, group_id").eq("center_id", center).eq("status", "active"),
+    allRows((from, to) => supabase.from("student_overview").select("*").eq("center_id", center).order("full_name").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("enrollments").select("student_id, group_id").eq("center_id", center).eq("status", "active").order("id").range(from, to)),
     supabase.from("group_overview").select("id, name, course_id, mentor_id, capacity, student_count").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("courses").select("id, name, default_monthly_fee").eq("center_id", center),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor"),
-    isAdmin ? supabase.from("invoice_balances").select("student_id").eq("center_id", center) : Promise.resolve({ data: [] as { student_id: string | null }[] }),
+    isAdmin ? allRows((from, to) => supabase.from("invoice_balances").select("student_id").eq("center_id", center).order("id").range(from, to)) : Promise.resolve({ data: [] as { student_id: string | null }[] }),
   ]);
 
   const byId = <T extends { id: string | null }>(rows: T[] | null) => new Map((rows ?? []).map((r) => [r.id!, r]));

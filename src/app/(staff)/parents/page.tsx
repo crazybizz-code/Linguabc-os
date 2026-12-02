@@ -7,6 +7,7 @@ import { Avatar, Badge, Card, EmptyState, formatUZS, PageHeader, cn } from "@/co
 import { InviteLink } from "../staff/invite-staff";
 import { LoginInvite } from "../students/[id]/login-invite";
 import { inviteParentLogin } from "../actions";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Parents" };
 
@@ -23,9 +24,9 @@ export default async function ParentsPage({ searchParams }: PageProps<"/parents"
   const { q, portal } = await searchParams;
   const center = workspace.centerId;
   const [guardians, students] = await Promise.all([
-    supabase.from("guardians").select("id, student_id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)")
-      .eq("center_id", center).order("full_name"),
-    supabase.from("student_overview").select("id, full_name, status, open_balance, overdue_count").eq("center_id", center),
+    allRows((from, to) => supabase.from("guardians").select("id, student_id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)")
+      .eq("center_id", center).order("full_name").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("student_overview").select("id, full_name, status, open_balance, overdue_count").eq("center_id", center).order("id").range(from, to)),
   ]);
   const student = new Map((students.data ?? []).map((s) => [s.id, s]));
 

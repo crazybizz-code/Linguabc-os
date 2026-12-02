@@ -5,6 +5,7 @@ import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { monthStartISO } from "@/lib/dates";
 import type { T } from "@/i18n";
 import { Card, PageHeader, Progress, StatCard, buttonPrimary, buttonSecondary, formatUZS, prettyNumbers } from "@/components/ui/primitives";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Overview" };
 
@@ -23,15 +24,15 @@ export default async function OverviewPage() {
 
   const [branches, students, groups, mentors, courses, mocks, scores, activities, invoices, managers] = await Promise.all([
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
-    supabase.from("student_overview").select("id, branch_id, status, attendance_pct, joined_on").eq("center_id", center),
+    allRows((from, to) => supabase.from("student_overview").select("id, branch_id, status, attendance_pct, joined_on").eq("center_id", center).order("id").range(from, to)),
     supabase.from("group_overview").select("id, branch_id, mentor_id, capacity, student_count").eq("center_id", center).eq("status", "active"),
     supabase.from("memberships").select("id, status").eq("center_id", center).eq("role", "mentor"),
     supabase.from("courses").select("id").eq("center_id", center),
-    supabase.from("mock_sessions").select("status").eq("center_id", center),
-    supabase.from("mock_result_scores").select("overall_band").eq("center_id", center).eq("status", "completed"),
+    allRows((from, to) => supabase.from("mock_sessions").select("status").eq("center_id", center).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("mock_result_scores").select("overall_band").eq("center_id", center).eq("status", "completed").order("id").range(from, to)),
     supabase.from("activities").select("id, title, detail, occurred_at, students(full_name)").eq("center_id", center).order("occurred_at", { ascending: false }).limit(6),
     isAdmin
-      ? supabase.from("invoice_balances").select("amount, paid, balance, payment_status").eq("center_id", center).eq("period", monthStart)
+      ? allRows((from, to) => supabase.from("invoice_balances").select("amount, paid, balance, payment_status").eq("center_id", center).eq("period", monthStart).order("id").range(from, to))
       : Promise.resolve({ data: null }),
     supabase.from("memberships").select("id").eq("center_id", center).in("role", ["admin", "academic_manager"]).neq("status", "suspended"),
   ]);
