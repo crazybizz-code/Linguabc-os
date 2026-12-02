@@ -34,9 +34,10 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const [inv, monthPayments] = await Promise.all([
     fetchAllPages((from, to) => supabase.from("invoice_balances").select("*")
       .eq("center_id", center).eq("period", period).order("id").range(from, to)),
-    // Money in during this month, whatever invoice it was for (dates in UTC, as before).
+    // Money in during this month in Tashkent time (UTC+5, no daylight saving),
+    // whatever invoice it was for. A payment at 02:00 on the 1st is this month's.
     fetchAllPages((from, to) => supabase.from("payments").select("kind, amount")
-      .eq("center_id", center).gte("paid_at", `${period}T00:00:00Z`).lt("paid_at", `${nextMonth}T00:00:00Z`)
+      .eq("center_id", center).gte("paid_at", `${period}T00:00:00+05:00`).lt("paid_at", `${nextMonth}T00:00:00+05:00`)
       .order("id").range(from, to)),
   ]);
   const invoiceIds = inv.map((i) => i.id!);
