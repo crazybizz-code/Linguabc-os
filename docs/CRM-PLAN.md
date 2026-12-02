@@ -65,6 +65,8 @@ Every branch conflicts in `uz.ts`, `ru.ts` and the end of `10_access_and_flows.s
 
 Merge rehearsal (2 Dec): `claude/merge-rehearsal` (worktree `~/Developer/Linguabc-os-merge`) merges all seven branches in this order. The only conflicts were in the i18n files and the test file, where both sides are kept, plus `payments/page.tsx`, `actions.ts` and `students/[id]/page.tsx`, resolved by hand. The auto-billing test needs `void_invoice(id, reason)` once refund-void is in. The full SQL suite, type check and lint pass on the combined code. Use its conflict resolutions when merging for real.
 
+Pushed (2 Dec): all `claude/*` branches are on GitHub; `main` is unchanged, so Yodgorbek's version stays for comparison. No PRs yet.
+
 Leads (2 Dec): the database part of the pipeline is on `claude/leads` (migration 0044, worktree `~/Developer/Linguabc-os-leads`). It follows the recommendations in `docs/LEADS-PLAN.md`. Pages come after sign-off.
 
 Still open:
@@ -77,7 +79,7 @@ Needs Yodgor and production approvals: merge order in `docs/INTEGRATION-PLAN.md`
 
 1. **Leads pipeline.** Source (Instagram, Telegram, referral, walk-in), stages (new, contacted, trial booked, trial attended, enrolled, lost with reason), next follow-up date, trial lesson booking, conversion report by source.
 2. **Teacher payroll.** Formulas: fixed monthly, per lesson held, per student, % of fees actually paid in the teacher's groups. Monthly payslip from attendance and payments, posted as an expense.
-3. **Discounts.** Change a discount after enrolment, sibling and family discounts, one-off credits as ledger rows (never edits).
+3. **Discounts.** Change a discount after enrolment, sibling and family discounts, one-off credits as ledger rows (never edits). Changing a fee or discount after enrolment, with a reason and history, is built on `claude/discounts` (migration 0045, 2 Dec). One-off credits are still to do.
 4. **More billing modes.** Monthly (today), lesson packages (for example 12 lessons), full-course price.
 5. **Excel import** of students, parents and groups, through the existing RPCs so every rule still applies.
 
