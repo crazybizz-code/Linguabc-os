@@ -30,11 +30,12 @@ begin
      where center_id = p_center and status = 'active'
        and start_date < (v_period + interval '1 month')
        and (end_date is null or end_date >= v_period)
+     order by id
   loop
     -- Lock the enrolment and look again: a transfer or end that committed
     -- since the list was read must not be billed (that would bill the month
     -- twice, once here and once on the new enrolment).
-    perform 1 from public.enrollments where id = v_e.id and status = 'active' for update;
+    perform 1 from public.enrollments where id = v_e.id and status = 'active' for share;
     if not found then continue; end if;
     if app.issue_invoice(v_e.id, v_period) is not null then v_count := v_count + 1; end if;
   end loop;
@@ -58,6 +59,29 @@ begin
 end $$;
 
 revoke execute on function app.auto_bill_center(uuid), app.run_auto_billing() from public, anon, authenticated;
+
+-- The "Bill <month>" button had the same race. Same function as 0003, plus
+-- the lock (enrolments in id order, like the job, so the two cannot deadlock).
+create or replace function public.generate_invoices(p_center uuid, p_period date)
+returns int language plpgsql security definer set search_path = '' as $$
+declare v_count int := 0; v_e record; v_period date := date_trunc('month', p_period)::date;
+begin
+  if not (app.is_admin(p_center) or app.is_service()) then perform app.forbid(); end if;
+  for v_e in
+    select id from public.enrollments
+    where center_id = p_center and status = 'active'
+      and start_date < (v_period + interval '1 month')
+      and (end_date is null or end_date >= v_period)
+    order by id
+  loop
+    -- Same lock and second look as the daily job: a transfer or end that
+    -- committed since the list was read is not billed again.
+    perform 1 from public.enrollments where id = v_e.id and status = 'active' for share;
+    if not found then continue; end if;
+    if app.issue_invoice(v_e.id, v_period) is not null then v_count := v_count + 1; end if;
+  end loop;
+  return v_count;
+end $$;
 
 -- Owner switches it on or off for their centre.
 create function public.set_auto_billing(p_center uuid, p_on boolean)
