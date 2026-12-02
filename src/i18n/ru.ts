@@ -1010,4 +1010,6 @@ export const ru: Record<string, string> = {
   "Could not prepare the upload for this recording.": "Не удалось подготовить загрузку этой записи.",
   "Rejected after listening.": "Отклонено после прослушивания.",
   "The recording failed.": "Запись не удалась.",
+  "Lessons not created": "Уроки не созданы",
+  "{group}: {count} lesson(s) were not created because the room or mentor was already booked ({days}). Add them on the timetable.": "{group}: {count} урок(а) не создано, потому что кабинет или ментор уже заняты ({days}). Добавьте их в расписание.",
 };

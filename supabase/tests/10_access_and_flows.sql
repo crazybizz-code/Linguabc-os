@@ -1678,6 +1678,15 @@ select app.extend_all_lessons();
 select tests.assert((select count(*) from lessons where group_id = :'g40far'
                        and (starts_at at time zone 'Asia/Tashkent')::date between :'g40far_wm'::date + 1 and app.local_today() + 83) >= 9,
                     'weeks before a hand-added lesson are still generated');
+-- staff generating a range months ahead does not move the watermark either
+:as_superuser
+update groups set lessons_generated_until = app.local_today() + 10 where id = :'g40far';
+:as_admin
+select generate_lessons(:'g40far', app.local_today() + 150, app.local_today() + 160);
+select tests.assert((select lessons_generated_until from groups where id = :'g40far') = app.local_today() + 10, 'range far ahead does not move the watermark');
+select generate_lessons(:'g40far', app.local_today() + 5, app.local_today() + 30);
+select tests.assert((select lessons_generated_until from groups where id = :'g40far') = app.local_today() + 30, 'range that joins on moves the watermark');
+:as_superuser
 select tests.expect_count(format($$select * from lessons where group_id = %L and (starts_at at time zone 'Asia/Tashkent')::date = %L$$,
                                  :'g40', :'g40_last'), 0);
 select tests.assert((select status from lessons where id = :'g40_cancel') = 'cancelled', 'cancelled lesson stays cancelled');

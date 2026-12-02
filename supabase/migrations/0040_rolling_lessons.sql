@@ -14,19 +14,29 @@
 
 alter table public.groups add column lessons_generated_until date;
 
--- Existing groups: the end of the unbroken run of lessons from today on
--- (lessons at most 7 days apart). A lesson someone added by hand months
--- ahead, after a gap, does not count, so the weeks before it still get made.
-update public.groups g
-   set lessons_generated_until = x.covered
-  from (select group_id,
-               coalesce(min(day) filter (where day >= today and (next_day is null or next_day - day > 7)), max(day)) as covered
-          from (select l.group_id, (l.starts_at at time zone c.timezone)::date as day,
-                       lead((l.starts_at at time zone c.timezone)::date) over (partition by l.group_id order by l.starts_at) as next_day,
-                       (now() at time zone c.timezone)::date as today
-                  from public.lessons l join public.centers c on c.id = l.center_id) d
-         group by group_id) x
- where x.group_id = g.id;
+-- Existing groups: the end of the run of lessons that carries on from the
+-- last past lesson (or the start date), with gaps of at most 14 days. A
+-- lesson added by hand weeks after a group's lessons ran out is not part of
+-- that run, so the job still fills the weeks before it. A moved or deleted
+-- lesson leaves a gap of under 14 days, so the job does not recreate it.
+do $$
+declare v_g record; v_day date; v_cursor date; v_covered date; v_today date;
+begin
+  for v_g in select g.id, g.start_date, c.timezone from public.groups g join public.centers c on c.id = g.center_id loop
+    v_today := (now() at time zone v_g.timezone)::date;
+    select max((l.starts_at at time zone v_g.timezone)::date) into v_covered
+      from public.lessons l where l.group_id = v_g.id and (l.starts_at at time zone v_g.timezone)::date < v_today;
+    v_cursor := coalesce(v_covered, greatest(v_today, coalesce(v_g.start_date, v_today)) - 1);
+    for v_day in select distinct (l.starts_at at time zone v_g.timezone)::date as d
+                   from public.lessons l where l.group_id = v_g.id and (l.starts_at at time zone v_g.timezone)::date >= v_today
+                  order by 1 loop
+      exit when v_day - v_cursor > 14;
+      v_covered := v_day;
+      v_cursor := v_day;
+    end loop;
+    update public.groups set lessons_generated_until = v_covered where id = v_g.id;
+  end loop;
+end $$;
 
 -- create_group and timetable changes make lessons through generate_lessons.
 -- Same function as 0003, plus: the range it covered moves the watermark.
@@ -57,8 +67,14 @@ begin
     end loop;
   end loop;
   -- Every day up to p_to is now covered, so the daily job carries on after it.
-  update public.groups set lessons_generated_until = greatest(coalesce(lessons_generated_until, p_to), p_to)
-   where id = p_group;
+  -- Only a range that joins on to what is already covered moves the watermark:
+  -- a range months ahead must not make the job skip the weeks before it.
+  -- (The job never makes days before today, so "joins on" means by today too.)
+  if p_from <= greatest(coalesce(v_g.lessons_generated_until + 1, date '-infinity'),
+                        (now() at time zone v_tz)::date, coalesce(v_g.start_date, date '-infinity')) then
+    update public.groups set lessons_generated_until = greatest(coalesce(lessons_generated_until, p_to), p_to)
+     where id = p_group;
+  end if;
   return v_count;
 end $$;
 
