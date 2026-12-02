@@ -8,6 +8,7 @@ test("fee: empty means the course fee, 0 is a real fee", () => {
   assert.equal(parseFee("0"), 0);
   assert.equal(parseFee("450 000"), 450000);
   assert.equal(parseFee("450,000"), 450000);
+  assert.equal(parseFee("450.000"), 450000);
   assert.equal(parseFee("45.5"), "invalid");
   assert.equal(parseFee("-1"), "invalid");
 });
@@ -31,4 +32,8 @@ test("amount rounds like the database", () => {
   assert.equal(monthlyAmount(400000, 25), 300000);
   assert.equal(monthlyAmount(0, 0), 0);
   assert.equal(monthlyAmount(333333, 12.5), 291666);
+  // float maths gave 20962 here; Postgres round() gives 20963
+  assert.equal(monthlyAmount(25000, 16.15), 20963);
+  assert.equal(monthlyAmount(25000, 16.21), 20948);
+  assert.equal(monthlyAmount(1, 50), 1);
 });

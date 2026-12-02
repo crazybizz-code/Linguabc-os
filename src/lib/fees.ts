@@ -3,9 +3,10 @@
  * server action both use these, so the amount shown is the amount charged.
  */
 
-/** Empty means "use the course fee" (null). "0" is a real fee of 0 (a scholarship). Spaces and commas are thousands separators. */
+/** Empty means "use the course fee" (null). "0" is a real fee of 0 (a scholarship). Spaces, commas and dots in groups of three ("450.000") are thousands separators. */
 export function parseFee(raw: string): number | null | "invalid" {
-  const s = raw.trim().replace(/[\s,]/g, "");
+  let s = raw.trim().replace(/[\s,]/g, "");
+  if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   if (s === "") return null;
   return /^\d+$/.test(s) ? Number(s) : "invalid";
 }
@@ -25,5 +26,12 @@ export function parseDueDay(raw: string): number | "invalid" {
   return /^\d{1,2}$/.test(s) && Number(s) >= 1 && Number(s) <= 28 ? Number(s) : "invalid";
 }
 
-/** The monthly invoice amount, rounded like app.issue_invoice. */
-export const monthlyAmount = (fee: number, discount: number) => Math.round((fee * (100 - discount)) / 100);
+/**
+ * The monthly invoice amount, rounded like app.issue_invoice (exact numeric,
+ * half up). Whole-number maths in hundredths of a percent: with floats,
+ * 25,000 at 16.15% came out 20,962 here and 20,963 in the database.
+ */
+export function monthlyAmount(fee: number, discount: number): number {
+  const keep = 10000 - Math.round(discount * 100); // hundredths of a percent
+  return Math.floor((2 * fee * keep + 10000) / 20000);
+}
