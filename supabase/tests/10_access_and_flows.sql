@@ -1631,4 +1631,51 @@ select tests.assert((select count(*) from payments where student_id = :'st1') = 
 :as_superuser
 alter table telegram_outbox drop constraint tg_test_break;
 
+\echo '45. change a fee or discount after enrolment'
+:as_admin
+select create_student(:'center_a', 'Fee Kid', null, null, null, null, :'g3', 500000, 0, 10::smallint, 'Fee Mum', '+998 91 777 00 45', 'mother') as fk \gset
+select id as fk_e from enrollments where student_id = :'fk' \gset
+select id as fk_inv from invoices where enrollment_id = :'fk_e' \gset
+-- who may change it
+:as_mentor
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'permission denied');
+:as_admin
+select tests.expect_fail(format($$update enrollments set monthly_fee = 1 where id = %L$$, :'fk_e'), 'permission denied');
+-- checks
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 500000, 0, 'sibling')$$, :'fk_e'), 'nothing changed');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 500000, 120, 'sibling')$$, :'fk_e'), 'between 0 and 100');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 450000, 0, 'correction')$$, :'fk_e'), 'write a note');
+-- sibling discount from next month: this month's invoice stays
+select change_enrollment_fee(:'fk_e', 500000, 10, 'sibling', 'brother joined') as fc1 \gset
+select tests.assert((select discount_percent from enrollments where id = :'fk_e') = 10, 'discount changed');
+select tests.assert((select amount from invoices where id = :'fk_inv') = 500000, 'current invoice untouched by default');
+select tests.assert((select old_discount from enrollment_fee_changes where id = :'fc1') = 0 and (select new_discount from enrollment_fee_changes where id = :'fc1') = 10, 'history keeps old and new');
+select tests.assert((select count(*) from activities where student_id = :'fk' and title = 'Fee changed') = 1, 'fee change on the timeline');
+-- re-price this month while unpaid
+select change_enrollment_fee(:'fk_e', 400000, 12.5, 'scholarship', null, true) as fc2 \gset
+select tests.assert((select amount from invoices where id = :'fk_inv') = 350000, 'unpaid invoice re-priced');
+select tests.assert((select old_invoice_amount from enrollment_fee_changes where id = :'fc2') = 500000, 'old invoice amount kept');
+-- once paid, re-pricing is refused and nothing changes
+select * from record_payment(:'fk_inv', 100000, 'cash');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 300000, 0, 'price_change', null, true)$$, :'fk_e'), 'already has payments');
+select tests.assert((select monthly_fee from enrollments where id = :'fk_e') = 400000, 'refused change left the fee alone');
+select change_enrollment_fee(:'fk_e', 300000, 0, 'price_change');
+select tests.assert((select amount from invoices where id = :'fk_inv') = 350000, 'paid invoice keeps its amount');
+-- next month's invoice uses the new fee
+:as_superuser
+select app.issue_invoice(:'fk_e', (date_trunc('month', app.local_today()) + interval '1 month')::date) as fk_next \gset
+select tests.assert((select amount from invoices where id = :'fk_next') = 300000, 'next invoice at the new fee');
+-- history is never edited; mentors cannot read it
+select tests.expect_fail(format($$update enrollment_fee_changes set new_fee = 1 where id = %L$$, :'fc1'), 'never edited');
+select tests.assert(not has_table_privilege('anon', 'public.enrollment_fee_changes', 'select')
+                    and not has_table_privilege('authenticated', 'public.enrollment_fee_changes', 'insert'), 'grants: read only, no anon');
+:as_mentor
+select tests.expect_count(format('select * from enrollment_fee_changes where enrollment_id = %L', :'fk_e'), 0);
+
 \echo 'ALL TESTS PASSED'

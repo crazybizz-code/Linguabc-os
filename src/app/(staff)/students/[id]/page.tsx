@@ -8,6 +8,7 @@ import { InviteLink } from "../../staff/invite-staff";
 import { RecordPayment } from "../../payments/record-payment";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
+import { ChangeFee } from "./change-fee";
 import { intlLocale } from "@/i18n";
 import { loadProgress } from "@/lib/progress";
 import { ProgressView } from "@/components/progress/progress-view";
@@ -182,6 +183,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   <div key={k as string} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v || "—"}</dd></div>
                 ))}
               </dl>
+              {isAdmin && active && (
+                <ChangeFee enrollmentId={active.id} group={active.groups?.name ?? ""} fee={Number(active.monthly_fee)} discount={Number(active.discount_percent)} />
+              )}
             </Card>
           </div>
         </div>

@@ -2046,6 +2046,17 @@ export type Database = {
         }
         Returns: string
       }
+      change_enrollment_fee: {
+        Args: {
+          p_discount_percent: number
+          p_enrollment: string
+          p_monthly_fee: number
+          p_note?: string
+          p_reason: Database["public"]["Enums"]["fee_change_reason"]
+          p_reprice_current?: boolean
+        }
+        Returns: string
+      }
       enroll_student: {
         Args: {
           p_discount_percent?: number
@@ -2273,6 +2284,7 @@ export type Database = {
       attendance_status: "present" | "late" | "absent" | "excused"
       cefr_level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
       enrollment_status: "active" | "paused" | "completed" | "dropped"
+      fee_change_reason: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"
       invoice_status: "open" | "void"
       lesson_status: "scheduled" | "held" | "cancelled"
       member_role:
@@ -2449,6 +2461,7 @@ export const Constants = {
       attendance_status: ["present", "late", "absent", "excused"],
       cefr_level: ["A1", "A2", "B1", "B2", "C1", "C2"],
       enrollment_status: ["active", "paused", "completed", "dropped"],
+      fee_change_reason: ["sibling", "scholarship", "loyalty", "price_change", "correction", "other"],
       invoice_status: ["open", "void"],
       lesson_status: ["scheduled", "held", "cancelled"],
       member_role: [
