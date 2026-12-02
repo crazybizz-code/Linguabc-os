@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRight, TrendingUp } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
 import { Badge, Card, cn, EmptyState, PageHeader, type Tone } from "@/components/ui/primitives";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Progress" };
 
@@ -20,9 +21,9 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
   const { supabase, workspace, t } = await getStaffContext();
   const center = workspace.centerId;
   const [overview, enrollments, subs, groups] = await Promise.all([
-    supabase.from("student_overview").select("id, full_name, status, attendance_pct, hw_assigned, hw_completed, last_overall_band").eq("center_id", center).eq("status", "active").limit(1000),
-    supabase.from("enrollments").select("student_id, group_id, groups(name)").eq("center_id", center).eq("status", "active"),
-    supabase.from("submissions").select("student_id, score").eq("center_id", center).in("status", ["submitted", "reviewed"]).not("score", "is", null).limit(5000),
+    allRows((from, to) => supabase.from("student_overview").select("id, full_name, status, attendance_pct, hw_assigned, hw_completed, last_overall_band").eq("center_id", center).eq("status", "active").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("enrollments").select("student_id, group_id, groups(name)").eq("center_id", center).eq("status", "active").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("submissions").select("student_id, score").eq("center_id", center).in("status", ["submitted", "reviewed"]).not("score", "is", null).order("id").range(from, to)),
     supabase.from("groups").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
   ]);
   const group = typeof rawGroup === "string" && (groups.data ?? []).some((g) => g.id === rawGroup) ? rawGroup : "";

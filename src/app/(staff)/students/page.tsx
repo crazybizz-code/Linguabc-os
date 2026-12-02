@@ -17,7 +17,8 @@ export default async function StudentsPage() {
     supabase.from("courses").select("id, name, default_monthly_fee").eq("center_id", center),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor"),
-    isAdmin ? allRows((from, to) => supabase.from("invoice_balances").select("student_id").eq("center_id", center).order("id").range(from, to)) : Promise.resolve({ data: [] as { student_id: string | null }[] }),
+    // Who has ever been billed: the plain table is enough (the view sums payments per row).
+    isAdmin ? allRows((from, to) => supabase.from("invoices").select("student_id").eq("center_id", center).order("id").range(from, to)) : Promise.resolve({ data: [] as { student_id: string | null }[] }),
   ]);
 
   const byId = <T extends { id: string | null }>(rows: T[] | null) => new Map((rows ?? []).map((r) => [r.id!, r]));

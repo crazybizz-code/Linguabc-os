@@ -4,6 +4,7 @@ import { GraduationCap } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
 import { Avatar, Badge, Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { academicStats, mean } from "@/lib/academic/stats";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Mentors" };
 
@@ -15,7 +16,7 @@ export default async function MentorsPage() {
   const [{ data: mentors }, stats, backlog] = await Promise.all([
     supabase.from("memberships").select("id, full_name, status, email, phone").eq("center_id", center).eq("role", "mentor").neq("status", "suspended").order("full_name"),
     academicStats(supabase, center),
-    supabase.from("submissions").select("homework_id, homework!inner(group_id)").eq("center_id", center).eq("status", "submitted"),
+    allRows((from, to) => supabase.from("submissions").select("homework_id, homework!inner(group_id)").eq("center_id", center).eq("status", "submitted").order("id").range(from, to)),
   ]);
   const waiting = new Map<string, number>();
   (backlog.data ?? []).forEach((s) => { const g = (s.homework as unknown as { group_id: string }).group_id; waiting.set(g, (waiting.get(g) ?? 0) + 1); });

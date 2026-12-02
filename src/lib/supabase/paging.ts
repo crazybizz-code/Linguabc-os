@@ -3,6 +3,8 @@
  * Pages that can outgrow that use these helpers instead of a single query.
  */
 
+// Must equal the project's PostgREST max_rows (Supabase default 1,000). A page
+// shorter than PAGE is read as the last one, so a lower max_rows would cut data.
 export const PAGE = 1000;
 
 type Result<R> = PromiseLike<{ data: R[] | null; error: { message: string } | null }>;

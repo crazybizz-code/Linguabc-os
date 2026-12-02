@@ -15,16 +15,29 @@ export default async function GroupsPage({ searchParams }: PageProps<"/groups">)
   const { supabase, workspace, isStaff, t } = await getStaffContext();
   const center = workspace.centerId;
 
-  const [groups, courses, branches, mentors, rooms, slots, attendance] = await Promise.all([
+  const [groups, courses, branches, mentors, rooms, slots] = await Promise.all([
     supabase.from("group_overview").select("*").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("courses").select("id, name, code, level, duration_weeks, default_monthly_fee").eq("center_id", center).order("name"),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor").in("status", ["active", "invited"]).order("full_name"),
     supabase.from("rooms").select("id, name").eq("center_id", center),
     supabase.from("group_schedule_slots").select("group_id, weekday, start_time, end_time").eq("center_id", center),
-    // All-time records, paged. TODO: count per group in the database once a migration is due.
-    allRows((from, to) => supabase.from("attendance_records").select("status, lessons!inner(group_id)").eq("center_id", center).order("id").range(from, to)),
   ]);
+  // Attendance per active group, all time, paged. Only the Groups tab shows it.
+  // TODO: count per group in the database with the next migration; this reads every record.
+  const activeIds = (groups.data ?? []).map((g) => g.id!);
+  const attendance = showCourses || !activeIds.length ? [] : (await allRows((from, to) => supabase.from("attendance_records")
+    .select("status, lessons!inner(group_id)").eq("center_id", center).in("lessons.group_id", activeIds)
+    .order("id").range(from, to))).data;
+  const attByGroup = new Map<string, { marked: number; came: number }>();
+  for (const a of attendance) {
+    const gid = a.lessons?.group_id;
+    if (!gid || a.status === "excused") continue;
+    const c = attByGroup.get(gid) ?? { marked: 0, came: 0 };
+    c.marked += 1;
+    if (a.status === "present" || a.status === "late") c.came += 1;
+    attByGroup.set(gid, c);
+  }
 
   const name = <T extends { id: string }>(rows: T[] | null, key: keyof T) => new Map((rows ?? []).map((r) => [r.id, String(r[key])]));
   const courseName = name(courses.data, "name");
@@ -88,9 +101,8 @@ export default async function GroupsPage({ searchParams }: PageProps<"/groups">)
             const gs = (slots.data ?? []).filter((s) => s.group_id === g.id);
             const days = [...new Set(gs.map((s) => s.weekday))].sort().map((d) => t(DAY[d])).join(" / ");
             const time = gs[0] ? `${hhmm(gs[0].start_time)}–${hhmm(gs[0].end_time)}` : null;
-            const att = (attendance.data ?? []).filter((a) => a.lessons?.group_id === g.id);
-            const marked = att.filter((a) => a.status !== "excused");
-            const pct = marked.length ? Math.round((100 * marked.filter((a) => a.status === "present" || a.status === "late").length) / marked.length) : null;
+            const att = attByGroup.get(g.id!);
+            const pct = att?.marked ? Math.round((100 * att.came) / att.marked) : null;
             const full = g.capacity != null && (g.student_count ?? 0) >= g.capacity;
             const tone = pct != null && pct < 85 ? "amber" : "green";
             return (
