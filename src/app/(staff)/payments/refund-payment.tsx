@@ -56,7 +56,7 @@ function Form({ payments, onClose }: { payments: RefundablePayment[]; onClose: (
   }
   return (
     <form action={action} className="space-y-4">
-      <FormError message={state?.error ? t(state.error) : undefined} />
+      <FormError message={state?.error ? t(state.error, state.errorVars) : undefined} />
       <input type="hidden" name="payment_id" value={payment.id} />
       {payments.length > 1 && (
         <div>

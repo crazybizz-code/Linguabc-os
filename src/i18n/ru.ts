@@ -1030,6 +1030,8 @@ export const ru: Record<string, string> = {
   "Choose the payment to refund.": "Выберите оплату для возврата.",
   "Enter the amount to refund.": "Введите сумму возврата.",
   "Write why the money is refunded.": "Укажите причину возврата.",
+  "That's more than can be refunded on this payment ({amount} UZS).": "Это больше, чем можно вернуть по этой оплате ({amount} UZS).",
+  "That's more than can be refunded on this payment.": "Это больше, чем можно вернуть по этой оплате.",
   "Write why this invoice is cancelled.": "Укажите, почему счёт аннулируется.",
   "Refund the payments on this invoice first.": "Сначала оформите возврат оплат по этому счёту.",
   "This invoice is already cancelled.": "Этот счёт уже аннулирован.",

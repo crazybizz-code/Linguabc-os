@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getStaffContext } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 
-export type ActionState = { error?: string; ok?: boolean; link?: string; id?: string } | undefined;
+export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string } | undefined;
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
@@ -283,8 +283,12 @@ export async function refundPayment(_: ActionState, form: FormData): Promise<Act
   if (error) {
     if (/exceeds refundable/i.test(error.message)) {
       const rest = error.message.match(/refundable (-?\d+)/)?.[1];
-      return { error: `That's more than can be refunded on this payment${rest ? ` (${Number(rest).toLocaleString("en-US")} UZS)` : ""}.` };
+      // A fixed key with a placeholder, so t() finds the uz and ru text.
+      return rest
+        ? { error: "That's more than can be refunded on this payment ({amount} UZS).", errorVars: { amount: Number(rest).toLocaleString("en-US") } }
+        : { error: "That's more than can be refunded on this payment." };
     }
+    if (/needs a reason/i.test(error.message)) return { error: "Write why the money is refunded." };
     return { error: friendly(error.message) };
   }
   revalidatePath("/payments");
@@ -302,6 +306,7 @@ export async function voidInvoice(_: ActionState, form: FormData): Promise<Actio
   if (error) {
     if (/refund the payments before voiding/i.test(error.message)) return { error: "Refund the payments on this invoice first." };
     if (/already void/i.test(error.message)) return { error: "This invoice is already cancelled." };
+    if (/needs a reason/i.test(error.message)) return { error: "Write why this invoice is cancelled." };
     return { error: friendly(error.message) };
   }
   revalidatePath("/payments");

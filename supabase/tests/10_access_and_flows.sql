@@ -210,7 +210,7 @@ select receipt_no as rf1 from refund_payment(:'p1', 100000, 'overcharge') \gset
 select tests.assert(:'rf1' = 'RF-000003', 'refund receipt');
 select tests.expect_fail(format($$select * from refund_payment(%L, 400001, 'again')$$, :'p1'), 'exceeds');
 select tests.assert((select balance from invoice_balances where id = :'inv1') = 100000, 'balance after refund');
-select tests.expect_fail(format($$select void_invoice(%L)$$, :'inv1'), 'refund the payments');
+select tests.expect_fail(format($$select void_invoice(%L, 'test')$$, :'inv1'), 'refund the payments');
 :as_superuser
 select tests.expect_fail(format($$update payments set amount = 1 where id = %L$$, :'p1'), 'append-only');
 select tests.expect_fail(format($$delete from payments where id = %L$$, :'p1'), 'append-only');
@@ -1677,10 +1677,10 @@ select tests.assert((select count(*) from activities where student_id = :'rk' an
 :as_admin
 select tests.expect_fail(format($$select void_invoice(%L, 'again')$$, :'rk_inv'), 'already void');
 select tests.expect_fail(format($$select * from record_payment(%L, 1000, 'cash')$$, :'rk_inv'), 'invoice is void');
--- the older one-argument void still works for existing callers
+-- the older one-argument void refuses: a void always needs a reason
 select create_student(:'center_a', 'Void Kid', null, null, null, null, :'g3', 200000, 0, 10::smallint,
                       'Mum Void', '+998 91 777 00 42', 'mother') as vk \gset
-select void_invoice((select id from invoices where student_id = :'vk'));
-select tests.assert((select status from invoices where student_id = :'vk') = 'void', 'one-argument void still works');
+select tests.expect_fail(format($$select void_invoice(%L)$$, (select id from invoices where student_id = :'vk')), 'needs a reason');
+select tests.assert((select status from invoices where student_id = :'vk') = 'open', 'one-argument void changes nothing');
 
 \echo 'ALL TESTS PASSED'

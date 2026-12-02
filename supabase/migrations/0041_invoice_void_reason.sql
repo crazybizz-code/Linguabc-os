@@ -1,9 +1,9 @@
 -- 0041: voiding an invoice records why, who and when.
 --
--- void_invoice(uuid) from 0003 stays as it is (older callers and tests use
--- it). The new two-argument version is what the Payments page calls: it
+-- The new two-argument void_invoice is what the Payments page calls: it
 -- needs a reason, keeps who voided the invoice and when, and adds a line to
--- the student's activity timeline. As before, only an owner or admin can
+-- the student's activity timeline. The one-argument version from 0003 now
+-- refuses, so the database enforces the reason, not only the page. As before, only an owner or admin can
 -- void, and only once every payment on the invoice has been refunded.
 
 alter table public.invoices
@@ -35,3 +35,10 @@ end $$;
 
 revoke execute on function public.void_invoice(uuid, text) from public, anon;
 grant execute on function public.void_invoice(uuid, text) to authenticated;
+
+-- The one-argument void from 0003 would skip the reason, who and when.
+create or replace function public.void_invoice(p_invoice uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  raise exception 'voiding an invoice needs a reason';
+end $$;

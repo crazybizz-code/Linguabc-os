@@ -1030,6 +1030,8 @@ export const uz: Record<string, string> = {
   "Choose the payment to refund.": "Qaytariladigan to'lovni tanlang.",
   "Enter the amount to refund.": "Qaytariladigan summani kiriting.",
   "Write why the money is refunded.": "Pul nima uchun qaytarilayotganini yozing.",
+  "That's more than can be refunded on this payment ({amount} UZS).": "Bu to'lov bo'yicha qaytarish mumkin bo'lgan summadan ko'p ({amount} UZS).",
+  "That's more than can be refunded on this payment.": "Bu to'lov bo'yicha qaytarish mumkin bo'lgan summadan ko'p.",
   "Write why this invoice is cancelled.": "Hisob-faktura nima uchun bekor qilinayotganini yozing.",
   "Refund the payments on this invoice first.": "Avval bu hisob-faktura bo'yicha to'lovlarni qaytaring.",
   "This invoice is already cancelled.": "Bu hisob-faktura allaqachon bekor qilingan.",
