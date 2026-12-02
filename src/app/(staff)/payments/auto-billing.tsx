@@ -21,7 +21,7 @@ export function AutoBilling({ on, canChange }: { on: boolean; canChange: boolean
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
       <span className="inline-flex items-center gap-2 text-[12px] text-[#3B4A42]"
-        title={t("When on, every active student gets this month's invoice automatically early on the 1st. Cancelled invoices are never recreated.")}>
+        title={t("When on, every active student gets the month's invoice automatically early each morning, from the 1st. Switching it on mid-month bills everyone not yet billed the next morning, and families are notified. Cancelled invoices are never recreated.")}>
         <CalendarClock className="h-4 w-4" strokeWidth={1.8} />
         {t("Automatic monthly invoices")}
         <button type="button" role="switch" aria-checked={value} disabled={!canChange || pending} onClick={toggle}

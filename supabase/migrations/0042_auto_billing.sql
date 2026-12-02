@@ -3,13 +3,18 @@
 -- Until now someone had to press "Bill <month>" on the Payments page every
 -- month; if nobody did, no debts existed and no reminders went out. A daily
 -- job now bills every active enrolment for the current month in each centre
--- that has automatic billing on (the default). It runs every day, not only
+-- that has automatic billing on.
+--
+-- On for centres created from now on. Off for centres that exist when this
+-- is applied: switching it on bills and notifies every family at once, so
+-- each owner (or the founder, with them) turns it on deliberately. It runs every day, not only
 -- on the 1st, so a missed run catches up the next morning. Billing goes
 -- through app.issue_invoice, so the amount, discount and due date rules are
 -- the same as the button's, and an invoice that staff voided is never
 -- issued again (one invoice per enrolment and month).
 
-alter table public.centers add column auto_billing boolean not null default true;
+alter table public.centers add column auto_billing boolean not null default false;  -- existing centres: off
+alter table public.centers alter column auto_billing set default true;               -- new centres: on
 
 -- Bills one centre for the month containing today (centre's time zone).
 -- Internal: no role check, called by the daily job only.
@@ -26,6 +31,11 @@ begin
        and start_date < (v_period + interval '1 month')
        and (end_date is null or end_date >= v_period)
   loop
+    -- Lock the enrolment and look again: a transfer or end that committed
+    -- since the list was read must not be billed (that would bill the month
+    -- twice, once here and once on the new enrolment).
+    perform 1 from public.enrollments where id = v_e.id and status = 'active' for update;
+    if not found then continue; end if;
     if app.issue_invoice(v_e.id, v_period) is not null then v_count := v_count + 1; end if;
   end loop;
   return v_count;
@@ -37,7 +47,12 @@ returns int language plpgsql security definer set search_path = '' as $$
 declare v_c record; v_total int := 0;
 begin
   for v_c in select id from public.centers where auto_billing loop
-    v_total := v_total + app.auto_bill_center(v_c.id);
+    -- One centre's error is logged and the others are still billed.
+    begin
+      v_total := v_total + app.auto_bill_center(v_c.id);
+    exception when others then
+      raise warning 'run_auto_billing: centre % failed: %', v_c.id, sqlerrm;
+    end;
   end loop;
   return v_total;
 end $$;

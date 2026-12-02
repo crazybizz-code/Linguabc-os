@@ -1643,6 +1643,7 @@ select date_trunc('month', app.local_today())::date as ab_period \gset
 delete from invoices where student_id in (:'ab1', :'ab2', :'ab3', :'ab4');
 update enrollments set status = 'paused' where student_id = :'ab3';
 update enrollments set start_date = (:'ab_period'::date + interval '1 month')::date where student_id = :'ab4';
+select tests.assert((select auto_billing from centers where id = :'center_a'), 'new centres have automatic billing on');
 -- only the daily job may run it
 :as_admin
 select tests.expect_fail('select app.run_auto_billing()', 'permission denied');
@@ -1677,6 +1678,14 @@ select set_auto_billing(:'center_a', true);
 :as_superuser
 select app.run_auto_billing();
 select tests.assert((select count(*) from invoices where student_id = :'ab1' and period = :'ab_period') = 1, 'switched back on: billed');
+-- a dropped enrolment is not billed (the job locks and re-reads each one)
+:as_superuser
+delete from invoices where student_id = :'ab1';
+update enrollments set status = 'dropped' where student_id = :'ab1';
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab1' and period = :'ab_period') = 0, 'dropped enrolment not billed');
+update enrollments set status = 'active' where student_id = :'ab1';
+select app.run_auto_billing();
 -- the button still works the same way
 :as_admin
 select tests.assert(generate_invoices(:'center_a', :'ab_period') = 0, 'button finds everyone already billed');

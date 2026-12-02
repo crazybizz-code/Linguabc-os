@@ -1011,6 +1011,6 @@ export const ru: Record<string, string> = {
   "Rejected after listening.": "Отклонено после прослушивания.",
   "The recording failed.": "Запись не удалась.",
   "Automatic monthly invoices": "Ежемесячные счета автоматически",
-  "When on, every active student gets this month's invoice automatically early on the 1st. Cancelled invoices are never recreated.": "Когда включено, каждому активному ученику 1-го числа рано утром автоматически выставляется счёт за месяц. Аннулированные счета не создаются повторно.",
+  "When on, every active student gets the month's invoice automatically early each morning, from the 1st. Switching it on mid-month bills everyone not yet billed the next morning, and families are notified. Cancelled invoices are never recreated.": "Когда включено, каждому активному ученику счёт за месяц выставляется автоматически рано утром, начиная с 1-го числа. Если включить в середине месяца, всем, кому ещё не выставлен счёт, он придёт на следующее утро, и семьи получат уведомление. Аннулированные счета не создаются повторно.",
   "Off": "Выключен",
 };
