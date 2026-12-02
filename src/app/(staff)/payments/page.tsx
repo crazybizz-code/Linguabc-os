@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/current";
 import { monthStartISO } from "@/lib/dates";
+import { fetchAllPages, inChunks } from "@/lib/supabase/paging";
 import { Card, PageHeader, cn } from "@/components/ui/primitives";
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
 import { RunBilling } from "./run-billing";
@@ -26,25 +27,43 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const period = typeof month === "string" && /^\d{4}-\d{2}-01$/.test(month) ? month : current;
   const center = workspace.centerId;
 
-  const [inv, students, enrollments, groups, guardians, payments, reminded] = await Promise.all([
-    supabase.from("invoice_balances").select("*").eq("center_id", center).eq("period", period),
-    supabase.from("students").select("id, full_name").eq("center_id", center),
-    supabase.from("enrollments").select("id, group_id").eq("center_id", center),
-    supabase.from("groups").select("id, name").eq("center_id", center),
-    supabase.from("guardians").select("student_id, full_name, is_primary").eq("center_id", center),
-    supabase.from("payments").select("id, invoice_id, kind, amount, paid_at").eq("center_id", center).order("paid_at", { ascending: false }),
-    supabase.from("invoices").select("id, last_reminded_at").eq("center_id", center).eq("period", period),
-  ]);
-  const remindedAt = new Map((reminded.data ?? []).map((i) => [i.id, i.last_reminded_at]));
-  const studentName = new Map((students.data ?? []).map((s) => [s.id, s.full_name]));
-  const enrollGroup = new Map((enrollments.data ?? []).map((e) => [e.id, e.group_id]));
-  const groupName = new Map((groups.data ?? []).map((g) => [g.id, g.name]));
-  const parent = new Map<string, string>();
-  (guardians.data ?? []).sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).forEach((g) => !parent.has(g.student_id) && parent.set(g.student_id, g.full_name));
-  const lastPay = new Map<string, { id: string; date: string }>();
-  (payments.data ?? []).forEach((p) => p.kind === "payment" && p.invoice_id && !lastPay.has(p.invoice_id) && lastPay.set(p.invoice_id, { id: p.id, date: p.paid_at.slice(0, 10) }));
+  const nextMonth = shift(period, 1);
 
-  const rows: InvoiceRow[] = (inv.data ?? [])
+  // Every query is paged or chunked: PostgREST stops at 1,000 rows, and a centre's
+  // payment history passes that within a few months.
+  const [inv, monthPayments] = await Promise.all([
+    fetchAllPages((from, to) => supabase.from("invoice_balances").select("*")
+      .eq("center_id", center).eq("period", period).order("id").range(from, to)),
+    // Money in during this month, whatever invoice it was for (dates in UTC, as before).
+    fetchAllPages((from, to) => supabase.from("payments").select("kind, amount")
+      .eq("center_id", center).gte("paid_at", `${period}T00:00:00Z`).lt("paid_at", `${nextMonth}T00:00:00Z`)
+      .order("id").range(from, to)),
+  ]);
+  const invoiceIds = inv.map((i) => i.id!);
+  const studentIds = inv.map((i) => i.student_id!);
+  const [students, enrollments, groups, guardians, payments, reminded] = await Promise.all([
+    inChunks(studentIds, (ids) => supabase.from("students").select("id, full_name").in("id", ids)),
+    inChunks(inv.map((i) => i.enrollment_id!).filter(Boolean), (ids) => supabase.from("enrollments").select("id, group_id").in("id", ids)),
+    fetchAllPages((from, to) => supabase.from("groups").select("id, name").eq("center_id", center).order("id").range(from, to)),
+    inChunks(studentIds, (ids) => supabase.from("guardians").select("student_id, full_name, is_primary").in("student_id", ids)),
+    // Payments on this month's invoices. An invoice rarely has more than a few
+    // payments, so 50 invoices per chunk stays well under 1,000 rows.
+    inChunks(invoiceIds, (ids) => supabase.from("payments").select("id, invoice_id, kind, amount, paid_at")
+      .in("invoice_id", ids), 50),
+    inChunks(invoiceIds, (ids) => supabase.from("invoices").select("id, last_reminded_at").in("id", ids)),
+  ]);
+  const remindedAt = new Map(reminded.map((i) => [i.id, i.last_reminded_at]));
+  const studentName = new Map(students.map((s) => [s.id, s.full_name]));
+  const enrollGroup = new Map(enrollments.map((e) => [e.id, e.group_id]));
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const parent = new Map<string, string>();
+  guardians.sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).forEach((g) => !parent.has(g.student_id) && parent.set(g.student_id, g.full_name));
+  // Chunks come back one after another, so sort again before taking the newest payment.
+  payments.sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+  const lastPay = new Map<string, { id: string; date: string }>();
+  payments.forEach((p) => p.kind === "payment" && p.invoice_id && !lastPay.has(p.invoice_id) && lastPay.set(p.invoice_id, { id: p.id, date: p.paid_at.slice(0, 10) }));
+
+  const rows: InvoiceRow[] = inv
     .map((i) => ({
       id: i.id!,
       studentId: i.student_id!,
@@ -61,8 +80,6 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
     }))
     .sort((a, b) => a.student.localeCompare(b.student));
 
-  const nextMonth = shift(period, 1);
-  const monthPayments = (payments.data ?? []).filter((p) => p.paid_at.slice(0, 10) >= period && p.paid_at.slice(0, 10) < nextMonth);
   const collected = monthPayments.reduce((a, p) => a + (p.kind === "payment" ? Number(p.amount) : -Number(p.amount)), 0);
   const sumBy = (s: string[]) => rows.filter((r) => s.includes(r.status)).reduce((a, r) => a + r.balance, 0);
   const countBy = (s: string[]) => rows.filter((r) => s.includes(r.status)).length;
