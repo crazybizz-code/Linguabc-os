@@ -8,6 +8,7 @@ import { buttonPrimary, buttonSecondary, formatUZS, inputClass } from "@/compone
 import { FormError } from "@/components/workspace/form-dialog";
 import { enrollExisting } from "../../actions";
 import { useT } from "@/i18n/client";
+import { monthlyAmount, parseDiscount, parseFee } from "@/lib/fees";
 import type { GroupOption } from "../add-student";
 
 /** Owner or admin: add this student (often a lead) to a group. The first invoice is created at once. */
@@ -36,8 +37,11 @@ function Form({ studentId, groups, today, onClose }: { studentId: string; groups
   const [sent, setSent] = useState<{ name: string; amount: number }>();
   const t = useT();
   const group = groups.find((g) => g.id === groupId);
-  const base = Number(fee.replace(/\D/g, "")) || group?.fee || 0;
-  const monthly = Math.round((base * (100 - (Number(discount) || 0))) / 100);
+  // Same parsing as the server: an empty fee means the course fee, "0" means free.
+  const parsedFee = parseFee(fee);
+  const parsedDiscount = parseDiscount(discount);
+  const valid = parsedFee !== "invalid" && parsedDiscount !== "invalid";
+  const monthly = valid ? monthlyAmount(parsedFee ?? group?.fee ?? 0, parsedDiscount) : null;
 
   if (state?.ok && sent) {
     return (
@@ -52,7 +56,7 @@ function Form({ studentId, groups, today, onClose }: { studentId: string; groups
     return <p className="rounded-[10px] bg-[#FBEEDC] px-3 py-2.5 text-[12.5px] text-[#9A5B1E]">{t("There is no active group this student can join. Create a group first.")}</p>;
   }
   return (
-    <form action={action} onSubmit={() => group && setSent({ name: group.name, amount: monthly })} className="space-y-4">
+    <form action={action} onSubmit={() => group && monthly != null && setSent({ name: group.name, amount: monthly })} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="student_id" value={studentId} />
       <FieldLabel label={t("Group")}>
@@ -70,7 +74,7 @@ function Form({ studentId, groups, today, onClose }: { studentId: string; groups
           <input name="monthly_fee" inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} placeholder={group ? group.fee.toLocaleString("en-US") : "0"} disabled={!group} className={inputClass} />
         </FieldLabel>
         <FieldLabel label={t("Discount %")}>
-          <input name="discount_percent" type="number" min={0} max={100} value={discount} onChange={(e) => setDiscount(e.target.value)} disabled={!group} className={inputClass} />
+          <input name="discount_percent" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} disabled={!group} className={inputClass} />
         </FieldLabel>
         <FieldLabel label={t("Due day")} hint={t("Day of month")}>
           <input name="due_day" type="number" min={1} max={28} defaultValue={5} disabled={!group} className={inputClass} />
@@ -79,7 +83,7 @@ function Form({ studentId, groups, today, onClose }: { studentId: string; groups
       <FieldLabel label={t("Start date")}>
         <input name="start_date" type="date" defaultValue={today} disabled={!group} className={inputClass} />
       </FieldLabel>
-      {group && <p className="text-[12.5px] text-[#3B4A42]">{t("Monthly invoice:")} <span className="font-semibold">{formatUZS(monthly)}</span></p>}
+      {group && <p className="text-[12.5px] text-[#3B4A42]">{t("Monthly invoice:")} <span className="font-semibold">{monthly != null ? formatUZS(monthly) : "—"}</span></p>}
       <div className="flex justify-end gap-2 border-t border-border/60 pt-4">
         <button type="button" onClick={onClose} className="h-10 rounded-[11px] px-4 text-[13px] text-[#3B4A42] hover:bg-[#EFE6DF]">{t("Cancel")}</button>
         <Save disabled={!group} />

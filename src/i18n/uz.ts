@@ -1015,6 +1015,9 @@ export const uz: Record<string, string> = {
   "There is no active group this student can join. Create a group first.": "Bu o'quvchi qo'shila oladigan faol guruh yo'q. Avval guruh yarating.",
   "Choose a group.": "Guruhni tanlang.",
   "Discount must be between 0 and 100.": "Chegirma 0 dan 100 gacha bo'lishi kerak.",
+  "Enter the monthly fee as a whole number of UZS.": "Oylik to'lovni butun son bilan, so'mda kiriting.",
+  "Due day must be between 1 and 28.": "To'lov kuni 1 dan 28 gacha bo'lishi kerak.",
+  "Choose a start date.": "Boshlanish sanasini tanlang.",
   "This student is already in that group.": "Bu o'quvchi allaqachon shu guruhda.",
   "That group is archived.": "Bu guruh arxivlangan.",
 };

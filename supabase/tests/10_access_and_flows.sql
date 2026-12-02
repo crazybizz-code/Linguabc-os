@@ -1645,5 +1645,19 @@ select tests.expect_fail(format($$select enroll_student(%L, %L)$$, :'lead43', :'
 insert into students (center_id, full_name) values (:'center_b', 'Other Centre Kid') returning id as kid_b \gset
 :as_admin
 select tests.expect_fail(format($$select enroll_student(%L, %L)$$, :'kid_b', :'g3'), 'foreign key');
+-- a student who left (or paused, or graduated) is active again when added back (0043)
+select create_student(:'center_a', 'Came Back', '+998 90 555 00 44') as back43 \gset
+:as_superuser
+update students set status = 'left' where id = :'back43';
+:as_admin
+select enroll_student(:'back43', :'g3', 0, 0, 5::smallint, app.local_today()) as eback43 \gset
+select tests.assert((select status from students where id = :'back43') = 'active', 'returning student becomes active');
+select tests.assert((select amount from invoices where enrollment_id = :'eback43') = 0, 'a fee of 0 stays 0 (scholarship)');
+:as_superuser
+update students set status = 'paused' where id = :'back43';
+update enrollments set status = 'dropped' where id = :'eback43';
+:as_admin
+select enroll_student(:'back43', :'g3') as eback43b \gset
+select tests.assert((select status from students where id = :'back43') = 'active', 'paused student becomes active');
 
 \echo 'ALL TESTS PASSED'
