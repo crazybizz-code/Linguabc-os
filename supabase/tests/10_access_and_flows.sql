@@ -1708,7 +1708,7 @@ select tests.assert((select count(*) from invoices where student_id = :'ab4') = 
 select tests.assert(app.run_auto_billing() = 0, 'second run the same month creates nothing');
 -- a voided invoice is never issued again
 :as_admin
-select void_invoice((select id from invoices where student_id = :'ab2' and period = :'ab_period'));
+select void_invoice((select id from invoices where student_id = :'ab2' and period = :'ab_period'), 'test: left before the month');
 :as_superuser
 select app.run_auto_billing();
 select tests.assert((select count(*) from invoices where student_id = :'ab2' and period = :'ab_period' and status = 'void') = 1
