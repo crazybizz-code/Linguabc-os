@@ -1,5 +1,6 @@
 "use server";
 
+import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getStaffContext } from "@/lib/auth/current";
@@ -312,6 +313,38 @@ export async function voidInvoice(_: ActionState, form: FormData): Promise<Actio
   revalidatePath("/payments");
   revalidatePath("/students", "layout");
   revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** Owner or admin: put an existing student or lead into a group; issues the first invoice. */
+export async function enrollExisting(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const groupId = str(form.get("group_id"));
+  if (!groupId) return { error: "Choose a group." };
+  const fee = parseFee(str(form.get("monthly_fee")));
+  if (fee === "invalid") return { error: "Enter the monthly fee as a whole number of UZS." };
+  const discount = parseDiscount(str(form.get("discount_percent")));
+  if (discount === "invalid") return { error: "Discount must be between 0 and 100." };
+  const due = parseDueDay(str(form.get("due_day")));
+  if (due === "invalid") return { error: "Due day must be between 1 and 28." };
+  const start = str(form.get("start_date"));
+  if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) return { error: "Choose a start date." };
+  const { error } = await supabase.rpc("enroll_student", {
+    p_student: str(form.get("student_id")),
+    p_group: groupId,
+    p_monthly_fee: fee ?? undefined,
+    p_discount_percent: discount,
+    p_due_day: due,
+    p_start_date: start || undefined,
+  });
+  if (error) {
+    if (/already enrolled/i.test(error.message)) return { error: "This student is already in that group." };
+    if (/group is archived/i.test(error.message)) return { error: "That group is archived." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/students", "layout");
+  revalidatePath("/groups", "layout");
+  revalidatePath("/payments");
   return { ok: true };
 }
 
