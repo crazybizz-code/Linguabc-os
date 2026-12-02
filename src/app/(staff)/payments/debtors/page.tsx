@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/current";
-import { todayISO } from "@/lib/dates";
+import { localDateISO, todayISO } from "@/lib/dates";
 import { Card, PageHeader, buttonSecondary } from "@/components/ui/primitives";
 import { DebtorsTable, type DebtorRow } from "./debtors-table";
 
@@ -55,7 +55,7 @@ export default async function DebtorsPage() {
   guardians.sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
     .forEach((g) => !parent.has(g.student_id) && parent.set(g.student_id, { name: g.full_name, phone: g.phone }));
   const lastPay = new Map<string, string>();
-  payments.forEach((p) => !lastPay.has(p.student_id) && lastPay.set(p.student_id, p.paid_at.slice(0, 10)));
+  payments.forEach((p) => !lastPay.has(p.student_id) && lastPay.set(p.student_id, localDateISO(p.paid_at)));
   const remindedAt = new Map(reminded.map((i) => [i.id, i.last_reminded_at]));
 
   const days = (d: string) => Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86400000);
