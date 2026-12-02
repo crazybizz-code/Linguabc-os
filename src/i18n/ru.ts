@@ -1058,4 +1058,7 @@ export const ru: Record<string, string> = {
   "Refund the payments on this invoice first.": "Сначала оформите возврат оплат по этому счёту.",
   "This invoice is already cancelled.": "Этот счёт уже аннулирован.",
   "Void invoice": "Аннулировать",
+  "Automatic monthly invoices": "Ежемесячные счета автоматически",
+  "When on, every active student gets the month's invoice automatically early each morning, from the 1st. Switching it on mid-month bills everyone not yet billed the next morning, and families are notified. Cancelled invoices are never recreated.": "Когда включено, каждому активному ученику счёт за месяц выставляется автоматически рано утром, начиная с 1-го числа. Если включить в середине месяца, всем, кому ещё не выставлен счёт, он придёт на следующее утро, и семьи получат уведомление. Аннулированные счета не создаются повторно.",
+  "Off": "Выключен",
 };

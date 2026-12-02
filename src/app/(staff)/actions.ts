@@ -324,6 +324,15 @@ export async function runMonthlyInvoices(_: ActionState, form: FormData): Promis
   return { ok: true, link: String(data ?? 0) };
 }
 
+/** Owner only: automatic monthly invoices on or off for the centre. */
+export async function setAutoBilling(on: boolean): Promise<{ error?: string }> {
+  const { supabase, workspace } = await getStaffContext();
+  const { error } = await supabase.rpc("set_auto_billing", { p_center: workspace.centerId, p_on: on });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/payments");
+  return {};
+}
+
 // ---------------------------------------------------------------- language
 export async function setLocale(locale: string) {
   const { supabase, userId, workspace } = await getStaffContext();

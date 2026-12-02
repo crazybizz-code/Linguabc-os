@@ -7,6 +7,7 @@ import { Card, PageHeader, buttonSecondary, cn } from "@/components/ui/primitive
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
 import type { RefundablePayment } from "./refund-payment";
 import { RunBilling } from "./run-billing";
+import { AutoBilling } from "./auto-billing";
 import { intlLocale } from "@/i18n";
 
 export const metadata = { title: "Payments" };
@@ -29,6 +30,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const center = workspace.centerId;
 
   const nextMonth = shift(period, 1);
+  const centerRow = await supabase.from("centers").select("auto_billing").eq("id", center).maybeSingle();
 
   // Every query is paged or chunked: PostgREST stops at 1,000 rows, and a centre's
   // payment history passes that within a few months.
@@ -115,7 +117,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         eyebrow={t("Administrative operations")}
         title={t("Payments")}
         description={t("Student tuition — who has paid, who hasn't, and what to do about it. Families get an in-app reminder 3 days before a fee is due and weekly while it is overdue.")}
-        actions={<div className="flex flex-wrap gap-2"><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
+        actions={<div className="flex flex-wrap items-center justify-end gap-3"><AutoBilling on={centerRow.data?.auto_billing ?? false} canChange={workspace.role === "owner"} /><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
       />
       <Card className="grid grid-cols-2 divide-border/60 xl:grid-cols-4 xl:divide-x">
         {kpis.map((k) => (

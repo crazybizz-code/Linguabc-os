@@ -1058,4 +1058,7 @@ export const uz: Record<string, string> = {
   "Refund the payments on this invoice first.": "Avval bu hisob-faktura bo'yicha to'lovlarni qaytaring.",
   "This invoice is already cancelled.": "Bu hisob-faktura allaqachon bekor qilingan.",
   "Void invoice": "Bekor qilish",
+  "Automatic monthly invoices": "Oylik hisob-fakturalar avtomatik",
+  "When on, every active student gets the month's invoice automatically early each morning, from the 1st. Switching it on mid-month bills everyone not yet billed the next morning, and families are notified. Cancelled invoices are never recreated.": "Yoqilganda har bir faol o'quvchiga oyning 1-sanasidan boshlab har kuni erta tongda shu oy uchun hisob-faktura avtomatik yaratiladi. Oy o'rtasida yoqilsa, hali hisob-faktura olmaganlarning hammasiga ertasi tongda yaratiladi va oilalarga xabar boradi. Bekor qilingan hisob-fakturalar qayta yaratilmaydi.",
+  "Off": "O'chirilgan",
 };
