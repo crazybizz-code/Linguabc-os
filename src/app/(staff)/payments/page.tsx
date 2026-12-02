@@ -5,6 +5,7 @@ import { localDateISO, monthStartISO } from "@/lib/dates";
 import { fetchAllPages, inChunks } from "@/lib/supabase/paging";
 import { Card, PageHeader, buttonSecondary, cn } from "@/components/ui/primitives";
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
+import type { RefundablePayment } from "./refund-payment";
 import { RunBilling } from "./run-billing";
 import { intlLocale } from "@/i18n";
 
@@ -49,9 +50,9 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
     inChunks(studentIds, (ids) => supabase.from("guardians").select("student_id, full_name, is_primary").in("student_id", ids)),
     // Payments on this month's invoices. An invoice rarely has more than a few
     // payments, so 50 invoices per chunk stays well under 1,000 rows.
-    inChunks(invoiceIds, (ids) => supabase.from("payments").select("id, invoice_id, kind, amount, paid_at")
+    inChunks(invoiceIds, (ids) => supabase.from("payments").select("id, invoice_id, kind, amount, paid_at, receipt_no, refund_of")
       .in("invoice_id", ids), 50),
-    inChunks(invoiceIds, (ids) => supabase.from("invoices").select("id, last_reminded_at").in("id", ids)),
+    inChunks(invoiceIds, (ids) => supabase.from("invoices").select("id, last_reminded_at, void_reason").in("id", ids)),
   ]);
   const remindedAt = new Map(reminded.map((i) => [i.id, i.last_reminded_at]));
   const studentName = new Map(students.map((s) => [s.id, s.full_name]));
@@ -61,6 +62,20 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   guardians.sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).forEach((g) => !parent.has(g.student_id) && parent.set(g.student_id, g.full_name));
   // Chunks come back one after another, so sort again before taking the newest payment.
   payments.sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+  const voidReason = new Map(reminded.map((i) => [i.id, i.void_reason]));
+  // What is still refundable on each payment, grouped by invoice (newest payment first).
+  // Refunds carry the original payment's invoice_id, so they are in this list too.
+  const refunded = new Map<string, number>();
+  payments.forEach((p) => p.kind === "refund" && p.refund_of && refunded.set(p.refund_of, (refunded.get(p.refund_of) ?? 0) + Number(p.amount)));
+  const refundable = new Map<string, RefundablePayment[]>();
+  payments.forEach((p) => {
+    if (p.kind !== "payment" || !p.invoice_id) return;
+    const left = Number(p.amount) - (refunded.get(p.id) ?? 0);
+    if (left <= 0) return;
+    const list = refundable.get(p.invoice_id) ?? [];
+    list.push({ id: p.id, receiptNo: p.receipt_no, date: localDateISO(p.paid_at), refundable: left });
+    refundable.set(p.invoice_id, list);
+  });
   const lastPay = new Map<string, { id: string; date: string }>();
   payments.forEach((p) => p.kind === "payment" && p.invoice_id && !lastPay.has(p.invoice_id) && lastPay.set(p.invoice_id, { id: p.id, date: localDateISO(p.paid_at) }));
 
@@ -78,6 +93,8 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       lastPaymentId: lastPay.get(i.id!)?.id ?? null,
       parent: parent.get(i.student_id!) ?? "—",
       remindedAt: remindedAt.get(i.id!) ?? null,
+      voidReason: voidReason.get(i.id!) ?? null,
+      refundable: refundable.get(i.id!) ?? [],
     }))
     .sort((a, b) => a.student.localeCompare(b.student));
 
@@ -118,7 +135,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           <Link href={`/payments?month=${nextMonth}`} className="rounded-[8px] border border-border/80 px-2.5 py-1 hover:bg-white">→</Link>
           {period !== current && <Link href="/payments" className="ml-2 text-[#12392B] hover:underline">{t("This month")}</Link>}
         </div>
-        <PaymentsTable rows={rows} periodLabel={label(period)} />
+        <PaymentsTable rows={rows} periodLabel={label(period)} isOwner={workspace.role === "owner"} />
       </Card>
     </div>
   );

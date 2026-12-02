@@ -210,7 +210,7 @@ select receipt_no as rf1 from refund_payment(:'p1', 100000, 'overcharge') \gset
 select tests.assert(:'rf1' = 'RF-000003', 'refund receipt');
 select tests.expect_fail(format($$select * from refund_payment(%L, 400001, 'again')$$, :'p1'), 'exceeds');
 select tests.assert((select balance from invoice_balances where id = :'inv1') = 100000, 'balance after refund');
-select tests.expect_fail(format($$select void_invoice(%L)$$, :'inv1'), 'refund the payments');
+select tests.expect_fail(format($$select void_invoice(%L, 'test')$$, :'inv1'), 'refund the payments');
 :as_superuser
 select tests.expect_fail(format($$update payments set amount = 1 where id = %L$$, :'p1'), 'append-only');
 select tests.expect_fail(format($$delete from payments where id = %L$$, :'p1'), 'append-only');
@@ -1630,5 +1630,57 @@ select * from record_payment(:'inv_tg', 1000, 'cash');
 select tests.assert((select count(*) from payments where student_id = :'st1') = :pay_before + 1, 'payment saved although Telegram queuing failed');
 :as_superuser
 alter table telegram_outbox drop constraint tg_test_break;
+
+\echo '41. refunds and voiding an invoice with a reason'
+:as_admin
+select create_student(:'center_a', 'Refund Kid', null, null, null, null, :'g3', 300000, 0, 10::smallint,
+                      'Dad Refund', '+998 91 777 00 41', 'father') as rk \gset
+select id as rk_inv from invoices where student_id = :'rk' \gset
+select payment_id as rk_p1 from record_payment(:'rk_inv', 100000, 'cash') \gset
+select payment_id as rk_p2 from record_payment(:'rk_inv', 50000, 'card') \gset
+-- refunds: owner only, with a reason, never more than was paid
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, 'typo')$$, :'rk_p1'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, 'typo')$$, :'rk_p1'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, 'typo')$$, :'rk_p1'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, '  ')$$, :'rk_p1'), 'needs a reason');
+select tests.expect_fail(format($$select * from refund_payment(%L, 100001, 'too much')$$, :'rk_p1'), 'exceeds refundable');
+select receipt_no as rk_rf from refund_payment(:'rk_p1', 40000, 'typed 100,000 instead of 60,000') \gset
+select tests.assert(:'rk_rf' like 'RF-%', 'refund gets its own receipt number');
+select tests.assert((select balance from invoice_balances where id = :'rk_inv') = 190000, 'refund reopens the balance');
+select tests.assert((select payment_status from invoice_balances where id = :'rk_inv') = 'partial', 'still partly paid');
+select * from refund_payment(:'rk_p1', 60000, 'rest of the first payment');
+select tests.expect_fail(format($$select * from refund_payment(%L, 1, 'once more')$$, :'rk_p1'), 'exceeds refundable');
+update payments set amount = 1 where id = :'rk_p1';
+:as_superuser
+select tests.expect_fail(format($$update payments set amount = 1 where id = %L$$, :'rk_p1'), 'append-only');
+select tests.assert((select amount from payments where id = :'rk_p1') = 100000, 'payments are never edited');
+:as_ownerA
+-- voiding: owner or admin, a reason, and only once nothing is left paid
+select tests.expect_fail(format($$select void_invoice(%L, 'left')$$, :'rk_inv'), 'refund the payments before voiding');
+select * from refund_payment(:'rk_p2', 50000, 'student left');
+:as_mentor
+select tests.expect_fail(format($$select void_invoice(%L, 'left')$$, :'rk_inv'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select void_invoice(%L, 'left')$$, :'rk_inv'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select void_invoice(%L, '   ')$$, :'rk_inv'), 'needs a reason');
+select void_invoice(:'rk_inv', '  Student left before the month started  ');
+:as_superuser
+select tests.assert((select status = 'void' and void_reason = 'Student left before the month started'
+                            and voided_at is not null and voided_by = :'m_admin'::uuid
+                       from invoices where id = :'rk_inv'), 'void keeps reason, time and who');
+select tests.assert((select payment_status from invoice_balances where id = :'rk_inv') = 'void', 'balance view shows void');
+select tests.assert((select count(*) from activities where student_id = :'rk' and title = 'Invoice voided') = 1, 'void on the timeline');
+:as_admin
+select tests.expect_fail(format($$select void_invoice(%L, 'again')$$, :'rk_inv'), 'already void');
+select tests.expect_fail(format($$select * from record_payment(%L, 1000, 'cash')$$, :'rk_inv'), 'invoice is void');
+-- the older one-argument void refuses: a void always needs a reason
+select create_student(:'center_a', 'Void Kid', null, null, null, null, :'g3', 200000, 0, 10::smallint,
+                      'Mum Void', '+998 91 777 00 42', 'mother') as vk \gset
+select tests.expect_fail(format($$select void_invoice(%L)$$, (select id from invoices where student_id = :'vk')), 'needs a reason');
+select tests.assert((select status from invoices where student_id = :'vk') = 'open', 'one-argument void changes nothing');
 
 \echo 'ALL TESTS PASSED'

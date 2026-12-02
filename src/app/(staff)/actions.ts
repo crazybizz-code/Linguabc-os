@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getStaffContext } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 
-export type ActionState = { error?: string; ok?: boolean; link?: string; id?: string } | undefined;
+export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string } | undefined;
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
@@ -265,6 +265,54 @@ export async function recordPayment(_: ActionState, form: FormData): Promise<Act
   revalidatePath("/students", "layout");
   revalidatePath("/dashboard");
   return { ok: true, id: data?.[0]?.payment_id, link: data?.[0]?.receipt_no };
+}
+
+/** Owner only: money back on one payment. A new ledger row, never an edit. */
+export async function refundPayment(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const amount = money(form.get("amount"));
+  const reason = str(form.get("reason"));
+  if (!str(form.get("payment_id"))) return { error: "Choose the payment to refund." };
+  if (!amount || amount <= 0) return { error: "Enter the amount to refund." };
+  if (reason.length < 3) return { error: "Write why the money is refunded." };
+  const { data, error } = await supabase.rpc("refund_payment", {
+    p_payment: str(form.get("payment_id")),
+    p_amount: amount,
+    p_reason: reason,
+  });
+  if (error) {
+    if (/exceeds refundable/i.test(error.message)) {
+      const rest = error.message.match(/refundable (-?\d+)/)?.[1];
+      // A fixed key with a placeholder, so t() finds the uz and ru text.
+      return rest
+        ? { error: "That's more than can be refunded on this payment ({amount} UZS).", errorVars: { amount: Number(rest).toLocaleString("en-US") } }
+        : { error: "That's more than can be refunded on this payment." };
+    }
+    if (/needs a reason/i.test(error.message)) return { error: "Write why the money is refunded." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/payments");
+  revalidatePath("/students", "layout");
+  revalidatePath("/dashboard");
+  return { ok: true, id: data?.[0]?.payment_id, link: data?.[0]?.receipt_no };
+}
+
+/** Owner or admin: cancel an invoice that should not exist. Needs a reason. */
+export async function voidInvoice(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const reason = str(form.get("reason"));
+  if (reason.length < 3) return { error: "Write why this invoice is cancelled." };
+  const { error } = await supabase.rpc("void_invoice", { p_invoice: str(form.get("invoice_id")), p_reason: reason });
+  if (error) {
+    if (/refund the payments before voiding/i.test(error.message)) return { error: "Refund the payments on this invoice first." };
+    if (/already void/i.test(error.message)) return { error: "This invoice is already cancelled." };
+    if (/needs a reason/i.test(error.message)) return { error: "Write why this invoice is cancelled." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/payments");
+  revalidatePath("/students", "layout");
+  revalidatePath("/dashboard");
+  return { ok: true };
 }
 
 export async function runMonthlyInvoices(_: ActionState, form: FormData): Promise<ActionState> {

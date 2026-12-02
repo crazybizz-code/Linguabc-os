@@ -6,6 +6,8 @@ import { Wallet } from "lucide-react";
 import { Avatar, Badge, EmptyState, formatUZS, type Tone } from "@/components/ui/primitives";
 import { RecordPayment } from "./record-payment";
 import { RemindButton } from "./remind-button";
+import { RefundPayment, type RefundablePayment } from "./refund-payment";
+import { VoidInvoice } from "./void-invoice";
 import { useT } from "@/i18n/client";
 
 export type InvoiceRow = {
@@ -21,12 +23,14 @@ export type InvoiceRow = {
   lastPaymentId: string | null;
   parent: string;
   remindedAt: string | null;
+  voidReason: string | null;
+  refundable: RefundablePayment[];
 };
 
 const TONE: Record<string, Tone> = { paid: "green", partial: "amber", pending: "amber", overdue: "red", void: "neutral" };
 const filterClass = "h-9 rounded-[10px] border border-border/80 bg-[#FCF8F4] pl-3 pr-8 text-[12.5px] text-[#17211D] focus:outline-none";
 
-export function PaymentsTable({ rows, periodLabel }: { rows: InvoiceRow[]; periodLabel: string }) {
+export function PaymentsTable({ rows, periodLabel, isOwner }: { rows: InvoiceRow[]; periodLabel: string; isOwner: boolean }) {
   const t = useT();
   const [group, setGroup] = useState("");
   const [status, setStatus] = useState("");
@@ -45,7 +49,7 @@ export function PaymentsTable({ rows, periodLabel }: { rows: InvoiceRow[]; perio
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} className={filterClass}>
           <option value="">{t("{label}: All", { label: t("Status") })}</option>
-          {["paid", "partial", "pending", "overdue"].map((s) => <option key={s} value={s}>{t(s[0].toUpperCase() + s.slice(1))}</option>)}
+          {["paid", "partial", "pending", "overdue", "void"].map((s) => <option key={s} value={s}>{t(s[0].toUpperCase() + s.slice(1))}</option>)}
         </select>
         <span className="ml-auto text-[12px] text-muted-foreground">{t("{n} records", { n: filtered.length })}</span>
       </div>
@@ -70,17 +74,22 @@ export function PaymentsTable({ rows, periodLabel }: { rows: InvoiceRow[]; perio
                 <td className="px-4 py-3 text-[#3B4A42]">{r.group}</td>
                 <td className="px-4 py-3">{formatUZS(r.amount)}</td>
                 <td className="px-4 py-3 text-[#3B4A42]">{r.dueDate}</td>
-                <td className="px-4 py-3"><Badge tone={TONE[r.status]}>{t(r.status[0].toUpperCase() + r.status.slice(1))}</Badge></td>
-                <td className="px-4 py-3">{r.balance > 0 ? formatUZS(r.balance) : "—"}</td>
+                <td className="px-4 py-3">
+                  <Badge tone={TONE[r.status]}>{t(r.status[0].toUpperCase() + r.status.slice(1))}</Badge>
+                  {r.status === "void" && r.voidReason && <p className="mt-1 max-w-[180px] text-[11px] leading-snug text-muted-foreground">{r.voidReason}</p>}
+                </td>
+                <td className="px-4 py-3">{r.balance > 0 && r.status !== "void" ? formatUZS(r.balance) : "—"}</td>
                 <td className="px-4 py-3 text-[#3B4A42]">
                   {r.lastPayment ? <Link href={`/payments/receipt/${r.lastPaymentId}`} target="_blank" className="hover:underline">{r.lastPayment}</Link> : "—"}
                 </td>
                 <td className="px-4 py-3 text-[#3B4A42]">{r.parent}</td>
                 <td className="px-4 py-3 text-right">
-                  {r.balance > 0 && r.status !== "void" && (
+                  {r.status !== "void" && (
                     <span className="inline-flex items-start gap-2">
-                      <RemindButton invoiceId={r.id} remindedAt={r.remindedAt} />
-                      <RecordPayment compact invoiceId={r.id} student={r.student} balance={r.balance} period={r.dueDate.slice(0, 7)} />
+                      {r.balance > 0 && <RemindButton invoiceId={r.id} remindedAt={r.remindedAt} />}
+                      {r.balance > 0 && <RecordPayment compact invoiceId={r.id} student={r.student} balance={r.balance} period={r.dueDate.slice(0, 7)} />}
+                      {isOwner && <RefundPayment compact payments={r.refundable} student={r.student} />}
+                      {r.balance === r.amount && <VoidInvoice invoiceId={r.id} student={r.student} period={r.dueDate.slice(0, 7)} amount={r.amount} />}
                     </span>
                   )}
                 </td>
