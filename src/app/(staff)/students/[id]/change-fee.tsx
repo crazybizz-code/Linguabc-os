@@ -57,6 +57,11 @@ function Form({ enrollmentId, fee, discount, onClose }: { enrollmentId: string; 
       <div className="flex flex-col items-center py-2 text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#E7EFE4]"><Check className="h-6 w-6 text-[#3F6B4A]" strokeWidth={2.2} /></div>
         <p className="mt-4 text-[14px] font-medium">{t("Saved. New invoices use {amount} a month.", { amount: monthly != null ? formatUZS(monthly) : "—" })}</p>
+        {state.count !== undefined && (
+          <p className="mt-1.5 text-[12.5px] text-muted-foreground">
+            {state.count === 0 ? t("No issued invoice needed changing.") : t("{n} issued invoice(s) changed to the new amount.", { n: state.count })}
+          </p>
+        )}
         <div className="mt-5"><button type="button" onClick={onClose} className={buttonPrimary}>{t("Done")}</button></div>
       </div>
     );
@@ -84,7 +89,7 @@ function Form({ enrollmentId, fee, discount, onClose }: { enrollmentId: string; 
       </FieldLabel>
       <label className="flex items-start gap-2 text-[12.5px] text-[#3B4A42]">
         <input type="checkbox" name="reprice_current" checked={reprice} onChange={(e) => setReprice(e.target.checked)} className="mt-0.5 accent-[#12392B]" />
-        <span>{t("Also change this month's invoice (only if nothing has been paid on it yet)")}</span>
+        <span>{t("Also change invoices already issued from this month on (only if nothing is paid on them)")}</span>
       </label>
       <p className="text-[12.5px] text-[#3B4A42]">{t("Monthly invoice:")} <span className="font-semibold">{monthly != null ? formatUZS(monthly) : "—"}</span></p>
       <div className="flex justify-end gap-2 border-t border-border/60 pt-4">

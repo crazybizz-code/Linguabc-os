@@ -2055,7 +2055,7 @@ export type Database = {
           p_reason: Database["public"]["Enums"]["fee_change_reason"]
           p_reprice_current?: boolean
         }
-        Returns: string
+        Returns: { change_id: string; repriced: number }[]
       }
       enroll_student: {
         Args: {

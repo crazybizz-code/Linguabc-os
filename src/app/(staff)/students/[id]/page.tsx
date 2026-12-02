@@ -183,9 +183,12 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   <div key={k as string} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v || "—"}</dd></div>
                 ))}
               </dl>
-              {isAdmin && active && (
-                <ChangeFee enrollmentId={active.id} group={active.groups?.name ?? ""} fee={Number(active.monthly_fee)} discount={Number(active.discount_percent)} />
-              )}
+              {isAdmin && (enrollments.data ?? []).filter((e) => e.status === "active").map((e, _, all) => (
+                <div key={e.id}>
+                  {all.length > 1 && <p className="mt-3 text-[12px] text-muted-foreground">{e.groups?.name} · {formatUZS(Number(e.monthly_fee))}{Number(e.discount_percent) ? ` · −${Number(e.discount_percent)}%` : ""}</p>}
+                  <ChangeFee enrollmentId={e.id} group={e.groups?.name ?? ""} fee={Number(e.monthly_fee)} discount={Number(e.discount_percent)} />
+                </div>
+              ))}
             </Card>
           </div>
         </div>

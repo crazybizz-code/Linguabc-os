@@ -1652,15 +1652,16 @@ select tests.expect_fail(format($$select change_enrollment_fee(%L, 500000, 0, 's
 select tests.expect_fail(format($$select change_enrollment_fee(%L, 500000, 120, 'sibling')$$, :'fk_e'), 'between 0 and 100');
 select tests.expect_fail(format($$select change_enrollment_fee(%L, 450000, 0, 'correction')$$, :'fk_e'), 'write a note');
 -- sibling discount from next month: this month's invoice stays
-select change_enrollment_fee(:'fk_e', 500000, 10, 'sibling', 'brother joined') as fc1 \gset
+select change_id as fc1 from change_enrollment_fee(:'fk_e', 500000, 10, 'sibling', 'brother joined') \gset
 select tests.assert((select discount_percent from enrollments where id = :'fk_e') = 10, 'discount changed');
 select tests.assert((select amount from invoices where id = :'fk_inv') = 500000, 'current invoice untouched by default');
 select tests.assert((select old_discount from enrollment_fee_changes where id = :'fc1') = 0 and (select new_discount from enrollment_fee_changes where id = :'fc1') = 10, 'history keeps old and new');
 select tests.assert((select count(*) from activities where student_id = :'fk' and title = 'Fee changed') = 1, 'fee change on the timeline');
 -- re-price this month while unpaid
-select change_enrollment_fee(:'fk_e', 400000, 12.5, 'scholarship', null, true) as fc2 \gset
+select change_id as fc2, repriced as fc2_n from change_enrollment_fee(:'fk_e', 400000, 12.5, 'scholarship', null, true) \gset
+select tests.assert(:fc2_n = 1, 'one invoice re-priced');
 select tests.assert((select amount from invoices where id = :'fk_inv') = 350000, 'unpaid invoice re-priced');
-select tests.assert((select old_invoice_amount from enrollment_fee_changes where id = :'fc2') = 500000, 'old invoice amount kept');
+select tests.assert((select (repriced->0->>'old_amount')::bigint from enrollment_fee_changes where id = :'fc2') = 500000, 'old invoice amount kept');
 -- once paid, re-pricing is refused and nothing changes
 select * from record_payment(:'fk_inv', 100000, 'cash');
 select tests.expect_fail(format($$select change_enrollment_fee(%L, 300000, 0, 'price_change', null, true)$$, :'fk_e'), 'already has payments');
@@ -1673,6 +1674,31 @@ select app.issue_invoice(:'fk_e', (date_trunc('month', app.local_today()) + inte
 select tests.assert((select amount from invoices where id = :'fk_next') = 300000, 'next invoice at the new fee');
 -- history is never edited; mentors cannot read it
 select tests.expect_fail(format($$update enrollment_fee_changes set new_fee = 1 where id = %L$$, :'fc1'), 'never edited');
+select tests.expect_fail(format($$delete from enrollment_fee_changes where id = %L$$, :'fc1'), 'never edited');
+begin;
+set local app.cleanup = 'on';
+delete from enrollment_fee_changes where id = :'fc1';
+rollback;
+select tests.assert((select count(*) from enrollment_fee_changes where id = :'fc1') = 1, 'cleanup flag allows delete (rolled back here)');
+-- refunded in full: re-pricing is allowed again (net paid is 0)
+:as_ownerA
+select * from refund_payment((select id from payments where invoice_id = :'fk_inv' and kind = 'payment'), 100000, 'test refund');
+:as_admin
+select repriced as fc_after_refund from change_enrollment_fee(:'fk_e', 300000, 0, 'correction', 'after refund', true) \gset
+select tests.assert(:fc_after_refund >= 1, 'refunded invoice can be re-priced');
+select tests.assert((select amount from invoices where id = :'fk_inv') = 300000, 'refunded invoice now at the new fee');
+-- later months already issued are re-priced too; same values + reprice only aligns invoices
+:as_superuser
+update invoices set amount = 999 where id = :'fk_next';
+:as_admin
+select repriced as fc_align from change_enrollment_fee(:'fk_e', 300000, 0, 'correction', 'align', true) \gset
+select tests.assert(:fc_align = 1 and (select amount from invoices where id = :'fk_next') = 300000, 'later issued invoice re-priced');
+select tests.expect_fail(format($$select * from change_enrollment_fee(%L, 300000, 0, 'sibling')$$, :'fk_e'), 'nothing changed');
+-- at most two decimals
+select tests.expect_fail(format($$select * from change_enrollment_fee(%L, 300000, 16.145, 'sibling')$$, :'fk_e'), 'two decimals');
+-- the timeline (visible to parents) has amounts only, never the note
+select tests.assert((select count(*) from activities where student_id = :'fk' and title = 'Fee changed' and (detail like '%brother%' or detail like '%refund%' or detail like '%sibling%')) = 0, 'no reason or note on the timeline');
+:as_superuser
 select tests.assert(not has_table_privilege('anon', 'public.enrollment_fee_changes', 'select')
                     and not has_table_privilege('authenticated', 'public.enrollment_fee_changes', 'insert'), 'grants: read only, no anon');
 :as_mentor
