@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/current";
 import { localDateISO, monthStartISO } from "@/lib/dates";
 import { fetchAllPages, inChunks } from "@/lib/supabase/paging";
-import { Card, PageHeader, cn } from "@/components/ui/primitives";
+import { Card, PageHeader, buttonSecondary, cn } from "@/components/ui/primitives";
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
 import { RunBilling } from "./run-billing";
 import { intlLocale } from "@/i18n";
@@ -98,7 +98,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         eyebrow={t("Administrative operations")}
         title={t("Payments")}
         description={t("Student tuition — who has paid, who hasn't, and what to do about it. Families get an in-app reminder 3 days before a fee is due and weekly while it is overdue.")}
-        actions={<RunBilling period={period} label={monthOnly(period)} />}
+        actions={<div className="flex flex-wrap gap-2"><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
       />
       <Card className="grid grid-cols-2 divide-border/60 xl:grid-cols-4 xl:divide-x">
         {kpis.map((k) => (

@@ -190,7 +190,7 @@ export async function remindPayment(invoiceId: string): Promise<{ sent?: number;
   const { supabase } = await getStaffContext();
   const { data, error } = await supabase.rpc("remind_payment", { p_invoice: invoiceId });
   if (error) return { error: friendly(error.message.replace(/^.*?(This family)/, "$1")) };
-  revalidatePath("/payments");
+  revalidatePath("/payments", "layout"); // also the Debtors page
   return { sent: data ?? 0 };
 }
 
@@ -261,7 +261,7 @@ export async function recordPayment(_: ActionState, form: FormData): Promise<Act
     }
     return { error: friendly(error.message) };
   }
-  revalidatePath("/payments");
+  revalidatePath("/payments", "layout"); // also the Debtors page
   revalidatePath("/students", "layout");
   revalidatePath("/dashboard");
   return { ok: true, id: data?.[0]?.payment_id, link: data?.[0]?.receipt_no };
@@ -272,7 +272,7 @@ export async function runMonthlyInvoices(_: ActionState, form: FormData): Promis
   const period = str(form.get("period"));
   const { data, error } = await supabase.rpc("generate_invoices", { p_center: workspace.centerId, p_period: period });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/payments");
+  revalidatePath("/payments", "layout"); // also the Debtors page
   return { ok: true, link: String(data ?? 0) };
 }
 
