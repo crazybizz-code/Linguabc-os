@@ -1071,4 +1071,6 @@ export const uz: Record<string, string> = {
   "Choose a start date.": "Boshlanish sanasini tanlang.",
   "This student is already in that group.": "Bu o'quvchi allaqachon shu guruhda.",
   "That group is archived.": "Bu guruh arxivlangan.",
+  "Lessons not created": "Darslar yaratilmadi",
+  "{group}: {count} lesson(s) were not created because the room or mentor was already booked ({days}). Add them on the timetable.": "{group}: xona yoki mentor band bo'lgani uchun {count} ta dars yaratilmadi ({days}). Ularni jadvalga qo'shing.",
 };

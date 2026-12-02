@@ -1071,4 +1071,6 @@ export const ru: Record<string, string> = {
   "Choose a start date.": "Выберите дату начала.",
   "This student is already in that group.": "Этот ученик уже в этой группе.",
   "That group is archived.": "Эта группа в архиве.",
+  "Lessons not created": "Уроки не созданы",
+  "{group}: {count} lesson(s) were not created because the room or mentor was already booked ({days}). Add them on the timetable.": "{group}: {count} урок(а) не создано, потому что кабинет или ментор уже заняты ({days}). Добавьте их в расписание.",
 };

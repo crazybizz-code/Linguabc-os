@@ -64,6 +64,12 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "lesson_moved":
       return { title: t("Lesson moved"), body: t("The {group} lesson on {from} moved to {date}.", { group: s("group"), from: when("from"), date: when("at") }),
         href: audience === "student" ? "/student/schedule" : null };
+    case "lessons_skipped": {
+      // Days the job could not fill because the room or mentor was already booked.
+      const days = Array.isArray(d.days) ? (d.days as string[]).map((x) => new Date(`${x}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short" })).join(", ") : "";
+      return { title: t("Lessons not created"), body: t("{group}: {count} lesson(s) were not created because the room or mentor was already booked ({days}). Add them on the timetable.", {
+        group: s("group"), count: s("count"), days }), href: audience === "staff" && d.group_id ? `/groups/${s("group_id")}` : null };
+    }
     default:
       return { title: t(n.title), body: n.body ?? "", href: null };
   }

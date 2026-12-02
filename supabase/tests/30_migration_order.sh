@@ -11,7 +11,8 @@ apply() { psql -q -v ON_ERROR_STOP=1 -d "$1" -f "$2" >/dev/null; }
 fresh() {
   psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $1" -c "create database $1" >/dev/null
   apply "$1" tests/00_supabase_stub.sql
-  for f in migrations/00{01..28}_*.sql; do apply "$1" "$f"; done
+  # printf, not 00{01..28}: macOS ships bash 3.2, which drops the zero padding.
+  for n in $(seq 1 28); do for f in migrations/$(printf '%04d' "$n")_*.sql; do apply "$1" "$f"; done; done
 }
 fresh lg_order
 apply lg_order migrations/0031_telegram_parents.sql
