@@ -1198,4 +1198,5 @@ export const ru: Record<string, string> = {
   "Lead not found.": "Лид не найден.",
   "Choose a lesson.": "Выберите урок.",
   "Choose a stage.": "Выберите этап.",
+  "Choose a stage": "Выберите этап",
 };

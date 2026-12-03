@@ -267,21 +267,22 @@ revoke execute on function app.leads_follow_students() from public, anon, authen
 -- Conversion report, counted from the history so a later change cannot
 -- rewrite it: leads per source and month of enquiry, how many were ever
 -- enrolled or lost, and how many are open now. RLS on leads applies.
+-- Months are Tashkent months, like the rest of the app (sessions run in UTC).
 create view public.lead_conversion with (security_invoker = true) as
-select l.center_id, date_trunc('month', l.created_at)::date as month, l.source,
+select l.center_id, date_trunc('month', l.created_at at time zone 'Asia/Tashkent')::date as month, l.source,
        count(*) as leads,
        count(*) filter (where exists (select 1 from public.lead_events e where e.lead_id = l.id and e.stage = 'enrolled')) as enrolled,
        count(*) filter (where exists (select 1 from public.lead_events e where e.lead_id = l.id and e.stage = 'lost'))     as ever_lost,
        count(*) filter (where l.stage not in ('enrolled', 'lost')) as open
   from public.leads l
- group by l.center_id, date_trunc('month', l.created_at)::date, l.source;
+ group by l.center_id, date_trunc('month', l.created_at at time zone 'Asia/Tashkent')::date, l.source;
 
 -- Losses per reason and month they happened, from the history.
 create view public.lead_losses with (security_invoker = true) as
-select e.center_id, date_trunc('month', e.at)::date as month, e.lost_reason, count(*) as lost
+select e.center_id, date_trunc('month', e.at at time zone 'Asia/Tashkent')::date as month, e.lost_reason, count(*) as lost
   from public.lead_events e
  where e.stage = 'lost'
- group by e.center_id, date_trunc('month', e.at)::date, e.lost_reason;
+ group by e.center_id, date_trunc('month', e.at at time zone 'Asia/Tashkent')::date, e.lost_reason;
 
 revoke all on public.lead_conversion, public.lead_losses from anon, authenticated;
 grant select on public.lead_conversion, public.lead_losses to authenticated;

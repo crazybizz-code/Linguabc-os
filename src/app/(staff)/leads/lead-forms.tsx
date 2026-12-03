@@ -136,11 +136,14 @@ export function AddNote({ leadId }: { leadId: string }) {
 export function MoveStage({ leadId, stage, hasTrial }: { leadId: string; stage: string; hasTrial: boolean }) {
   const t = useT();
   const stages = (["new", "contacted", "trial_booked", "trial_attended"] as const).filter((s) => s !== stage);
+  // Default to the next stage forward (never backwards: going back to new or contacted drops the booked trial).
+  const forward = stage === "new" ? "contacted" : stage === "contacted" ? (hasTrial ? "trial_booked" : "") : stage === "trial_booked" ? "trial_attended" : "";
   return (
     <FormDialog subtle trigger={stage === "lost" ? t("Reopen") : t("Change stage")} title={stage === "lost" ? t("Reopen lead") : t("Change stage")} submitLabel={t("Save")} action={moveLead} width="max-w-[480px]">
       <input type="hidden" name="lead_id" value={leadId} />
       <FieldLabel label={t("Stage")}>
-        <select name="stage" className={inputClass} defaultValue={stage === "new" ? "contacted" : stages[0]}>
+        <select name="stage" required className={inputClass} defaultValue={forward}>
+          <option value="" disabled>{t("Choose a stage")}</option>
           {stages.map((s) => (
             <option key={s} value={s} disabled={!hasTrial && (s === "trial_booked" || s === "trial_attended")}>
               {t(STAGE_LABEL[s])}{!hasTrial && s.startsWith("trial") ? ` (${t("book a trial first")})` : ""}
@@ -210,7 +213,7 @@ export function ConvertLead({ leadId, groups, imported, hasContact, today }: {
       <input type="hidden" name="lead_id" value={leadId} />
       <FieldLabel label={t("Group")}>
         <select name="group_id" required value={groupId} onChange={(e) => setGroupId(e.target.value)} className={inputClass}>
-          <option value="" disabled>{t("Choose a group")}</option>
+          <option value="" disabled>{t("Choose a group.")}</option>
           {groups.map((g) => (
             <option key={g.id} value={g.id} disabled={g.seatsLeft === 0}>
               {g.name} · {g.courseName}{g.seatsLeft === 0 ? ` · ${t("full")}` : g.seatsLeft != null ? ` · ${t("{n} seats left", { n: g.seatsLeft })}` : ""}

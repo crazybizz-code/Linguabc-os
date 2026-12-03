@@ -1198,4 +1198,5 @@ export const uz: Record<string, string> = {
   "Lead not found.": "Lid topilmadi.",
   "Choose a lesson.": "Darsni tanlang.",
   "Choose a stage.": "Bosqichni tanlang.",
+  "Choose a stage": "Bosqichni tanlang",
 };
