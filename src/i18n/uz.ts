@@ -1122,4 +1122,5 @@ export const uz: Record<string, string> = {
   "Discount must be between 0 and 100.": "Chegirma 0 dan 100 gacha bo'lishi kerak.",
   "Enter the monthly fee as a whole number of UZS.": "Oylik to'lovni butun son bilan, so'mda kiriting.",
   "Due day must be between 1 and 28.": "To'lov kuni 1 dan 28 gacha bo'lishi kerak.",
+  "Choose a stage": "Bosqichni tanlang",
 };

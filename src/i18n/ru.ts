@@ -1122,4 +1122,5 @@ export const ru: Record<string, string> = {
   "Discount must be between 0 and 100.": "Скидка должна быть от 0 до 100.",
   "Enter the monthly fee as a whole number of UZS.": "Введите ежемесячную плату целым числом в сумах.",
   "Due day must be between 1 and 28.": "День оплаты должен быть от 1 до 28.",
+  "Choose a stage": "Выберите этап",
 };

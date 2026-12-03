@@ -27,13 +27,13 @@ function friendly(message: string): ActionState {
   if (/enter the name/i.test(message)) return { error: "Enter the name." };
   if (/lost lead needs a reason/i.test(message)) return { error: "Choose why the lead was lost." };
   if (/book a trial lesson first/i.test(message)) return { error: "Book a trial lesson first." };
-  if (/already enrolled/i.test(message)) return { error: "This lead is already enrolled." };
   if (/lead is closed/i.test(message)) return { error: "This lead is closed. Reopen it first." };
   if (/scheduled lesson in the future/i.test(message)) return { error: "Choose a lesson that hasn't started yet." };
   if (/choose a group/i.test(message)) return { error: "Choose a group." };
   if (/write a note/i.test(message)) return { error: "Write a note." };
   if (/group is full/i.test(message)) return { error: "This group is full." };
   if (/already (in|enrolled in) (that|this) group/i.test(message)) return { error: "This student is already in that group." };
+  if (/already enrolled/i.test(message)) return { error: "This lead is already enrolled." };
   return { error: message };
 }
 

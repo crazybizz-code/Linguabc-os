@@ -33,7 +33,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   if (source) query = query.eq("source", source as (typeof SOURCES)[number]["value"]);
   if (q) {
     const digits = q.replace(/\D/g, "");
-    const safe = q.replace(/[%,()*\\]/g, " ");
+    const safe = q.replace(/[%,()*\\":.]/g, " ");
     query = digits.length >= 4 ? query.like("phone_digits", `%${digits.slice(-9)}%`) : query.or(`full_name.ilike.%${safe}%,contact_name.ilike.%${safe}%`);
   }
   query = effectiveShow === "open"

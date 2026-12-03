@@ -85,7 +85,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
     [t("Source"), `${t(sourceLabel(lead.source))}${lead.source_note ? ` · ${lead.source_note}` : ""}`],
     [t("Course"), [course.data?.name, lead.level].filter(Boolean).join(" · ") || "—"],
     ...(branch.data ? [[t("Branch"), branch.data.name] as [string, string]] : []),
-    [t("Added"), `${dateOnly(lead.created_at.slice(0, 10))}${lead.assigned_to ? ` · ${memberName.get(lead.assigned_to) ?? ""}` : ""}`],
+    [t("Added"), `${new Date(lead.created_at).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "long", timeZone: "Asia/Tashkent" })}${lead.assigned_to ? ` · ${memberName.get(lead.assigned_to) ?? ""}` : ""}`],
   ];
 
   return (
@@ -113,7 +113,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           {lead.stage === "enrolled" && lead.student_id && (
             <Link href={`/students/${lead.student_id}`} className="inline-flex h-10 items-center rounded-[11px] bg-[#12392B] px-4 text-[13px] font-medium text-[#FAF5EF]">{t("Open student")}</Link>
           )}
-          {lead.stage === "lost" && <MoveStage leadId={lead.id} stage={lead.stage} hasTrial={false} />}
+          {lead.stage === "lost" && <MoveStage leadId={lead.id} stage={lead.stage} hasTrial={!!lead.trial_lesson_id} />}
           {!closed && (
             <>
               <MoveStage leadId={lead.id} stage={lead.stage} hasTrial={!!lead.trial_lesson_id} />

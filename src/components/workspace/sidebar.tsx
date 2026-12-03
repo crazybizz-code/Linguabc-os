@@ -68,7 +68,7 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
       { title: "Operations", items: [I.leads, I.payments, I.parents] },
       { title: "Performance", items: [I.progress, I.reports, I.staffMentors] },
     ],
-    mobile: [I.overview, I.branches, I.groups, I.payments, I.reports],
+    mobile: [I.overview, I.leads, I.groups, I.payments, I.reports],
   },
   admin: {
     sections: [
@@ -76,7 +76,7 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
       { title: "Manage", items: [I.leads, I.students, I.groups, I.staff, I.parents] },
       { title: "Money & inbox", items: [I.payments, I.notifications] },
     ],
-    mobile: [I.overview, I.students, I.attendance, I.payments, I.notifications],
+    mobile: [I.overview, I.leads, I.students, I.attendance, I.payments],
   },
   academic_manager: {
     sections: [
