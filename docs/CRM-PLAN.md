@@ -85,7 +85,7 @@ Needs Yodgor and production approvals: merge order in `docs/INTEGRATION-PLAN.md`
 2. **Teacher payroll.** Formulas: fixed monthly, per lesson held, per student, % of fees actually paid in the teacher's groups. Monthly payslip from attendance and payments, posted as an expense.
 3. **Discounts.** Change a discount after enrolment, sibling and family discounts, one-off credits as ledger rows (never edits). Changing a fee or discount after enrolment, with a reason and history, is built on `claude/discounts` (migration 0045, 2 Dec). One-off credits are still to do.
 4. **More billing modes.** Monthly (today), lesson packages (for example 12 lessons), full-course price.
-5. **Excel import** of students, parents and groups, through the existing RPCs so every rule still applies.
+5. **Excel import** of students, parents and groups, through the existing RPCs so every rule still applies. Students and parents are built on `claude/excel-import` (migration 0046, 3 Dec), on top of `claude/merge-rehearsal` because it needs 0041–0045. Groups are still created by hand.
 
 ## Phase 2: collect money online (January to March)
 
