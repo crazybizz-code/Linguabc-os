@@ -980,6 +980,109 @@ export type Database = {
           },
         ]
       }
+      lead_events: {
+        Row: {
+          id: string
+          center_id: string
+          lead_id: string
+          kind: string
+          stage: Database["public"]["Enums"]["lead_stage"] | null
+          lost_reason: Database["public"]["Enums"]["lead_lost_reason"] | null
+          note: string | null
+          actor_id: string | null
+          at: string
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          lead_id: string
+          kind: string
+          stage?: Database["public"]["Enums"]["lead_stage"] | null
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          note?: string | null
+          actor_id?: string | null
+          at?: string
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          lead_id?: string
+          kind?: string
+          stage?: Database["public"]["Enums"]["lead_stage"] | null
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          note?: string | null
+          actor_id?: string | null
+          at?: string
+        }
+        Relationships: []
+      }
+      leads: {
+        Row: {
+          id: string
+          center_id: string
+          branch_id: string | null
+          full_name: string
+          phone: string | null
+          phone_digits: string | null
+          contact_name: string | null
+          source: Database["public"]["Enums"]["lead_source"]
+          source_note: string | null
+          stage: Database["public"]["Enums"]["lead_stage"]
+          lost_reason: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost_note: string | null
+          course_id: string | null
+          level: string | null
+          next_follow_up_on: string | null
+          assigned_to: string | null
+          trial_lesson_id: string | null
+          student_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          branch_id?: string | null
+          full_name: string
+          phone?: string | null
+          contact_name?: string | null
+          source?: Database["public"]["Enums"]["lead_source"]
+          source_note?: string | null
+          stage?: Database["public"]["Enums"]["lead_stage"]
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost_note?: string | null
+          course_id?: string | null
+          level?: string | null
+          next_follow_up_on?: string | null
+          assigned_to?: string | null
+          trial_lesson_id?: string | null
+          student_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          branch_id?: string | null
+          full_name?: string
+          phone?: string | null
+          contact_name?: string | null
+          source?: Database["public"]["Enums"]["lead_source"]
+          source_note?: string | null
+          stage?: Database["public"]["Enums"]["lead_stage"]
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost_note?: string | null
+          course_id?: string | null
+          level?: string | null
+          next_follow_up_on?: string | null
+          assigned_to?: string | null
+          trial_lesson_id?: string | null
+          student_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       library_answer_keys: {
         Row: {
           answers: Json
@@ -1891,6 +1994,27 @@ export type Database = {
           },
         ]
       }
+      lead_conversion: {
+        Row: {
+          center_id: string | null
+          month: string | null
+          source: Database["public"]["Enums"]["lead_source"] | null
+          leads: number | null
+          enrolled: number | null
+          ever_lost: number | null
+          open: number | null
+        }
+        Relationships: []
+      }
+      lead_losses: {
+        Row: {
+          center_id: string | null
+          month: string | null
+          lost_reason: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost: number | null
+        }
+        Relationships: []
+      }
       mock_result_scores: {
         Row: {
           listening_raw: number | null
@@ -2140,6 +2264,53 @@ export type Database = {
         Returns: number
       }
       group_mentor_name: { Args: { p_group: string }; Returns: string }
+      create_lead: {
+        Args: {
+          p_center: string
+          p_full_name: string
+          p_phone?: string
+          p_source?: Database["public"]["Enums"]["lead_source"]
+          p_contact_name?: string
+          p_source_note?: string
+          p_course?: string
+          p_branch?: string
+          p_level?: string
+          p_next_follow_up?: string
+          p_note?: string
+          p_allow_duplicate?: boolean
+        }
+        Returns: string
+      }
+      move_lead: {
+        Args: {
+          p_lead: string
+          p_stage: Database["public"]["Enums"]["lead_stage"]
+          p_note?: string
+          p_lost_reason?: Database["public"]["Enums"]["lead_lost_reason"]
+          p_next_follow_up?: string
+        }
+        Returns: undefined
+      }
+      add_lead_note: {
+        Args: { p_lead: string; p_note: string; p_next_follow_up?: string }
+        Returns: undefined
+      }
+      book_trial: {
+        Args: { p_lead: string; p_lesson: string }
+        Returns: undefined
+      }
+      convert_lead: {
+        Args: {
+          p_lead: string
+          p_group: string
+          p_monthly_fee?: number
+          p_discount_percent?: number
+          p_due_day?: number
+          p_parent_relationship?: string
+          p_start?: string
+        }
+        Returns: string
+      }
       generate_lessons: {
         Args: { p_from: string; p_group: string; p_to: string }
         Returns: number
@@ -2273,6 +2444,9 @@ export type Database = {
       attendance_status: "present" | "late" | "absent" | "excused"
       cefr_level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
       enrollment_status: "active" | "paused" | "completed" | "dropped"
+      lead_lost_reason: "price" | "schedule" | "chose_competitor" | "no_answer" | "not_ready" | "other"
+      lead_source: "instagram" | "telegram" | "referral" | "walk_in" | "website" | "other"
+      lead_stage: "new" | "contacted" | "trial_booked" | "trial_attended" | "enrolled" | "lost"
       invoice_status: "open" | "void"
       lesson_status: "scheduled" | "held" | "cancelled"
       member_role:
@@ -2449,6 +2623,9 @@ export const Constants = {
       attendance_status: ["present", "late", "absent", "excused"],
       cefr_level: ["A1", "A2", "B1", "B2", "C1", "C2"],
       enrollment_status: ["active", "paused", "completed", "dropped"],
+      lead_lost_reason: ["price", "schedule", "chose_competitor", "no_answer", "not_ready", "other"],
+      lead_source: ["instagram", "telegram", "referral", "walk_in", "website", "other"],
+      lead_stage: ["new", "contacted", "trial_booked", "trial_attended", "enrolled", "lost"],
       invoice_status: ["open", "void"],
       lesson_status: ["scheduled", "held", "cancelled"],
       member_role: [

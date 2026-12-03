@@ -23,6 +23,7 @@ import {
   CalendarDays,
   GraduationCap,
   Bell,
+  Inbox,
   type LucideIcon,
 } from "lucide-react";
 import { Avatar, cn } from "@/components/ui/primitives";
@@ -42,6 +43,7 @@ const I = {
   branches: { href: "/branches", label: "Branches", icon: Building2 },
   groups: { href: "/groups", label: "Groups", icon: Layers },
   myGroups: { href: "/groups", label: "My groups", icon: Layers },
+  leads: { href: "/leads", label: "Leads", icon: Inbox },
   students: { href: "/students", label: "Students", icon: Users },
   myStudents: { href: "/students", label: "My students", icon: Users },
   schedule: { href: "/schedule", label: "Schedule", icon: CalendarDays },
@@ -63,7 +65,7 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
   owner: {
     sections: [
       { title: "Centre", items: [I.overview, I.branches, I.groups] },
-      { title: "Operations", items: [I.payments, I.parents] },
+      { title: "Operations", items: [I.leads, I.payments, I.parents] },
       { title: "Performance", items: [I.progress, I.reports, I.staffMentors] },
     ],
     mobile: [I.overview, I.branches, I.groups, I.payments, I.reports],
@@ -71,7 +73,7 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
   admin: {
     sections: [
       { title: "Today", items: [I.overview, I.schedule, I.attendance] },
-      { title: "Manage", items: [I.students, I.groups, I.staff, I.parents] },
+      { title: "Manage", items: [I.leads, I.students, I.groups, I.staff, I.parents] },
       { title: "Money & inbox", items: [I.payments, I.notifications] },
     ],
     mobile: [I.overview, I.students, I.attendance, I.payments, I.notifications],
