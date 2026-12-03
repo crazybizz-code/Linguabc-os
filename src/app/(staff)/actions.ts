@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getStaffContext } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 
-export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string } | undefined;
+export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number } | undefined;
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
@@ -494,4 +494,42 @@ export async function approveAssignment(id: string): Promise<ActionState> {
   if (error) return { error: friendly(error.message) };
   revalidatePath("/homework", "layout");
   return { ok: true };
+}
+
+// ------------------------------------------------------------------ fee changes
+const FEE_REASONS = ["sibling", "scholarship", "loyalty", "price_change", "correction", "other"] as const;
+
+/** Owner or admin: change the fee or discount of an active enrolment, with a reason. */
+export async function changeEnrollmentFee(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const fee = parseFee(str(form.get("monthly_fee")));
+  if (fee === "invalid" || fee === null || fee > 1_000_000_000) return { error: "Enter the monthly fee as a whole number of UZS." };
+  const enrollmentId = str(form.get("enrollment_id"));
+  if (!/^[0-9a-f-]{36}$/i.test(enrollmentId)) return { error: "Choose the group." };
+  const discount = parseDiscount(str(form.get("discount_percent")));
+  if (discount === "invalid") return { error: "Discount must be between 0 and 100." };
+  const reason = str(form.get("reason")) as (typeof FEE_REASONS)[number];
+  if (!FEE_REASONS.includes(reason)) return { error: "Choose a reason." };
+  const note = str(form.get("note"));
+  if ((reason === "correction" || reason === "other") && !note) return { error: "Write a note for this reason." };
+  const reprice = form.get("reprice_current") === "on";
+  const { data, error } = await supabase.rpc("change_enrollment_fee", {
+    p_enrollment: enrollmentId,
+    p_monthly_fee: fee,
+    p_discount_percent: discount,
+    p_reason: reason,
+    p_note: note || undefined,
+    p_reprice_current: reprice,
+  });
+  if (error) {
+    if (/nothing changed/i.test(error.message)) return { error: "Nothing changed." };
+    if (/already has payments/i.test(error.message)) return { error: "An invoice from this month on already has payments. Change the fee from the next month, or refund first." };
+    if (/two decimals/i.test(error.message)) return { error: "Discount must be between 0 and 100." };
+    if (/only an active enrolment/i.test(error.message)) return { error: "Only an active enrolment can change its fee." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/students", "layout");
+  revalidatePath("/payments");
+  // count: invoices re-priced, or undefined when that was not asked for.
+  return { ok: true, count: reprice ? (data?.[0]?.repriced ?? 0) : undefined };
 }
