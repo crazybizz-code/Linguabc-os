@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { crc32, deflateRawSync } from "node:zlib";
 import { readCsv, readSpreadsheet } from "../../src/lib/import/spreadsheet.ts";
-import { checkRows, guessMapping, parseDate, phoneLooksRight, tidyPhone } from "../../src/lib/import/student-rows.ts";
+import { checkRows, dataRows, findHeader, guessMapping, parseDate, phoneLooksRight, tidyPhone } from "../../src/lib/import/student-rows.ts";
 import { parseDiscount, parseDueDay, parseFee } from "../../src/lib/fees.ts";
 
 /** A minimal zip writer, enough to build an .xlsx the way Excel stores it. */
@@ -45,7 +45,9 @@ test("xlsx: first sheet through the rels, shared and rich strings, gaps and blan
   const rows = readSpreadsheet("students.xlsx", xlsx);
   assert.deepEqual(rows[0], ["F.I.O", "Telefon", "Guruh", "Tug'ilgan sana", "Oylik to'lov"]);
   assert.deepEqual(rows[1], ["Aziza Karimova", "998901234567", "IELTS & B2", "41061", "450000"]);
-  assert.deepEqual(rows[2], ["Bobur", "", "IELTS & B2", "", "500 000"]); // empty row 3 dropped
+  assert.deepEqual(rows[2], []); // row 3 is empty but keeps its place
+  assert.deepEqual(rows[3], ["Bobur", "", "IELTS & B2", "", "500 000"]);
+  assert.deepEqual(dataRows(rows, 0).map((r) => r.n), [2, 4]); // row numbers as Excel shows them
 });
 
 test("old .xls is refused with a way out", () => {
@@ -74,6 +76,7 @@ test("phones and dates", () => {
   assert.equal(phoneLooksRight("+998 90 123 45 67"), true);
   assert.equal(phoneLooksRight("+7 916 123 45 67"), true);
   assert.equal(parseDate("41061"), "2012-06-01");
+  assert.equal(parseDate("2012"), "invalid"); // a bare year is not an Excel day number
   assert.equal(parseDate("31.05.2012"), "2012-05-31");
   assert.equal(parseDate("2012-05-31"), "2012-05-31");
   assert.equal(parseDate("31.02.2012"), "invalid");
@@ -92,7 +95,7 @@ test("rows are checked before anything is saved", () => {
     ["same  name", "", "", "", "", "", ""],
     ["Big Phone", "9.98901E+11", "", "", "", "", ""],
   ];
-  const out = checkRows(rows, guessMapping(header), {
+  const out = checkRows(rows.map((cells, i) => ({ n: i + 2, cells })), guessMapping(header), {
     groups: [{ id: "g1", name: "IELTS B2" }], branches: [],
     existingPhones: new Set(["930000001"]), existingNames: new Set(),
   }, parsers);
@@ -109,4 +112,46 @@ test("rows are checked before anything is saved", () => {
   assert.deepEqual(texts(4), []);
   assert.deepEqual(texts(5), ["Same name as row {row}."]);
   assert.deepEqual(texts(6), ["Excel shortened this phone number. Format the column as text and save again."]);
+});
+
+test("a title row above the header is skipped", () => {
+  const sheet = [["O'quvchilar ro'yxati, 2026"], [], ["№", "F.I.O", "Telefon"], ["1", "Aziza", "901234567"]];
+  assert.equal(findHeader(sheet), 2);
+  assert.deepEqual(dataRows(sheet, 2), [{ n: 4, cells: ["1", "Aziza", "901234567"] }]);
+});
+
+test("discounts formatted as a percentage, and groups sharing a name", () => {
+  const parsers = { parseFee, parseDiscount, parseDueDay };
+  const header = ["Name", "Group", "Branch", "Discount"];
+  const groups = [{ id: "g1", name: "IELTS", branch_id: "b1" }, { id: "g2", name: "IELTS", branch_id: "b2" }];
+  const branches = [{ id: "b1", name: "Chilonzor" }, { id: "b2", name: "Yunusobod" }];
+  const out = checkRows([
+    { n: 2, cells: ["Ali Valiyev", "IELTS", "Yunusobod", "0.1"] },
+    { n: 3, cells: ["Vali Aliyev", "IELTS", "", "15%"] },
+  ], guessMapping(header), { groups, branches, existingPhones: new Set(), existingNames: new Set() }, parsers);
+  assert.equal(out[0].data.discount_percent, 10);
+  assert.equal(out[0].data.group_id, "g2");
+  assert.deepEqual(out[0].problems, []);
+  assert.equal(out[1].data.discount_percent, 15);
+  assert.match(out[1].problems[0].text, /More than one group/);
+});
+
+test("a file that inflates past the limit is refused", () => {
+  const big = "<worksheet><sheetData>" + "<row/>".repeat(6_000_000) + "</sheetData></worksheet>"; // 36 MB of XML
+  const bomb = zip({
+    "xl/workbook.xml": '<workbook><sheets><sheet r:id="rId1"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": big,
+  });
+  assert.ok(bomb.length < 4 * 1024 * 1024);
+  assert.throws(() => readSpreadsheet("bomb.xlsx", bomb), /could not be read/);
+});
+
+test("prefixed tags (<x:row>) are read", () => {
+  const file = zip({
+    "xl/workbook.xml": '<x:workbook xmlns:x="x" xmlns:r="r"><x:sheets><x:sheet name="S" r:id="rId1"/></x:sheets></x:workbook>',
+    "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": '<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:t>Name</x:t></x:is></x:c></x:row></x:sheetData></x:worksheet>',
+  });
+  assert.deepEqual(readSpreadsheet("p.xlsx", file), [["Name"]]);
 });

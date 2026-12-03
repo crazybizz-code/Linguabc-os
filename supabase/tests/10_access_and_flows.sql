@@ -2093,5 +2093,14 @@ select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"
 select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"full_name":"Sneaky"}]'::jsonb)$$, :'center_a'), 'forbidden');
 :as_admin
 select tests.expect_fail(format($$select * from import_students(%L, '[]'::jsonb, 'maybe')$$, :'center_a'), 'owed or paid');
+:as_acad
+select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"full_name":"Sneaky"}]'::jsonb)$$, :'center_a'), 'forbidden');
+-- an open lead with the same phone is closed as enrolled when that person is imported into a group
+:as_admin
+select create_lead(:'center_a', 'Lead Then Import', '+998 90 464 64 20', 'instagram') as lead46 \gset
+select student_id as imp_lead from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Lead Then Import', 'phone', '90 464 64 20', 'group_id', :'g46b')), 'owed') \gset
+select tests.assert((select stage = 'enrolled' and student_id = :'imp_lead'::uuid from leads where id = :'lead46'), 'matching open lead closed as enrolled');
+select tests.assert((select count(*) from lead_events where lead_id = :'lead46' and kind = 'converted') = 1, 'lead history shows the conversion');
 
 \echo 'ALL TESTS PASSED'

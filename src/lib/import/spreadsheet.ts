@@ -24,15 +24,20 @@ export function readSpreadsheet(name: string, bytes: Uint8Array): Sheet {
   return trim(readCsv(decodeText(bytes)));
 }
 
-/** Drop empty rows and empty trailing cells; stop at MAX_ROWS + 1 (header plus rows). */
+/**
+ * Rows keep their place, so sheet[i] is row i + 1 as Excel numbers it; empty
+ * rows become []. Trailing empty cells and rows are dropped.
+ */
 function trim(rows: Sheet): Sheet {
   const out: Sheet = [];
+  let filled = 0;
   for (const r of rows) {
-    const row = r.map((c) => (c ?? "").replace(/ /g, " ").trim());
+    const row = (r ?? []).map((c) => (c ?? "").replace(/\u00a0/g, " ").trim());
     while (row.length && row[row.length - 1] === "") row.pop();
-    if (row.length) out.push(row);
-    if (out.length > MAX_ROWS + 1) throw new Error("The file has more than 2,000 rows. Split it into smaller files.");
+    out.push(row);
+    if (row.length && ++filled > MAX_ROWS + 10) throw new Error("The file has more than 2,000 rows. Split it into smaller files.");
   }
+  while (out.length && out[out.length - 1].length === 0) out.pop();
   return out;
 }
 
@@ -72,7 +77,11 @@ export function readCsv(text: string): Sheet {
 }
 
 // ------------------------------------------------------------------ XLSX
-function unzip(buf: Buffer): Map<string, Buffer> {
+type Entry = { method: number; size: number; local: number };
+const MAX_INFLATED = 32 * 1024 * 1024;
+
+/** The zip's directory. Nothing is inflated until a file is asked for. */
+function unzip(buf: Buffer): (name: string) => Buffer | undefined {
   // End of central directory: the last 0x06054b50 within the final 64 KB.
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
@@ -81,24 +90,29 @@ function unzip(buf: Buffer): Map<string, Buffer> {
   if (eocd < 0) throw new Error("This file could not be read as .xlsx.");
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
-  const files = new Map<string, Buffer>();
+  const entries = new Map<string, Entry>();
   for (let n = 0; n < count; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("This file could not be read as .xlsx.");
-    const method = buf.readUInt16LE(p + 10);
-    const size = buf.readUInt32LE(p + 20);
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error("This file could not be read as .xlsx.");
     const nameLen = buf.readUInt16LE(p + 28);
-    const extraLen = buf.readUInt16LE(p + 30);
-    const commentLen = buf.readUInt16LE(p + 32);
-    const local = buf.readUInt32LE(p + 42);
     const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
-    p += 46 + nameLen + extraLen + commentLen;
-    if (!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(name)) continue;
-    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    const data = buf.subarray(start, start + size);
-    const out = method === 0 ? data : method === 8 ? inflateRawSync(data, { maxOutputLength: 64 * 1024 * 1024 }) : null;
-    if (out) files.set(name, out);
+    entries.set(name, { method: buf.readUInt16LE(p + 10), size: buf.readUInt32LE(p + 20), local: buf.readUInt32LE(p + 42) });
+    p += 46 + nameLen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
   }
-  return files;
+  let inflated = 0;
+  return (name) => {
+    const e = entries.get(name);
+    if (!e || e.local + 30 > buf.length) return undefined;
+    const start = e.local + 30 + buf.readUInt16LE(e.local + 26) + buf.readUInt16LE(e.local + 28);
+    const data = buf.subarray(start, start + e.size);
+    let out: Buffer;
+    try {
+      out = e.method === 0 ? data : e.method === 8 ? inflateRawSync(data, { maxOutputLength: MAX_INFLATED - inflated }) : Buffer.alloc(0);
+    } catch {
+      throw new Error("This file could not be read as .xlsx.");
+    }
+    inflated += out.length;
+    return out;
+  };
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -120,21 +134,23 @@ function colIndex(ref: string): number {
 }
 
 export function readXlsx(buf: Buffer): Sheet {
-  const files = unzip(buf);
-  const workbook = files.get("xl/workbook.xml")?.toString("utf8") ?? "";
-  const rels = files.get("xl/_rels/workbook.xml.rels")?.toString("utf8") ?? "";
-  const firstSheet = workbook.match(/<sheet\b[^>]*\br:id="([^"]+)"/)?.[1];
+  const file = unzip(buf);
+  // Some tools write prefixed tags (<x:row>); drop the prefixes first.
+  const read = (name: string) => file(name)?.toString("utf8").replace(/<(\/?)[A-Za-z]\w*:(?=[A-Za-z])/g, "<$1");
+  const workbook = read("xl/workbook.xml") ?? "";
+  const rels = read("xl/_rels/workbook.xml.rels") ?? "";
+  const firstSheet = workbook.match(/<sheet\b[^>]*\bid="([^"]+)"/)?.[1];
   let target = "xl/worksheets/sheet1.xml";
   if (firstSheet) {
     const rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0]).find((r) => r.includes(`Id="${firstSheet}"`));
     const t = rel?.match(/Target="([^"]+)"/)?.[1];
     if (t) target = t.startsWith("/") ? t.slice(1) : `xl/${t}`;
   }
-  const sheet = files.get(target)?.toString("utf8");
+  const sheet = read(target);
   if (!sheet) throw new Error("The first sheet of this file is empty or could not be read.");
 
   const shared: string[] = [];
-  const sst = files.get("xl/sharedStrings.xml")?.toString("utf8") ?? "";
+  const sst = read("xl/sharedStrings.xml") ?? "";
   for (const m of sst.matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(runs(m[1]));
 
   const rows: Sheet = [];

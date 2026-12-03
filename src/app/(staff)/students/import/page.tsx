@@ -15,7 +15,7 @@ export default async function ImportStudentsPage() {
   const center = workspace.centerId;
 
   const [groups, branches, students] = await Promise.all([
-    supabase.from("group_overview").select("id, name, capacity, student_count").eq("center_id", center).eq("status", "active").order("name"),
+    supabase.from("group_overview").select("id, name, branch_id, capacity, student_count").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
     allRows((from, to) => supabase.from("students").select("full_name, phone").eq("center_id", center).order("id").range(from, to)),
   ]);
@@ -42,7 +42,7 @@ export default async function ImportStudentsPage() {
       />
       <ImportWizard
         groups={(groups.data ?? []).map((g) => ({
-          id: g.id!, name: g.name!, seatsLeft: g.capacity == null ? null : Math.max(0, g.capacity - (g.student_count ?? 0)),
+          id: g.id!, name: g.name!, branch_id: g.branch_id, seatsLeft: g.capacity == null ? null : Math.max(0, g.capacity - (g.student_count ?? 0)),
         }))}
         branches={branches.data ?? []}
         existingPhones={phones}

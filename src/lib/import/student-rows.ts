@@ -60,7 +60,24 @@ export function guessMapping(header: string[]): Mapping {
   return map;
 }
 
-export type Named = { id: string; name: string };
+export type Named = { id: string; name: string; branch_id?: string | null };
+
+/**
+ * The header is the first of the top ten rows that names at least two
+ * columns, so a title row above it ("O'quvchilar ro'yxati") is skipped.
+ * Returns its index in the sheet, or -1.
+ */
+export function findHeader(sheet: string[][]): number {
+  for (let i = 0; i < Math.min(sheet.length, 10); i++) {
+    if (Object.keys(guessMapping(sheet[i])).length >= 2) return i;
+  }
+  return sheet.findIndex((r) => r.length > 0);
+}
+
+/** Rows under the header with their row number as Excel shows it; empty rows left out. */
+export function dataRows(sheet: string[][], header: number): { n: number; cells: string[] }[] {
+  return sheet.slice(header + 1).map((cells, i) => ({ n: header + 2 + i, cells })).filter((r) => r.cells.length > 0);
+}
 export type Parsers = {
   parseFee: (s: string) => number | null | "invalid";
   parseDiscount: (s: string) => number | "invalid";
@@ -111,7 +128,7 @@ export function parseDate(raw: string): string | null | "invalid" {
   let mt: RegExpMatchArray | null;
   if ((mt = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) [y, m, d] = [Number(mt[1]), Number(mt[2]), Number(mt[3])];
   else if ((mt = t.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/))) [d, m, y] = [Number(mt[1]), Number(mt[2]), Number(mt[3])];
-  else if (/^\d{4,5}(\.\d+)?$/.test(t)) {
+  else if (/^\d{5}(\.\d+)?$/.test(t)) { // an Excel day number (10000 is 1927)
     const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(t)) * 864e5);
     return date.toISOString().slice(0, 10);
   } else return "invalid";
@@ -127,20 +144,25 @@ const RELATIONSHIP: Record<string, string> = {
 };
 
 export function checkRows(
-  rows: string[][], mapping: Mapping, ctx: { groups: Named[]; branches: Named[]; existingPhones: Set<string>; existingNames: Set<string> },
-  p: Parsers, headerRow = 1,
+  rows: { n: number; cells: string[] }[], mapping: Mapping,
+  ctx: { groups: Named[]; branches: Named[]; existingPhones: Set<string>; existingNames: Set<string>; today?: string },
+  p: Parsers,
 ): Checked[] {
-  const byName = (list: Named[]) => new Map(list.map((x) => [normalise(x.name), x]));
+  const byName = (list: Named[]) => {
+    const m = new Map<string, Named[]>();
+    for (const x of list) m.set(normalise(x.name), [...(m.get(normalise(x.name)) ?? []), x]);
+    return m;
+  };
   const groups = byName(ctx.groups);
   const branches = byName(ctx.branches);
+  const today = ctx.today ?? new Date().toISOString().slice(0, 10);
   const seenPhones = new Map<string, number>();
   const seenNames = new Map<string, number>();
   const cell = (r: string[], f: Field) => (mapping[f] == null ? "" : (r[mapping[f]!] ?? "").trim());
 
-  return rows.map((r, i) => {
+  return rows.map(({ n: rowNo, cells: r }) => {
     const problems: Problem[] = [];
     const add = (text: string, vars?: Problem["vars"]) => problems.push({ text, vars });
-    const rowNo = headerRow + 1 + i;
     const name = cell(r, "full_name").replace(/\s+/g, " ");
     if (name.length < 2) add("Name is missing.");
 
@@ -160,18 +182,26 @@ export function checkRows(
     }
 
     const dob = parseDate(cell(r, "date_of_birth"));
-    if (dob === "invalid") add("Date of birth is not a date.");
+    if (dob === "invalid" || (dob && (dob > today || dob < "1930-01-01"))) add("Date of birth is not a date.");
 
-    const groupText = cell(r, "group");
-    const group = groupText ? groups.get(normalise(groupText)) : undefined;
-    if (groupText && !group) add("No group called \"{name}\".", { name: groupText });
     const branchText = cell(r, "branch");
-    const branch = branchText ? branches.get(normalise(branchText)) : undefined;
+    const branchMatches = branchText ? branches.get(normalise(branchText)) ?? [] : [];
+    const branch = branchMatches.length === 1 ? branchMatches[0] : undefined;
     if (branchText && !branch) add("No branch called \"{name}\".", { name: branchText });
+    const groupText = cell(r, "group");
+    let groupMatches = groupText ? groups.get(normalise(groupText)) ?? [] : [];
+    // Two groups with one name (in different branches): the branch column decides.
+    if (groupMatches.length > 1 && branch) groupMatches = groupMatches.filter((g) => g.branch_id === branch.id);
+    const group = groupMatches.length === 1 ? groupMatches[0] : undefined;
+    if (groupText && groupMatches.length === 0) add("No group called \"{name}\".", { name: groupText });
+    if (groupMatches.length > 1) add("More than one group is called \"{name}\". Add a Branch column or rename one.", { name: groupText });
 
     const fee = p.parseFee(cell(r, "monthly_fee").replace(/\s*(uzs|so'?m|сум)\s*$/i, ""));
     if (fee === "invalid") add("Monthly fee is not a whole number.");
-    const discount = p.parseDiscount(cell(r, "discount_percent").replace(/%$/, ""));
+    const discountText = cell(r, "discount_percent");
+    let discount = p.parseDiscount(discountText.replace(/\s*%$/, ""));
+    // A cell formatted as a percentage holds 10% as 0.1.
+    if (!discountText.endsWith("%") && /^0?\.\d+$/.test(discountText)) discount = Math.round(Number(discountText) * 10000) / 100;
     if (discount === "invalid") add("Discount must be between 0 and 100.");
     const dueRaw = cell(r, "due_day");
     const due = dueRaw ? p.parseDueDay(dueRaw) : 5;

@@ -1251,4 +1251,8 @@ export const ru: Record<string, string> = {
   "{n} students imported": "Импортировано учеников: {n}",
   "{n} with problems (skipped)": "С проблемами (будут пропущены): {n}",
   "Phone number doesn't look right. Use 9 digits, or +998 and 9 digits.": "Номер телефона выглядит неверно. Укажите 9 цифр или +998 и 9 цифр.",
+  "More than one group is called \"{name}\". Add a Branch column or rename one.": "Несколько групп называются «{name}». Добавьте колонку «Филиал» или переименуйте одну.",
+  "Branch not found.": "Филиал не найден.",
+  "The database took too long. Try again.": "База данных отвечала слишком долго. Попробуйте ещё раз.",
+  "{done} of {n}…": "{done} из {n}…",
 };

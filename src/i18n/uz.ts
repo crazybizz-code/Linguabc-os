@@ -1251,4 +1251,8 @@ export const uz: Record<string, string> = {
   "{n} students imported": "{n} ta o'quvchi import qilindi",
   "{n} with problems (skipped)": "{n} tasida muammo bor (o'tkazib yuboriladi)",
   "Phone number doesn't look right. Use 9 digits, or +998 and 9 digits.": "Telefon raqami noto'g'ri ko'rinadi. 9 ta raqam yoki +998 va 9 ta raqam yozing.",
+  "More than one group is called \"{name}\". Add a Branch column or rename one.": "\"{name}\" nomli guruh bir nechta. Filial ustunini qo'shing yoki birini qayta nomlang.",
+  "Branch not found.": "Filial topilmadi.",
+  "The database took too long. Try again.": "Ma'lumotlar bazasi juda uzoq javob berdi. Qayta urinib ko'ring.",
+  "{done} of {n}…": "{n} tadan {done} tasi…",
 };

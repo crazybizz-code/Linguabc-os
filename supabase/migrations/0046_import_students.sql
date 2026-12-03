@@ -18,7 +18,8 @@
 --
 -- Students are inserted as active when they have a group, so the leads
 -- trigger (0044) does not turn the whole list into leads. A row without a
--- group is saved as a lead, as in the Add student dialog.
+-- group is saved as a lead, as in the Add student dialog. An open lead
+-- with the same phone as an imported student is closed as enrolled.
 
 create function public.import_students(p_center uuid, p_rows jsonb, p_this_month text default 'owed')
 returns table (row_no int, student_id uuid, error text)
@@ -26,7 +27,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_row jsonb; v_n int; v_name text; v_phone text; v_digits text; v_group public.groups;
   v_branch uuid; v_student uuid; v_enrollment uuid; v_invoice uuid; v_fee bigint; v_discount numeric;
-  v_due smallint; v_dob date; v_today date;
+  v_due smallint; v_dob date; v_today date; v_lead public.leads;
 begin
   if not app.is_admin(p_center) then perform app.forbid(); end if;
   if p_this_month not in ('owed', 'paid') then raise exception 'this month must be owed or paid'; end if;
@@ -90,6 +91,18 @@ begin
            where i.enrollment_id = v_enrollment and i.period = date_trunc('month', v_today)::date and i.status <> 'void';
           if v_invoice is not null then perform public.void_invoice(v_invoice, 'Paid before LinguABC'); end if;
         end if;
+        -- An open lead with this phone is the same person: close it as enrolled, so the report counts it.
+        if v_digits is not null then
+          select * into v_lead from public.leads l
+           where l.center_id = p_center and l.phone_digits = v_digits and l.student_id is null
+             and l.stage not in ('enrolled', 'lost')
+           order by l.created_at desc limit 1 for update;
+          if v_lead.id is not null then
+            update public.leads set stage = 'enrolled', student_id = v_student, next_follow_up_on = null, updated_at = now()
+             where id = v_lead.id returning * into v_lead;
+            perform app.lead_event(v_lead, 'converted', 'enrolled', 'Imported from a spreadsheet');
+          end if;
+        end if;
       end if;
 
       row_no := v_n; student_id := v_student; error := null;
@@ -102,6 +115,11 @@ begin
     end;
   end loop;
 end $$;
+
+-- The duplicate check (here and in create_lead) compares the last nine
+-- digits of each phone; this index keeps it from reading every student.
+create index students_phone_digits_idx on public.students
+  (center_id, (right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 9)));
 
 revoke execute on function public.import_students(uuid, jsonb, text) from public, anon;
 grant execute on function public.import_students(uuid, jsonb, text) to authenticated;

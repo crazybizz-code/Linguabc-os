@@ -10,7 +10,7 @@ import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
 import { FIELDS, FIELD_LABEL, checkRows, guessMapping, type Checked, type Field, type Mapping } from "@/lib/import/student-rows";
 import { importStudents, readStudentFile, type ImportResult } from "./actions";
 
-type Group = { id: string; name: string; seatsLeft: number | null };
+type Group = { id: string; name: string; branch_id: string | null; seatsLeft: number | null };
 const PARSERS = { parseFee, parseDiscount, parseDueDay };
 const TEMPLATE = [
   ["Full name", "Phone", "Date of birth", "Parent name", "Parent phone", "Relationship", "Group", "Monthly fee", "Discount %", "Due day", "Branch"],
@@ -21,7 +21,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
   groups: Group[]; branches: { id: string; name: string }[]; existingPhones: string[]; existingNames: string[];
 }) {
   const t = useT();
-  const [file, setFile] = useState<{ name: string; header: string[]; rows: string[][] } | null>(null);
+  const [file, setFile] = useState<{ name: string; header: string[]; rows: { n: number; cells: string[] }[] } | null>(null);
   const [mapping, setMapping] = useState<Mapping>({});
   const [thisMonth, setThisMonth] = useState<"owed" | "paid" | "">("");
   const [onlyProblems, setOnlyProblems] = useState(false);
@@ -65,12 +65,25 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
     });
   };
 
+  const [progress, setProgress] = useState(0);
+  // Batches of 100 keep each database call short; a re-run skips rows already saved.
   const runImport = () => {
     setError(undefined);
     start(async () => {
-      const res = await importStudents(ready.map((c) => c.data), thisMonth === "paid" ? "paid" : "owed");
-      if ("error" in res) setError(res.error);
-      else setResult({ ...res, skipped: checked.length - ready.length });
+      const rows = ready.map((c) => c.data);
+      const done: { row: number; id: string }[] = [];
+      const failed: { row: number; error: string }[] = [];
+      for (let i = 0; i < rows.length; i += 100) {
+        setProgress(i);
+        const res = await importStudents(rows.slice(i, i + 100), thisMonth === "paid" ? "paid" : "owed");
+        if ("error" in res) {
+          setError(res.error);
+          if (done.length) setResult({ done, failed, skipped: checked.length - ready.length + rows.length - i });
+          return;
+        }
+        done.push(...res.done); failed.push(...res.failed);
+      }
+      setResult({ done, failed, skipped: checked.length - ready.length });
     });
   };
 
@@ -185,7 +198,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
           </div>
           <button type="button" className={buttonPrimary} disabled={pending || ready.length === 0 || (withGroup > 0 && !thisMonth)} onClick={runImport}>
             {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-            {t("Import {n} students", { n: ready.length })}
+            {pending && progress > 0 ? t("{done} of {n}…", { done: progress, n: ready.length }) : t("Import {n} students", { n: ready.length })}
           </button>
         </div>
         {withGroup > 0 && !thisMonth && <p className="border-b border-border/60 bg-[#FBEEDC] px-4 py-2 text-[12px] text-[#9A5B1E]">{t("Choose what happens with this month's fee first.")}</p>}
