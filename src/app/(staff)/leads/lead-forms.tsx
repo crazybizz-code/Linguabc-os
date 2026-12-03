@@ -47,6 +47,13 @@ export function NewLead({ courses, branches }: { courses: Option[]; branches: Op
 function NewLeadForm({ courses, branches, onClose }: { courses: Option[]; branches: Option[]; onClose: () => void }) {
   const [state, action] = useActionState(createLead, undefined);
   const t = useT();
+  // Controlled, so a refused save (e.g. a duplicate phone) keeps what was typed.
+  const [v, setV] = useState({ full_name: "", phone: "", contact_name: "", source: "instagram", source_note: "",
+    course_id: "", level: "", branch_id: "", next_follow_up_on: "", note: "" });
+  const bind = (k: keyof typeof v) => ({
+    name: k, value: v[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV((s) => ({ ...s, [k]: e.target.value })),
+  });
   if (state?.ok) {
     return (
       <div className="py-2 text-center">
@@ -69,34 +76,34 @@ function NewLeadForm({ courses, branches, onClose }: { courses: Option[]; branch
         </div>
       )}
       <div className="space-y-4">
-        <FieldLabel label={t("Learner's name")}><input name="full_name" autoFocus required minLength={2} placeholder="Bekzod Karimov" className={inputClass} /></FieldLabel>
+        <FieldLabel label={t("Learner's name")}><input {...bind("full_name")} autoFocus required minLength={2} placeholder="Bekzod Karimov" className={inputClass} /></FieldLabel>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FieldLabel label={t("Phone")}><input name="phone" type="tel" placeholder="+998 90 000 00 00" className={inputClass} /></FieldLabel>
-          <FieldLabel label={t("Who called")} hint={t("Parent's name, if a parent asked")}><input name="contact_name" placeholder="Karim Karimov" className={inputClass} /></FieldLabel>
+          <FieldLabel label={t("Phone")}><input {...bind("phone")} type="tel" placeholder="+998 90 000 00 00" className={inputClass} /></FieldLabel>
+          <FieldLabel label={t("Who called")} hint={t("Parent's name, if a parent asked")}><input {...bind("contact_name")} placeholder="Karim Karimov" className={inputClass} /></FieldLabel>
           <FieldLabel label={t("Source")}>
-            <select name="source" defaultValue="instagram" className={inputClass}>
+            <select {...bind("source")} className={inputClass}>
               {SOURCES.map((s) => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
             </select>
           </FieldLabel>
-          <FieldLabel label={t("Source details")} hint={t("Optional")}><input name="source_note" placeholder={t("e.g. referred by Aziza's mother")} className={inputClass} /></FieldLabel>
+          <FieldLabel label={t("Source details")} hint={t("Optional")}><input {...bind("source_note")} placeholder={t("e.g. referred by Aziza's mother")} className={inputClass} /></FieldLabel>
           <FieldLabel label={t("Course")} hint={t("Optional")}>
-            <select name="course_id" className={inputClass}>
+            <select {...bind("course_id")} className={inputClass}>
               <option value="">—</option>
               {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </FieldLabel>
-          <FieldLabel label={t("Level")} hint={t("Optional")}><input name="level" placeholder="B1, IELTS 6.0…" className={inputClass} /></FieldLabel>
+          <FieldLabel label={t("Level")} hint={t("Optional")}><input {...bind("level")} placeholder="B1, IELTS 6.0…" className={inputClass} /></FieldLabel>
           {branches.length > 1 && (
             <FieldLabel label={t("Branch")}>
-              <select name="branch_id" className={inputClass}>
+              <select {...bind("branch_id")} className={inputClass}>
                 <option value="">—</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </FieldLabel>
           )}
-          <FieldLabel label={t("Call back on")}><input name="next_follow_up_on" type="date" className={inputClass} /></FieldLabel>
+          <FieldLabel label={t("Call back on")}><input {...bind("next_follow_up_on")} type="date" className={inputClass} /></FieldLabel>
         </div>
-        <FieldLabel label={t("Note")} hint={t("Optional")}><textarea name="note" className={textarea} placeholder={t("What they asked about, good times to call")} /></FieldLabel>
+        <FieldLabel label={t("Note")} hint={t("Optional")}><textarea {...bind("note")} className={textarea} placeholder={t("What they asked about, good times to call")} /></FieldLabel>
       </div>
       <div className="mt-6 flex justify-end gap-2 border-t border-border/60 pt-4">
         <button type="button" onClick={onClose} className="h-10 rounded-[11px] px-4 text-[13px] text-[#3B4A42] hover:bg-[#EFE6DF]">{t("Cancel")}</button>
