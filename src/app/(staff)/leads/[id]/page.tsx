@@ -94,9 +94,9 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         <ArrowLeft className="h-3.5 w-3.5" /> {t("Leads")}
       </Link>
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.03em] text-[#17211D]">{lead.full_name}</h1>
             <Badge tone={STAGE_TONE[lead.stage]}>{t(STAGE_LABEL[lead.stage])}</Badge>
           </div>
