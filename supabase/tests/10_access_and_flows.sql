@@ -1633,6 +1633,10 @@ alter table telegram_outbox drop constraint tg_test_break;
 
 \echo '44. leads pipeline'
 :as_admin
+-- its own group, so seats taken by earlier sections don't matter
+select create_group(:'center_a', 'Leads 44', :'course_a', :'branch_a', null, 'Room 44', 30, app.local_today(),
+                    '{1,3,5}'::smallint[], '20:00', '21:00') as g44 \gset
+:as_admin
 select create_lead(:'center_a', 'Malika (for son Aziz)', '+998 90 111 44 01', 'instagram', 'Malika', 'ad in November',
                    null, null, 'A2', app.local_today() + 2, 'asked about evening groups') as lead1 \gset
 select tests.assert((select stage from leads where id = :'lead1') = 'new', 'new lead');
@@ -1661,18 +1665,18 @@ select tests.assert((select next_follow_up_on from leads where id = :'lead1') = 
 select add_lead_note(:'lead1', 'no answer, try tomorrow', app.local_today() + 3);
 select tests.expect_fail(format($$select add_lead_note(%L, '  ')$$, :'lead1'), 'write a note');
 select tests.expect_fail(format($$select move_lead(%L, 'enrolled')$$, :'lead1'), 'use convert_lead');
-select id as trial_lesson from lessons where group_id = :'g3' and status = 'scheduled' and starts_at > now() order by starts_at limit 1 \gset
+select id as trial_lesson from lessons where group_id = :'g44' and status = 'scheduled' and starts_at > now() order by starts_at limit 1 \gset
 select book_trial(:'lead1', :'trial_lesson');
 select tests.assert((select stage from leads where id = :'lead1') = 'trial_booked', 'trial booked');
 select tests.expect_fail(format($$select book_trial(%L, (select id from lessons where starts_at < now() limit 1))$$, :'lead1'), 'scheduled lesson in the future');
 select move_lead(:'lead1', 'trial_attended');
 -- convert: student with the parent, enrolment and first invoice
-select convert_lead(:'lead1', :'g3', 450000, 0, 10::smallint, 'mother') as lead1_student \gset
+select convert_lead(:'lead1', :'g44', 450000, 0, 10::smallint, 'mother') as lead1_student \gset
 select tests.assert((select stage from leads where id = :'lead1') = 'enrolled', 'lead enrolled');
 select tests.assert((select status from students where id = :'lead1_student') = 'active', 'student created active');
 select tests.assert((select full_name from guardians where student_id = :'lead1_student') = 'Malika', 'parent from the contact name');
 select tests.assert((select amount from invoices where student_id = :'lead1_student') = 450000, 'first invoice issued');
-select tests.expect_fail(format($$select convert_lead(%L, %L)$$, :'lead1', :'g3'), 'already enrolled');
+select tests.expect_fail(format($$select convert_lead(%L, %L)$$, :'lead1', :'g44'), 'already enrolled');
 select tests.expect_fail(format($$select move_lead(%L, 'lost', 'x', 'price')$$, :'lead1'), 'already enrolled');
 -- lost needs a reason
 select tests.expect_fail(format($$select move_lead(%L, 'lost')$$, :'lead1b'), 'needs a reason');
@@ -1697,16 +1701,16 @@ select tests.expect_count(format('select * from lead_conversion where center_id 
 select create_student(:'center_a', 'Old Lead', '+998 90 111 44 09') as old_lead_st \gset
 select id as old_lead from leads where student_id = :'old_lead_st' \gset
 select tests.assert((select stage from leads where id = :'old_lead') = 'new', 'Add student without a group makes a lead');
-select tests.assert(convert_lead(:'old_lead', :'g3') = :'old_lead_st'::uuid, 'imported lead keeps its student');
+select tests.assert(convert_lead(:'old_lead', :'g44') = :'old_lead_st'::uuid, 'imported lead keeps its student');
 select tests.assert((select count(*) from students where full_name = 'Old Lead' and center_id = :'center_a') = 1, 'no second student');
 select tests.assert((select status from students where id = :'old_lead_st') = 'active', 'imported lead now active');
 select tests.assert((select count(*) from lead_events where lead_id = :'old_lead' and kind = 'converted') = 1, 'one converted line, not two');
 -- enrolled from the students page instead: the lead closes, and converting it again is refused (no second enrolment)
 select create_student(:'center_a', 'Side Door', '+998 90 111 44 10') as side_st \gset
 select id as side_lead from leads where student_id = :'side_st' \gset
-select enroll_student(:'side_st', :'g3');
+select enroll_student(:'side_st', :'g44');
 select tests.assert((select stage from leads where id = :'side_lead') = 'enrolled', 'enrolling on the students page closes the lead');
-select tests.expect_fail(format($$select convert_lead(%L, %L)$$, :'side_lead', :'g3'), 'already enrolled');
+select tests.expect_fail(format($$select convert_lead(%L, %L)$$, :'side_lead', :'g44'), 'already enrolled');
 select tests.assert((select count(*) from enrollments where student_id = :'side_st') = 1, 'still one enrolment');
 -- duplicates: against any lead, students and parents; null does not skip the check
 select tests.expect_fail(format($$select create_lead(%L, 'Lost one back', '+998 90 111 44 01', p_allow_duplicate => null)$$, :'center_a'), 'duplicate phone: lead');
