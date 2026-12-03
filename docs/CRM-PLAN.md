@@ -67,7 +67,11 @@ Merge rehearsal (2 Dec): `claude/merge-rehearsal` (worktree `~/Developer/Linguab
 
 Pushed (2 Dec): all `claude/*` branches are on GitHub; `main` is unchanged, so Yodgorbek's version stays for comparison. No PRs yet.
 
-Leads (2 Dec): the database part of the pipeline is on `claude/leads` (migration 0044, worktree `~/Developer/Linguabc-os-leads`). It follows the recommendations in `docs/LEADS-PLAN.md`. Pages come after sign-off.
+Leads (2 Dec): the database part of the pipeline is on `claude/leads` (migration 0044, worktree `~/Developer/Linguabc-os-leads`). It follows the recommendations in `docs/LEADS-PLAN.md`.
+
+Leads pages (3 Dec): Firdavs signed off the design. `claude/leads` now has the board and list (`/leads`), the lead card (`/leads/[id]`: notes, stage, trial booking, mark lost, enrol) and the report (`/leads/report`). Owners and admins only.
+
+Preview (3 Dec): `claude/merge-rehearsal` now also merges `claude/discounts` and `claude/leads`. The full SQL suite, type check and lint pass. Two test fixes came out of it: the lessons test failed when run on a Thursday (fixed on `claude/rolling-lessons`), and the leads test now uses its own group. Migrations to apply to production, in order: 0040 to 0045.
 
 Still open:
 - Group attendance on the Groups page reads every record. Count it in the database with the next migration.

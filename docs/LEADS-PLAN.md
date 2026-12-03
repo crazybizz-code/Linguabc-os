@@ -1,6 +1,8 @@
 # Leads pipeline: design for sign-off
 
-_Draft, 2 Dec 2026. Phase 1, item 1 of `docs/CRM-PLAN.md`. Nothing is built yet. Firdavs and Yodgor decide the open questions at the end before any migration is written._
+_Draft, 2 Dec 2026. Phase 1, item 1 of `docs/CRM-PLAN.md`._
+
+_Signed off by Firdavs on 3 Dec 2026, with the proposed answers to the questions below. Built on `claude/leads`: migration 0044 and the pages (`/leads` board and list, `/leads/[id]` lead card, `/leads/report`). Not yet built: overdue follow-ups in Notifications. Yodgor still has to approve 0044 before it goes to production._
 
 ## What exists today
 
