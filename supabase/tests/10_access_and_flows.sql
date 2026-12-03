@@ -1705,11 +1705,12 @@ select app.extend_all_lessons();
 select tests.assert((select count(*) from lessons where group_id in (:'g40', :'g40end')) = :g40_n, 'daily job is idempotent');
 -- a clash with another booking skips that lesson, the rest still come
 :as_admin
+-- created at 18:00 so nothing clashes yet (a moved Rolling 40 lesson can sit on any weekday at 07:00)
 select create_group(:'center_a', 'Clash 40', :'course_a', :'branch_a', null, 'Room 40', 10, app.local_today(),
-                    '{2}'::smallint[], '07:00', '08:00') as g40clash \gset
+                    '{2}'::smallint[], '18:00', '19:00') as g40clash \gset
 :as_superuser
 update groups set lessons_generated_until = app.local_today() + 30 where id = :'g40clash';
-update group_schedule_slots set weekday = 1 where group_id = :'g40clash';
+update group_schedule_slots set weekday = 1, start_time = '07:00', end_time = '08:00' where group_id = :'g40clash';
 select app.extend_all_lessons();
 select tests.assert((select count(*) from lessons where group_id = :'g40clash'
                        and extract(isodow from (starts_at at time zone 'Asia/Tashkent')) = 1) = 0,
