@@ -2042,4 +2042,56 @@ select tests.expect_count('select * from lead_losses', 0);
 :as_superuser
 select tests.expect_fail(format($$delete from students where id = %L$$, :'lead1_student'), 'foreign key');
 
+\echo '46. import students from a spreadsheet'
+:as_admin
+select create_group(:'center_a', 'Import 46', :'course_a', :'branch_a', null, 'Room 46', 2, app.local_today(),
+                    '{7}'::smallint[], '06:00', '07:00') as g46 \gset
+select count(*) as leads46_before from leads where center_id = :'center_a' \gset
+create temp table imp46 as
+select * from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Imported One', 'phone', '+998 90 464 64 01', 'group_id', :'g46',
+                     'monthly_fee', 400000, 'discount_percent', 10, 'due_day', 7,
+                     'parent_name', 'Parent One', 'parent_phone', '+998 91 464 64 01', 'parent_relationship', 'mother'),
+  jsonb_build_object('row', 3, 'full_name', 'Imported Two', 'phone', '90 464-64-02', 'group_id', :'g46'),
+  jsonb_build_object('row', 4, 'full_name', 'Imported Three', 'phone', '904646403', 'group_id', :'g46'),
+  jsonb_build_object('row', 5, 'full_name', 'Imported Lead', 'phone', '+998 90 464 64 04'),
+  jsonb_build_object('row', 6, 'full_name', 'X'),
+  jsonb_build_object('row', 7, 'full_name', 'Imported Dup', 'phone', '998904646401'),
+  jsonb_build_object('row', 8, 'full_name', 'Imported Disc', 'group_id', :'g46', 'discount_percent', 12.345)
+), 'paid');
+:as_superuser
+select tests.assert((select count(*) from imp46 where error is null) = 3, 'three rows imported');
+select tests.assert((select error from imp46 where row_no = 4) like 'group is full%', 'a full group fails only that row');
+select tests.assert((select error from imp46 where row_no = 6) = 'name is missing', 'missing name reported');
+select tests.assert((select error from imp46 where row_no = 7) = 'already a student with this phone number', 'same number in another format is a duplicate');
+select tests.assert((select error from imp46 where row_no = 8) like 'discount must be%', 'discount with three decimals refused');
+select student_id as imp1 from imp46 where row_no = 2 \gset
+select tests.assert((select status from students where id = :'imp1') = 'active', 'imported student is active');
+select tests.assert((select monthly_fee = 400000 and discount_percent = 10 and due_day = 7 from enrollments where student_id = :'imp1'), 'fee, discount and due day kept');
+select tests.assert((select count(*) from guardians where student_id = :'imp1' and relationship = 'mother') = 1, 'parent added');
+select tests.assert((select status = 'void' and void_reason = 'Paid before LinguABC' from invoices where student_id = :'imp1'
+                       and period = date_trunc('month', app.local_today())::date), 'this month marked paid before LinguABC');
+select tests.assert((select status from students s join imp46 i on i.student_id = s.id where i.row_no = 5) = 'lead', 'row without a group is a lead');
+select tests.assert((select count(*) from leads where center_id = :'center_a') = :leads46_before + 1, 'only the row without a group became a lead');
+-- running the same file again adds nobody
+:as_admin
+select tests.assert((select count(*) from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Imported One', 'phone', '+998 90 464 64 01', 'group_id', :'g46')), 'owed') where error is null) = 0,
+  'a second run skips students already there');
+-- this month still owed: the invoice stays open
+select create_group(:'center_a', 'Import 46b', :'course_a', :'branch_a', null, 'Room 46', 5, app.local_today(),
+                    '{7}'::smallint[], '07:00', '08:00') as g46b \gset
+select student_id as imp_owed from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Owes This Month', 'phone', '+998 90 464 64 09', 'group_id', :'g46b', 'monthly_fee', 300000)), 'owed') \gset
+select tests.assert((select status = 'open' and amount = 300000 from invoices where student_id = :'imp_owed'), 'owed: this month invoice stays open');
+-- another centre's group, other roles, other centres
+:as_ownerB
+select tests.assert((select error from import_students(:'center_b', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Cross Centre', 'group_id', :'g46')), 'owed')) = 'group not found in this centre', 'cannot import into another centre''s group');
+select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"full_name":"Sneaky"}]'::jsonb)$$, :'center_a'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"full_name":"Sneaky"}]'::jsonb)$$, :'center_a'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select * from import_students(%L, '[]'::jsonb, 'maybe')$$, :'center_a'), 'owed or paid');
+
 \echo 'ALL TESTS PASSED'

@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { getStaffContext } from "@/lib/auth/current";
-import { Card, PageHeader } from "@/components/ui/primitives";
+import { Card, PageHeader, buttonSecondary } from "@/components/ui/primitives";
 import { AddStudent, type GroupOption } from "./add-student";
 import { StudentsTable, type StudentRow } from "./students-table";
 import { allRows } from "@/lib/supabase/paging";
@@ -73,7 +74,10 @@ export default async function StudentsPage() {
         eyebrow={t("Student directory")}
         title={t("Students")}
         description={t("Every enrolled student — academic standing, attendance and payment in one row.")}
-        actions={isAdmin && <AddStudent groups={groupOptions} branches={branches.data ?? []} />}
+        actions={isAdmin && <>
+          <Link href="/students/import" className={buttonSecondary}>{t("Import from Excel")}</Link>
+          <AddStudent groups={groupOptions} branches={branches.data ?? []} />
+        </>}
       />
       <Card className="overflow-hidden">
         <StudentsTable rows={rows} showPayment={isAdmin} />

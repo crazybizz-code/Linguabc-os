@@ -2334,6 +2334,10 @@ export type Database = {
         }
         Returns: string
       }
+      import_students: {
+        Args: { p_center: string; p_rows: Json; p_this_month?: string }
+        Returns: { row_no: number; student_id: string | null; error: string | null }[]
+      }
       generate_lessons: {
         Args: { p_from: string; p_group: string; p_to: string }
         Returns: number
