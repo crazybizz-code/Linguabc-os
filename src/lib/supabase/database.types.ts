@@ -1885,6 +1885,15 @@ export type Database = {
       }
     }
     Views: {
+      group_attendance: {
+        Row: {
+          came: number | null
+          center_id: string | null
+          group_id: string | null
+          marked: number | null
+        }
+        Relationships: []
+      }
       group_overview: {
         Row: {
           branch_id: string | null

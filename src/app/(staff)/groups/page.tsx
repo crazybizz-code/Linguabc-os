@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { inChunks } from "@/lib/supabase/paging";
 import { BookOpen, CalendarDays, Layers, Users } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, Progress, cn, formatUZS } from "@/components/ui/primitives";
 import { CreateCourse, CreateGroup } from "./create-group";
-import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Groups & courses" };
 const DAY = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -23,21 +23,11 @@ export default async function GroupsPage({ searchParams }: PageProps<"/groups">)
     supabase.from("rooms").select("id, name").eq("center_id", center),
     supabase.from("group_schedule_slots").select("group_id, weekday, start_time, end_time").eq("center_id", center),
   ]);
-  // Attendance per active group, all time, paged. Only the Groups tab shows it.
-  // TODO: count per group in the database with the next migration; this reads every record.
+  // Attendance per active group, all time, counted in the database (0047).
   const activeIds = (groups.data ?? []).map((g) => g.id!);
-  const attendance = showCourses || !activeIds.length ? [] : (await allRows((from, to) => supabase.from("attendance_records")
-    .select("status, lessons!inner(group_id)").eq("center_id", center).in("lessons.group_id", activeIds)
-    .order("id").range(from, to))).data;
-  const attByGroup = new Map<string, { marked: number; came: number }>();
-  for (const a of attendance) {
-    const gid = a.lessons?.group_id;
-    if (!gid || a.status === "excused") continue;
-    const c = attByGroup.get(gid) ?? { marked: 0, came: 0 };
-    c.marked += 1;
-    if (a.status === "present" || a.status === "late") c.came += 1;
-    attByGroup.set(gid, c);
-  }
+  const attendance = showCourses || !activeIds.length ? [] : await inChunks(activeIds, (part) => supabase.from("group_attendance")
+    .select("group_id, marked, came").eq("center_id", center).in("group_id", part));
+  const attByGroup = new Map(attendance.map((a) => [a.group_id!, { marked: a.marked ?? 0, came: a.came ?? 0 }]));
 
   const name = <T extends { id: string }>(rows: T[] | null, key: keyof T) => new Map((rows ?? []).map((r) => [r.id, String(r[key])]));
   const courseName = name(courses.data, "name");

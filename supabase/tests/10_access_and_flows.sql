@@ -2103,4 +2103,21 @@ select student_id as imp_lead from import_students(:'center_a', jsonb_build_arra
 select tests.assert((select stage = 'enrolled' and student_id = :'imp_lead'::uuid from leads where id = :'lead46'), 'matching open lead closed as enrolled');
 select tests.assert((select count(*) from lead_events where lead_id = :'lead46' and kind = 'converted') = 1, 'lead history shows the conversion');
 
+\echo '47. attendance per group is counted in the database'
+:as_superuser
+select tests.assert((select coalesce(bool_and(v.marked = h.marked and v.came = h.came), true)
+                       and count(*) = (select count(*) from group_attendance)
+                     from (select l.group_id, count(*) as marked,
+                                  count(*) filter (where a.status in ('present', 'late')) as came
+                             from attendance_records a join lessons l on l.id = a.lesson_id
+                            where a.status <> 'excused' group by l.group_id) h
+                     join group_attendance v on v.group_id = h.group_id), 'view matches a hand count, excused left out');
+select tests.assert((select count(*) from group_attendance) > 0, 'some groups have attendance');
+:as_ownerA
+select tests.assert((select count(*) from group_attendance where center_id <> :'center_a') = 0, 'owner sees only their centre');
+:as_mentor
+select tests.assert((select count(*) from group_attendance v
+                      where not exists (select 1 from groups g where g.id = v.group_id)) = 0, 'mentor sees only groups they can see');
+:as_superuser
+
 \echo 'ALL TESTS PASSED'
