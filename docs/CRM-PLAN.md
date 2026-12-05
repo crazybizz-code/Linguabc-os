@@ -74,8 +74,9 @@ Leads pages (3 Dec): Firdavs signed off the design. `claude/leads` now has the b
 Preview (3 Dec): `claude/merge-rehearsal` now also merges `claude/discounts` and `claude/leads`. The full SQL suite, type check and lint pass. Two test fixes came out of it: the lessons test failed when run on a Thursday (fixed on `claude/rolling-lessons`), and the leads test now uses its own group. Migrations to apply to production, in order: 0040 to 0045.
 
 Still open:
-- Group attendance on the Groups page reads every record. Count it in the database with the next migration.
 - Owners must switch automatic billing on after 0042. Decide with each pilot centre.
+
+Groups attendance (5 Dec): the Groups page now reads one row per group from a new view, `group_attendance` (migration 0047, branch `claude/group-attendance`, on top of `claude/merge-rehearsal`, which now includes it). The full SQL suite, type check and lint pass; rollback and re-apply checked. Migrations to apply to production, in order: 0040 to 0047.
 
 Needs Yodgor and production approvals: merge order in `docs/INTEGRATION-PLAN.md` (PR #41) for #38, #37 and the Telegram stack (#36).
 
