@@ -316,6 +316,47 @@ export async function voidInvoice(_: ActionState, form: FormData): Promise<Actio
   return { ok: true };
 }
 
+/** Owner or admin: lower what is owed on one invoice without cash (a ledger row, never an edit). */
+export async function creditInvoice(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const amount = money(form.get("amount"));
+  if (!amount || amount <= 0) return { error: "Enter the credit amount." };
+  const reason = str(form.get("reason"));
+  if (!reason) return { error: "Choose a reason." };
+  const { error } = await supabase.rpc("credit_invoice", {
+    p_invoice: str(form.get("invoice_id")), p_amount: amount,
+    p_reason: reason as "cancelled_lessons" | "promotion" | "goodwill" | "correction" | "other",
+    p_note: optional(form.get("note")) ?? undefined,
+  });
+  if (error) {
+    const left = error.message.match(/exceeds the remaining balance (-?\d+)/);
+    if (left) return { error: "A credit can be at most what is still owed ({amount} UZS).", errorVars: { amount: Number(left[1]).toLocaleString("en-US") } };
+    if (/write a note/i.test(error.message)) return { error: "Write a note for this reason." };
+    if (/invoice is void/i.test(error.message)) return { error: "This invoice is cancelled." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/payments");
+  revalidatePath("/students", "layout");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** Owner or admin: undo a credit. Adds a reversal row; the amount is owed again. */
+export async function undoCredit(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const note = str(form.get("note"));
+  if (note.length < 3) return { error: "Write why the credit is undone." };
+  const { error } = await supabase.rpc("undo_invoice_credit", { p_credit: str(form.get("credit_id")), p_note: note });
+  if (error) {
+    if (/already undone/i.test(error.message)) return { error: "This credit is already undone." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/payments");
+  revalidatePath("/students", "layout");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
 /** Owner or admin: put an existing student or lead into a group; issues the first invoice. */
 export async function enrollExisting(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase } = await getStaffContext();

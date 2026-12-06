@@ -2120,4 +2120,77 @@ select tests.assert((select count(*) from group_attendance v
                       where not exists (select 1 from groups g where g.id = v.group_id)) = 0, 'mentor sees only groups they can see');
 :as_superuser
 
+\echo '48. one-off credits on an invoice'
+:as_admin
+select create_student(:'center_a', 'Credit Kid', null, null, null, null, :'g3', 400000, 0, 10::smallint, 'Credit Mum', '+998 91 777 00 48', 'mother') as ck \gset
+select id as ck_e from enrollments where student_id = :'ck' \gset
+select id as ck_inv from invoices where enrollment_id = :'ck_e' \gset
+-- who may give a credit
+:as_mentor
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'permission denied');
+-- checks
+:as_admin
+select tests.expect_fail(format($$select credit_invoice(%L, 0, 'goodwill')$$, :'ck_inv'), 'must be positive');
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'other')$$, :'ck_inv'), 'write a note');
+select tests.expect_fail(format($$select credit_invoice(%L, 400001, 'goodwill')$$, :'ck_inv'), 'exceeds the remaining balance');
+select tests.expect_fail(format($$insert into invoice_credits (center_id, invoice_id, student_id, amount, reason) values (%L, %L, %L, 1, 'goodwill')$$, :'center_a', :'ck_inv', :'ck'), 'permission denied');
+-- a credit lowers the balance, not the cash
+select credit_invoice(:'ck_inv', 100000, 'cancelled_lessons', 'two lessons cancelled') as cr1 \gset
+select tests.assert((select amount = 400000 and paid = 0 and credited = 100000 and balance = 300000 and payment_status in ('partial', 'overdue')
+                       from invoice_balances where id = :'ck_inv'), 'balance 300,000 after a 100,000 credit; amount and cash unchanged');
+select tests.assert((select open_balance from student_overview where id = :'ck') = 300000, 'Students table balance counts the credit');
+select tests.assert((select count(*) from activities where student_id = :'ck' and title = 'Credit applied') = 1, 'credit on the timeline');
+-- payments can only fill what is left
+select tests.expect_fail(format($$select * from record_payment(%L, 300001, 'cash')$$, :'ck_inv'), 'exceeds the remaining balance 300000');
+select * from record_payment(:'ck_inv', 250000, 'cash');
+select tests.expect_fail(format($$select credit_invoice(%L, 50001, 'goodwill')$$, :'ck_inv'), 'exceeds the remaining balance 50000');
+select credit_invoice(:'ck_inv', 50000, 'promotion') as cr2 \gset
+select tests.assert((select balance = 0 and payment_status = 'paid' and paid = 250000 from invoice_balances where id = :'ck_inv'), 'cash plus credits settle the invoice');
+-- re-pricing an invoice with a credit is refused
+select create_student(:'center_a', 'Credit Kid Two', null, null, null, null, :'g3', 400000, 0, 10::smallint, null, null, null) as ck2 \gset
+select id as ck2_e from enrollments where student_id = :'ck2' \gset
+select credit_invoice((select id from invoices where enrollment_id = :'ck2_e'), 10000, 'goodwill');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 300000, 0, 'price_change', null, true)$$, :'ck2_e'), 'has a credit');
+-- undo: needs a note, only once, and the amount is owed again
+select tests.expect_fail(format($$select undo_invoice_credit(%L, '')$$, :'cr2'), 'write why');
+select undo_invoice_credit(:'cr2', 'promotion was for new students only') as un2 \gset
+select tests.assert((select balance = 50000 and credited = 100000 from invoice_balances where id = :'ck_inv'), 'undone credit is owed again');
+select tests.expect_fail(format($$select undo_invoice_credit(%L, 'again')$$, :'cr2'), 'already undone');
+select tests.expect_fail(format($$select undo_invoice_credit(%L, 'undo the undo')$$, :'un2'), 'already undoes');
+-- the ledger is never edited
+:as_superuser
+select tests.expect_fail(format($$update invoice_credits set amount = 1 where id = %L$$, :'cr1'), 'never edited');
+select tests.expect_fail(format($$delete from invoice_credits where id = %L$$, :'cr1'), 'never edited');
+-- the cash report does not count credits
+select tests.assert((select coalesce(sum(case when kind = 'payment' then amount else -amount end), 0) from payments where invoice_id = :'ck_inv') = 250000, 'only cash in payments');
+-- visibility: same rule as payments
+:as_mentor
+select tests.expect_count(format($$select * from invoice_credits where invoice_id = %L$$, :'ck_inv'), 0);
+:as_ownerB
+select tests.expect_count(format($$select * from invoice_credits where invoice_id = %L$$, :'ck_inv'), 0);
+select tests.expect_count(format($$select * from invoice_balances where id = %L$$, :'ck_inv'), 0);
+:as_ownerA
+select tests.expect_count(format($$select * from invoice_credits where invoice_id = %L$$, :'ck_inv'), 3);
+-- the family's own view (st1's parent) sees credits on st1's invoices
+:as_admin
+select id as st1_inv from invoice_balances where student_id = :'st1' and balance > 0 and payment_status <> 'void' order by period limit 1 \gset
+select balance as st1_bal from invoice_balances where id = :'st1_inv' \gset
+select credit_invoice(:'st1_inv', 1000, 'goodwill') as cr_st1 \gset
+:as_parent
+select tests.assert((select balance from invoice_balances where id = :'st1_inv') = :st1_bal - 1000, 'parent sees the balance after the credit');
+:as_superuser
+-- reminders tell the family what is really owed
+delete from notifications where data->>'invoice_id' = :'st1_inv';
+select tests.assert(app.remind_invoice(:'st1_inv', 'payment_overdue') > 0, 'reminder sent');
+select tests.assert((select bool_and(body like '%: ' || (:st1_bal - 1000) || ' UZS%') from notifications
+                      where data->>'invoice_id' = :'st1_inv' and data->>'kind' = 'payment_overdue'), 'reminder shows the balance after credits');
+:as_admin
+select undo_invoice_credit(:'cr_st1', 'test credit') is not null;
+
 \echo 'ALL TESTS PASSED'

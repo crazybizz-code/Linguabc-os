@@ -8,6 +8,8 @@ import { InviteLink } from "../../staff/invite-staff";
 import { RecordPayment } from "../../payments/record-payment";
 import { RefundPayment } from "../../payments/refund-payment";
 import { VoidInvoice } from "../../payments/void-invoice";
+import { CreditInvoice, UndoCredit } from "../../payments/credit-invoice";
+import { CREDIT_REASONS } from "@/lib/credits";
 import { EnrollExisting } from "./enroll-existing";
 import type { GroupOption } from "../add-student";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
@@ -39,7 +41,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const tabs = TABS.filter((t) => t !== "payments" || isAdmin);
   const tab = (tabs as readonly string[]).includes(String(rawTab)) ? (rawTab as (typeof TABS)[number]) : "overview";
 
-  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided] = await Promise.all([
+  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits] = await Promise.all([
     supabase.from("student_overview").select("*").eq("id", id).maybeSingle(),
     supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
     supabase.from("guardians").select("id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)").eq("student_id", id),
@@ -49,8 +51,13 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     isAdmin ? supabase.from("invoice_balances").select("*").eq("student_id", id).order("period", { ascending: false }) : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("payments").select("id, kind, amount, method, receipt_no, paid_at, invoice_id, refund_of, note").eq("student_id", id).order("paid_at", { ascending: false }) : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("invoices").select("id, void_reason").eq("student_id", id).eq("status", "void") : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("invoice_credits").select("id, invoice_id, amount, reason, note, reverses, at").eq("student_id", id).order("at") : Promise.resolve({ data: null }),
   ]);
   const voidReason = new Map((voided.data ?? []).map((v) => [v.id, v.void_reason]));
+  const undone = new Set((credits.data ?? []).filter((c) => c.reverses).map((c) => c.reverses!));
+  const creditsOf = new Map<string, NonNullable<typeof credits.data>>();
+  (credits.data ?? []).forEach((c) => !c.reverses && creditsOf.set(c.invoice_id, [...(creditsOf.get(c.invoice_id) ?? []), c]));
+  const creditReason = new Map<string, string>(CREDIT_REASONS);
   const refundedOf = new Map<string, number>();
   (payments.data ?? []).forEach((p) => p.kind === "refund" && p.refund_of && refundedOf.set(p.refund_of, (refundedOf.get(p.refund_of) ?? 0) + Number(p.amount)));
 
@@ -246,18 +253,28 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             {(invoices.data ?? []).length === 0 ? <p className="p-6 text-[12.5px] text-muted-foreground">{t("No invoices yet.")}</p> : (
               <ul className="divide-y divide-border/60">
                 {(invoices.data ?? []).map((i) => (
-                  <li key={i.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                    <div>
+                  <li key={i.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 py-3">
+                    <div className="min-w-[180px] flex-1">
                       <p className="text-[13px] font-medium">{new Date(`${i.period}T00:00:00Z`).toLocaleString(L, { month: "long", year: "numeric", timeZone: "UTC" })}</p>
                       <p className="text-[12px] text-muted-foreground">{formatUZS(Number(i.amount))} · {t("due {date}", { date: i.due_date })}{Number(i.balance) > 0 && i.payment_status !== "void" ? ` · ${t("{amount} left", { amount: formatUZS(Number(i.balance)) })}` : ""}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                         <Badge tone={PAY_TONE[i.payment_status ?? "pending"]}>{t(cap(i.payment_status ?? ""))}</Badge>
                         {Number(i.balance) > 0 && i.payment_status !== "void" && <RecordPayment compact invoiceId={i.id!} student={student.full_name} balance={Number(i.balance)} period={i.period!.slice(0, 7)} />}
+                        {Number(i.balance) > 0 && i.payment_status !== "void" && <CreditInvoice invoiceId={i.id!} student={student.full_name} balance={Number(i.balance)} period={i.period!.slice(0, 7)} />}
                         {i.payment_status !== "void" && Number(i.paid) === 0 && <VoidInvoice invoiceId={i.id!} student={student.full_name} period={i.period!.slice(0, 7)} amount={Number(i.amount)} />}
                       </div>
                       {i.payment_status === "void" && voidReason.get(i.id!) && <p className="max-w-[220px] text-right text-[11px] text-muted-foreground">{voidReason.get(i.id!)}</p>}
+                      {(creditsOf.get(i.id!) ?? []).map((c) => (
+                        <div key={c.id} className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <span className={undone.has(c.id) ? "line-through" : ""}>
+                            {t("Credit")} − {formatUZS(Number(c.amount))} · {t(creditReason.get(c.reason) ?? c.reason)}{c.note ? ` · ${c.note}` : ""}
+                          </span>
+                          {undone.has(c.id) ? <span>· {t("undone")}</span>
+                            : i.payment_status !== "void" && <UndoCredit creditId={c.id} label={`${formatUZS(Number(c.amount))} · ${t(creditReason.get(c.reason) ?? c.reason)}`} />}
+                        </div>
+                      ))}
                     </div>
                   </li>
                 ))}

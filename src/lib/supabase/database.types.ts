@@ -854,6 +854,45 @@ export type Database = {
           },
         ]
       }
+      invoice_credits: {
+        Row: {
+          actor_id: string | null
+          amount: number
+          at: string
+          center_id: string
+          id: string
+          invoice_id: string
+          note: string | null
+          reason: Database["public"]["Enums"]["credit_reason"]
+          reverses: string | null
+          student_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          amount: number
+          at?: string
+          center_id: string
+          id?: string
+          invoice_id: string
+          note?: string | null
+          reason: Database["public"]["Enums"]["credit_reason"]
+          reverses?: string | null
+          student_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number
+          at?: string
+          center_id?: string
+          id?: string
+          invoice_id?: string
+          note?: string | null
+          reason?: Database["public"]["Enums"]["credit_reason"]
+          reverses?: string | null
+          student_id?: string
+        }
+        Relationships: []
+      }
       invoices: {
         Row: {
           amount: number
@@ -1983,6 +2022,7 @@ export type Database = {
           amount: number | null
           balance: number | null
           center_id: string | null
+          credited: number | null
           due_date: string | null
           enrollment_id: string | null
           id: string | null
@@ -2189,6 +2229,19 @@ export type Database = {
           p_parent_relationship?: string
           p_phone?: string
         }
+        Returns: string
+      }
+      credit_invoice: {
+        Args: {
+          p_amount: number
+          p_invoice: string
+          p_note?: string
+          p_reason: Database["public"]["Enums"]["credit_reason"]
+        }
+        Returns: string
+      }
+      undo_invoice_credit: {
+        Args: { p_credit: string; p_note: string }
         Returns: string
       }
       change_enrollment_fee: {
@@ -2486,6 +2539,7 @@ export type Database = {
       attendance_status: "present" | "late" | "absent" | "excused"
       cefr_level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
       enrollment_status: "active" | "paused" | "completed" | "dropped"
+      credit_reason: "cancelled_lessons" | "promotion" | "goodwill" | "correction" | "other"
       fee_change_reason: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"
       lead_lost_reason: "price" | "schedule" | "chose_competitor" | "no_answer" | "not_ready" | "other"
       lead_source: "instagram" | "telegram" | "referral" | "walk_in" | "website" | "other"
@@ -2666,6 +2720,7 @@ export const Constants = {
       attendance_status: ["present", "late", "absent", "excused"],
       cefr_level: ["A1", "A2", "B1", "B2", "C1", "C2"],
       enrollment_status: ["active", "paused", "completed", "dropped"],
+      credit_reason: ["cancelled_lessons", "promotion", "goodwill", "correction", "other"],
       fee_change_reason: ["sibling", "scholarship", "loyalty", "price_change", "correction", "other"],
       lead_lost_reason: ["price", "schedule", "chose_competitor", "no_answer", "not_ready", "other"],
       lead_source: ["instagram", "telegram", "referral", "walk_in", "website", "other"],
