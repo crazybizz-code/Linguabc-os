@@ -1485,4 +1485,8 @@ export const ru: Record<string, string> = {
   "{n} monthly payments": "{n} ежемесячных платежей",
   "Package invoiced": "Выставлен пакет",
   "Billing plan changed": "План оплаты изменён",
+  "Leads to call back": "Лиды, которым нужно перезвонить",
+  "{today} call-back(s) due today, {overdue} overdue.": "Сегодня звонков: {today}, просрочено: {overdue}.",
+  "Payslip ready": "Расчётный лист готов",
+  "Your pay for {month}: {amount} UZS.": "Ваша зарплата за {month}: {amount} сум.",
 };

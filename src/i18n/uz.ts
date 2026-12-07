@@ -1485,4 +1485,8 @@ export const uz: Record<string, string> = {
   "{n} monthly payments": "{n} ta oylik to'lov",
   "Package invoiced": "Paket hisobi yozildi",
   "Billing plan changed": "To'lov rejasi o'zgartirildi",
+  "Leads to call back": "Qayta qo'ng'iroq qilinadigan lidlar",
+  "{today} call-back(s) due today, {overdue} overdue.": "Bugun {today} ta qo'ng'iroq, {overdue} tasi kechikkan.",
+  "Payslip ready": "Hisob-varaqa tayyor",
+  "Your pay for {month}: {amount} UZS.": "{month} uchun oyligingiz: {amount} so'm.",
 };

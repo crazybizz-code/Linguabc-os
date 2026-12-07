@@ -2520,4 +2520,26 @@ select tests.assert((select count(*) from activities where student_id = :'bps' a
 :as_superuser
 select tests.expect_fail(format($$insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (%L, %L, %L, %L, 1, %L)$$,
   :'center_a', :'bps', :'bpe', (:'bp_month'::date + interval '1 month')::date, :'bp_today'), 'duplicate key');
+\echo '51. daily reminder of lead call-backs'
+:as_superuser
+select app.local_today() as lr_today \gset
+select id as m_owner_a from memberships where center_id = :'center_a' and role = 'owner' limit 1 \gset
+insert into leads (center_id, full_name, next_follow_up_on, assigned_to) values
+  (:'center_a', 'Call today', :'lr_today', :'m_mentor2'),
+  (:'center_a', 'Call overdue', :'lr_today'::date - 3, :'m_mentor2'),
+  (:'center_a', 'Call later', :'lr_today'::date + 5, :'m_mentor2'),
+  (:'center_a', 'Nobody''s lead', :'lr_today'::date - 1, null);
+insert into leads (center_id, full_name, next_follow_up_on, assigned_to, stage, lost_reason)
+  values (:'center_a', 'Lost lead', :'lr_today'::date - 9, :'m_mentor2', 'lost', 'price');
+select app.send_lead_reminders() as lr_sent \gset
+select tests.assert(:lr_sent >= 2, 'reminders sent');
+select tests.assert((select (data->>'due_today')::int = 1 and (data->>'overdue')::int = 1 and (data->>'unassigned')::int = 0
+                       from notifications where recipient_id = :'m_mentor2' and data->>'kind' = 'lead_followups'), 'assigned: 1 today, 1 overdue; later and lost leads left out');
+select tests.assert((select (data->>'unassigned')::int >= 1 from notifications where recipient_id = :'m_owner_a' and data->>'kind' = 'lead_followups'), 'unassigned leads go to the owner');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_admin' and data->>'kind' = 'lead_followups') = 1, 'and to admins');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_mentor' and data->>'kind' = 'lead_followups') = 0, 'nothing due, no notice');
+select app.send_lead_reminders();
+select tests.assert((select count(*) from notifications where recipient_id = :'m_mentor2' and data->>'kind' = 'lead_followups') = 1, 'once a day');
+:as_mentor2
+select tests.expect_fail('select app.send_lead_reminders()', 'permission denied');
 \echo 'ALL TESTS PASSED'
