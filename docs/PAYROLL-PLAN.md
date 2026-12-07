@@ -73,4 +73,10 @@ PR #37 (expenses, migration 0034) has to be merged first, because approving a mo
 - Per-lesson pay uses the lesson's own teacher (`lessons.mentor_id`, falling back to the group's mentor). Per-student and fee-share use the group's current mentor.
 - SQL section 49 covers every rule and counting mode, roles, locking and immutability; the rollback restores the schema exactly. Clicked through on the local stack as owner, admin and teacher (phone width too), including approval and the Finance totals.
 
+Added later on 7 Dec (same migration, still unapplied):
+- **A rule per group.** A teacher's general rule covers all their groups; a group can have its own rule that wins for that group (for example 40% in an IELTS group, a fixed 500,000 for a kids' group). The general base is paid once; a group rule's base once for that group. Payslips keep a per-group breakdown.
+- **Owner switch,** `centers.payroll_enabled`, off by default. While off, admins and teachers don't see Payroll or My pay and every payroll RPC refuses; the owner sees what it does and a button to switch it on. Switching off deletes nothing.
+
+Still open for centres to tell us: percentage of fees billed (not only paid), pay by lesson length, tiered percentages.
+
 Known gap: `expenses` (PR #37) refuses every DELETE, so a QA centre with expenses (including payroll ones) cannot be deleted. Its guard should allow centre deletion the way 0045/0048/0049 do.
