@@ -80,12 +80,14 @@ Groups attendance (5 Dec): the Groups page now reads one row per group from a ne
 
 Credits (6 Dec): one-off credits on an invoice are built on `claude/credits` (migration 0048), on top of `claude/group-attendance`; `claude/merge-rehearsal` now includes both. A credit lowers what is owed without cash and is undone with a reversal row. Balances, the debtor list, reminders and the parent bot count credits; cash reports do not. SQL section 48 passes, the rollback restores the schema exactly, and the Student 360 flow was clicked through on the local stack. Migrations to apply to production, in order: 0040 to 0048.
 
+Payroll (7 Dec): built on `claude/payroll` (migration 0049), on top of `claude/merge-rehearsal` with PR #37 (expenses, 0034) merged in, since approving a month posts salary expenses. Full SQL suite, type check, lint and build pass. Migrations to apply to production, in order: 0034, 0040 to 0049.
+
 Needs Yodgor and production approvals: merge order in `docs/INTEGRATION-PLAN.md` (PR #41) for #38, #37 and the Telegram stack (#36).
 
 ## Phase 1: features centres pay for (December to January)
 
 1. **Leads pipeline.** Source (Instagram, Telegram, referral, walk-in), stages (new, contacted, trial booked, trial attended, enrolled, lost with reason), next follow-up date, trial lesson booking, conversion report by source.
-2. **Teacher payroll.** Plan for sign-off in `docs/PAYROLL-PLAN.md` (6 Dec), with five open questions. Formulas: fixed monthly, per lesson held, per student, % of fees actually paid in the teacher's groups. Monthly payslip from attendance and payments, posted as an expense.
+2. **Teacher payroll.** Built 7 Dec on `claude/payroll` (0049), stacked on merge-rehearsal plus PR #37; decisions and details in `docs/PAYROLL-PLAN.md`. Formulas: fixed monthly, per lesson held, per student, % of fees actually paid in the teacher's groups. Monthly payslip from attendance and payments, posted as an expense.
 3. **Discounts.** Change a discount after enrolment, sibling and family discounts, one-off credits as ledger rows (never edits). Changing a fee or discount after enrolment, with a reason and history, is built on `claude/discounts` (migration 0045, 2 Dec). One-off credits are built on `claude/credits` (0048, 6 Dec). Sibling and family discounts beyond a fee change are still to do.
 4. **More billing modes.** Monthly (today), lesson packages (for example 12 lessons), full-course price.
 5. **Excel import** of students, parents and groups, through the existing RPCs so every rule still applies. Students and parents are built on `claude/excel-import` (migration 0046, 3 Dec), on top of `claude/merge-rehearsal` because it needs 0041–0045. Groups are still created by hand.

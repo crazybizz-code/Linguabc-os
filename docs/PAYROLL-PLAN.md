@@ -1,6 +1,6 @@
 # Teacher payroll: plan for sign-off
 
-CRM plan, phase 1, item 2. Nothing here is built yet. Firdavs decides the open questions at the end, then the database part goes on a branch with tests, the same way leads went (`docs/LEADS-PLAN.md`).
+CRM plan, phase 1, item 2. **Built 7 Dec 2026** on `claude/payroll` (migration 0049, worktree `~/Developer/Linguabc-os-payroll`), stacked on `claude/merge-rehearsal` plus PR #37 (expenses, 0034). Firdavs's decisions on the open questions are at the end.
 
 ## What the owner gets
 
@@ -56,10 +56,21 @@ All three carry `center_id` with composite foreign keys, like every other table.
 
 PR #37 (expenses, migration 0034) has to be merged first, because approving a month posts expenses. Payroll can be built and tested on a branch stacked on it before that.
 
-## Open questions for Firdavs
+## Decisions (Firdavs, 7 Dec 2026)
 
-1. Which rules do the pilot centres actually use? The four above are my guess and have not been checked with any centre. Ask on visits or add a question to the owner survey.
-2. Do centres pay teachers on the last day of the month, or in the first days of the next month? This sets the month a payslip belongs to.
-3. Should admins see and prepare payroll, or only the owner? Salaries are sensitive; my default is owner only, with admins seeing nothing.
-4. For "per student", should a student who joined or left mid-month count in full, by days, or by lessons attended? My default is the count on the 1st, because it is simple and teachers can check it.
-5. Should teachers see their draft for the current month, or only approved payslips? My default is approved only, so a teacher never sees a number that later drops.
+1. All four rules, each with an optional fixed base, plus "not paid". Still to check with pilot centres.
+2. A payslip belongs to the calendar month the work was done, in the centre's time zone. Approving the current month before it ends is allowed, with a warning.
+3. Owner and admins both see payroll and prepare it (rules, bonuses, deductions). Only the owner approves. An admin cannot change their own pay.
+4. How "per student" counts is chosen per rule by the owner or admin: students in the group on the 1st, by days in the group, or by share of the month's held lessons attended.
+5. Teachers see their live draft as well as approved payslips.
+
+## What was built
+
+- `pay_rules`, `pay_adjustments`, `payroll_months`, `payslips` (0049). Rules, approvals and payslips are never edited; adjustments can only be voided before approval.
+- `payroll_month(center, month)`: every line for owner and admins, the caller's own line for anyone else on the staff.
+- `approve_payroll(center, month)`: owner only; one payslip per line, one `salaries` expense per positive payslip (spent on the last day of the month, or today if earlier), an in-app notice to each teacher. Later months cannot be approved out of order.
+- Pages: `/payroll` (owner and admins: month view, set or change a rule, bonus or deduction, approve; staff not yet on the list are added with "Add a staff member"). Teachers get "My pay" on the same URL.
+- Per-lesson pay uses the lesson's own teacher (`lessons.mentor_id`, falling back to the group's mentor). Per-student and fee-share use the group's current mentor.
+- SQL section 49 covers every rule and counting mode, roles, locking and immutability; the rollback restores the schema exactly. Clicked through on the local stack as owner, admin and teacher (phone width too), including approval and the Finance totals.
+
+Known gap: `expenses` (PR #37) refuses every DELETE, so a QA centre with expenses (including payroll ones) cannot be deleted. Its guard should allow centre deletion the way 0045/0048/0049 do.
