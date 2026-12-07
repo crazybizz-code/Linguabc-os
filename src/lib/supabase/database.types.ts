@@ -453,6 +453,7 @@ export type Database = {
       centers: {
         Row: {
           auto_billing: boolean
+          payroll_enabled: boolean
           created_at: string
           currency: string
           id: string
@@ -463,6 +464,7 @@ export type Database = {
         }
         Insert: {
           auto_billing?: boolean
+          payroll_enabled?: boolean
           created_at?: string
           currency?: string
           id?: string
@@ -473,6 +475,7 @@ export type Database = {
         }
         Update: {
           auto_billing?: boolean
+          payroll_enabled?: boolean
           created_at?: string
           currency?: string
           id?: string
@@ -2197,11 +2200,12 @@ export type Database = {
       record_expense: { Args: { p_center: string; p_spent_on: string; p_category: string; p_amount: number; p_description: string; p_corrects?: string }; Returns: string }
       void_expense: { Args: { p_expense: string; p_reason: string }; Returns: undefined }
       cash_operating_result: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
-      set_pay_rule: { Args: { p_center: string; p_member: string; p_kind: "none" | "fixed" | "per_lesson" | "per_student" | "fee_share"; p_starts_on: string; p_base?: number; p_rate?: number; p_percent?: number; p_student_count?: "on_first" | "by_days" | "by_lessons"; p_note?: string }; Returns: string }
+      set_pay_rule: { Args: { p_center: string; p_member: string; p_kind: "none" | "fixed" | "per_lesson" | "per_student" | "fee_share"; p_starts_on: string; p_base?: number; p_rate?: number; p_percent?: number; p_student_count?: "on_first" | "by_days" | "by_lessons"; p_note?: string; p_group?: string }; Returns: string }
       add_pay_adjustment: { Args: { p_center: string; p_member: string; p_month: string; p_amount: number; p_reason: string }; Returns: string }
       void_pay_adjustment: { Args: { p_adjustment: string; p_reason: string }; Returns: undefined }
       payroll_month: { Args: { p_center: string; p_month: string }; Returns: Json }
       approve_payroll: { Args: { p_center: string; p_month: string }; Returns: number }
+      set_payroll_enabled: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {
         Args: { p_assignment: string; p_due_at: string; p_group: string }

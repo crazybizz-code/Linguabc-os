@@ -2304,6 +2304,16 @@ insert into payments (center_id, student_id, invoice_id, kind, amount, method, r
 insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) values (:'center_a', :'ps1', :'pi2', 300000, 'cash', 'T49-3', '2025-03-31 20:00+00');
 select id as pstu from memberships where center_id = :'center_a' and role = 'student' limit 1 \gset
 
+-- payroll is off until the owner switches it on
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'switched off');
+select tests.expect_fail(format($$select set_payroll_enabled(%L, true)$$, :'center_a'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'switched off');
+:as_ownerA
+select tests.assert(not (payroll_month(:'center_a', '2025-03-01')->>'enabled')::boolean, 'owner sees that payroll is off');
+select set_payroll_enabled(:'center_a', true);
+select tests.assert((payroll_month(:'center_a', '2025-03-01')->>'enabled')::boolean, 'switched on');
 -- who may set rules
 :as_mentor
 select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'forbidden');
@@ -2347,6 +2357,23 @@ select tests.assert((:'line'::jsonb->>'student_units')::numeric = 2 and (:'line'
 select set_pay_rule(:'center_a', :'pt', 'fee_share', '2025-03-01', 1000000, null, 40);
 select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
 select tests.assert((:'line'::jsonb->>'fee_base')::bigint = 400000 and (:'line'::jsonb->>'amount')::bigint = 1160000, 'fee share: 1,000,000 + 40% of (500,000 - 100,000 refund); April money not counted');
+-- a second group with a rule of its own: 80,000 per lesson there; the general base is paid once
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'pt', 'Payroll kids') returning id as pg2 \gset
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'pg2', '2025-03-04 10:00+00', '2025-03-04 11:00+00', 'held'),
+  (:'center_a', :'pg2', '2025-03-11 10:00+00', '2025-03-11 11:00+00', 'held');
+insert into courses (center_id, name, code) values (:'center_b', 'B course', 'B-PAY') returning id as course_bp \gset
+insert into groups (center_id, branch_id, course_id, name) values (:'center_b', :'branch_b', :'course_bp', 'B payroll group') returning id as g_tgb_group \gset
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'per_lesson', '2025-03-01', 0, 80000, null, null, null, %L)$$, :'center_a', :'pt', :'g_tgb_group'), 'group of this centre');
+select set_pay_rule(:'center_a', :'pt', 'per_lesson', '2025-03-01', 0, 80000, null, null, null, :'pg2');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'amount')::bigint = 1160000 + 160000, 'general rule in the first group, the group''s own rule in the second');
+select tests.assert(jsonb_array_length(:'line'::jsonb->'groups') = 2
+  and (select bool_and(case when g->>'group_id' = :'pg2' then (g->>'own_rule')::boolean and (g->>'amount')::bigint = 160000
+                            else not (g->>'own_rule')::boolean and (g->>'amount')::bigint = 160000 end)
+         from jsonb_array_elements(:'line'::jsonb->'groups') g), 'per-group breakdown');
 select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'m_mentor2' \gset
 select tests.assert((:'line'::jsonb->>'amount')::bigint = 3000000 and (:'line'::jsonb->>'lessons_held')::int >= 1, 'fixed: the March rule, not April''s; the cover lesson counts for the cover teacher');
 -- adjustments
@@ -2363,7 +2390,7 @@ select tests.expect_fail(format($$delete from pay_adjustments where id = %L$$, :
 select tests.expect_fail(format($$update pay_rules set base = 1 where member_id = %L$$, :'pt'), 'never edited');
 :as_admin
 select payroll_month(:'center_a', '2025-03-01') as pm \gset
-select tests.assert((select (l->>'amount')::bigint = 1360000 and jsonb_array_length(l->'adjustment_list') = 1
+select tests.assert((select (l->>'amount')::bigint = 1520000 and jsonb_array_length(l->'adjustment_list') = 1
                        from jsonb_array_elements(:'pm'::jsonb->'lines') l where l->>'member_id' = :'pt'), 'adjustments: +200,000 counted, the removed one not');
 select tests.assert((:'pm'::jsonb->>'can_manage')::boolean and not (:'pm'::jsonb->>'can_approve')::boolean and not (:'pm'::jsonb->>'approved')::boolean, 'admin prepares, cannot approve');
 -- a teacher sees only their own line, draft included
@@ -2384,9 +2411,9 @@ select tests.expect_fail(format($$select approve_payroll(%L, '2025-03-01')$$, :'
 select count(*) as exp_before from expenses where center_id = :'center_a' and category = 'salaries' and voided_at is null \gset
 select approve_payroll(:'center_a', '2025-03-01') as n_slips \gset
 select tests.assert(:n_slips >= 3, 'one payslip per line');
-select tests.assert((select amount = 1360000 and rule->>'kind' = 'fee_share' and fee_base = 400000 and adjustments = 200000
+select tests.assert((select amount = 1520000 and rule->>'kind' = 'fee_share' and fee_base = 400000 and adjustments = 200000 and jsonb_array_length(groups) = 2
                        from payslips where member_id = :'pt' and month = '2025-03-01'), 'payslip keeps the numbers and the rule');
-select tests.assert((select e.amount = 1360000 and e.category = 'salaries' and e.spent_on = '2025-03-31'
+select tests.assert((select e.amount = 1520000 and e.category = 'salaries' and e.spent_on = '2025-03-31'
                        from payslips s join expenses e on e.id = s.expense_id where s.member_id = :'pt' and s.month = '2025-03-01'), 'salary posted as an expense on the last day of the month');
 select tests.assert((select count(*) from expenses where center_id = :'center_a' and category = 'salaries' and voided_at is null) - :exp_before
                     = (select count(*) from payslips where center_id = :'center_a' and month = '2025-03-01' and amount > 0), 'one expense per paid payslip');
@@ -2403,7 +2430,7 @@ insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'
 select tests.expect_fail(format($$update payslips set amount = 1 where member_id = %L$$, :'pt'), 'never edited');
 select tests.expect_fail(format($$delete from payroll_months where center_id = %L$$, :'center_a'), 'never edited');
 :as_ownerA
-select tests.assert((select (l->>'amount')::bigint = 1360000 from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l
+select tests.assert((select (l->>'amount')::bigint = 1520000 from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l
                      where l->>'member_id' = :'pt'), 'approved month does not move');
 select tests.assert((payroll_month(:'center_a', '2025-03-01')->>'approved')::boolean, 'shown as approved');
 -- a teacher reads their own payslip, nobody else's

@@ -107,18 +107,21 @@ const PLATFORM: Section = {
   ],
 };
 
-const menuFor = (role: string, platform: boolean) => {
+const menuFor = (role: string, platform: boolean, payroll: boolean) => {
   const nav = NAV[(role in NAV ? role : "mentor") as StaffRole];
-  return { sections: platform ? [...nav.sections, PLATFORM] : nav.sections, mobile: nav.mobile };
+  // Payroll is optional per centre; the owner always sees it, to switch it on.
+  const keep = (i: Item) => i.href !== "/payroll" || payroll || role === "owner";
+  const sections = nav.sections.map((s) => ({ ...s, items: s.items.filter(keep) }));
+  return { sections: platform ? [...sections, PLATFORM] : sections, mobile: nav.mobile.filter(keep) };
 };
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
-export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false }: {
-  name: string; role: string; roleLabel: string; isPlatformAdmin?: boolean;
+export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false, payroll = false }: {
+  name: string; role: string; roleLabel: string; isPlatformAdmin?: boolean; payroll?: boolean;
 }) {
   const pathname = usePathname();
   const t = useT();
-  const { sections } = menuFor(role, isPlatformAdmin);
+  const { sections } = menuFor(role, isPlatformAdmin, payroll);
 
   return (
     <aside className="sticky top-4 hidden print:!hidden h-[calc(100vh-2rem)] w-[248px] shrink-0 flex-col rounded-[22px] bg-[#12392B] px-3.5 py-5 text-[#FAF5EF] lg:flex">
@@ -197,10 +200,10 @@ export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false }: {
 }
 
 /** Compact nav for phones and tablets. */
-export function MobileNav({ role, isPlatformAdmin = false }: { role: string; isPlatformAdmin?: boolean }) {
+export function MobileNav({ role, isPlatformAdmin = false, payroll = false }: { role: string; isPlatformAdmin?: boolean; payroll?: boolean }) {
   const pathname = usePathname();
   const t = useT();
-  const { mobile } = menuFor(role, isPlatformAdmin);
+  const { mobile } = menuFor(role, isPlatformAdmin, payroll);
   const items = [...mobile, ...(isPlatformAdmin ? PLATFORM.items : [])].filter((i) => !SOON.has(i.href));
   return (
     <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:hidden">

@@ -1,18 +1,19 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { Dialog, FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, inputClass } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/workspace/form-dialog";
-import { addPayAdjustment, approvePayroll, setPayRule, voidPayAdjustment, type ActionState } from "../actions";
+import { addPayAdjustment, approvePayroll, setPayRule, setPayrollEnabled, voidPayAdjustment, type ActionState } from "../actions";
 import { PAY_KINDS, PAY_KIND_LABEL, STUDENT_COUNTS, STUDENT_COUNT_LABEL, type PayKind, type PayRule } from "@/lib/payroll";
 import { useT } from "@/i18n/client";
 
 /** Set a teacher's pay rule from a month on. Earlier months keep the old rule. */
-export function SetRule({ memberId, name, rule, firstMonth, members }: {
+export function SetRule({ memberId, name, rule, firstMonth, members, groups }: {
   memberId?: string; name?: string; rule: PayRule | null; firstMonth: string;
+  groups: { id: string; name: string }[];
   /** Staff not yet on the list: shows a picker instead of a fixed person. */
   members?: { id: string; full_name: string }[];
 }) {
@@ -31,6 +32,12 @@ export function SetRule({ memberId, name, rule, firstMonth, members }: {
           </select>
         </FieldLabel>
       ) : <input type="hidden" name="member_id" value={memberId} />}
+      <FieldLabel label={t("Applies to")}>
+        <select name="group_id" defaultValue="" className={inputClass}>
+          <option value="">{t("All their groups (general rule)")}</option>
+          {groups.map((g) => <option key={g.id} value={g.id}>{t("Only {group}", { group: g.name })}</option>)}
+        </select>
+      </FieldLabel>
       <div className="grid gap-4 sm:grid-cols-2">
         <FieldLabel label={t("How they are paid")}>
           <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as PayKind)} className={inputClass}>
@@ -136,4 +143,19 @@ export function ApproveMonth({ month, monthLabel, total, count, early }: { month
 function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus();
   return <button type="submit" disabled={pending} className={buttonPrimary}>{pending && <Loader2 className="h-4 w-4 animate-spin" />}{label}</button>;
+}
+
+export function PayrollSwitch({ on }: { on: boolean }) {
+  const t = useT();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string>();
+  return (
+    <span className="inline-flex items-center gap-3">
+      <button type="button" disabled={pending} className={on ? "text-[12px] font-medium text-[#B4483D] hover:underline disabled:opacity-50" : buttonPrimary}
+        onClick={() => start(async () => { const r = await setPayrollEnabled(!on); setError(r.error); })}>
+        {pending && <Loader2 className="h-4 w-4 animate-spin" />}{on ? t("Switch payroll off") : t("Switch payroll on")}
+      </button>
+      {error && <span className="text-[12px] text-[#B4483D]">{t(error)}</span>}
+    </span>
+  );
 }

@@ -626,6 +626,8 @@ function payrollError(message: string): string {
   if (/between 0 and 100/i.test(message)) return "The share must be between 0 and 100%.";
   if (/not started yet/i.test(message)) return "That month has not started yet.";
   if (/already removed/i.test(message)) return "That adjustment was already removed.";
+  if (/switched off/i.test(message)) return "Payroll is switched off for this centre.";
+  if (/group of this centre/i.test(message)) return "Choose a group of this centre.";
   if (/your own pay/i.test(message)) return "Only the owner can change your own pay.";
   return friendly(message);
 }
@@ -655,6 +657,7 @@ export async function setPayRule(_: ActionState, form: FormData): Promise<Action
     ...(kind === "fee_share" ? { p_percent: percent ?? undefined } : {}),
     ...(kind === "per_student" ? { p_student_count: count } : {}),
     ...(optional(form.get("note")) ? { p_note: str(form.get("note")) } : {}),
+    ...(UUID.test(str(form.get("group_id"))) ? { p_group: str(form.get("group_id")) } : {}),
   });
   if (error) return { error: payrollError(error.message) };
   revalidatePath("/payroll");
@@ -698,4 +701,12 @@ export async function approvePayroll(_: ActionState, form: FormData): Promise<Ac
   revalidatePath("/payroll");
   revalidatePath("/finance");
   return { ok: true, count: data ?? 0 };
+}
+
+export async function setPayrollEnabled(on: boolean): Promise<{ error?: string }> {
+  const { supabase, workspace } = await getStaffContext();
+  const { error } = await supabase.rpc("set_payroll_enabled", { p_center: workspace.centerId, p_on: on });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/", "layout");
+  return {};
 }

@@ -3,8 +3,8 @@ import { ChevronLeft, ChevronRight, Banknote } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, cn, formatUZS } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
-import { addMonths, explainLine, parseMonth, PAY_KIND_LABEL, STUDENT_COUNT_LABEL, type PayLine, type PayMonth } from "@/lib/payroll";
-import { AddAdjustment, ApproveMonth, RemoveAdjustment, SetRule } from "./payroll-forms";
+import { addMonths, byGroup, explainGroup, explainLine, parseMonth, PAY_KIND_LABEL, STUDENT_COUNT_LABEL, type PayLine, type PayMonth } from "@/lib/payroll";
+import { AddAdjustment, ApproveMonth, PayrollSwitch, RemoveAdjustment, SetRule } from "./payroll-forms";
 
 export const metadata = { title: "Payroll" };
 
@@ -23,13 +23,34 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   let month = parseMonth(raw) ?? current;
   if (month > current) month = current;
 
-  const [{ data, error }, staff] = await Promise.all([
+  const [{ data, error }, staff, groupList] = await Promise.all([
     supabase.rpc("payroll_month", { p_center: workspace.centerId, p_month: month }),
     supabase.from("memberships").select("id, full_name").eq("center_id", workspace.centerId)
       .in("role", ["mentor", "admin", "academic_manager"]).eq("status", "active").order("full_name"),
+    supabase.from("groups").select("id, name").eq("center_id", workspace.centerId).eq("status", "active").order("name"),
   ]);
+  if (error && /switched off/i.test(error.message)) {
+    return <Card><EmptyState icon={Banknote} title={t("Payroll is not used in this centre")} description={t("The owner can switch it on in Payroll.")} /></Card>;
+  }
   if (error || !data) return <p className="text-[13px] text-[#B4483D]">{t("Payroll could not be loaded. Try again.")}</p>;
   const pm = data as unknown as PayMonth;
+  if (!pm.enabled) {
+    return (
+      <div className="space-y-6">
+        <PageHeader eyebrow={t("Owner")} title={t("Payroll")} description={t("Work out teacher pay from attendance and payments, and add the salaries to Finance when you approve a month.")} />
+        <Card className="max-w-[680px] p-6">
+          <h2 className="text-[16px] font-semibold">{t("Payroll is switched off")}</h2>
+          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[13px] text-muted-foreground">
+            <li>{t("Each teacher gets their own rule: a fixed salary, a price per lesson, a price per student, or a share of the fees paid in their groups.")}</li>
+            <li>{t("A group can have its own rule, for example a share in one group and a price per lesson in another.")}</li>
+            <li>{t("Admins can prepare the month; only you approve it. Teachers see their own pay.")}</li>
+          </ul>
+          <p className="mt-3 text-[12.5px] text-muted-foreground">{t("If your centre pays teachers outside LinguABC, leave it off. Nobody but you sees it while it is off.")}</p>
+          <div className="mt-5"><PayrollSwitch on={false} /></div>
+        </Card>
+      </div>
+    );
+  }
   const monthLabel = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString(L, { month: "long", year: "numeric", timeZone: "UTC" });
   const q = (m: string) => `/payroll?month=${m.slice(0, 7)}`;
   const prev = addMonths(month, -1);
@@ -93,7 +114,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       {!pm.approved && unlisted.length > 0 && (
         <div className="-mt-2 flex flex-wrap items-center gap-3 text-[12.5px] text-muted-foreground">
           <span>{t("Admins and other staff appear here once they have a pay rule.")}</span>
-          <SetRule rule={null} firstMonth={firstOpen} members={unlisted} />
+          <SetRule rule={null} firstMonth={firstOpen} members={unlisted} groups={groupList.data ?? []} />
         </div>
       )}
       {!pm.approved && !pm.can_approve && <p className="-mt-3 text-[12px] text-muted-foreground">{t("You can set rules and add bonuses or deductions. The owner approves the month.")}</p>}
@@ -118,7 +139,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
                   <span className={cn("text-[16px] font-semibold", line.amount < 0 && "text-[#B4483D]")}>{formatUZS(line.amount)}</span>
                   {!pm.approved && (
                     <div className="flex flex-wrap justify-end gap-2">
-                      <SetRule memberId={line.member_id} name={line.full_name} rule={line.rule} firstMonth={firstOpen} />
+                      <SetRule memberId={line.member_id} name={line.full_name} rule={line.rule} firstMonth={firstOpen} groups={groupList.data ?? []} />
                       <AddAdjustment memberId={line.member_id} name={line.full_name} month={month} />
                     </div>
                   )}
@@ -128,6 +149,12 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
           </ul>
         </Card>
       )}
+      {pm.can_approve && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-4 text-[12px] text-muted-foreground">
+          <span>{t("Not using payroll? Switching it off hides it from admins and teachers. Nothing is deleted.")}</span>
+          <PayrollSwitch on />
+        </div>
+      )}
     </div>
   );
 }
@@ -135,9 +162,24 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
 
 function Breakdown({ line, t, removable, approved }: { line: PayLine; t: TFn; removable: boolean; approved: boolean }) {
+  const general = line.rule && line.rule.kind !== "none" && line.rule.base > 0 ? line.rule.base : 0;
   return (
     <dl className="mt-3 space-y-1.5 text-[12.5px]">
-      <div className="flex justify-between gap-6"><dt className="text-muted-foreground">{explainLine(line, t)}</dt><dd className="whitespace-nowrap font-medium">{formatUZS(line.rule_amount)}</dd></div>
+      {byGroup(line) ? (
+        <>
+          {general > 0 && <div className="flex justify-between gap-6"><dt className="text-muted-foreground">{line.rule?.kind === "fixed" ? t("Fixed monthly") : t("Fixed base")}</dt><dd className="whitespace-nowrap font-medium">{formatUZS(general)}</dd></div>}
+          {line.groups.map((g) => (
+            <div key={g.group_id} className="flex justify-between gap-6">
+              <dt className="text-muted-foreground"><span className="font-medium text-[#17211D]">{g.group_name}</span>
+                {g.own_rule && <span className="ml-1.5 rounded-full bg-[#E4ECF1] px-1.5 py-px text-[10.5px] text-[#3E6378]">{t("own rule")}</span>}
+                {" · "}{explainGroup(g, t)}</dt>
+              <dd className="whitespace-nowrap font-medium">{formatUZS(g.amount)}</dd>
+            </div>
+          ))}
+        </>
+      ) : (
+        <div className="flex justify-between gap-6"><dt className="text-muted-foreground">{explainLine(line, t)}</dt><dd className="whitespace-nowrap font-medium">{formatUZS(line.rule_amount)}</dd></div>
+      )}
       {line.adjustment_list.map((a) => (
         <div key={a.id} className="flex justify-between gap-6">
           <dt className="text-muted-foreground">{a.amount > 0 ? t("Bonus") : t("Deduction")}: {a.reason}

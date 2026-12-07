@@ -23,14 +23,18 @@ export type PayRule = {
   id: string; kind: PayKind; base: number; rate: number | null; percent: number | null;
   student_count: StudentCount | null; starts_on: string;
 };
+export type PayGroup = {
+  group_id: string; group_name: string; own_rule: boolean; rule: Omit<PayRule, "starts_on"> | null;
+  lessons_held: number; student_units: number; fee_base: number; amount: number;
+};
 export type PayLine = {
-  member_id: string; full_name: string; role?: string; rule: PayRule | null;
+  member_id: string; full_name: string; role?: string; rule: PayRule | null; groups: PayGroup[];
   lessons_held: number; student_units: number; fee_base: number;
   rule_amount: number; adjustments: number; amount: number; expense_id?: string | null;
   adjustment_list: { id: string; amount: number; reason: string; created_at: string }[];
 };
 export type PayMonth = {
-  month: string; current_month: string; approved: boolean; approved_at: string | null; approved_by: string | null;
+  enabled: boolean; month: string; current_month: string; approved: boolean; approved_at: string | null; approved_by: string | null;
   can_manage: boolean; can_approve: boolean; lines: PayLine[]; total: number;
 };
 
@@ -61,4 +65,22 @@ export function explainLine(line: PayLine, t: T): string {
     case "fee_share": return `${base}${r.percent}% × ${uzs(line.fee_base)}`;
     default: return t("Not paid");
   }
+}
+
+/** How one group's share of a teacher's pay is worked out (no base: the general base is shown once). */
+export function explainGroup(g: PayGroup, t: T): string {
+  const r = g.rule;
+  if (!r || r.kind === "none") return t("Not paid");
+  const base = g.own_rule && r.base > 0 ? `${uzs(r.base)} + ` : "";
+  switch (r.kind) {
+    case "fixed": return g.own_rule ? uzs(r.base) : t("Included in the fixed amount");
+    case "per_lesson": return `${base}${uzs(r.rate ?? 0)} × ${t("{n} lessons", { n: g.lessons_held })}`;
+    case "per_student": return `${base}${uzs(r.rate ?? 0)} × ${t("{n} students", { n: Number(g.student_units) })}`;
+    case "fee_share": return `${base}${r.percent}% × ${uzs(g.fee_base)}`;
+  }
+}
+
+/** True when the line is best shown group by group. */
+export function byGroup(line: PayLine): boolean {
+  return (line.groups ?? []).some((g) => g.own_rule) || (line.groups ?? []).length > 1;
 }
