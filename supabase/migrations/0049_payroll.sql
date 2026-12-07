@@ -18,8 +18,8 @@
 -- expense per positive payslip (0034). After approval nothing about that
 -- month can change; a mistake is fixed with an adjustment the next month.
 --
--- Who: owner and admins see all pay and prepare it (rules, adjustments).
--- Only the owner approves. Each teacher sees their own line, draft included.
+-- Who: owner and admins see all pay and prepare it (rules, adjustments),
+-- except that an admin cannot change their own pay. Only the owner approves. Each teacher sees their own line, draft included.
 -- Months are calendar months in the centre's time zone.
 --
 -- Rollback: supabase/rollback/0049_payroll.down.sql
@@ -322,6 +322,9 @@ declare v_by uuid; v_id uuid; v_through date;
 begin
   if not app.is_admin(p_center) then perform app.forbid(); end if;
   v_by := app.my_staff_membership(p_center);
+  if p_member = app.my_staff_membership(p_center) and not app.has_role(p_center, '{owner}') then
+    raise exception 'only the owner can change your own pay';
+  end if;
   if not exists (select 1 from public.memberships where id = p_member and center_id = p_center
                    and role in ('mentor','admin','academic_manager')) then
     raise exception 'choose a teacher or staff member of this centre';
@@ -359,6 +362,9 @@ declare v_by uuid; v_id uuid;
 begin
   if not app.is_admin(p_center) then perform app.forbid(); end if;
   v_by := app.my_staff_membership(p_center);
+  if p_member = app.my_staff_membership(p_center) and not app.has_role(p_center, '{owner}') then
+    raise exception 'only the owner can change your own pay';
+  end if;
   if not exists (select 1 from public.memberships where id = p_member and center_id = p_center
                    and role in ('mentor','admin','academic_manager')) then
     raise exception 'choose a teacher or staff member of this centre';
@@ -383,6 +389,9 @@ declare a public.pay_adjustments;
 begin
   select * into a from public.pay_adjustments where id = p_adjustment;
   if a.id is null or not app.is_admin(a.center_id) then perform app.forbid(); end if;
+  if a.member_id = app.my_staff_membership(a.center_id) and not app.has_role(a.center_id, '{owner}') then
+    raise exception 'only the owner can change your own pay';
+  end if;
   if p_reason is null or length(trim(p_reason)) < 3 then raise exception 'give a reason for removing it'; end if;
   perform app.payroll_lock(a.center_id);
   select * into a from public.pay_adjustments where id = p_adjustment for update;

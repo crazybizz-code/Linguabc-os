@@ -2327,6 +2327,8 @@ select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fee_share', '2025
 select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', %L, 1000000)$$, :'center_a', :'pt', (date_trunc('month', now()) + interval '13 months')::date), 'a year ahead');
 select tests.expect_fail(format($$insert into pay_rules (center_id, member_id, kind, base, starts_on, created_by) values (%L, %L, 'fixed', 1, '2025-03-01', %L)$$, :'center_a', :'pt', :'m_admin'), 'permission denied');
 select tests.expect_fail(format($$select payroll_month(%L, %L)$$, :'center_a', (date_trunc('month', now()) + interval '2 months')::date), 'not started');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 99000000)$$, :'center_a', :'m_admin'), 'only the owner can change your own pay');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000000, 'my own bonus')$$, :'center_a', :'m_admin'), 'only the owner can change your own pay');
 -- each rule, worked out live (admins prepare)
 select set_pay_rule(:'center_a', :'m_mentor2', 'fixed', '2025-01-01', 3000000);
 select set_pay_rule(:'center_a', :'m_mentor2', 'fixed', '2025-04-01', 9000000);

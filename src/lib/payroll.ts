@@ -1,0 +1,64 @@
+// Teacher payroll (migration 0049). Shared by the server page and the client
+// forms, so it must not live in a "use client" file.
+
+export const PAY_KINDS = ["fixed", "per_lesson", "per_student", "fee_share", "none"] as const;
+export type PayKind = (typeof PAY_KINDS)[number];
+export const STUDENT_COUNTS = ["on_first", "by_days", "by_lessons"] as const;
+export type StudentCount = (typeof STUDENT_COUNTS)[number];
+
+export const PAY_KIND_LABEL: Record<PayKind, string> = {
+  fixed: "Fixed monthly",
+  per_lesson: "Per lesson held",
+  per_student: "Per student",
+  fee_share: "Share of fees paid",
+  none: "Not paid",
+};
+export const STUDENT_COUNT_LABEL: Record<StudentCount, string> = {
+  on_first: "Students in the group on the 1st",
+  by_days: "By days in the group",
+  by_lessons: "By share of lessons attended",
+};
+
+export type PayRule = {
+  id: string; kind: PayKind; base: number; rate: number | null; percent: number | null;
+  student_count: StudentCount | null; starts_on: string;
+};
+export type PayLine = {
+  member_id: string; full_name: string; role?: string; rule: PayRule | null;
+  lessons_held: number; student_units: number; fee_base: number;
+  rule_amount: number; adjustments: number; amount: number; expense_id?: string | null;
+  adjustment_list: { id: string; amount: number; reason: string; created_at: string }[];
+};
+export type PayMonth = {
+  month: string; current_month: string; approved: boolean; approved_at: string | null; approved_by: string | null;
+  can_manage: boolean; can_approve: boolean; lines: PayLine[]; total: number;
+};
+
+/** "YYYY-MM-01" from a "YYYY-MM" query value, or null. */
+export function parseMonth(v: unknown): string | null {
+  return typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? `${v}-01` : null;
+}
+
+/** Shift a "YYYY-MM-01" month by n months. */
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 10);
+}
+
+type T = (key: string, vars?: Record<string, string | number>) => string;
+const uzs = (n: number) => `${Math.round(n).toLocaleString("en-US")} UZS`;
+
+/** One line explaining how a teacher's pay is worked out, e.g. "50,000 UZS × 26 lessons". */
+export function explainLine(line: PayLine, t: T): string {
+  const r = line.rule;
+  if (!r) return t("No pay rule");
+  const base = r.base > 0 ? `${uzs(r.base)} + ` : "";
+  switch (r.kind) {
+    case "fixed": return uzs(r.base);
+    case "per_lesson": return `${base}${uzs(r.rate ?? 0)} × ${t("{n} lessons", { n: line.lessons_held })}`;
+    case "per_student": return `${base}${uzs(r.rate ?? 0)} × ${t("{n} students", { n: Number(line.student_units) })}`;
+    case "fee_share": return `${base}${r.percent}% × ${uzs(line.fee_base)}`;
+    default: return t("Not paid");
+  }
+}

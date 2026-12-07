@@ -612,3 +612,90 @@ export async function voidExpense(_: ActionState, form: FormData): Promise<Actio
   revalidatePath("/finance");
   return { ok: true };
 }
+
+// ------------------------------------------------------------------ payroll
+// Owner and admins prepare; only the owner approves. The database checks both.
+const PAY_KIND_VALUES = ["fixed", "per_lesson", "per_student", "fee_share", "none"] as const;
+const STUDENT_COUNT_VALUES = ["on_first", "by_days", "by_lessons"] as const;
+
+function payrollError(message: string): string {
+  if (/already approved/i.test(message)) return "Payroll for this month is already approved. Use the next month.";
+  if (/a later month is already approved/i.test(message)) return "A later month is already approved.";
+  if (/teacher or staff/i.test(message)) return "Choose a teacher or staff member of this centre.";
+  if (/a year ahead/i.test(message)) return "A rule can start at most a year ahead.";
+  if (/between 0 and 100/i.test(message)) return "The share must be between 0 and 100%.";
+  if (/not started yet/i.test(message)) return "That month has not started yet.";
+  if (/already removed/i.test(message)) return "That adjustment was already removed.";
+  if (/your own pay/i.test(message)) return "Only the owner can change your own pay.";
+  return friendly(message);
+}
+
+export async function setPayRule(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const member = str(form.get("member_id"));
+  const kind = str(form.get("kind")) as (typeof PAY_KIND_VALUES)[number];
+  const startsOn = str(form.get("starts_on"));
+  if (!UUID.test(member)) return { error: "Choose a teacher." };
+  if (!PAY_KIND_VALUES.includes(kind)) return { error: "Choose how they are paid." };
+  if (!/^\d{4}-\d{2}$/.test(startsOn)) return { error: "Choose the month the rule starts." };
+  const base = money(form.get("base")) ?? 0;
+  const rate = money(form.get("rate"));
+  const percentRaw = str(form.get("percent")).replace(",", ".");
+  const percent = percentRaw ? Number(percentRaw) : null;
+  const count = str(form.get("student_count")) as (typeof STUDENT_COUNT_VALUES)[number];
+  if (kind === "fixed" && base <= 0) return { error: "Enter the monthly amount." };
+  if ((kind === "per_lesson" || kind === "per_student") && !rate) return { error: "Enter the rate." };
+  if (kind === "per_student" && !STUDENT_COUNT_VALUES.includes(count)) return { error: "Choose how students are counted." };
+  if (kind === "fee_share" && (percent === null || !Number.isFinite(percent) || percent <= 0 || percent > 100)) return { error: "The share must be between 0 and 100%." };
+  if (base > 10_000_000_000 || (rate ?? 0) > 1_000_000_000) return { error: "That amount is too large." };
+  const { error } = await supabase.rpc("set_pay_rule", {
+    p_center: workspace.centerId, p_member: member, p_kind: kind, p_starts_on: `${startsOn}-01`,
+    p_base: kind === "none" ? 0 : base,
+    ...(kind === "per_lesson" || kind === "per_student" ? { p_rate: rate ?? undefined } : {}),
+    ...(kind === "fee_share" ? { p_percent: percent ?? undefined } : {}),
+    ...(kind === "per_student" ? { p_student_count: count } : {}),
+    ...(optional(form.get("note")) ? { p_note: str(form.get("note")) } : {}),
+  });
+  if (error) return { error: payrollError(error.message) };
+  revalidatePath("/payroll");
+  return { ok: true };
+}
+
+export async function addPayAdjustment(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const member = str(form.get("member_id"));
+  const month = str(form.get("month"));
+  const raw = str(form.get("amount"));
+  const digits = raw.replace(/[^\d]/g, "");
+  const amount = digits ? (/^\s*[-−–]/.test(raw) ? -1 : 1) * Number(digits) : 0;
+  const reason = str(form.get("reason"));
+  if (!UUID.test(member) || !/^\d{4}-\d{2}-01$/.test(month)) return { error: "Choose a teacher and month." };
+  if (!amount) return { error: "Enter the amount (minus for a deduction)." };
+  if (Math.abs(amount) > 10_000_000_000) return { error: "That amount is too large." };
+  if (reason.length < 3) return { error: "Give a reason." };
+  const { error } = await supabase.rpc("add_pay_adjustment", { p_center: workspace.centerId, p_member: member, p_month: month, p_amount: amount, p_reason: reason });
+  if (error) return { error: payrollError(error.message) };
+  revalidatePath("/payroll");
+  return { ok: true };
+}
+
+export async function voidPayAdjustment(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const reason = str(form.get("reason"));
+  if (reason.length < 3) return { error: "Give a reason." };
+  const { error } = await supabase.rpc("void_pay_adjustment", { p_adjustment: str(form.get("adjustment_id")), p_reason: reason });
+  if (error) return { error: payrollError(error.message) };
+  revalidatePath("/payroll");
+  return { ok: true };
+}
+
+export async function approvePayroll(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const month = str(form.get("month"));
+  if (!/^\d{4}-\d{2}-01$/.test(month)) return { error: "Choose the month." };
+  const { data, error } = await supabase.rpc("approve_payroll", { p_center: workspace.centerId, p_month: month });
+  if (error) return { error: payrollError(error.message) };
+  revalidatePath("/payroll");
+  revalidatePath("/finance");
+  return { ok: true, count: data ?? 0 };
+}
