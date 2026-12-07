@@ -8,7 +8,7 @@ import { RecordPayment } from "../record-payment";
 import { RemindButton } from "../remind-button";
 import { useT } from "@/i18n/client";
 
-export type DebtorInvoice = { id: string; period: string; group: string; dueDate: string; amount: number; balance: number; days: number; remindedAt: string | null };
+export type DebtorInvoice = { id: string; period: string; label: string; group: string; dueDate: string; amount: number; balance: number; days: number; remindedAt: string | null };
 export type DebtorRow = {
   studentId: string;
   student: string;
@@ -140,7 +140,7 @@ export function DebtorsTable({ rows, today }: { rows: DebtorRow[]; today: string
                   </tr>
                   {isOpen && r.invoices.map((i) => (
                     <tr key={i.id} className="bg-[#FAF5F0]">
-                      <td className="py-2.5 pl-16 pr-4 text-[#3B4A42]">{i.period.slice(0, 7)}</td>
+                      <td className="py-2.5 pl-16 pr-4 text-[#3B4A42]">{i.label}</td>
                       <td className="px-4 py-2.5 text-[#3B4A42]">{i.group}</td>
                       <td className="px-4 py-2.5 text-[#3B4A42]" colSpan={2}>{t("Due {date}", { date: i.dueDate })}</td>
                       <td className="px-4 py-2.5">{formatUZS(i.balance)}{i.balance < i.amount && <span className="block text-[11px] text-muted-foreground">{t("of {amount}", { amount: formatUZS(i.amount) })}</span>}</td>

@@ -4,6 +4,8 @@ import { getStaffContext } from "@/lib/auth/current";
 import { localDateISO, todayISO } from "@/lib/dates";
 import { Card, PageHeader, buttonSecondary } from "@/components/ui/primitives";
 import { DebtorsTable, type DebtorRow } from "./debtors-table";
+import { invoiceLabel } from "@/lib/billing";
+import { intlLocale } from "@/i18n";
 
 export const metadata = { title: "Debtors" };
 
@@ -11,7 +13,7 @@ const PAGE = 1000; // PostgREST returns at most 1,000 rows per request
 
 /** Every student who owes money on an invoice that is past its due date, across all months. */
 export default async function DebtorsPage() {
-  const { supabase, workspace, isAdmin, t } = await getStaffContext();
+  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
   if (!isAdmin) redirect("/dashboard");
   const center = workspace.centerId;
   const today = todayISO();
@@ -23,11 +25,11 @@ export default async function DebtorsPage() {
   };
 
   // Unpaid, not void, already due. Paged so a big centre is not cut off at 1,000 invoices.
-  type Inv = { id: string | null; student_id: string | null; enrollment_id: string | null; period: string | null; due_date: string | null; amount: number | null; balance: number | null };
+  type Inv = { id: string | null; student_id: string | null; enrollment_id: string | null; period: string | null; due_date: string | null; amount: number | null; balance: number | null; kind: "monthly" | "package" | "course" | null; seq: number | null; of_n: number | null; lessons: number | null };
   const invoices: Inv[] = [];
   for (let from = 0; ; from += PAGE) {
     const data = ok(await supabase.from("invoice_balances")
-      .select("id, student_id, enrollment_id, period, due_date, amount, balance")
+      .select("id, student_id, enrollment_id, period, due_date, amount, balance, kind, seq, of_n, lessons")
       .eq("center_id", center).neq("payment_status", "void").gt("balance", 0).lt("due_date", today)
       .order("due_date").order("id").range(from, from + PAGE - 1));
     invoices.push(...data);
@@ -76,7 +78,7 @@ export default async function DebtorsPage() {
     }
     if (!row.groups.includes(group)) row.groups.push(group);
     row.total += Number(i.balance);
-    row.invoices.push({ id: i.id!, period: i.period!, group, dueDate: i.due_date!, amount: Number(i.amount), balance: Number(i.balance), days: days(i.due_date!), remindedAt: remindedAt.get(i.id!) ?? null });
+    row.invoices.push({ id: i.id!, period: i.period!, label: i.kind && i.kind !== "monthly" ? invoiceLabel(i, t, intlLocale(locale)) : i.period!.slice(0, 7), group, dueDate: i.due_date!, amount: Number(i.amount), balance: Number(i.balance), days: days(i.due_date!), remindedAt: remindedAt.get(i.id!) ?? null });
   }
   // Oldest debt first: that is who the admin should call first.
   const rows = [...byStudent.values()].sort((a, b) => b.daysOverdue - a.daysOverdue || b.total - a.total);

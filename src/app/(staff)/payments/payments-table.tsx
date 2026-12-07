@@ -15,6 +15,8 @@ export type InvoiceRow = {
   studentId: string;
   student: string;
   group: string;
+  /** "Package 2 · 8 lessons" etc.; null for a monthly invoice */
+  plan: string | null;
   amount: number;
   balance: number;
   dueDate: string;
@@ -57,7 +59,7 @@ export function PaymentsTable({ rows, periodLabel, isOwner }: { rows: InvoiceRow
         <table className="w-full min-w-[920px] text-left">
           <thead>
             <tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
-              {["Student", "Group", "Monthly fee", "Due date", "Status", "Outstanding", "Last payment", "Parent", ""].map((h, i) => (
+              {["Student", "Group", "Amount", "Due date", "Status", "Outstanding", "Last payment", "Parent", ""].map((h, i) => (
                 <th key={i} className="px-4 py-3 font-medium first:pl-5">{h && t(h)}</th>
               ))}
             </tr>
@@ -71,7 +73,7 @@ export function PaymentsTable({ rows, periodLabel, isOwner }: { rows: InvoiceRow
                     <span className="text-[13px] font-medium text-[#17211D]">{r.student}</span>
                   </Link>
                 </td>
-                <td className="px-4 py-3 text-[#3B4A42]">{r.group}</td>
+                <td className="px-4 py-3 text-[#3B4A42]">{r.group}{r.plan && <p className="text-[11px] text-muted-foreground">{r.plan}</p>}</td>
                 <td className="px-4 py-3">{formatUZS(r.amount)}</td>
                 <td className="px-4 py-3 text-[#3B4A42]">{r.dueDate}</td>
                 <td className="px-4 py-3">

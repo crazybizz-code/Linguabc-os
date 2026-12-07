@@ -15,6 +15,9 @@ import type { GroupOption } from "../add-student";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
 import { ChangeFee } from "./change-fee";
+import { BillingPlan } from "./billing-plan";
+import { invoiceLabel } from "@/lib/billing";
+import { todayISO } from "@/lib/dates";
 import { intlLocale } from "@/i18n";
 import { loadProgress } from "@/lib/progress";
 import { ProgressView } from "@/components/progress/progress-view";
@@ -43,7 +46,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
   const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits] = await Promise.all([
     supabase.from("student_overview").select("*").eq("id", id).maybeSingle(),
-    supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
+    supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, billing_mode, plan_price, package_lessons, instalments, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
     supabase.from("guardians").select("id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)").eq("student_id", id),
     supabase.from("attendance_records").select("id, status, note, lessons(starts_at, groups(name))").eq("student_id", id).order("marked_at", { ascending: false }).limit(60),
     supabase.from("activities").select("id, type, title, detail, occurred_at").eq("student_id", id).order("occurred_at", { ascending: false }).limit(20),
@@ -62,6 +65,20 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   (payments.data ?? []).forEach((p) => p.kind === "refund" && p.refund_of && refundedOf.set(p.refund_of, (refundedOf.get(p.refund_of) ?? 0) + Number(p.amount)));
 
   const active = (enrollments.data ?? []).find((e) => e.status === "active");
+  // lessons left on each active package (owner and admin only)
+  const packageLeft = new Map<string, { used: number; covered: number; lessons_left: number }>();
+  if (isAdmin) {
+    await Promise.all((enrollments.data ?? []).filter((e) => e.status === "active" && e.billing_mode === "package").map(async (e) => {
+      const { data } = await supabase.rpc("package_balance", { p_enrollment: e.id });
+      if (data?.[0]) packageLeft.set(e.id, data[0]);
+    }));
+  }
+  const planText = (e: NonNullable<typeof active>) => e.billing_mode === "package"
+    ? t("{lessons} lessons for {price}", { lessons: e.package_lessons ?? 0, price: formatUZS(Number(e.plan_price)) })
+      + (packageLeft.get(e.id) ? ` · ${t("{n} left", { n: packageLeft.get(e.id)!.lessons_left })}` : "")
+    : e.billing_mode === "course"
+      ? t("course {price} in {n} payment(s)", { price: formatUZS(Number(e.plan_price)), n: e.instalments ?? 1 })
+      : formatUZS(e.monthly_fee);
   // Groups this student could join: active, and not already theirs.
   let joinable: GroupOption[] = [];
   if (isAdmin) {
@@ -208,7 +225,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   [t("Group"), active?.groups?.name],
                   [t("Mentor"), mentor.data?.full_name],
                   [t("Enrolled"), active?.start_date],
-                  ...(isAdmin ? [[t("Monthly fee"), active ? `${formatUZS(active.monthly_fee)}${Number(active.discount_percent) ? ` · −${Number(active.discount_percent)}%` : ""}` : null]] : []),
+                  ...(isAdmin ? [[active && active.billing_mode !== "monthly" ? t("Billing plan") : t("Monthly fee"), active ? `${planText(active)}${Number(active.discount_percent) ? ` · −${Number(active.discount_percent)}%` : ""}` : null]] : []),
                   [t("Phone"), student.phone],
                   [t("Parent"), primary?.full_name],
                   [t("Parent phone"), primary?.phone],
@@ -218,8 +235,12 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               </dl>
               {isAdmin && (enrollments.data ?? []).filter((e) => e.status === "active").map((e, _, all) => (
                 <div key={e.id}>
-                  {all.length > 1 && <p className="mt-3 text-[12px] text-muted-foreground">{e.groups?.name} · {formatUZS(Number(e.monthly_fee))}{Number(e.discount_percent) ? ` · −${Number(e.discount_percent)}%` : ""}</p>}
-                  <ChangeFee enrollmentId={e.id} group={e.groups?.name ?? ""} fee={Number(e.monthly_fee)} discount={Number(e.discount_percent)} />
+                  {all.length > 1 && <p className="mt-3 text-[12px] text-muted-foreground">{e.groups?.name} · {planText(e)}{Number(e.discount_percent) ? ` · −${Number(e.discount_percent)}%` : ""}</p>}
+                  <div className="flex flex-wrap gap-x-4">
+                    {e.billing_mode === "monthly" && <ChangeFee enrollmentId={e.id} group={e.groups?.name ?? ""} fee={Number(e.monthly_fee)} discount={Number(e.discount_percent)} />}
+                    <BillingPlan enrollmentId={e.id} group={e.groups?.name ?? ""} today={todayISO()}
+                      plan={{ mode: e.billing_mode, monthlyFee: Number(e.monthly_fee), price: e.plan_price == null ? null : Number(e.plan_price), lessons: e.package_lessons, instalments: e.instalments }} />
+                  </div>
                 </div>
               ))}
             </Card>
@@ -255,7 +276,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 {(invoices.data ?? []).map((i) => (
                   <li key={i.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 py-3">
                     <div className="min-w-[180px] flex-1">
-                      <p className="text-[13px] font-medium">{new Date(`${i.period}T00:00:00Z`).toLocaleString(L, { month: "long", year: "numeric", timeZone: "UTC" })}</p>
+                      <p className="text-[13px] font-medium">{invoiceLabel(i, t, L)}</p>
                       <p className="text-[12px] text-muted-foreground">{formatUZS(Number(i.amount))} · {t("due {date}", { date: i.due_date })}{Number(i.balance) > 0 && i.payment_status !== "void" ? ` · ${t("{amount} left", { amount: formatUZS(Number(i.balance)) })}` : ""}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1">

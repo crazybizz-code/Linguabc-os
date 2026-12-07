@@ -8,6 +8,8 @@ import { PaymentsTable, type InvoiceRow } from "./payments-table";
 import type { RefundablePayment } from "./refund-payment";
 import { RunBilling } from "./run-billing";
 import { AutoBilling } from "./auto-billing";
+import { PackageRules } from "./package-rules";
+import { invoiceLabel } from "@/lib/billing";
 import { intlLocale } from "@/i18n";
 
 export const metadata = { title: "Payments" };
@@ -30,7 +32,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const center = workspace.centerId;
 
   const nextMonth = shift(period, 1);
-  const centerRow = await supabase.from("centers").select("auto_billing").eq("id", center).maybeSingle();
+  const centerRow = await supabase.from("centers").select("auto_billing, package_counting, package_notice").eq("id", center).maybeSingle();
 
   // Every query is paged or chunked: PostgREST stops at 1,000 rows, and a centre's
   // payment history passes that within a few months.
@@ -87,6 +89,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       studentId: i.student_id!,
       student: studentName.get(i.student_id!) ?? "—",
       group: groupName.get(enrollGroup.get(i.enrollment_id!) ?? "") ?? "—",
+      plan: i.kind && i.kind !== "monthly" ? invoiceLabel(i, t, intlLocale(locale)) : null,
       amount: Number(i.amount),
       balance: Number(i.balance),
       dueDate: i.due_date!,
@@ -117,7 +120,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         eyebrow={t("Administrative operations")}
         title={t("Payments")}
         description={t("Student tuition — who has paid, who hasn't, and what to do about it. Families get an in-app reminder 3 days before a fee is due and weekly while it is overdue.")}
-        actions={<div className="flex flex-wrap items-center justify-end gap-3"><AutoBilling on={centerRow.data?.auto_billing ?? false} canChange={workspace.role === "owner"} /><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
+        actions={<div className="flex flex-wrap items-center justify-end gap-3"><AutoBilling on={centerRow.data?.auto_billing ?? false} canChange={workspace.role === "owner"} /><PackageRules counting={centerRow.data?.package_counting ?? "held_except_excused"} notice={centerRow.data?.package_notice ?? 2} /><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
       />
       <Card className="grid grid-cols-2 divide-border/60 xl:grid-cols-4 xl:divide-x">
         {kpis.map((k) => (

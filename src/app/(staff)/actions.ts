@@ -710,3 +710,48 @@ export async function setPayrollEnabled(on: boolean): Promise<{ error?: string }
   revalidatePath("/", "layout");
   return {};
 }
+
+// ------------------------------------------------------------- billing plans
+export async function setBillingPlan(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const enrollment = str(form.get("enrollment_id"));
+  const mode = str(form.get("mode"));
+  const price = money(form.get("price"));
+  const reason = str(form.get("reason"));
+  const start = str(form.get("start"));
+  if (!UUID.test(enrollment)) return { error: "Choose the group." };
+  if (mode !== "monthly" && mode !== "package" && mode !== "course") return { error: "Choose a billing plan." };
+  if (!price || price > 100_000_000_000) return { error: "Enter the price." };
+  if (reason.length < 3) return { error: "Give a reason." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return { error: "Choose the start date." };
+  const lessons = Number(str(form.get("lessons")));
+  const instalments = Number(str(form.get("instalments")));
+  if (mode === "package" && !(Number.isInteger(lessons) && lessons >= 1 && lessons <= 200)) return { error: "A package has 1 to 200 lessons." };
+  const { data, error } = await supabase.rpc("set_billing_plan", {
+    p_enrollment: enrollment, p_mode: mode, p_price: price, p_reason: reason, p_start: start,
+    ...(mode === "package" ? { p_package_lessons: lessons } : {}),
+    ...(mode === "course" ? { p_instalments: instalments || 1 } : {}),
+  });
+  if (error) {
+    if (/this month at the earliest/i.test(error.message)) return { error: "A plan can start this month at the earliest." };
+    if (/three months ahead/i.test(error.message)) return { error: "A plan can start at most three months ahead." };
+    if (/change the fee instead/i.test(error.message)) return { error: "Already monthly: use Change fee or discount." };
+    if (/only an active enrolment/i.test(error.message)) return { error: "Only an active enrolment can change its plan." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/students", "layout");
+  revalidatePath("/payments");
+  // count: invoices with money on them that were kept (shown on the success screen)
+  return { ok: true, count: ((data as { kept?: unknown[] } | null)?.kept ?? []).length };
+}
+
+export async function setPackageRules(counting: string, notice: number): Promise<{ error?: string }> {
+  const { supabase, workspace } = await getStaffContext();
+  if (!["held", "held_except_excused", "attended"].includes(counting) || !(notice >= 0 && notice <= 10)) return { error: "Choose the package rules." };
+  const { error } = await supabase.rpc("set_package_rules", {
+    p_center: workspace.centerId, p_counting: counting as "held" | "held_except_excused" | "attended", p_notice: notice,
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/payments");
+  return {};
+}

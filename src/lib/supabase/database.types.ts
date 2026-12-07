@@ -453,6 +453,8 @@ export type Database = {
       centers: {
         Row: {
           auto_billing: boolean
+          package_counting: "held" | "held_except_excused" | "attended"
+          package_notice: number
           payroll_enabled: boolean
           created_at: string
           currency: string
@@ -464,6 +466,8 @@ export type Database = {
         }
         Insert: {
           auto_billing?: boolean
+          package_counting?: "held" | "held_except_excused" | "attended"
+          package_notice?: number
           payroll_enabled?: boolean
           created_at?: string
           currency?: string
@@ -475,6 +479,8 @@ export type Database = {
         }
         Update: {
           auto_billing?: boolean
+          package_counting?: "held" | "held_except_excused" | "attended"
+          package_notice?: number
           payroll_enabled?: boolean
           created_at?: string
           currency?: string
@@ -538,6 +544,12 @@ export type Database = {
           center_id: string
           created_at: string
           discount_percent: number
+          billing_mode: "monthly" | "package" | "course"
+          plan_price: number | null
+          package_lessons: number | null
+          instalments: number | null
+          plan_started_on: string | null
+          plan_set_at: string | null
           due_day: number
           end_date: string | null
           group_id: string
@@ -551,6 +563,12 @@ export type Database = {
           center_id: string
           created_at?: string
           discount_percent?: number
+          billing_mode?: "monthly" | "package" | "course"
+          plan_price?: number | null
+          package_lessons?: number | null
+          instalments?: number | null
+          plan_started_on?: string | null
+          plan_set_at?: string | null
           due_day?: number
           end_date?: string | null
           group_id: string
@@ -564,6 +582,12 @@ export type Database = {
           center_id?: string
           created_at?: string
           discount_percent?: number
+          billing_mode?: "monthly" | "package" | "course"
+          plan_price?: number | null
+          package_lessons?: number | null
+          instalments?: number | null
+          plan_started_on?: string | null
+          plan_set_at?: string | null
           due_day?: number
           end_date?: string | null
           group_id?: string
@@ -909,6 +933,10 @@ export type Database = {
           created_at: string
           due_date: string
           enrollment_id: string
+          kind: "monthly" | "package" | "course"
+          seq: number | null
+          of_n: number | null
+          lessons: number | null
           id: string
           last_reminded_at: string | null
           period: string
@@ -924,6 +952,10 @@ export type Database = {
           created_at?: string
           due_date: string
           enrollment_id: string
+          kind?: "monthly" | "package" | "course"
+          seq?: number | null
+          of_n?: number | null
+          lessons?: number | null
           id?: string
           last_reminded_at?: string | null
           period: string
@@ -939,6 +971,10 @@ export type Database = {
           created_at?: string
           due_date?: string
           enrollment_id?: string
+          kind?: "monthly" | "package" | "course"
+          seq?: number | null
+          of_n?: number | null
+          lessons?: number | null
           id?: string
           last_reminded_at?: string | null
           period?: string
@@ -2032,6 +2068,10 @@ export type Database = {
           balance: number | null
           center_id: string | null
           credited: number | null
+          kind: "monthly" | "package" | "course" | null
+          seq: number | null
+          of_n: number | null
+          lessons: number | null
           due_date: string | null
           enrollment_id: string | null
           id: string | null
@@ -2206,6 +2246,9 @@ export type Database = {
       payroll_month: { Args: { p_center: string; p_month: string }; Returns: Json }
       approve_payroll: { Args: { p_center: string; p_month: string }; Returns: number }
       set_payroll_enabled: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
+      set_billing_plan: { Args: { p_enrollment: string; p_mode: "monthly" | "package" | "course"; p_price: number; p_reason: string; p_package_lessons?: number; p_instalments?: number; p_start?: string }; Returns: Json }
+      package_balance: { Args: { p_enrollment: string }; Returns: { used: number; covered: number; lessons_left: number }[] }
+      set_package_rules: { Args: { p_center: string; p_counting: "held" | "held_except_excused" | "attended"; p_notice: number }; Returns: undefined }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {
         Args: { p_assignment: string; p_due_at: string; p_group: string }

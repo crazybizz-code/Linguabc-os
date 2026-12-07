@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { invoiceLabel } from "@/lib/billing";
 import { BarChart3, BookOpen, CalendarClock, Bell, ChevronRight, Wallet } from "lucide-react";
 import { Badge, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
@@ -138,7 +139,7 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
               <Badge tone={PAY_TONE[inv.payment_status ?? "pending"]}>{t(cap(inv.payment_status ?? ""))}</Badge>
             </div>
             <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-              {t("{month} tuition", { month: new Date(`${inv.period}T00:00:00Z`).toLocaleString(L, { month: "long", timeZone: "UTC" }) })} · {t("due {date}", { date: day(inv.due_date, L) })}
+              {inv.kind && inv.kind !== "monthly" ? invoiceLabel(inv, t, L) : t("{month} tuition", { month: new Date(`${inv.period}T00:00:00Z`).toLocaleString(L, { month: "long", timeZone: "UTC" }) })} · {t("due {date}", { date: day(inv.due_date, L) })}
               {Number(inv.balance) > 0 && Number(inv.balance) < Number(inv.amount) ? ` · ${t("{amount} left", { amount: formatUZS(Number(inv.balance)) })}` : ""}
             </p>
             {lastPay && (
@@ -224,7 +225,7 @@ export function PaymentsView({ ctx, s, base }: { ctx: PortalContext; s: Summary;
             {s.invoices.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div>
-                  <p className="text-[13px] font-medium">{new Date(`${i.period}T00:00:00Z`).toLocaleString(L, { month: "long", year: "numeric", timeZone: "UTC" })}</p>
+                  <p className="text-[13px] font-medium">{invoiceLabel(i, t, L)}</p>
                   <p className="text-[11.5px] text-muted-foreground">{formatUZS(Number(i.amount))} · {t("due {date}", { date: day(i.due_date, L) })}{Number(i.balance) > 0 ? ` · ${t("{amount} left", { amount: formatUZS(Number(i.balance)) })}` : ""}</p>
                 </div>
                 <Badge tone={PAY_TONE[i.payment_status ?? "pending"]}>{t(cap(i.payment_status ?? ""))}</Badge>
