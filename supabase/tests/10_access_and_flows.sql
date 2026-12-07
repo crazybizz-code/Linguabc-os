@@ -2264,4 +2264,156 @@ select tests.assert(jsonb_array_length(:'cr'::jsonb->'months') = 1, 'one month i
 select tests.assert((select count(*) from audit_log where table_name = 'expenses') = 6, 'every insert and void audited');
 :as_ownerA
 select tests.expect_fail(format($$select cash_operating_result(%L, %L, %L::date - 1)$$, :'center_a', :'today_a', :'today_a'), 'period');
+\echo '49. teacher payroll'
+-- March 2025 in centre A, on a teacher and group of its own so earlier sections can't change the numbers.
+:as_superuser
+insert into memberships (center_id, role, status, full_name) values (:'center_a', 'mentor', 'invited', 'Pay Teacher') returning id as pt \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'pt', 'Payroll group') returning id as pg \gset
+insert into students (center_id, full_name) values (:'center_a', 'Pay One') returning id as ps1 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Pay Two') returning id as ps2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Pay Three') returning id as ps3 \gset
+-- s1 all month; s2 from the 16th; s3 left on the 10th
+insert into enrollments (center_id, student_id, group_id, start_date, monthly_fee) values (:'center_a', :'ps1', :'pg', '2025-01-01', 500000) returning id as pe1 \gset
+insert into enrollments (center_id, student_id, group_id, start_date, monthly_fee) values (:'center_a', :'ps2', :'pg', '2025-03-16', 500000);
+insert into enrollments (center_id, student_id, group_id, status, start_date, end_date, monthly_fee) values (:'center_a', :'ps3', :'pg', 'dropped', '2025-01-01', '2025-03-10', 500000);
+-- six held lessons in March (Tashkent time); the first is 28 Feb in UTC; the last was taught by a cover teacher
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'pg', '2025-02-28 21:00+00', '2025-02-28 22:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-03 10:00+00', '2025-03-03 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-10 10:00+00', '2025-03-10 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-17 10:00+00', '2025-03-17 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-24 10:00+00', '2025-03-24 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-28 10:00+00', '2025-03-28 11:00+00', 'scheduled'),
+  (:'center_a', :'pg', '2025-02-27 10:00+00', '2025-02-27 11:00+00', 'held');
+insert into lessons (center_id, group_id, mentor_id, starts_at, ends_at, status)
+  values (:'center_a', :'pg', :'m_mentor2', '2025-03-31 10:00+00', '2025-03-31 11:00+00', 'held');
+-- attendance: s1 4 of 6, s2 3 of 3, s3 1 of 3 (late counts) -> 2/3 + 1 + 1/3 = 2.00
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'ps1', case when l.starts_at in ('2025-03-03 10:00+00', '2025-03-17 10:00+00') then 'absent' else 'present' end::attendance_status
+  from lessons l where l.group_id = :'pg' and l.status = 'held' and l.starts_at >= '2025-02-28 21:00+00';
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'ps2', 'present' from lessons l where l.group_id = :'pg' and l.status = 'held' and l.starts_at >= '2025-03-17';
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'ps3', case when l.starts_at = '2025-03-10 10:00+00' then 'late' else 'absent' end::attendance_status
+  from lessons l where l.group_id = :'pg' and l.status = 'held' and l.starts_at between '2025-02-28 21:00+00' and '2025-03-10 10:00+00';
+-- fees: 500,000 paid in March, 100,000 refunded in March, 300,000 paid in April
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'ps1', :'pe1', '2025-03-01', 500000, '2025-03-05') returning id as pi1 \gset
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'ps1', :'pe1', '2025-04-01', 500000, '2025-04-05') returning id as pi2 \gset
+insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) values (:'center_a', :'ps1', :'pi1', 500000, 'cash', 'T49-1', '2025-03-05 08:00+00') returning id as pp1 \gset
+insert into payments (center_id, student_id, invoice_id, kind, amount, method, receipt_no, refund_of, paid_at) values (:'center_a', :'ps1', :'pi1', 'refund', 100000, 'cash', 'T49-2', :'pp1', '2025-03-20 08:00+00');
+insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) values (:'center_a', :'ps1', :'pi2', 300000, 'cash', 'T49-3', '2025-03-31 20:00+00');
+select id as pstu from memberships where center_id = :'center_a' and role = 'student' limit 1 \gset
+
+-- who may set rules
+:as_mentor
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'forbidden');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000, 'bonus')$$, :'center_a', :'pt'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'forbidden');
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_student
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'permission denied');
+-- checks
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pstu'), 'teacher or staff');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-02', 1000000)$$, :'center_a', :'pt'), '1st of a month');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 0)$$, :'center_a', :'pt'), 'monthly amount');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'per_student', '2025-03-01', 0, 100000)$$, :'center_a', :'pt'), 'how students are counted');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fee_share', '2025-03-01', 0, null, 100.5)$$, :'center_a', :'pt'), 'between 0 and 100');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', %L, 1000000)$$, :'center_a', :'pt', (date_trunc('month', now()) + interval '13 months')::date), 'a year ahead');
+select tests.expect_fail(format($$insert into pay_rules (center_id, member_id, kind, base, starts_on, created_by) values (%L, %L, 'fixed', 1, '2025-03-01', %L)$$, :'center_a', :'pt', :'m_admin'), 'permission denied');
+select tests.expect_fail(format($$select payroll_month(%L, %L)$$, :'center_a', (date_trunc('month', now()) + interval '2 months')::date), 'not started');
+-- each rule, worked out live (admins prepare)
+select set_pay_rule(:'center_a', :'m_mentor2', 'fixed', '2025-01-01', 3000000);
+select set_pay_rule(:'center_a', :'m_mentor2', 'fixed', '2025-04-01', 9000000);
+select set_pay_rule(:'center_a', :'pt', 'per_lesson', '2025-03-01', 0, 50000);
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'lessons_held')::int = 5 and (:'line'::jsonb->>'amount')::bigint = 250000, 'per lesson: 5 own lessons (Tashkent month, cover lesson not counted) x 50,000');
+select set_pay_rule(:'center_a', :'pt', 'per_student', '2025-03-01', 0, 100000, null, 'on_first');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'student_units')::numeric = 2 and (:'line'::jsonb->>'amount')::bigint = 200000, 'per student on the 1st: 2');
+select set_pay_rule(:'center_a', :'pt', 'per_student', '2025-03-01', 0, 100000, null, 'by_days');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'student_units')::numeric = 1.84 and (:'line'::jsonb->>'amount')::bigint = 184000, 'per student by days: 57/31 = 1.84');
+select set_pay_rule(:'center_a', :'pt', 'per_student', '2025-03-01', 0, 100000, null, 'by_lessons');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'student_units')::numeric = 2 and (:'line'::jsonb->>'amount')::bigint = 200000, 'per student by lessons attended: 2/3 + 1 + 1/3');
+select set_pay_rule(:'center_a', :'pt', 'fee_share', '2025-03-01', 1000000, null, 40);
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'fee_base')::bigint = 400000 and (:'line'::jsonb->>'amount')::bigint = 1160000, 'fee share: 1,000,000 + 40% of (500,000 - 100,000 refund); April money not counted');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'m_mentor2' \gset
+select tests.assert((:'line'::jsonb->>'amount')::bigint = 3000000 and (:'line'::jsonb->>'lessons_held')::int >= 1, 'fixed: the March rule, not April''s; the cover lesson counts for the cover teacher');
+-- adjustments
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 0, 'nothing')$$, :'center_a', :'pt'), 'enter the amount');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000, '')$$, :'center_a', :'pt'), 'give a reason');
+select add_pay_adjustment(:'center_a', :'pt', '2025-03-01', 200000, 'exam results bonus');
+select add_pay_adjustment(:'center_a', :'pt', '2025-03-01', -50000, 'late twice') as padj \gset
+select add_pay_adjustment(:'center_a', :'m_mentor', '2025-03-01', 10000, 'cover snacks');
+select void_pay_adjustment(:'padj', 'agreed to forgive');
+select tests.expect_fail(format($$select void_pay_adjustment(%L, 'again')$$, :'padj'), 'already removed');
+:as_superuser
+select tests.expect_fail(format($$update pay_adjustments set amount = 1 where id = %L$$, :'padj'), 'cannot be edited');
+select tests.expect_fail(format($$delete from pay_adjustments where id = %L$$, :'padj'), 'never deleted');
+select tests.expect_fail(format($$update pay_rules set base = 1 where member_id = %L$$, :'pt'), 'never edited');
+:as_admin
+select payroll_month(:'center_a', '2025-03-01') as pm \gset
+select tests.assert((select (l->>'amount')::bigint = 1360000 and jsonb_array_length(l->'adjustment_list') = 1
+                       from jsonb_array_elements(:'pm'::jsonb->'lines') l where l->>'member_id' = :'pt'), 'adjustments: +200,000 counted, the removed one not');
+select tests.assert((:'pm'::jsonb->>'can_manage')::boolean and not (:'pm'::jsonb->>'can_approve')::boolean and not (:'pm'::jsonb->>'approved')::boolean, 'admin prepares, cannot approve');
+-- a teacher sees only their own line, draft included
+:as_mentor
+select payroll_month(:'center_a', '2025-03-01') as pm \gset
+select tests.assert(jsonb_array_length(:'pm'::jsonb->'lines') = 1 and (:'pm'::jsonb->'lines'->0->>'member_id') = :'m_mentor'
+                    and (:'pm'::jsonb->'lines'->0->>'amount')::bigint = 10000 and not (:'pm'::jsonb->>'can_manage')::boolean, 'teacher sees own draft only');
+select tests.expect_count(format($$select * from pay_rules where member_id <> %L$$, :'m_mentor'), 0);
+select tests.expect_count(format($$select * from pay_adjustments where member_id <> %L$$, :'m_mentor'), 0);
+:as_acad
+select tests.assert(jsonb_array_length(payroll_month(:'center_a', '2025-03-01')->'lines') = 0, 'academic manager without pay sees no lines');
+-- approving: owner only
+:as_admin
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_ownerA
+select count(*) as exp_before from expenses where center_id = :'center_a' and category = 'salaries' and voided_at is null \gset
+select approve_payroll(:'center_a', '2025-03-01') as n_slips \gset
+select tests.assert(:n_slips >= 3, 'one payslip per line');
+select tests.assert((select amount = 1360000 and rule->>'kind' = 'fee_share' and fee_base = 400000 and adjustments = 200000
+                       from payslips where member_id = :'pt' and month = '2025-03-01'), 'payslip keeps the numbers and the rule');
+select tests.assert((select e.amount = 1360000 and e.category = 'salaries' and e.spent_on = '2025-03-31'
+                       from payslips s join expenses e on e.id = s.expense_id where s.member_id = :'pt' and s.month = '2025-03-01'), 'salary posted as an expense on the last day of the month');
+select tests.assert((select count(*) from expenses where center_id = :'center_a' and category = 'salaries' and voided_at is null) - :exp_before
+                    = (select count(*) from payslips where center_id = :'center_a' and month = '2025-03-01' and amount > 0), 'one expense per paid payslip');
+:as_superuser
+select tests.assert((select count(*) from notifications where recipient_id = :'m_mentor' and data->>'kind' = 'payslip') = 1, 'teacher told');
+:as_ownerA
+-- the month is locked
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-03-01')$$, :'center_a'), 'already approved');
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-02-01')$$, :'center_a'), 'later month');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000, 'late bonus')$$, :'center_a', :'pt'), 'already approved');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'already approved');
+:as_superuser
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'pg', '2025-03-30 10:00+00', '2025-03-30 11:00+00', 'held');
+select tests.expect_fail(format($$update payslips set amount = 1 where member_id = %L$$, :'pt'), 'never edited');
+select tests.expect_fail(format($$delete from payroll_months where center_id = %L$$, :'center_a'), 'never edited');
+:as_ownerA
+select tests.assert((select (l->>'amount')::bigint = 1360000 from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l
+                     where l->>'member_id' = :'pt'), 'approved month does not move');
+select tests.assert((payroll_month(:'center_a', '2025-03-01')->>'approved')::boolean, 'shown as approved');
+-- a teacher reads their own payslip, nobody else's
+:as_mentor
+select tests.expect_count('select * from payslips', 1);
+select tests.assert(jsonb_array_length(payroll_month(:'center_a', '2025-03-01')->'lines') = 1, 'own approved line only');
+:as_mentor2
+select tests.expect_count(format($$select * from payslips where member_id = %L$$, :'pt'), 0);
+:as_ownerB
+select tests.expect_count('select * from payslips', 0);
+-- the next month is a fresh draft with the new rule
+:as_ownerA
+select tests.assert((select (l->>'amount')::bigint = 9000000 from jsonb_array_elements(payroll_month(:'center_a', '2025-04-01')->'lines') l
+                     where l->>'member_id' = :'m_mentor2'), 'April uses the April rule');
 \echo 'ALL TESTS PASSED'
