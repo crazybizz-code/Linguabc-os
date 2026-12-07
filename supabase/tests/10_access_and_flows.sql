@@ -2445,4 +2445,79 @@ select tests.expect_count('select * from payslips', 0);
 :as_ownerA
 select tests.assert((select (l->>'amount')::bigint = 9000000 from jsonb_array_elements(payroll_month(:'center_a', '2025-04-01')->'lines') l
                      where l->>'member_id' = :'m_mentor2'), 'April uses the April rule');
+\echo '50. billing plans: lesson packages and whole-course prices'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, name) values (:'center_a', :'branch_a', :'course_a', 'Package group') returning id as bpg \gset
+select (now() at time zone 'Asia/Tashkent')::date as bp_today, date_trunc('month', now() at time zone 'Asia/Tashkent')::date as bp_month \gset
+:as_admin
+select create_student(:'center_a', 'Package Kid', null, null, null, null, :'bpg', 500000, 0, 10::smallint, null, null, null) as bps \gset
+select id as bpe from enrollments where student_id = :'bps' \gset
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'monthly' and status = 'open') = 1, 'starts monthly');
+-- who may change a plan
+:as_mentor
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'try', 8::smallint)$$, :'bpe'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'try', 8::smallint)$$, :'bpe'), 'forbidden');
+select tests.expect_fail(format($$select * from package_balance(%L)$$, :'bpe'), 'forbidden');
+-- checks
+:as_admin
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 0, 'cheaper', 8::smallint)$$, :'bpe'), 'enter the price');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'no size')$$, :'bpe'), '1 to 200 lessons');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'course', 800000, 'too many', null, 13::smallint)$$, :'bpe'), '1 to 12 payments');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, '', 8::smallint)$$, :'bpe'), 'give a reason');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'monthly', 600000, 'new price')$$, :'bpe'), 'change the fee instead');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'backdated', 8::smallint, null, %L)$$, :'bpe', (:'bp_month'::date - 1)), 'this month at the earliest');
+-- monthly -> package: the unpaid monthly invoice is voided, package 1 issued
+select set_billing_plan(:'bpe', 'package', 800000, 'prefers packages', 8::smallint) as r \gset
+select tests.assert((:'r'::jsonb->>'voided')::int = 1 and (:'r'::jsonb->>'issued')::int = 1, 'switch voids the unpaid month and issues package 1');
+select tests.assert((select status = 'void' and void_reason like 'Billing plan changed:%' from invoices where enrollment_id = :'bpe' and kind = 'monthly'), 'void carries the reason');
+select tests.assert((select amount = 800000 and seq = 1 and lessons = 8 from invoice_balances where enrollment_id = :'bpe' and kind = 'package'), 'package 1: 8 lessons, 800,000');
+select generate_invoices(:'center_a', :'bp_month');
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'monthly' and status = 'open') = 0, 'monthly billing skips package students');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 600000, 0, 'price_change')$$, :'bpe'), 'change the billing plan instead');
+-- six held lessons today: 2 left = the notice, so package 2 is issued
+:as_superuser
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'bpg', (:'bp_today'::date + time '00:05' + make_interval(mins => i * 10)) at time zone 'Asia/Tashkent',
+       (:'bp_today'::date + time '00:10' + make_interval(mins => i * 10)) at time zone 'Asia/Tashkent', 'held'
+from generate_series(1, 5) i;
+:as_admin
+select tests.assert((select used = 5 and covered = 8 and lessons_left = 3 from package_balance(:'bpe')), '5 used, 3 left');
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'package') = 1, 'no second package yet');
+:as_superuser
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+values (:'center_a', :'bpg', (:'bp_today'::date + time '02:00') at time zone 'Asia/Tashkent', (:'bp_today'::date + time '02:05') at time zone 'Asia/Tashkent', 'held');
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'package' and status = 'open') = 2, 'package 2 issued with 2 lessons left');
+select tests.assert((select seq from invoices where enrollment_id = :'bpe' and kind = 'package' order by seq desc limit 1) = 2, 'numbered 2');
+-- an excused absence does not use a lesson (the default rule)
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', id, :'bps', 'excused' from lessons where group_id = :'bpg' order by starts_at limit 1;
+:as_admin
+select tests.assert((select used = 5 and lessons_left = 11 from package_balance(:'bpe')), 'excused lesson not counted');
+-- the centre can count every held lesson instead
+:as_mentor
+select tests.expect_fail(format($$select set_package_rules(%L, 'held', 2::smallint)$$, :'center_a'), 'forbidden');
+:as_admin
+select set_package_rules(:'center_a', 'held', 2::smallint);
+select tests.assert((select used = 6 from package_balance(:'bpe')), 'every held lesson counts');
+select set_package_rules(:'center_a', 'held_except_excused', 2::smallint);
+-- package -> course: the paid package is kept, the unpaid one voided; 1,000,000 in 3 payments
+select * from record_payment((select id from invoices where enrollment_id = :'bpe' and kind = 'package' and seq = 1), 800000, 'cash');
+select set_billing_plan(:'bpe', 'course', 1000000, 'moved to the full course', null, 3::smallint) as r \gset
+select tests.assert((:'r'::jsonb->>'voided')::int = 1 and jsonb_array_length(:'r'::jsonb->'kept') = 1 and (:'r'::jsonb->>'issued')::int = 3, 'paid package kept, unpaid voided, 3 instalments');
+select tests.assert((select array_agg(amount order by seq) = array[333334, 333333, 333333]::bigint[]
+                            and array_agg(period order by seq) = array[:'bp_month'::date, (:'bp_month'::date + interval '1 month')::date, (:'bp_month'::date + interval '2 months')::date]
+                       from invoices where enrollment_id = :'bpe' and kind = 'course'), 'instalments add up and fall in consecutive months');
+select tests.assert((select bool_and(of_n = 3) from invoice_balances where enrollment_id = :'bpe' and kind = 'course'), 'each says "of 3"');
+-- course -> monthly: unpaid instalments voided; this month's monthly invoice was voided earlier, so billing resumes next month
+select set_billing_plan(:'bpe', 'monthly', 550000, 'back to monthly') as r \gset
+select tests.assert((:'r'::jsonb->>'voided')::int = 3 and (:'r'::jsonb->>'issued')::int = 0, 'instalments voided; this month already had a monthly invoice');
+select generate_invoices(:'center_a', (:'bp_month'::date + interval '1 month')::date);
+select tests.assert((select amount = 550000 from invoices where enrollment_id = :'bpe' and kind = 'monthly' and period = (:'bp_month'::date + interval '1 month')::date), 'next month billed monthly at the new fee');
+select tests.assert((select monthly_fee = 550000 and plan_price is null from enrollments where id = :'bpe'), 'plan cleared');
+select tests.assert((select count(*) from activities where student_id = :'bps' and title = 'Billing plan changed') = 3, 'each change on the timeline');
+-- one monthly invoice per month is still enforced
+:as_superuser
+select tests.expect_fail(format($$insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (%L, %L, %L, %L, 1, %L)$$,
+  :'center_a', :'bps', :'bpe', (:'bp_month'::date + interval '1 month')::date, :'bp_today'), 'duplicate key');
 \echo 'ALL TESTS PASSED'
