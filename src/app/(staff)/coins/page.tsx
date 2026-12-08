@@ -51,6 +51,13 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
   const groupList = groups.data ?? [];
   const groupId = typeof sp.group === "string" && groupList.some((g) => g.id === sp.group) ? sp.group : groupList[0]?.id;
   const ranking = groupId ? (await supabase.rpc("group_coin_ranking", { p_group: groupId })).data ?? [] : [];
+  // latest closed week per student in the ranking (migration 0057)
+  const streakOf = new Map<string, number>();
+  if (ranking.length > 0) {
+    const { data: weeks } = await supabase.from("study_weeks").select("student_id, streak, week_start")
+      .in("student_id", ranking.map((r) => r.student_id)).order("week_start", { ascending: false }).limit(ranking.length * 12);
+    for (const w of weeks ?? []) if (!streakOf.has(w.student_id)) streakOf.set(w.student_id, w.streak);
+  }
   const reversed = new Set((recent.data ?? []).map((r) => r.reverses).filter(Boolean));
   const when = (s: string) => new Date(s).toLocaleString(L, { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -94,6 +101,9 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
                     <Link href={`/students/${r.student_id}`} className="text-[13px] font-medium hover:underline">{r.name}</Link>
                   </div>
                   <div className="flex items-center gap-3">
+                    {(streakOf.get(r.student_id) ?? 0) > 0 && (
+                      <span className="text-[11.5px] text-muted-foreground" title={t("Study weeks in a row")}>{t("{n} wk streak", { n: streakOf.get(r.student_id) ?? 0 })}</span>
+                    )}
                     <span className="text-[13px] font-semibold">{t("{n} coins", { n: r.earned })}</span>
                     <GiveCoins studentId={r.student_id} name={r.name} />
                   </div>

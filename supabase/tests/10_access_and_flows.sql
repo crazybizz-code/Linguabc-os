@@ -2755,4 +2755,60 @@ select set_weekly_report(:'center_a', false);
 :as_superuser
 select tests.assert(app.send_weekly_reports(:'center_a', :'wr_today' ::date + 7) = 0, 'switched off: nothing sent');
 update centers set weekly_report = true where id = :'center_a';
+\echo '57. study-week streaks'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Streak group') returning id as sg \gset
+insert into students (center_id, full_name) values (:'center_a', 'Streak Kid') returning id as sk \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'sk', :'sg', 1);
+-- one lesson a week on Wednesdays 15:00 Tashkent, 2 Jan to 11 Mar 2026
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'sg', (d::date + 2 + time '15:00') at time zone 'Asia/Tashkent', (d::date + 2 + time '16:00') at time zone 'Asia/Tashkent', 'held'
+  from generate_series(date '2026-01-05', date '2026-03-09', interval '7 days') d
+ where d::date <> date '2026-02-23';
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'sk',
+       case when l.starts_at::date between date '2026-02-02' and date '2026-02-20' then 'absent'
+            when l.starts_at::date >= date '2026-03-09' then 'excused' else 'present' end::attendance_status
+  from lessons l where l.group_id = :'sg';
+-- homework due Sunday 8 March, handed in on time
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'ca2', :'sg', :'m_mentor', timestamptz '2026-03-08 20:00+05') returning id as shw \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at)
+values (:'center_a', :'shw', :'sk', 'submitted', timestamptz '2026-03-07 10:00+05');
+select tests.expect_fail(format($$select app.close_study_week(%L, '2026-01-06')$$, :'center_a'), 'starts on Monday');
+select count(*) as n from (select app.close_study_week(:'center_a', w::date)
+  from generate_series(date '2026-01-05', date '2026-03-09', interval '7 days') w) x \gset
+select tests.assert((select string_agg(status || streak, ',' order by week_start) from study_weeks where student_id = :'sk')
+                    = 'study1,study2,study3,study4,frozen4,frozen4,missed0,study1', 'study, two free misses, then a miss; empty and excused weeks skipped');
+select tests.assert((select sum(amount) from coin_ledger where student_id = :'sk' and kind = 'streak') = 15, 'week 4 bonus +15');
+select tests.assert((select bonus_entry is not null from study_weeks where student_id = :'sk' and week_start = '2026-01-26'), 'bonus linked to its week');
+select app.close_study_week(:'center_a', '2026-01-26');
+select tests.assert((select count(*) from coin_ledger where student_id = :'sk' and kind = 'streak') = 1, 'closing a week twice pays once');
+-- the homework rule: a week with homework left undone is not a study week
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'sg', timestamptz '2026-03-18 15:00+05', timestamptz '2026-03-18 16:00+05', 'held') returning id as sl \gset
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'sl', :'sk', 'present');
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'ca2', :'sg', :'m_mentor', timestamptz '2026-03-19 20:00+05') returning id as shw2 \gset
+insert into submissions (center_id, homework_id, student_id, status) values (:'center_a', :'shw2', :'sk', 'not_started');
+select app.close_study_week(:'center_a', '2026-03-16');
+select tests.assert((select status || streak from study_weeks where student_id = :'sk' and week_start = '2026-03-16') = 'frozen1', 'homework missed: a free miss is used');
+-- owner settings
+:as_ownerA
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"streak_freezes": 5}')$$, :'center_a'), 'free misses');
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"streak_4": 2.5}')$$, :'center_a'), 'whole number');
+select set_coin_rules(:'center_a', true, '{"streak_freezes": 2}');
+-- who can see a streak
+select tests.assert((student_streak(:'sk')->>'best')::int = 4 and (student_streak(:'sk')->>'next_bonus_at')::int = 4, 'owner sees it');
+:as_student
+select tests.assert(student_streak(:'st1') is not null, 'student sees their own');
+select tests.expect_fail(format($$select student_streak(%L)$$, :'sk'), 'forbidden');
+select tests.assert((select count(*) from study_weeks where student_id = :'sk') = 0, 'other students'' weeks are hidden');
+:as_ownerB
+select tests.expect_fail(format($$select student_streak(%L)$$, :'sk'), 'forbidden');
+select tests.expect_fail(format($$select app.close_study_week(%L, '2026-01-05')$$, :'center_a'), 'permission denied');
+:as_superuser
+update centers set coins_enabled = false where id = :'center_a';
+select tests.assert(app.close_study_week(:'center_a', '2026-03-23') = 0, 'coins off: no streaks');
+update centers set coins_enabled = true where id = :'center_a';
 \echo 'ALL TESTS PASSED'

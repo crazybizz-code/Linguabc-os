@@ -22,7 +22,7 @@ export function CoinRulesForm({ enabled, rules, primary }: { enabled: boolean; r
       <div className="grid gap-3 sm:grid-cols-2">
         {RULE_FIELDS.map((f) => (
           <FieldLabel key={f.key} label={t(f.label)}>
-            <input name={f.key} type="number" min={0} max={f.key === "homework_score_min" ? 100 : 10000} required defaultValue={rules[f.key]} className={inputClass} />
+            <input name={f.key} type="number" min={0} max={f.key === "homework_score_min" ? 100 : f.key === "streak_freezes" ? 4 : 10000} required defaultValue={rules[f.key]} className={inputClass} />
           </FieldLabel>
         ))}
         <FieldLabel label={t("Group ranking")}>

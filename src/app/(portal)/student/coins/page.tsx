@@ -1,9 +1,9 @@
-import { Coins, Gift, Trophy } from "lucide-react";
+import { Coins, Flame, Gift, Trophy } from "lucide-react";
 import { getPortalContext } from "@/lib/portal/context";
 import { PortalCard, Stat } from "@/components/portal/cards";
 import { Badge, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
-import { KIND_LABEL, type CoinKind } from "@/lib/coins";
+import { KIND_LABEL, readStreak, type CoinKind } from "@/lib/coins";
 import { RequestPrize } from "./request-button";
 
 export const metadata = { title: "Coins" };
@@ -18,13 +18,16 @@ export default async function StudentCoins() {
   if (!me || !centre?.coins_enabled) {
     return <PortalCard><p className="text-[13px] text-muted-foreground">{t("Your centre does not use coins yet.")}</p></PortalCard>;
   }
-  const [bal, history, items, requests, groups] = await Promise.all([
+  const [bal, history, items, requests, groups, streakRes] = await Promise.all([
     supabase.from("coin_balances").select("balance, earned").eq("student_id", me.id).maybeSingle(),
     supabase.from("coin_ledger").select("id, amount, kind, note, created_at").eq("student_id", me.id).order("created_at", { ascending: false }).limit(30),
     supabase.from("coin_shop_items").select("id, name, description, price, stock").eq("center_id", workspace.centerId).eq("active", true).order("price"),
     supabase.from("coin_redemptions").select("id, item_name, price, status, note, created_at").eq("student_id", me.id).order("created_at", { ascending: false }).limit(10),
     supabase.from("enrollments").select("group_id, groups(name)").eq("student_id", me.id).eq("status", "active"),
+    supabase.rpc("student_streak", { p_student: me.id }),
   ]);
+  const streak = readStreak(streakRes.data);
+  const WEEK_TONE = { study: "bg-[#5E8C4A]", frozen: "bg-[#D9A441]", missed: "bg-[#D8D4CC]" } as const;
   const balance = bal.data?.balance ?? 0;
   const rankings = await Promise.all((groups.data ?? []).map(async (g) => ({
     name: g.groups?.name ?? "", rows: (await supabase.rpc("group_coin_ranking", { p_group: g.group_id })).data ?? [],
@@ -38,6 +41,24 @@ export default async function StudentCoins() {
         <Stat label={t("Coins to spend")} value={balance} />
         <Stat label={t("Earned in total")} value={bal.data?.earned ?? 0} />
       </div>
+
+      {streak && (
+        <PortalCard icon={Flame} title={t("Study streak")}>
+          <p className="text-[22px] font-semibold leading-tight">{t("{n} weeks in a row", { n: streak.streak })}</p>
+          <p className="mt-1 text-[12px] text-muted-foreground">
+            {t("Best: {n}", { n: streak.best })} · {t("Free misses left this month: {n}", { n: streak.freezes_left })} · {t("Next bonus at week {n}", { n: streak.next_bonus_at })}
+          </p>
+          {streak.weeks.length > 0 && (
+            <div className="mt-3 flex gap-1.5" aria-label={t("Last weeks")}>
+              {streak.weeks.map((w) => (
+                <span key={w.week} className={cn("h-6 flex-1 rounded-[6px]", WEEK_TONE[w.status])}
+                  title={`${day(w.week)}: ${t(w.status === "study" ? "Study week" : w.status === "frozen" ? "Free miss used" : "Missed")} · ${t("Lessons {a}/{b}", { a: w.attended, b: w.lessons })} · ${t("Homework {a}/{b}", { a: w.hw_done, b: w.hw_due })}`} />
+              ))}
+            </div>
+          )}
+          <p className="mt-3 text-[12px] text-muted-foreground">{t("A study week: come to at least one lesson and hand in every homework due that week, on time. Weeks without lessons don't count against you.")}</p>
+        </PortalCard>
+      )}
 
       {rankings.filter((r) => r.rows.length > 0).map((r) => (
         <PortalCard key={r.name} icon={Trophy} title={t("{group} this month", { group: r.name })}>

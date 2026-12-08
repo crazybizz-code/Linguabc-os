@@ -781,7 +781,7 @@ export async function setPackageRules(counting: string, notice: number): Promise
 export async function saveCoinRules(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase, workspace } = await getStaffContext();
   const rules: Record<string, number | string> = {};
-  for (const k of ["attendance", "homework_on_time", "homework_score", "homework_score_min", "mock_completed", "personal_best", "manual_weekly_cap"]) {
+  for (const k of ["attendance", "homework_on_time", "homework_score", "homework_score_min", "mock_completed", "personal_best", "manual_weekly_cap", "streak_4", "streak_8", "streak_freezes"]) {
     const v = Number(str(form.get(k)));
     if (!Number.isInteger(v) || v < 0) return { error: "Coin amounts are whole numbers, 0 or more." };
     rules[k] = v;
@@ -789,7 +789,7 @@ export async function saveCoinRules(_: ActionState, form: FormData): Promise<Act
   rules.ranking = form.get("ranking") === "off" ? "off" : "group";
   const { error } = await supabase.rpc("set_coin_rules", { p_center: workspace.centerId, p_enabled: form.get("enabled") === "on", p_rules: rules });
   if (error) {
-    if (/whole number|0 to/i.test(error.message)) return { error: "An amount is out of range." };
+    if (/whole number|0 to|free misses/i.test(error.message)) return { error: "An amount is out of range." };
     return { error: friendly(error.message) };
   }
   revalidatePath("/coins");
