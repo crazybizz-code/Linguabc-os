@@ -80,7 +80,7 @@ Groups attendance (5 Dec): the Groups page now reads one row per group from a ne
 
 Credits (6 Dec): one-off credits on an invoice are built on `claude/credits` (migration 0048), on top of `claude/group-attendance`; `claude/merge-rehearsal` now includes both. A credit lowers what is owed without cash and is undone with a reversal row. Balances, the debtor list, reminders and the parent bot count credits; cash reports do not. SQL section 48 passes, the rollback restores the schema exactly, and the Student 360 flow was clicked through on the local stack. Migrations to apply to production, in order: 0040 to 0048.
 
-Payroll (7 Dec): built on `claude/payroll` (migration 0049), on top of `claude/merge-rehearsal` with PR #37 (expenses, 0034) merged in, since approving a month posts salary expenses. Full SQL suite, type check, lint and build pass. Migrations to apply to production, in order: 0034, 0040 to 0049 (0050 with billing plans).
+Payroll (7 Dec): built on `claude/payroll` (migration 0049), on top of `claude/merge-rehearsal` with PR #37 (expenses, 0034) merged in, since approving a month posts salary expenses. Full SQL suite, type check, lint and build pass. Migrations to apply to production, in order: 0034, 0040 to 0056.
 
 Needs Yodgor and production approvals: merge order in `docs/INTEGRATION-PLAN.md` (PR #41) for #38, #37 and the Telegram stack (#36).
 
@@ -101,6 +101,18 @@ Needs Yodgor and production approvals: merge order in `docs/INTEGRATION-PLAN.md`
 Coins v1 built on `claude/gamification` (migration 0052), stacked on `claude/lead-reminders`. Off until the owner switches it on. Automatic coins for attendance (present), homework on time and scored at the bar, released mocks, and a personal best of +0.5 band per skill (first mock is the baseline; the same mock version again earns nothing). Teacher awards capped per week with a reason; staff deductions and corrections as ledger rows. Prize shop run by the centre; students request, staff hand over or reject (coins and stock back). Monthly ranking inside each group; classmates see first names only; no bottom list. Pages: `/coins` for staff and teachers, `/student/coins`. SQL section 52; rollback checked; clicked through as owner, teacher and student. Next: study-week streaks with freezes, the weekly parent report in Telegram, coin expiry and fee-discount prizes.
 
 The auto-billing test (section 42) assumed the due day is never before the start date; it failed from the 8th of each month. Fixed on `claude/gamification`; the older branches still carry the old line.
+
+## Built 8 Dec (each branch stacked on the one before)
+
+| Branch | Migration | What |
+|---|---|---|
+| `claude/discount-rules` | 0053 | Owner-defined discounts ("Sibling 10%") picked in Change fee; brothers and sisters shown on Student 360 (shared parent login or phone) |
+| `claude/group-import` | 0054 | Import groups with their weekly timetable from Excel/CSV; days as "Du/Chor/Ju", "Пн-Ср-Пт", "toq kunlar"; missing courses created; CSV title-line bug fixed |
+| `claude/multilevel` | 0055 | Multilevel (0–75, CEFR) mock sessions: teachers enter scaled scores, overall and level computed (B1 38, B2 51, C1 65); own table on progress pages; personal-best coins at +4 |
+| `claude/weekly-report` | 0056 | Saturday 10:00 report per child to parents (lessons, homework, coins, mock); Telegram kind added; owner switch in Settings; new pg_cron job `weekly-reports` |
+| `claude/enrol-plan` | none | Add student: choose monthly, package or whole course in the form |
+
+Not yet: study-week streaks with freezes, coin expiry, fee-discount prizes, AI writing/speaking scoring, online Multilevel tests (needs official conversion tables).
 
 ## Phase 2: collect money online (January to March)
 
