@@ -2,7 +2,7 @@ import Link from "next/link";
 import { inChunks } from "@/lib/supabase/paging";
 import { BookOpen, CalendarDays, Layers, Users } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
-import { Badge, Card, EmptyState, PageHeader, Progress, cn, formatUZS } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, PageHeader, Progress, buttonSecondary, cn, formatUZS } from "@/components/ui/primitives";
 import { CreateCourse, CreateGroup } from "./create-group";
 
 export const metadata = { title: "Groups & courses" };
@@ -12,7 +12,7 @@ const hhmm = (t: string) => t.slice(0, 5);
 export default async function GroupsPage({ searchParams }: PageProps<"/groups">) {
   const { tab } = await searchParams;
   const showCourses = tab === "courses";
-  const { supabase, workspace, isStaff, t } = await getStaffContext();
+  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
   const center = workspace.centerId;
 
   const [groups, courses, branches, mentors, rooms, slots] = await Promise.all([
@@ -59,7 +59,7 @@ export default async function GroupsPage({ searchParams }: PageProps<"/groups">)
         eyebrow={t("Academic operations")}
         title={t("Groups & courses")}
         description={t("Every running group, its mentor, room and rhythm — and the course structure behind them.")}
-        actions={<>{tabs}{isStaff && (showCourses ? <CreateCourse /> : createGroup)}</>}
+        actions={<>{tabs}{isAdmin && !showCourses && <Link href="/groups/import" className={buttonSecondary}>{t("Import from Excel")}</Link>}{isStaff && (showCourses ? <CreateCourse /> : createGroup)}</>}
       />
 
       {showCourses ? (

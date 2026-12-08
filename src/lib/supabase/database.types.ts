@@ -2284,6 +2284,7 @@ export type Database = {
       package_balance: { Args: { p_enrollment: string }; Returns: { used: number; covered: number; lessons_left: number }[] }
       save_discount_rule: { Args: { p_center: string; p_name: string; p_percent: number; p_reason?: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"; p_rule?: string; p_active?: boolean }; Returns: string }
       student_siblings: { Args: { p_student: string }; Returns: { student_id: string; full_name: string; status: string; discount_percent: number | null }[] }
+      import_groups: { Args: { p_center: string; p_rows: Json }; Returns: { row_no: number; group_id: string; error: string | null }[] }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }

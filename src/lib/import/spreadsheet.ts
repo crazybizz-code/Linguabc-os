@@ -52,9 +52,11 @@ function decodeText(bytes: Uint8Array): string {
 }
 
 export function readCsv(text: string): Sheet {
-  const nl = text.search(/\r?\n/);
-  const firstLine = nl < 0 ? text : text.slice(0, nl);
-  const delim = [";", "\t", ","].map((d) => [d, firstLine.split(d).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  // The separator that splits the first few lines most: a title line above
+  // the header ("O'quvchilar ro'yxati") has none, so one line is not enough.
+  const lines = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 5);
+  const delim = [";", "\t", ","].map((d) => [d, Math.max(...lines.map((l) => l.split(d).length), 1)] as const)
+    .sort((a, b) => b[1] - a[1])[0][0];
   const rows: Sheet = [];
   let row: string[] = [];
   let cell = "";

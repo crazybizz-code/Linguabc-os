@@ -2683,4 +2683,29 @@ insert into guardians (center_id, student_id, full_name, phone) values
 :as_admin
 select tests.assert((select array_agg(full_name) = array['Sib Two'] from student_siblings(:'sb1')), 'sibling found by phone');
 select tests.expect_count(format($$select * from student_siblings(%L)$$, :'sb3'), 0);
+\echo '54. import groups from a spreadsheet'
+:as_mentor
+select tests.expect_fail(format($$select * from import_groups(%L, '[]')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from import_groups(%L, '[]')$$, :'center_a'), 'forbidden');
+:as_admin
+select count(*) filter (where error is null) as ig_ok from import_groups(:'center_a', format($j$[
+  {"row": 2, "name": "Imported Evening", "course": "Imported IELTS", "branch": "Chilonzor", "mentor": "Mentor Two", "room": "Room 9",
+   "capacity": 12, "start_date": %s, "weekdays": [2, 4], "start_time": "21:30", "end_time": "22:30"},
+  {"row": 3, "name": "Imported Evening", "course": "Imported IELTS", "branch": "Chilonzor"},
+  {"row": 4, "name": "Imported Kids", "course": "imported ielts", "branch": "Nowhere"},
+  {"row": 5, "name": "Imported Kids", "course": "Imported IELTS", "branch": "Chilonzor", "mentor": "Ghost Teacher"},
+  {"row": 6, "name": "Imported Kids", "course": "Kids A1", "branch": "Chilonzor"}
+]$j$, to_json(app.local_today()))::jsonb) \gset
+select tests.assert(:ig_ok = 2, 'rows 2 and 6 imported, the rest refused');
+select tests.assert((select count(*) from groups where center_id = :'center_a' and name in ('Imported Evening', 'Imported Kids')) = 2, 'two groups imported');
+select tests.assert((select capacity = 12 and mentor_id = :'m_mentor2' and room_id is not null from groups where name = 'Imported Evening'), 'mentor, room and capacity set');
+select tests.assert((select count(*) from group_schedule_slots s join groups g on g.id = s.group_id where g.name = 'Imported Evening') = 2, 'two weekly slots');
+select tests.assert((select count(*) from lessons l join groups g on g.id = l.group_id where g.name = 'Imported Evening') between 20 and 26, 'lessons 12 weeks ahead');
+select tests.assert((select count(*) from courses where center_id = :'center_a' and name in ('Imported IELTS', 'Kids A1')) = 2, 'missing courses created once');
+select tests.assert((select course_id from groups where name = 'Imported Evening') = (select id from courses where center_id = :'center_a' and name = 'Imported IELTS'), 'course matched by name');
+select tests.assert((select array_agg(row_no order by row_no) from import_groups(:'center_a', '[{"row": 3, "name": "Imported Evening", "course": "X", "branch": "Chilonzor"}]')
+                     where error like 'already a group%') = array[3], 'running again adds nothing twice');
+select tests.assert((select error from import_groups(:'center_a', '[{"row": 4, "name": "Other", "course": "X", "branch": "Nowhere"}]')) like 'branch not found%', 'unknown branch refused');
+select tests.assert((select error from import_groups(:'center_a', '[{"row": 5, "name": "Other", "course": "X", "branch": "Chilonzor", "mentor": "Ghost"}]')) like 'teacher not found%', 'unknown teacher refused');
 \echo 'ALL TESTS PASSED'
