@@ -1,7 +1,7 @@
 // Coins (migration 0052). Shared by staff and portal pages, and by client forms.
 
 export type CoinKind = "attendance" | "homework_on_time" | "homework_score" | "mock_completed" | "personal_best"
-  | "streak" | "manual" | "redemption" | "refund" | "reversal";
+  | "streak" | "expiry" | "manual" | "redemption" | "refund" | "reversal";
 
 export const KIND_LABEL: Record<CoinKind, string> = {
   attendance: "Came to the lesson",
@@ -10,6 +10,7 @@ export const KIND_LABEL: Record<CoinKind, string> = {
   mock_completed: "Finished a mock",
   personal_best: "New personal best",
   streak: "Study weeks in a row",
+  expiry: "Expired (not spent in time)",
   manual: "From the teacher",
   redemption: "Prize",
   refund: "Prize request returned",
@@ -19,7 +20,7 @@ export const KIND_LABEL: Record<CoinKind, string> = {
 export type CoinRules = {
   attendance: number; homework_on_time: number; homework_score: number; homework_score_min: number;
   mock_completed: number; personal_best: number; manual_weekly_cap: number; ranking: "group" | "off";
-  streak_4: number; streak_8: number; streak_freezes: number;
+  streak_4: number; streak_8: number; streak_freezes: number; expiry_months: number; fee_prize_cap: number;
 };
 
 export const RULE_FIELDS: { key: Exclude<keyof CoinRules, "ranking">; label: string; hint?: string }[] = [
@@ -33,12 +34,14 @@ export const RULE_FIELDS: { key: Exclude<keyof CoinRules, "ranking">; label: str
   { key: "streak_8", label: "8 study weeks in a row, then every 4 more" },
   { key: "streak_freezes", label: "Free missed weeks a month (0 to 4)" },
   { key: "manual_weekly_cap", label: "Most a teacher can give by hand in a week" },
+  { key: "expiry_months", label: "Coins expire after this many months unspent (0 = never)" },
+  { key: "fee_prize_cap", label: "Most fee discount a student can take in a month (%)" },
 ];
 
 export const DEFAULT_RULES: CoinRules = {
   attendance: 2, homework_on_time: 5, homework_score: 3, homework_score_min: 70,
   mock_completed: 10, personal_best: 20, manual_weekly_cap: 100, ranking: "group",
-  streak_4: 15, streak_8: 30, streak_freezes: 2,
+  streak_4: 15, streak_8: 30, streak_freezes: 2, expiry_months: 6, fee_prize_cap: 10,
 };
 
 export function readRules(v: unknown): CoinRules {
@@ -49,6 +52,7 @@ export function readRules(v: unknown): CoinRules {
     homework_score_min: n("homework_score_min"), mock_completed: n("mock_completed"), personal_best: n("personal_best"),
     manual_weekly_cap: n("manual_weekly_cap"), ranking: o.ranking === "off" ? "off" : "group",
     streak_4: n("streak_4"), streak_8: n("streak_8"), streak_freezes: n("streak_freezes"),
+    expiry_months: n("expiry_months"), fee_prize_cap: n("fee_prize_cap"),
   };
 }
 
@@ -56,6 +60,11 @@ export function readRules(v: unknown): CoinRules {
 export type StudyWeek = { week: string; status: "study" | "frozen" | "missed"; streak: number;
   attended: number; lessons: number; hw_done: number; hw_due: number };
 export type Streak = { streak: number; best: number; freezes_left: number; next_bonus_at: number; weeks: StudyWeek[] };
+
+/** Upper bound of each rule field in the settings form. */
+export function ruleMax(key: string): number {
+  return ({ homework_score_min: 100, streak_freezes: 4, expiry_months: 24, fee_prize_cap: 50 } as Record<string, number>)[key] ?? 10000;
+}
 
 export function readStreak(v: unknown): Streak | null {
   if (!v || typeof v !== "object") return null;

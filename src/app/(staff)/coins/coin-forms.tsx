@@ -7,7 +7,7 @@ import { Dialog, FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, inputClass } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/workspace/form-dialog";
 import { decidePrize, giveCoins, reverseCoins, saveCoinRules, saveShopItem, type ActionState } from "../actions";
-import { RULE_FIELDS, type CoinRules } from "@/lib/coins";
+import { RULE_FIELDS, ruleMax, type CoinRules } from "@/lib/coins";
 import { useT } from "@/i18n/client";
 
 export function CoinRulesForm({ enabled, rules, primary }: { enabled: boolean; rules: CoinRules; primary?: boolean }) {
@@ -22,7 +22,7 @@ export function CoinRulesForm({ enabled, rules, primary }: { enabled: boolean; r
       <div className="grid gap-3 sm:grid-cols-2">
         {RULE_FIELDS.map((f) => (
           <FieldLabel key={f.key} label={t(f.label)}>
-            <input name={f.key} type="number" min={0} max={f.key === "homework_score_min" ? 100 : f.key === "streak_freezes" ? 4 : 10000} required defaultValue={rules[f.key]} className={inputClass} />
+            <input name={f.key} type="number" min={0} max={ruleMax(f.key)} required defaultValue={rules[f.key]} className={inputClass} />
           </FieldLabel>
         ))}
         <FieldLabel label={t("Group ranking")}>
@@ -49,7 +49,7 @@ export function GiveCoins({ studentId, name }: { studentId: string; name: string
   );
 }
 
-export function ShopItemForm({ item }: { item?: { id: string; name: string; description: string | null; price: number; stock: number | null; active: boolean } }) {
+export function ShopItemForm({ item, feeCap }: { item?: { id: string; name: string; description: string | null; price: number; stock: number | null; active: boolean; fee_percent: number | null }; feeCap: number }) {
   const t = useT();
   return (
     <FormDialog subtle={!!item} trigger={item ? t("Edit") : t("Add a prize")} title={item ? t("Edit prize") : t("Add a prize")}
@@ -62,6 +62,12 @@ export function ShopItemForm({ item }: { item?: { id: string; name: string; desc
         <FieldLabel label={t("Price in coins")}><input name="price" type="number" min={1} max={100000} required defaultValue={item?.price} className={inputClass} /></FieldLabel>
         <FieldLabel label={t("In stock (empty = unlimited)")}><input name="stock" type="number" min={0} defaultValue={item?.stock ?? ""} className={inputClass} /></FieldLabel>
       </div>
+      {feeCap > 0 && (
+        <FieldLabel label={t("Fee discount % (optional, up to {n})", { n: feeCap })}>
+          <input name="fee_percent" type="number" min={1} max={feeCap} defaultValue={item?.fee_percent ?? ""} className={inputClass} />
+          <span className="mt-1 block text-[11.5px] text-muted-foreground">{t("When you hand it over, this share of the student's newest unpaid invoice is taken off as a credit.")}</span>
+        </FieldLabel>
+      )}
       {item && (
         <FieldLabel label={t("Shown to students")}>
           <select name="active" defaultValue={item.active ? "on" : "off"} className={inputClass}>

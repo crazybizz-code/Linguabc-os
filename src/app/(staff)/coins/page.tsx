@@ -44,7 +44,7 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
   if (!isStaff) groupsQ = groupsQ.eq("mentor_id", workspace.membershipId);
   const [groups, items, requests, recent] = await Promise.all([
     groupsQ,
-    supabase.from("coin_shop_items").select("id, name, description, price, stock, active").eq("center_id", workspace.centerId).order("price"),
+    supabase.from("coin_shop_items").select("id, name, description, price, stock, active, fee_percent").eq("center_id", workspace.centerId).order("price"),
     isStaff ? supabase.from("coin_redemptions").select("id, student_id, item_name, price, created_at, students(full_name)").eq("center_id", workspace.centerId).eq("status", "requested").order("created_at") : Promise.resolve({ data: [] }),
     isStaff ? supabase.from("coin_ledger").select("id, student_id, amount, kind, note, reverses, created_at, students(full_name)").eq("center_id", workspace.centerId).order("created_at", { ascending: false }).limit(30) : Promise.resolve({ data: [] }),
   ]);
@@ -116,14 +116,14 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-border/60 px-5 py-3.5">
             <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Gift className="h-4 w-4" /> {t("Prize shop")}</h2>
-            {isAdmin && <ShopItemForm />}
+            {isAdmin && <ShopItemForm feeCap={rules.fee_prize_cap} />}
           </div>
           {(items.data ?? []).length === 0 ? <p className="p-5 text-[12.5px] text-muted-foreground">{t("No prizes yet. Merch, a free extra mock or a one-to-one speaking session work well.")}</p> : (
             <ul className="divide-y divide-border/50">
               {(items.data ?? []).map((i) => (
                 <li key={i.id} className={cn("flex items-center justify-between gap-3 px-5 py-2.5", !i.active && "opacity-60")}>
-                  <div><p className="text-[13px] font-medium">{i.name}</p><p className="text-[11.5px] text-muted-foreground">{t("{n} coins", { n: i.price })} · {i.stock == null ? t("unlimited") : t("{n} left", { n: i.stock })}{!i.active ? ` · ${t("hidden")}` : ""}</p></div>
-                  {isAdmin && <ShopItemForm item={i} />}
+                  <div><p className="text-[13px] font-medium">{i.name}</p><p className="text-[11.5px] text-muted-foreground">{t("{n} coins", { n: i.price })}{i.fee_percent ? ` · ${t("{n}% off the fee", { n: i.fee_percent })}` : ""} · {i.stock == null ? t("unlimited") : t("{n} left", { n: i.stock })}{!i.active ? ` · ${t("hidden")}` : ""}</p></div>
+                  {isAdmin && <ShopItemForm item={i} feeCap={rules.fee_prize_cap} />}
                 </li>
               ))}
             </ul>

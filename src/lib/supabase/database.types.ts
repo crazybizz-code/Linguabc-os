@@ -21,7 +21,7 @@ export type Database = {
         Relationships: []
       }
       coin_ledger: {
-        Row: { id: string; center_id: string; student_id: string; amount: number; kind: "attendance" | "homework_on_time" | "homework_score" | "mock_completed" | "personal_best" | "streak" | "manual" | "redemption" | "refund" | "reversal"; ref_id: string | null; skill: "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "grammar" | null; note: string | null; reverses: string | null; created_by: string | null; created_at: string }
+        Row: { id: string; center_id: string; student_id: string; amount: number; kind: "attendance" | "homework_on_time" | "homework_score" | "mock_completed" | "personal_best" | "streak" | "expiry" | "manual" | "redemption" | "refund" | "reversal"; ref_id: string | null; skill: "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "grammar" | null; note: string | null; reverses: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string }
         Update: { id?: string }
         Relationships: [{ foreignKeyName: "coin_ledger_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] }]
@@ -33,13 +33,13 @@ export type Database = {
         Relationships: []
       }
       coin_shop_items: {
-        Row: { id: string; center_id: string; name: string; description: string | null; price: number; stock: number | null; active: boolean; created_at: string }
+        Row: { id: string; center_id: string; name: string; description: string | null; price: number; stock: number | null; active: boolean; fee_percent: number | null; created_at: string }
         Insert: { id?: string }
         Update: { id?: string }
         Relationships: []
       }
       coin_redemptions: {
-        Row: { id: string; center_id: string; student_id: string; item_id: string; item_name: string; price: number; status: "requested" | "approved" | "rejected" | "cancelled"; decided_by: string | null; decided_at: string | null; note: string | null; created_at: string }
+        Row: { id: string; center_id: string; student_id: string; item_id: string; item_name: string; price: number; status: "requested" | "approved" | "rejected" | "cancelled"; decided_by: string | null; decided_at: string | null; note: string | null; credit_id: string | null; created_at: string }
         Insert: { id?: string }
         Update: { id?: string }
         Relationships: [{ foreignKeyName: "coin_redemptions_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] }]
@@ -2330,10 +2330,11 @@ export type Database = {
       set_mock_exam: { Args: { p_session: string; p_exam: string }; Returns: undefined }
       set_weekly_report: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
       student_streak: { Args: { p_student: string }; Returns: Json }
+      coins_expiring: { Args: { p_student: string }; Returns: Json }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }
-      save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean }; Returns: string }
+      save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean; p_fee_percent?: number }; Returns: string }
       request_prize: { Args: { p_item: string }; Returns: string }
       decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }
       group_coin_ranking: { Args: { p_group: string; p_month?: string }; Returns: { student_id: string; name: string; earned: number; rank: number; is_me: boolean }[] }

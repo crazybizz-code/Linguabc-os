@@ -21,11 +21,12 @@ export default async function StudentCoins() {
   const [bal, history, items, requests, groups, streakRes] = await Promise.all([
     supabase.from("coin_balances").select("balance, earned").eq("student_id", me.id).maybeSingle(),
     supabase.from("coin_ledger").select("id, amount, kind, note, created_at").eq("student_id", me.id).order("created_at", { ascending: false }).limit(30),
-    supabase.from("coin_shop_items").select("id, name, description, price, stock").eq("center_id", workspace.centerId).eq("active", true).order("price"),
+    supabase.from("coin_shop_items").select("id, name, description, price, stock, fee_percent").eq("center_id", workspace.centerId).eq("active", true).order("price"),
     supabase.from("coin_redemptions").select("id, item_name, price, status, note, created_at").eq("student_id", me.id).order("created_at", { ascending: false }).limit(10),
     supabase.from("enrollments").select("group_id, groups(name)").eq("student_id", me.id).eq("status", "active"),
     supabase.rpc("student_streak", { p_student: me.id }),
   ]);
+  const expiring = (await supabase.rpc("coins_expiring", { p_student: me.id })).data as { amount: number; on: string } | null;
   const streak = readStreak(streakRes.data);
   const WEEK_TONE = { study: "bg-[#5E8C4A]", frozen: "bg-[#D9A441]", missed: "bg-[#D8D4CC]" } as const;
   const balance = bal.data?.balance ?? 0;
@@ -41,6 +42,11 @@ export default async function StudentCoins() {
         <Stat label={t("Coins to spend")} value={balance} />
         <Stat label={t("Earned in total")} value={bal.data?.earned ?? 0} />
       </div>
+      {expiring && expiring.amount > 0 && (
+        <p className="rounded-[12px] border border-[#E8D3A8] bg-[#FBF3E2] px-4 py-3 text-[12.5px]">
+          {t("{n} coins expire on {date}. Spend them in the prize shop before then.", { n: expiring.amount, date: day(expiring.on) })}
+        </p>
+      )}
 
       {streak && (
         <PortalCard icon={Flame} title={t("Study streak")}>
@@ -78,8 +84,8 @@ export default async function StudentCoins() {
             {(items.data ?? []).map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div><p className="text-[13px] font-medium">{i.name}</p>
-                  <p className="text-[11.5px] text-muted-foreground">{t("{n} coins", { n: i.price })}{i.description ? ` · ${i.description}` : ""}{i.stock != null ? ` · ${t("{n} left", { n: i.stock })}` : ""}</p></div>
-                <RequestPrize itemId={i.id} disabled={balance < i.price || i.stock === 0} />
+                  <p className="text-[11.5px] text-muted-foreground">{t("{n} coins", { n: i.price })}{i.fee_percent ? ` · ${t("{n}% off the fee", { n: i.fee_percent })}` : ""}{i.description ? ` · ${i.description}` : ""}{i.stock != null ? ` · ${t("{n} left", { n: i.stock })}` : ""}</p></div>
+                <RequestPrize itemId={i.id} disabled={balance < i.price || i.stock === 0} fee={!!i.fee_percent} />
               </li>
             ))}
           </ul>

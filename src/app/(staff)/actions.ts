@@ -781,7 +781,7 @@ export async function setPackageRules(counting: string, notice: number): Promise
 export async function saveCoinRules(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase, workspace } = await getStaffContext();
   const rules: Record<string, number | string> = {};
-  for (const k of ["attendance", "homework_on_time", "homework_score", "homework_score_min", "mock_completed", "personal_best", "manual_weekly_cap", "streak_4", "streak_8", "streak_freezes"]) {
+  for (const k of ["attendance", "homework_on_time", "homework_score", "homework_score_min", "mock_completed", "personal_best", "manual_weekly_cap", "streak_4", "streak_8", "streak_freezes", "expiry_months", "fee_prize_cap"]) {
     const v = Number(str(form.get(k)));
     if (!Number.isInteger(v) || v < 0) return { error: "Coin amounts are whole numbers, 0 or more." };
     rules[k] = v;
@@ -789,7 +789,7 @@ export async function saveCoinRules(_: ActionState, form: FormData): Promise<Act
   rules.ranking = form.get("ranking") === "off" ? "off" : "group";
   const { error } = await supabase.rpc("set_coin_rules", { p_center: workspace.centerId, p_enabled: form.get("enabled") === "on", p_rules: rules });
   if (error) {
-    if (/whole number|0 to|free misses/i.test(error.message)) return { error: "An amount is out of range." };
+    if (/whole number|0 to|free misses|0 \(forever\)/i.test(error.message)) return { error: "An amount is out of range." };
     return { error: friendly(error.message) };
   }
   revalidatePath("/coins");
@@ -836,13 +836,21 @@ export async function saveShopItem(_: ActionState, form: FormData): Promise<Acti
   if (name.length < 2) return { error: "Name the prize." };
   if (!Number.isInteger(price) || price < 1 || price > 100000) return { error: "Price is 1 to 100,000 coins." };
   if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return { error: "Stock is a whole number, or empty for unlimited." };
+  const feeRaw = str(form.get("fee_percent"));
+  const fee = feeRaw === "" ? null : Number(feeRaw);
+  if (fee !== null && (!Number.isInteger(fee) || fee < 1)) return { error: "The fee discount is a whole percent." };
   const item = str(form.get("item_id"));
   const { error } = await supabase.rpc("save_shop_item", {
     p_center: workspace.centerId, p_name: name, p_price: price, p_active: form.get("active") !== "off",
     ...(UUID.test(item) ? { p_item: item } : {}), ...(stock !== null ? { p_stock: stock } : {}),
     ...(optional(form.get("description")) ? { p_description: str(form.get("description")) } : {}),
+    ...(fee !== null ? { p_fee_percent: fee } : {}),
   });
-  if (error) return { error: friendly(error.message) };
+  if (error) {
+    const cap = error.message.match(/1 to (\d+) percent/);
+    if (cap) return { error: "The fee discount can be 1 to {n} percent. The owner sets the limit in coin rules.", errorVars: { n: cap[1] } };
+    return { error: friendly(error.message) };
+  }
   revalidatePath("/coins");
   return { ok: true };
 }
@@ -853,7 +861,11 @@ export async function decidePrize(_: ActionState, form: FormData): Promise<Actio
   const note = str(form.get("note"));
   if (!approve && note.length < 3) return { error: "Give a reason." };
   const { error } = await supabase.rpc("decide_prize", { p_redemption: str(form.get("redemption_id")), p_approve: approve, ...(note ? { p_note: note } : {}) });
-  if (error) return { error: /already decided/i.test(error.message) ? "Someone already decided this request." : friendly(error.message) };
+  if (error) {
+    if (/already decided/i.test(error.message)) return { error: "Someone already decided this request." };
+    if (/no unpaid invoice/i.test(error.message)) return { error: "This student has no unpaid invoice to take the discount from. Hand it over once the next invoice is issued." };
+    return { error: friendly(error.message) };
+  }
   revalidatePath("/coins");
   return { ok: true };
 }

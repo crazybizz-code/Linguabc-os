@@ -2811,4 +2811,55 @@ select tests.expect_fail(format($$select app.close_study_week(%L, '2026-01-05')$
 update centers set coins_enabled = false where id = :'center_a';
 select tests.assert(app.close_study_week(:'center_a', '2026-03-23') = 0, 'coins off: no streaks');
 update centers set coins_enabled = true where id = :'center_a';
+\echo '58. coin expiry and fee-discount prizes'
+:as_superuser
+-- expiry: oldest coins are spent first; what is left after 6 months expires
+insert into students (center_id, full_name) values (:'center_a', 'Expiry Kid') returning id as ek \gset
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at) values
+  (:'center_a', :'ek', 30, 'manual', 'january', '2026-01-10 12:00+05'),
+  (:'center_a', :'ek', -25, 'manual', 'spent in march', '2026-03-10 12:00+05'),
+  (:'center_a', :'ek', 20, 'manual', 'may', '2026-05-10 12:00+05');
+select app.expire_coins(:'center_a', '2026-08-01');
+select tests.assert((select sum(amount) from coin_ledger where student_id = :'ek' and kind = 'expiry') = -5, 'January coins left after spending expire in August');
+select app.expire_coins(:'center_a', '2026-08-01');
+select tests.assert((select count(*) from coin_ledger where student_id = :'ek' and kind = 'expiry') = 1, 'running twice expires nothing more');
+select app.expire_coins(:'center_a', '2026-12-01');
+select tests.assert((select balance from coin_balances where student_id = :'ek') = 0, 'May coins expire in December');
+select tests.assert((select earned from coin_balances where student_id = :'ek') = 25, 'expiry does not lower earned');
+select id as ek_exp from coin_ledger where student_id = :'ek' and kind = 'expiry' limit 1 \gset
+:as_ownerA
+select tests.expect_fail(format($$select reverse_coins(%L, 'oops')$$, :'ek_exp'), 'cannot be reversed');
+select tests.assert((coins_expiring(:'ek')->>'amount')::int = 0, 'nothing left to expire');
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"expiry_months": 30}')$$, :'center_a'), '0 \(forever\) to 24');
+select set_coin_rules(:'center_a', true, '{"expiry_months": 0}');
+:as_superuser
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at) values (:'center_a', :'ek', 9, 'manual', 'old', '2025-01-10 12:00+05');
+select tests.assert(app.expire_coins(:'center_a', '2026-12-01') = 0, 'expiry 0: coins never expire');
+:as_ownerA
+select set_coin_rules(:'center_a', true, '{"expiry_months": 6}');
+:as_student
+select tests.expect_fail(format($$select coins_expiring(%L)$$, :'ek'), 'forbidden');
+-- fee-discount prizes: 5% of the newest invoice still owing, capped at 10% a month
+:as_superuser
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'sg', 1000000) returning id as fe \gset
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date)
+values (:'center_a', :'st1', :'fe', '2027-06-01', 1000000, '2027-06-05') returning id as fi \gset
+insert into coin_ledger (center_id, student_id, amount, kind, note) values (:'center_a', :'st1', 60, 'manual', 'for the fee prize test');
+:as_admin
+select tests.expect_fail(format($$select save_shop_item(%L, '15%% off', 10, p_fee_percent => 15)$$, :'center_a'), '1 to 10 percent');
+select save_shop_item(:'center_a', '5% off next month', 10, p_fee_percent => 5) as fp \gset
+:as_student
+select request_prize(:'fp') as fr1 \gset
+select request_prize(:'fp') as fr2 \gset
+select tests.expect_fail(format($$select request_prize(%L)$$, :'fp'), 'capped at 10 percent');
+:as_mentor
+select tests.expect_fail(format($$select decide_prize(%L, true)$$, :'fr1'), 'forbidden');
+:as_admin
+select decide_prize(:'fr1', true);
+select tests.assert((select amount from invoice_credits where invoice_id = :'fi') = 50000, '5% of 1,000,000 credited');
+select tests.assert((select credit_id is not null from coin_redemptions where id = :'fr1'), 'the credit is linked to the prize');
+select decide_prize(:'fr2', false, 'only one this month');
+select tests.assert((select status from coin_redemptions where id = :'fr2') = 'rejected', 'second one returned');
+:as_student
+select tests.assert((select count(*) from invoice_credits where invoice_id = :'fi') = 1, 'the family sees the credit');
 \echo 'ALL TESTS PASSED'

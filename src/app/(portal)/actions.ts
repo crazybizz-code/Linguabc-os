@@ -48,6 +48,8 @@ export async function requestPrize(itemId: string): Promise<{ ok?: boolean; erro
     const m = error.message.match(/not enough coins: (\d+) of (\d+)/i);
     if (m) return { error: "Not enough coins: you have {have}, this costs {cost}.", vars: { have: m[1], cost: m[2] } };
     if (/out of stock/i.test(error.message)) return { error: "This prize is out of stock." };
+    const cap = error.message.match(/capped at (\d+) percent/i);
+    if (cap) return { error: "You can take at most {n}% off your fee in coin prizes each month.", vars: { n: cap[1] } };
     if (/not available|switched off/i.test(error.message)) return { error: "This prize is not available." };
     return { error: "Could not save. Please try again." };
   }
