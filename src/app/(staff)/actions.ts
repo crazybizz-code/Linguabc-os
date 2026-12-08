@@ -863,3 +863,11 @@ export async function saveDiscountRule(_: ActionState, form: FormData): Promise<
   revalidatePath("/settings");
   return { ok: true };
 }
+
+export async function setWeeklyReport(on: boolean): Promise<{ error?: string }> {
+  const { supabase, workspace } = await getStaffContext();
+  const { error } = await supabase.rpc("set_weekly_report", { p_center: workspace.centerId, p_on: on });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/settings");
+  return {};
+}

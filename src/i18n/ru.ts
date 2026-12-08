@@ -1629,4 +1629,10 @@ export const ru: Record<string, string> = {
   "Multilevel results": "Результаты Multilevel",
   "Scores 0–75 per skill; B1 from 38, B2 from 51, C1 from 65": "0–75 за навык; B1 от 38, B2 от 51, C1 от 65",
   "below B1": "ниже B1",
+  "Week report: {student}": "Отчёт за неделю: {student}",
+  "Lessons: {a} of {b}": "Уроки: {a} из {b}",
+  "Homework: {a} of {b}": "Домашние задания: {a} из {b}",
+  "Coins: {n}": "Монеты: {n}",
+  "Weekly report to parents": "Еженедельный отчёт родителям",
+  "Saturdays at 10:00: lessons attended, homework handed in, coins and this week's mock result for each child.": "По субботам в 10:00: посещённые уроки, сданные домашние задания, монеты и результат пробного экзамена за неделю по каждому ребёнку.",
 };

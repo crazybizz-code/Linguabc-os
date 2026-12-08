@@ -73,6 +73,15 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "lead_followups":
       return { title: t("Leads to call back"), body: t("{today} call-back(s) due today, {overdue} overdue.", { today: s("due_today"), overdue: s("overdue") }),
         href: audience === "staff" ? "/leads?view=list" : null };
+    case "weekly_report": {
+      const parts = [
+        Number(d.lessons) > 0 ? t("Lessons: {a} of {b}", { a: s("attended"), b: s("lessons") }) : "",
+        Number(d.hw_due) > 0 ? t("Homework: {a} of {b}", { a: s("hw_done"), b: s("hw_due") }) : "",
+        d.coins != null && Number(d.coins) !== 0 ? t("Coins: {n}", { n: s("coins") }) : "",
+        d.band != null ? `${s("mock")}: ${Number(d.band).toFixed(1)}` : d.score != null ? `${s("mock")}: ${s("score")} (${t(s("level"))})` : "",
+      ].filter(Boolean);
+      return { title: t("Week report: {student}", { student: s("student") }), body: parts.join(" · "), href: audience === "parent" ? `/parent/progress${child}` : null };
+    }
     case "prize_requested":
       return { title: t("Prize requested"), body: t("{item} for {price} coins.", { item: s("item"), price: s("price") }), href: audience === "staff" ? "/coins" : null };
     case "payslip":

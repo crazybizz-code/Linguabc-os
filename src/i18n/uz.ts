@@ -1629,4 +1629,10 @@ export const uz: Record<string, string> = {
   "Multilevel results": "Multilevel natijalari",
   "Scores 0–75 per skill; B1 from 38, B2 from 51, C1 from 65": "Har bir ko'nikma 0–75; B1 38 dan, B2 51 dan, C1 65 dan",
   "below B1": "B1 dan past",
+  "Week report: {student}": "Haftalik hisobot: {student}",
+  "Lessons: {a} of {b}": "Darslar: {b} tadan {a}",
+  "Homework: {a} of {b}": "Uy vazifasi: {b} tadan {a}",
+  "Coins: {n}": "Tangalar: {n}",
+  "Weekly report to parents": "Ota-onalarga haftalik hisobot",
+  "Saturdays at 10:00: lessons attended, homework handed in, coins and this week's mock result for each child.": "Shanba kunlari 10:00 da: har bir farzand bo'yicha qatnashgan darslar, topshirilgan uy vazifalari, tangalar va shu haftadagi mock natijasi.",
 };

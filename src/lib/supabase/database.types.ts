@@ -480,6 +480,7 @@ export type Database = {
           package_counting: "held" | "held_except_excused" | "attended"
           package_notice: number
           coins_enabled: boolean
+          weekly_report: boolean
           coin_rules: Json
           payroll_enabled: boolean
           created_at: string
@@ -495,6 +496,7 @@ export type Database = {
           package_counting?: "held" | "held_except_excused" | "attended"
           package_notice?: number
           coins_enabled?: boolean
+          weekly_report?: boolean
           coin_rules?: Json
           payroll_enabled?: boolean
           created_at?: string
@@ -510,6 +512,7 @@ export type Database = {
           package_counting?: "held" | "held_except_excused" | "attended"
           package_notice?: number
           coins_enabled?: boolean
+          weekly_report?: boolean
           coin_rules?: Json
           payroll_enabled?: boolean
           created_at?: string
@@ -2319,6 +2322,7 @@ export type Database = {
       student_siblings: { Args: { p_student: string }; Returns: { student_id: string; full_name: string; status: string; discount_percent: number | null }[] }
       import_groups: { Args: { p_center: string; p_rows: Json }; Returns: { row_no: number; group_id: string; error: string | null }[] }
       set_mock_exam: { Args: { p_session: string; p_exam: string }; Returns: undefined }
+      set_weekly_report: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }

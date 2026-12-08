@@ -5,6 +5,7 @@ import { getStaffContext } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
 import { CentreName } from "./centre-name";
 import { DiscountRuleForm } from "./discount-rules";
+import { WeeklyReportSwitch } from "./weekly-report";
 
 export const metadata = { title: "Settings" };
 
@@ -25,7 +26,7 @@ const ACCESS: [string, boolean[]][] = [
 export default async function SettingsPage() {
   const { supabase, workspace, isStaff, t } = await getStaffContext();
   if (!isStaff) redirect("/dashboard");
-  const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at").eq("id", workspace.centerId).single();
+  const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at, weekly_report").eq("id", workspace.centerId).single();
   const owner = workspace.role === "owner";
   const { data: discounts } = workspace.role === "owner" || workspace.role === "admin"
     ? await supabase.from("discount_rules").select("id, name, percent, reason, active").eq("center_id", workspace.centerId).order("name")
@@ -91,6 +92,11 @@ export default async function SettingsPage() {
           <li>· {t("Families hear about new invoices, payments, absences, new homework, mock results and lesson changes as they happen.")}</li>
           <li>· {t("Invitation links work for 14 days; staff can send a new link at any time.")}</li>
         </ul>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+          <div><p className="text-[13px] font-medium">{t("Weekly report to parents")}</p>
+            <p className="text-[12px] text-muted-foreground">{t("Saturdays at 10:00: lessons attended, homework handed in, coins and this week's mock result for each child.")}</p></div>
+          <WeeklyReportSwitch on={centre?.weekly_report ?? true} canChange={owner} />
+        </div>
       </Card>
       {discounts && (
         <Card className="overflow-hidden">
