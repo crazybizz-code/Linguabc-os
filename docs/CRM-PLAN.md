@@ -8,10 +8,10 @@ ModMe is the local leader (since 2020, 330+ centres by 2023, six billing modes, 
 
 1. **Money that collects itself.** Parents pay from a link in Telegram (Click/Payme), the payment lands on the invoice automatically, and debts are chased without a cashier. ModMe mostly records payments typed in by a cashier.
 2. **Telegram first.** Attendance, debts, schedule changes and results reach parents free through the bot. SMS only as a fallback. ModMe's bot only reports to the owner.
-3. **Billing you can check.** Every charge, discount, refund and teacher's pay shows how it was calculated. Balance errors are the most damaging complaint in competitor reviews. Our ledger is already append-only.
+3. **Billing you can check.** Every charge, discount, refund and teacher's pay shows how it was calculated. Our ledger is append-only. (The 8 Dec research found no review text backing an earlier claim here that balance errors are competitors' worst complaint, so it was removed.)
 4. **Results next to money.** The owner sees bands, attendance, debts and churn per group and teacher on one page. No local CRM links billing to learning results.
 
-Not now: IP telephony, call recording, gamification, a 9-role permission system, an AI chat assistant.
+Not now: IP telephony, call recording, a 9-role permission system, an AI chat assistant. (Gamification moved in after the 8 Dec market research: `research/reports/Uzbek learning centre software.md` in the main checkout.)
 
 ## Where the CRM stands (1 Dec 2026)
 
@@ -95,6 +95,12 @@ Needs Yodgor and production approvals: merge order in `docs/INTEGRATION-PLAN.md`
    - **Back to monthly.**
    Switching voids unpaid invoices from the start month on, with the reason; invoices with money are kept and the owner is told to refund or credit them. Monthly billing, auto-billing and "Bill <month>" skip students on other plans; a fee change on them is refused. Labels ("Package 2 · 12 lessons", "Course · payment 1 of 3") on Payments, Debtors, Student 360 and the parent portal. SQL section 50, rollback checked, clicked through on the local stack. Lead call-back reminders: built 7 Dec on `claude/lead-reminders` (0051), stacked on billing-plans; daily 09:00 in-app notice per staff member. Not yet: the Telegram bot's invoice text still says the month; plan choice in the enrolment wizard (today it's set right after).
 5. **Excel import** of students, parents and groups, through the existing RPCs so every rule still applies. Students and parents are built on `claude/excel-import` (migration 0046, 3 Dec), on top of `claude/merge-rehearsal` because it needs 0041–0045. Groups are still created by hand.
+
+## Gamification (8 Dec)
+
+Coins v1 built on `claude/gamification` (migration 0052), stacked on `claude/lead-reminders`. Off until the owner switches it on. Automatic coins for attendance (present), homework on time and scored at the bar, released mocks, and a personal best of +0.5 band per skill (first mock is the baseline; the same mock version again earns nothing). Teacher awards capped per week with a reason; staff deductions and corrections as ledger rows. Prize shop run by the centre; students request, staff hand over or reject (coins and stock back). Monthly ranking inside each group; classmates see first names only; no bottom list. Pages: `/coins` for staff and teachers, `/student/coins`. SQL section 52; rollback checked; clicked through as owner, teacher and student. Next: study-week streaks with freezes, the weekly parent report in Telegram, coin expiry and fee-discount prizes.
+
+The auto-billing test (section 42) assumed the due day is never before the start date; it failed from the 8th of each month. Fixed on `claude/gamification`; the older branches still carry the old line.
 
 ## Phase 2: collect money online (January to March)
 
