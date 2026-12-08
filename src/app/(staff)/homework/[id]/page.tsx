@@ -6,6 +6,7 @@ import { Avatar, Badge, Card, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { ReviewDialog } from "./review";
+import { aiConfigured } from "@/lib/ai/gemini";
 
 export const metadata = { title: "Homework" };
 const TZ = "Asia/Tashkent";
@@ -24,6 +25,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
     supabase.from("homework").select("assignments(assignment_keys(answers))").eq("id", id).maybeSingle(),
   ]);
   const body = parseContent(h.assignments?.content);
+  const aiOn = aiConfigured();
   const questions = body.questions ?? [];
   // PostgREST may embed the one-to-one key as an object or a one-element array.
   const keyEmbed = (keyRow?.assignments as { assignment_keys?: { answers: unknown } | { answers: unknown }[] | null } | null)?.assignment_keys;
@@ -66,7 +68,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                   {r.score != null && <span className="w-12 text-right text-[13px] font-semibold tabular-nums">{Math.round(Number(r.score))}%</span>}
                   <Badge tone={r.status === "not_started" && overdue ? "red" : TONE[r.status]}>{t(r.status === "not_started" && overdue ? "Missed" : LABEL[r.status])}</Badge>
                   {(r.status === "submitted" || r.status === "reviewed") && (
-                    <ReviewDialog submissionId={r.id} student={r.students?.full_name ?? ""} questions={questions} groups={body.groups}
+                    <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={questions} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} />
                   )}

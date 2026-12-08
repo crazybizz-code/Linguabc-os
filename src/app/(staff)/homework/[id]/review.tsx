@@ -1,19 +1,35 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Check, Loader2, Sparkles, X } from "lucide-react";
 import { FieldLabel } from "@/components/ui/dialog";
 import { cn, inputClass } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/workspace/form-dialog";
 import { reviewSubmission } from "../../actions";
 import { answerText, correctText, type AnswerKey, type Answers, type Marks, type Question, type QuestionGroup } from "@/lib/questions";
 import { useT } from "@/i18n/client";
+import { draftFeedback, type FeedbackDraft } from "./ai-actions";
 
-export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed }: {
+export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai }: {
   submissionId: string; student: string; questions: Question[]; groups?: QuestionGroup[];
   answers: Answers; keyed: AnswerKey; marks: Marks;
-  score: number | null; feedback: string | null; reviewed: boolean;
+  score: number | null; feedback: string | null; reviewed: boolean; ai?: boolean;
 }) {
   const t = useT();
+  const [scoreVal, setScore] = useState(score != null ? String(Math.round(score)) : "");
+  const [text, setText] = useState(feedback ?? "");
+  const [draft, setDraft] = useState<FeedbackDraft["draft"]>();
+  const [aiError, setAiError] = useState<string>();
+  const [pending, start] = useTransition();
+  const written = questions.some((q) => q.type === "open" && typeof answers[q.id] === "string" && (answers[q.id] as string).trim() !== "");
+  const askAi = () => start(async () => {
+    setAiError(undefined);
+    const r = await draftFeedback(submissionId);
+    if (r.error || !r.draft) { setAiError(r.error ?? "Something went wrong. Try again."); return; }
+    setDraft(r.draft);
+    setText(r.draft.text);
+    if (!questions.some((q) => q.type !== "open")) setScore(String(r.draft.score));
+  });
   return (
     <FormDialog subtle trigger={reviewed ? t("Edit review") : t("Review")} title={student} submitLabel={t("Save review")} action={reviewSubmission}
       description={questions.some((q) => q.type === "open") ? t("Multiple-choice answers were marked automatically. Read the written answers and set the final score.") : t("The score was calculated automatically. Adjust it if needed and leave a short note for the student.")}>
@@ -41,11 +57,31 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
           );
         })}
       </ol>
+      {ai && written && (
+        <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-muted-foreground">{draft ? t("AI draft. Check it before saving: the student sees only what you save.") : t("Get a band estimate and a feedback draft for the written answers.")}</span>
+            <button type="button" onClick={askAi} disabled={pending}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#BFAFD9] bg-white px-3 text-[12px] font-medium disabled:opacity-50">
+              {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}{draft ? t("Ask again") : t("Draft feedback with AI")}
+            </button>
+          </div>
+          {aiError && <p className="mt-2 text-[#B4483D]">{t(aiError)}</p>}
+          {draft && (
+            <div className="mt-2 space-y-1">
+              <p className="font-semibold">{t("Estimated band {band} · {n} words", { band: draft.band.toFixed(1), n: draft.words })}</p>
+              <ul className="space-y-0.5">
+                {draft.criteria.map((c) => <li key={c.name}><span className="font-medium">{c.name} {c.band.toFixed(1)}</span> · {c.comment}</li>)}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
       <FieldLabel label={t("Score (%)")}>
-        <input name="score" type="number" min={0} max={100} step={1} required defaultValue={score != null ? Math.round(score) : ""} className={inputClass} />
+        <input name="score" type="number" min={0} max={100} step={1} required value={scoreVal} onChange={(e) => setScore(e.target.value)} className={inputClass} />
       </FieldLabel>
       <FieldLabel label={t("Feedback for the student")} hint={t("Optional")}>
-        <textarea name="feedback" rows={3} maxLength={2000} defaultValue={feedback ?? ""} className={`${inputClass} h-auto py-2`} />
+        <textarea name="feedback" rows={draft ? 8 : 3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} className={`${inputClass} h-auto py-2`} />
       </FieldLabel>
     </FormDialog>
   );

@@ -1664,4 +1664,11 @@ export const uz: Record<string, string> = {
   "{n}% off the fee": "To'lovdan {n}% chegirma",
   "{n} coins expire on {date}. Spend them in the prize shop before then.": "{n} tanga {date} kuni yo'qoladi. Ungacha sovg'alar do'konida sarflang.",
   "Requested. Once staff approve it, the discount appears on your invoice.": "So'raldi. Xodimlar tasdiqlagach, chegirma hisobingizda ko'rinadi.",
+  "AI draft. Check it before saving: the student sees only what you save.": "AI qoralamasi. Saqlashdan oldin tekshiring: o'quvchi faqat siz saqlagan matnni ko'radi.",
+  "Get a band estimate and a feedback draft for the written answers.": "Yozma javoblar uchun taxminiy band va fikr-mulohaza qoralamasini oling.",
+  "Ask again": "Qayta so'rash",
+  "Draft feedback with AI": "AI bilan fikr qoralamasi",
+  "Estimated band {band} · {n} words": "Taxminiy band {band} · {n} so'z",
+  "There is no written answer to check.": "Tekshiriladigan yozma javob yo'q.",
+  "The written answer is too short for useful feedback.": "Yozma javob foydali fikr uchun juda qisqa.",
 };

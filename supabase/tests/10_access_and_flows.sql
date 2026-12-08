@@ -2862,4 +2862,12 @@ select decide_prize(:'fr2', false, 'only one this month');
 select tests.assert((select status from coin_redemptions where id = :'fr2') = 'rejected', 'second one returned');
 :as_student
 select tests.assert((select count(*) from invoice_credits where invoice_id = :'fi') = 1, 'the family sees the credit');
+\echo '59. AI feedback drafts count as AI requests'
+:as_admin
+select claim_ai_request(:'center_a', 'feedback') as aif \gset
+select tests.expect_fail(format($$select claim_ai_request(%L, 'essay_magic')$$, :'center_a'), 'ai_requests_kind_check');
+:as_student
+select tests.expect_fail(format($$select claim_ai_request(%L, 'feedback')$$, :'center_a'), 'forbidden');
+:as_superuser
+select tests.assert((select kind from ai_requests where id = :'aif') = 'feedback', 'feedback draft logged');
 \echo 'ALL TESTS PASSED'

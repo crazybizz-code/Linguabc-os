@@ -1664,4 +1664,11 @@ export const ru: Record<string, string> = {
   "{n}% off the fee": "Скидка {n}% на оплату",
   "{n} coins expire on {date}. Spend them in the prize shop before then.": "{n} монет сгорят {date}. Потратьте их в магазине призов до этого.",
   "Requested. Once staff approve it, the discount appears on your invoice.": "Запрос отправлен. После одобрения скидка появится в вашем счёте.",
+  "AI draft. Check it before saving: the student sees only what you save.": "Черновик ИИ. Проверьте перед сохранением: ученик видит только то, что сохраните вы.",
+  "Get a band estimate and a feedback draft for the written answers.": "Получите оценку band и черновик отзыва по письменным ответам.",
+  "Ask again": "Спросить снова",
+  "Draft feedback with AI": "Черновик отзыва с ИИ",
+  "Estimated band {band} · {n} words": "Ориентировочный band {band} · {n} слов",
+  "There is no written answer to check.": "Нет письменного ответа для проверки.",
+  "The written answer is too short for useful feedback.": "Письменный ответ слишком короткий для полезного отзыва.",
 };
