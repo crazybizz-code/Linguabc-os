@@ -111,8 +111,11 @@ The auto-billing test (section 42) assumed the due day is never before the start
 | `claude/multilevel` | 0055 | Multilevel (0–75, CEFR) mock sessions: teachers enter scaled scores, overall and level computed (B1 38, B2 51, C1 65); own table on progress pages; personal-best coins at +4 |
 | `claude/weekly-report` | 0056 | Saturday 10:00 report per child to parents (lessons, homework, coins, mock); Telegram kind added; owner switch in Settings; new pg_cron job `weekly-reports` |
 | `claude/enrol-plan` | none | Add student: choose monthly, package or whole course in the form |
+| `claude/streaks` | 0057 | Study-week streaks: a week counts when the student attended a lesson and handed in all homework due on time; weeks without lessons are skipped; 2 free misses a month; +15 coins at week 4, +30 at week 8 and every 4 after; shown to students and in staff rankings; pg_cron `study-weeks` |
+| `claude/coin-prizes` | 0058 | Unspent coins expire after 6 months (oldest spent first; owner sets 0 to 24); students see what expires next. Fee-discount prizes: handing one over credits that percent of the newest unpaid invoice; at most 10% a month per student (owner sets up to 50); pg_cron `coin-expiry` |
+| `claude/ai-feedback` | 0059 | In homework review, the teacher asks the AI for a band per IELTS criterion and a feedback draft, edits it and saves. Nothing from the AI reaches the student unless a teacher saves it. Counts under the existing AI limits |
 
-Not yet: study-week streaks with freezes, coin expiry, fee-discount prizes, AI writing/speaking scoring, online Multilevel tests (needs official conversion tables).
+Not yet: AI scoring for speaking (needs audio recording in homework first), online Multilevel tests (needs official conversion tables).
 
 ## Phase 2: collect money online (January to March)
 
