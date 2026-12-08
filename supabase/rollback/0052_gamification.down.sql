@@ -1,0 +1,27 @@
+-- Undo 0052. Run in one transaction, as the database owner. Coins, prizes and requests are lost: export them first.
+begin;
+drop function public.group_coin_ranking(uuid, date);
+drop function public.decide_prize(uuid, boolean, text);
+drop function public.request_prize(uuid);
+drop function public.save_shop_item(uuid, uuid, text, int, int, text, boolean);
+drop function public.reverse_coins(uuid, text);
+drop function public.give_coins(uuid, int, text);
+drop function public.set_coin_rules(uuid, boolean, jsonb);
+drop trigger mock_result_coins on public.mock_results;
+drop trigger submission_coins on public.submissions;
+drop trigger attendance_coins on public.attendance_records;
+drop function app.coins_on_mock_result();
+drop function app.coins_on_submission();
+drop function app.coins_on_attendance();
+drop function app.unaward_coins(uuid, public.coin_kind, uuid);
+drop function app.award_coins(uuid, uuid, public.coin_kind, uuid, int, public.skill);
+drop function app.coin_rule(uuid, text);
+drop view public.coin_balances;
+drop table public.coin_redemptions;
+drop type public.redemption_status;
+drop table public.coin_shop_items;
+drop table public.coin_ledger;
+drop function app.coins_never_edited();
+drop type public.coin_kind;
+alter table public.centers drop column coin_rules, drop column coins_enabled;
+commit;

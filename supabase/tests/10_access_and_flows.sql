@@ -1705,7 +1705,9 @@ select tests.expect_fail('select app.run_auto_billing()', 'permission denied');
 :as_superuser
 select tests.assert(app.run_auto_billing() >= 2, 'daily job billed the month');
 select tests.assert((select amount from invoices where student_id = :'ab1' and period = :'ab_period') = 300000, 'discount applied as with the button');
-select tests.assert((select due_date from invoices where student_id = :'ab1' and period = :'ab_period') = :'ab_period'::date + 6, 'due day applied');
+-- due on the 7th, but never before the student starts (0008)
+select tests.assert((select due_date = greatest(:'ab_period'::date + 6, e.start_date) from invoices i join enrollments e on e.id = i.enrollment_id
+                      where i.student_id = :'ab1' and i.period = :'ab_period'), 'due day applied');
 select tests.assert((select count(*) from invoices where student_id = :'ab2' and period = :'ab_period') = 1, 'active enrolment billed');
 select tests.assert((select count(*) from invoices where student_id = :'ab3') = 0, 'paused enrolment not billed');
 select tests.assert((select count(*) from invoices where student_id = :'ab4') = 0, 'enrolment starting next month not billed yet');
@@ -2542,4 +2544,116 @@ select app.send_lead_reminders();
 select tests.assert((select count(*) from notifications where recipient_id = :'m_mentor2' and data->>'kind' = 'lead_followups') = 1, 'once a day');
 :as_mentor2
 select tests.expect_fail('select app.send_lead_reminders()', 'permission denied');
+\echo '52. coins, prize shop and group ranking'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Coins group') returning id as cg \gset
+insert into students (center_id, full_name) values (:'center_a', 'Coin Kid') returning id as ck \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'cg', 1), (:'center_a', :'st2', :'cg', 1), (:'center_a', :'ck', :'cg', 1);
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '3 hours', now() - interval '2 hours', 'held') returning id as cl1 \gset
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '27 hours', now() - interval '26 hours', 'held') returning id as cl0 \gset
+-- switched off: nothing is awarded
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'cl0', :'st1', 'present');
+select tests.assert((select count(*) from coin_ledger where student_id = :'st1') = 0, 'off: no coins');
+:as_mentor
+select tests.expect_fail(format($$select give_coins(%L, 10, 'good answer')$$, :'st1'), 'switched off');
+-- only the owner sets the rules
+:as_admin
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{}')$$, :'center_a'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"attendance": -1}')$$, :'center_a'), 'whole number');
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"bonus": 5}')$$, :'center_a'), 'unknown coin rule');
+select set_coin_rules(:'center_a', true, '{}');
+-- attendance: present earns 2; a correction takes it back; present again earns it again
+:as_superuser
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'cl1', :'st1', 'present'), (:'center_a', :'cl1', :'st2', 'late');
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 2, 'present: +2');
+select tests.assert((select count(*) from coin_ledger where student_id = :'st2') = 0, 'late: nothing');
+update attendance_records set status = 'absent' where lesson_id = :'cl1' and student_id = :'st1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 0, 'corrected to absent: taken back');
+update attendance_records set status = 'present' where lesson_id = :'cl1' and student_id = :'st1';
+update attendance_records set note = 'again' where lesson_id = :'cl1' and student_id = :'st1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 2, 'present again: +2 once');
+-- homework: on time +5, scored 70%+ +3; late and low earn nothing
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values (:'center_a', :'ca2', :'cg', :'m_mentor', now() + interval '1 day') returning id as chw \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at, score) values
+  (:'center_a', :'chw', :'st1', 'submitted', now(), 80),
+  (:'center_a', :'chw', :'st2', 'submitted', now() + interval '2 days', 50);
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 10, 'homework: +5 on time, +3 for 80%');
+select tests.assert((select count(*) from coin_ledger where student_id = :'st2') = 0, 'late and 50%: nothing');
+update submissions set status = 'reviewed', score = 85 where homework_id = :'chw' and student_id = :'st1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 10, 'review does not pay twice');
+-- mocks: +10 each; first is the baseline; +20 per skill up 0.5 on the best; the same version again earns no best
+insert into mock_sessions (center_id, group_id, name, version, scheduled_at) values (:'center_a', :'cg', 'Mock A', 'A', now() - interval '20 days') returning id as cms1 \gset
+insert into mock_sessions (center_id, group_id, name, version, scheduled_at) values (:'center_a', :'cg', 'Mock B', 'B', now() - interval '10 days') returning id as cms2 \gset
+insert into mock_sessions (center_id, group_id, name, version, scheduled_at) values (:'center_a', :'cg', 'Mock A again', 'A', now() - interval '1 day') returning id as cms3 \gset
+insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, listening_band) values (:'center_a', :'cms1', :'ck', 'completed', 5.0, 5.5) returning id as cmr1 \gset
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 0, 'unreleased mock: nothing yet');
+update mock_results set released_at = now() where id = :'cmr1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 10, 'baseline mock: +10 only');
+insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, listening_band, released_at) values (:'center_a', :'cms2', :'ck', 'completed', 6.0, 5.5, now()) returning id as cmr2 \gset
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 40, 'reading +1.0: +10 and +20; listening flat: nothing');
+select tests.assert((select skill = 'reading' from coin_ledger where kind = 'personal_best' and ref_id = :'cmr2'), 'best is per skill');
+insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, released_at) values (:'center_a', :'cms3', :'ck', 'completed', 7.0, now());
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 50, 'same version again: +10, no best');
+-- teacher awards: capped per week, reasons required, only staff take coins away
+:as_mentor
+select tests.expect_fail(format($$select give_coins(%L, 10, '')$$, :'st1'), 'give a reason');
+select give_coins(:'st1', 30, 'best speaking answer');
+select tests.expect_fail(format($$select give_coins(%L, 80, 'too much')$$, :'st1'), 'weekly limit');
+select tests.expect_fail(format($$select give_coins(%L, -5, 'talking')$$, :'st1'), 'only staff');
+:as_student
+select tests.expect_fail(format($$select give_coins(%L, 10, 'myself')$$, :'st1'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select give_coins(%L, 10, 'stranger')$$, :'st1'), 'forbidden');
+:as_admin
+select give_coins(:'st1', -5, 'phone in class') as cdeduct \gset
+select tests.expect_fail(format($$select reverse_coins(%L, '')$$, :'cdeduct'), 'give a reason');
+select reverse_coins(:'cdeduct', 'teacher allowed it');
+select tests.expect_fail(format($$select reverse_coins(%L, 'again')$$, :'cdeduct'), 'already reversed');
+:as_mentor
+select tests.expect_fail(format($$select reverse_coins(%L, 'mine')$$, (select id from coin_ledger where student_id = :'st1' and kind = 'manual' and amount = 30)), 'forbidden');
+:as_superuser
+select tests.assert((select balance from coin_balances where student_id = :'st1') = 40, 'balance 40');
+select tests.expect_fail(format($$update coin_ledger set amount = 1000 where student_id = %L$$, :'st1'), 'never edited');
+-- shop: admins stock it; students ask; staff approve or reject (coins and stock back)
+:as_mentor
+select tests.expect_fail(format($$select save_shop_item(%L, null, 'Pen', 5)$$, :'center_a'), 'forbidden');
+:as_admin
+select save_shop_item(:'center_a', null, 'Free extra mock', 40, 1, 'one full mock with feedback') as cprize \gset
+select save_shop_item(:'center_a', null, 'Speaking session', 60) as cprize2 \gset
+:as_parent
+select tests.expect_fail(format($$select request_prize(%L)$$, :'cprize'), 'forbidden');
+:as_student
+select request_prize(:'cprize') as cred \gset
+select tests.assert((select balance from coin_balances where student_id = :'st1') = 0, 'coins held at once');
+:as_student2
+select tests.expect_fail(format($$select request_prize(%L)$$, :'cprize'), 'out of stock');
+:as_mentor
+select tests.expect_fail(format($$select decide_prize(%L, true)$$, :'cred'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select decide_prize(%L, false)$$, :'cred'), 'give a reason');
+select decide_prize(:'cred', false, 'prize no longer offered');
+select tests.assert((select stock from coin_shop_items where id = :'cprize') = 1, 'stock back');
+:as_student
+select tests.assert((select balance from coin_balances where student_id = :'st1') = 40, 'rejected: coins back');
+select request_prize(:'cprize') as cred2 \gset
+select tests.expect_fail(format($$select request_prize(%L)$$, :'cprize2'), 'not enough coins: 0 of 60');
+:as_admin
+select decide_prize(:'cred2', true);
+select tests.expect_fail(format($$select decide_prize(%L, true)$$, :'cred2'), 'already decided');
+-- ranking inside the group: classmates see first names; staff and the mentor see full names
+:as_student2
+select tests.assert((select name = 'Aziz' and earned = 40 from group_coin_ranking(:'cg') where student_id = :'st1'), 'classmate sees first name, coins earned this month');
+select tests.assert((select is_me from group_coin_ranking(:'cg') where student_id = :'st2'), 'own row marked');
+select tests.expect_count(format($$select * from coin_ledger where student_id = %L$$, :'st1'), 0);
+:as_mentor
+select tests.assert((select name = 'Aziz Karimov' from group_coin_ranking(:'cg') where student_id = :'st1'), 'mentor sees full name');
+:as_ownerB
+select tests.expect_fail(format($$select * from group_coin_ranking(%L)$$, :'cg'), 'forbidden');
+:as_ownerA
+select set_coin_rules(:'center_a', true, '{"ranking": "off"}');
+:as_student2
+select tests.expect_count(format($$select * from group_coin_ranking(%L)$$, :'cg'), 0);
+:as_parent
+select tests.assert((select count(*) from coin_ledger where student_id = :'st1') > 0, 'parent sees own child''s coins');
 \echo 'ALL TESTS PASSED'
