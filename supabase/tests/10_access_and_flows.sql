@@ -2735,4 +2735,24 @@ select save_mock_results(:'mls2', format('[{"student_id": "%s", "reading": 56, "
 :as_superuser
 update mock_results set released_at = now() where mock_session_id = :'mls2' and student_id = :'st2';
 select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st2') - :ml_before = 10 + 20, 'reading +4: a personal best; listening +2: not');
+\echo '56. weekly report to parents'
+:as_superuser
+select app.local_today() as wr_today \gset
+select app.send_weekly_reports(:'center_a', :'wr_today') as wr_sent \gset
+select tests.assert(:wr_sent >= 1, 'reports sent');
+select tests.assert((select (data->>'lessons')::int >= 1 and data ? 'coins' and title like 'Haftalik hisobot:%'
+                       from notifications where recipient_id = :'m_par' and data->>'kind' = 'weekly_report' and data->>'student_id' = :'st1'), 'parent gets the child''s week');
+select tests.assert(app.tg_kind_wanted('weekly_report'), 'Telegram accepts it');
+select app.send_weekly_reports(:'center_a', :'wr_today');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_par' and data->>'kind' = 'weekly_report' and data->>'student_id' = :'st1') = 1, 'once a week');
+select tests.assert((select count(*) from notifications where data->>'kind' = 'weekly_report' and data->>'student_id' = :'sb3') = 0, 'nothing to report, no report');
+:as_admin
+select tests.expect_fail(format($$select set_weekly_report(%L, false)$$, :'center_a'), 'forbidden');
+:as_parent
+select tests.expect_fail('select app.send_weekly_reports(gen_random_uuid(), current_date)', 'permission denied');
+:as_ownerA
+select set_weekly_report(:'center_a', false);
+:as_superuser
+select tests.assert(app.send_weekly_reports(:'center_a', :'wr_today' ::date + 7) = 0, 'switched off: nothing sent');
+update centers set weekly_report = true where id = :'center_a';
 \echo 'ALL TESTS PASSED'
