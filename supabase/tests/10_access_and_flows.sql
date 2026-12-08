@@ -2617,10 +2617,10 @@ select tests.assert((select balance from coin_balances where student_id = :'st1'
 select tests.expect_fail(format($$update coin_ledger set amount = 1000 where student_id = %L$$, :'st1'), 'never edited');
 -- shop: admins stock it; students ask; staff approve or reject (coins and stock back)
 :as_mentor
-select tests.expect_fail(format($$select save_shop_item(%L, null, 'Pen', 5)$$, :'center_a'), 'forbidden');
+select tests.expect_fail(format($$select save_shop_item(%L, 'Pen', 5)$$, :'center_a'), 'forbidden');
 :as_admin
-select save_shop_item(:'center_a', null, 'Free extra mock', 40, 1, 'one full mock with feedback') as cprize \gset
-select save_shop_item(:'center_a', null, 'Speaking session', 60) as cprize2 \gset
+select save_shop_item(:'center_a', 'Free extra mock', 40, null, 1, 'one full mock with feedback') as cprize \gset
+select save_shop_item(:'center_a', 'Speaking session', 60) as cprize2 \gset
 :as_parent
 select tests.expect_fail(format($$select request_prize(%L)$$, :'cprize'), 'forbidden');
 :as_student

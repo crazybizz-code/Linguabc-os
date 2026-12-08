@@ -73,6 +73,8 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "lead_followups":
       return { title: t("Leads to call back"), body: t("{today} call-back(s) due today, {overdue} overdue.", { today: s("due_today"), overdue: s("overdue") }),
         href: audience === "staff" ? "/leads?view=list" : null };
+    case "prize_requested":
+      return { title: t("Prize requested"), body: t("{item} for {price} coins.", { item: s("item"), price: s("price") }), href: audience === "staff" ? "/coins" : null };
     case "payslip":
       return { title: t("Payslip ready"), body: t("Your pay for {month}: {amount} UZS.", { month: month("month"), amount: money("amount") }),
         href: audience === "staff" && d.month ? `/payroll?month=${s("month").slice(0, 7)}` : null };

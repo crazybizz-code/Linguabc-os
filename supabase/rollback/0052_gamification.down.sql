@@ -3,7 +3,7 @@ begin;
 drop function public.group_coin_ranking(uuid, date);
 drop function public.decide_prize(uuid, boolean, text);
 drop function public.request_prize(uuid);
-drop function public.save_shop_item(uuid, uuid, text, int, int, text, boolean);
+drop function public.save_shop_item(uuid, text, int, uuid, int, text, boolean);
 drop function public.reverse_coins(uuid, text);
 drop function public.give_coins(uuid, int, text);
 drop function public.set_coin_rules(uuid, boolean, jsonb);

@@ -300,7 +300,7 @@ begin
   return v_id;
 end $$;
 
-create function public.save_shop_item(p_center uuid, p_item uuid, p_name text, p_price int,
+create function public.save_shop_item(p_center uuid, p_name text, p_price int, p_item uuid default null,
                                       p_stock int default null, p_description text default null, p_active boolean default true)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
@@ -407,8 +407,8 @@ revoke execute on function app.coins_never_edited(), app.coin_rule(uuid, text),
   app.award_coins(uuid, uuid, public.coin_kind, uuid, int, public.skill), app.unaward_coins(uuid, public.coin_kind, uuid),
   app.coins_on_attendance(), app.coins_on_submission(), app.coins_on_mock_result() from public, anon, authenticated;
 revoke execute on function public.set_coin_rules(uuid, boolean, jsonb), public.give_coins(uuid, int, text),
-  public.reverse_coins(uuid, text), public.save_shop_item(uuid, uuid, text, int, int, text, boolean),
+  public.reverse_coins(uuid, text), public.save_shop_item(uuid, text, int, uuid, int, text, boolean),
   public.request_prize(uuid), public.decide_prize(uuid, boolean, text), public.group_coin_ranking(uuid, date) from public, anon;
 grant execute on function public.set_coin_rules(uuid, boolean, jsonb), public.give_coins(uuid, int, text),
-  public.reverse_coins(uuid, text), public.save_shop_item(uuid, uuid, text, int, int, text, boolean),
+  public.reverse_coins(uuid, text), public.save_shop_item(uuid, text, int, uuid, int, text, boolean),
   public.request_prize(uuid), public.decide_prize(uuid, boolean, text), public.group_coin_ranking(uuid, date) to authenticated;

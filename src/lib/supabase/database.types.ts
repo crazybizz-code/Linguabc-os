@@ -14,6 +14,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      coin_ledger: {
+        Row: { id: string; center_id: string; student_id: string; amount: number; kind: "attendance" | "homework_on_time" | "homework_score" | "mock_completed" | "personal_best" | "manual" | "redemption" | "refund" | "reversal"; ref_id: string | null; skill: "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "grammar" | null; note: string | null; reverses: string | null; created_by: string | null; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [{ foreignKeyName: "coin_ledger_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] }]
+      }
+      coin_shop_items: {
+        Row: { id: string; center_id: string; name: string; description: string | null; price: number; stock: number | null; active: boolean; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
+      coin_redemptions: {
+        Row: { id: string; center_id: string; student_id: string; item_id: string; item_name: string; price: number; status: "requested" | "approved" | "rejected" | "cancelled"; decided_by: string | null; decided_at: string | null; note: string | null; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [{ foreignKeyName: "coin_redemptions_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] }]
+      }
       expenses: {
         Row: { amount: number; category: string; center_id: string; corrects: string | null; created_at: string; created_by: string; description: string; id: string; replaced_by: string | null; spent_on: string; void_reason: string | null; voided_at: string | null; voided_by: string | null }
         Insert: { amount: number; category: string; center_id: string; corrects?: string | null; created_at?: string; created_by: string; description: string; id?: string; replaced_by?: string | null; spent_on: string; void_reason?: string | null; voided_at?: string | null; voided_by?: string | null }
@@ -455,6 +473,8 @@ export type Database = {
           auto_billing: boolean
           package_counting: "held" | "held_except_excused" | "attended"
           package_notice: number
+          coins_enabled: boolean
+          coin_rules: Json
           payroll_enabled: boolean
           created_at: string
           currency: string
@@ -468,6 +488,8 @@ export type Database = {
           auto_billing?: boolean
           package_counting?: "held" | "held_except_excused" | "attended"
           package_notice?: number
+          coins_enabled?: boolean
+          coin_rules?: Json
           payroll_enabled?: boolean
           created_at?: string
           currency?: string
@@ -481,6 +503,8 @@ export type Database = {
           auto_billing?: boolean
           package_counting?: "held" | "held_except_excused" | "attended"
           package_notice?: number
+          coins_enabled?: boolean
+          coin_rules?: Json
           payroll_enabled?: boolean
           created_at?: string
           currency?: string
@@ -1969,6 +1993,10 @@ export type Database = {
       }
     }
     Views: {
+      coin_balances: {
+        Row: { center_id: string | null; student_id: string | null; balance: number | null; earned: number | null }
+        Relationships: []
+      }
       group_attendance: {
         Row: {
           came: number | null
@@ -2248,6 +2276,13 @@ export type Database = {
       set_payroll_enabled: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
       set_billing_plan: { Args: { p_enrollment: string; p_mode: "monthly" | "package" | "course"; p_price: number; p_reason: string; p_package_lessons?: number; p_instalments?: number; p_start?: string }; Returns: Json }
       package_balance: { Args: { p_enrollment: string }; Returns: { used: number; covered: number; lessons_left: number }[] }
+      set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
+      give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
+      reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }
+      save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean }; Returns: string }
+      request_prize: { Args: { p_item: string }; Returns: string }
+      decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }
+      group_coin_ranking: { Args: { p_group: string; p_month?: string }; Returns: { student_id: string; name: string; earned: number; rank: number; is_me: boolean }[] }
       set_package_rules: { Args: { p_center: string; p_counting: "held" | "held_except_excused" | "attended"; p_notice: number }; Returns: undefined }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {

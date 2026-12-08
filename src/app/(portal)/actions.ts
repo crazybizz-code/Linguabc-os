@@ -38,3 +38,19 @@ export async function checkPractice(itemId: string, answers: Answers): Promise<{
   return { result: { score: r.score == null ? null : Number(r.score), earned: r.earned, total: r.total, correct: r.correct ?? {} } };
 }
 
+
+/** The student asks for a prize; the coins are held until staff hand it over or say no. */
+export async function requestPrize(itemId: string): Promise<{ ok?: boolean; error?: string; vars?: Record<string, string> }> {
+  if (!/^[0-9a-f-]{36}$/i.test(itemId)) return { error: "Could not save. Please try again." };
+  const { supabase } = await getPortalContext("student");
+  const { error } = await supabase.rpc("request_prize", { p_item: itemId });
+  if (error) {
+    const m = error.message.match(/not enough coins: (\d+) of (\d+)/i);
+    if (m) return { error: "Not enough coins: you have {have}, this costs {cost}.", vars: { have: m[1], cost: m[2] } };
+    if (/out of stock/i.test(error.message)) return { error: "This prize is out of stock." };
+    if (/not available|switched off/i.test(error.message)) return { error: "This prize is not available." };
+    return { error: "Could not save. Please try again." };
+  }
+  revalidatePath("/student/coins");
+  return { ok: true };
+}

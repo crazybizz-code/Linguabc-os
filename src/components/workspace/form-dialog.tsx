@@ -87,7 +87,7 @@ function Inner({
   if (state?.ok && success) return <>{success(state)}</>;
   return (
     <form action={formAction}>
-      <FormError message={state?.error ? t(state.error) : undefined} />
+      <FormError message={state?.error ? t(state.error, state.errorVars) : undefined} />
       <div className="space-y-4">{children}</div>
       <div className="mt-6 flex justify-end gap-2 border-t border-border/60 pt-4">
         <button type="button" onClick={onCancel} className="h-10 rounded-[11px] px-4 text-[13px] text-[#3B4A42] hover:bg-[#EFE6DF]">

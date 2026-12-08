@@ -755,3 +755,84 @@ export async function setPackageRules(counting: string, notice: number): Promise
   revalidatePath("/payments");
   return {};
 }
+
+// ------------------------------------------------------------- coins
+export async function saveCoinRules(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const rules: Record<string, number | string> = {};
+  for (const k of ["attendance", "homework_on_time", "homework_score", "homework_score_min", "mock_completed", "personal_best", "manual_weekly_cap"]) {
+    const v = Number(str(form.get(k)));
+    if (!Number.isInteger(v) || v < 0) return { error: "Coin amounts are whole numbers, 0 or more." };
+    rules[k] = v;
+  }
+  rules.ranking = form.get("ranking") === "off" ? "off" : "group";
+  const { error } = await supabase.rpc("set_coin_rules", { p_center: workspace.centerId, p_enabled: form.get("enabled") === "on", p_rules: rules });
+  if (error) {
+    if (/whole number|0 to/i.test(error.message)) return { error: "An amount is out of range." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/coins");
+  return { ok: true };
+}
+
+export async function giveCoins(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const student = str(form.get("student_id"));
+  const raw = str(form.get("amount"));
+  const amount = Number(raw.replace(/[−–]/, "-"));
+  const note = str(form.get("note"));
+  if (!UUID.test(student)) return { error: "Choose a student." };
+  if (!Number.isInteger(amount) || amount === 0) return { error: "Enter a whole number of coins (minus to take away)." };
+  if (note.length < 3) return { error: "Give a reason." };
+  const { error } = await supabase.rpc("give_coins", { p_student: student, p_amount: amount, p_note: note });
+  if (error) {
+    const cap = error.message.match(/weekly limit reached: (\d+) of (\d+)/i);
+    if (cap) return { error: "Weekly limit reached: {given} of {cap} coins given this week.", errorVars: { given: cap[1], cap: cap[2] } };
+    if (/only staff/i.test(error.message)) return { error: "Only staff can take coins away." };
+    if (/switched off/i.test(error.message)) return { error: "Coins are switched off for this centre." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/coins");
+  return { ok: true };
+}
+
+export async function reverseCoins(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const note = str(form.get("note"));
+  if (note.length < 3) return { error: "Give a reason." };
+  const { error } = await supabase.rpc("reverse_coins", { p_entry: str(form.get("entry_id")), p_note: note });
+  if (error) return { error: /already reversed/i.test(error.message) ? "Already corrected." : friendly(error.message) };
+  revalidatePath("/coins");
+  return { ok: true };
+}
+
+export async function saveShopItem(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const name = str(form.get("name"));
+  const price = Number(str(form.get("price")));
+  const stockRaw = str(form.get("stock"));
+  const stock = stockRaw === "" ? null : Number(stockRaw);
+  if (name.length < 2) return { error: "Name the prize." };
+  if (!Number.isInteger(price) || price < 1 || price > 100000) return { error: "Price is 1 to 100,000 coins." };
+  if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return { error: "Stock is a whole number, or empty for unlimited." };
+  const item = str(form.get("item_id"));
+  const { error } = await supabase.rpc("save_shop_item", {
+    p_center: workspace.centerId, p_name: name, p_price: price, p_active: form.get("active") !== "off",
+    ...(UUID.test(item) ? { p_item: item } : {}), ...(stock !== null ? { p_stock: stock } : {}),
+    ...(optional(form.get("description")) ? { p_description: str(form.get("description")) } : {}),
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/coins");
+  return { ok: true };
+}
+
+export async function decidePrize(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const approve = form.get("approve") === "yes";
+  const note = str(form.get("note"));
+  if (!approve && note.length < 3) return { error: "Give a reason." };
+  const { error } = await supabase.rpc("decide_prize", { p_redemption: str(form.get("redemption_id")), p_approve: approve, ...(note ? { p_note: note } : {}) });
+  if (error) return { error: /already decided/i.test(error.message) ? "Someone already decided this request." : friendly(error.message) };
+  revalidatePath("/coins");
+  return { ok: true };
+}

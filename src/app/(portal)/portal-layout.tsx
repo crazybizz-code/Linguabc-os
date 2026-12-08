@@ -23,6 +23,7 @@ const NAV: Record<PortalKind, { key: string; href: string; label: string }[]> = 
     { key: "practice", href: "/student/practice", label: "Practice" },
     { key: "mocks", href: "/student/mocks", label: "Mocks" },
     { key: "progress", href: "/student/progress", label: "Progress" },
+    { key: "coins", href: "/student/coins", label: "Coins" },
     { key: "schedule", href: "/student/schedule", label: "Schedule" },
     { key: "payments", href: "/student/payments", label: "Payments" },
     { key: "profile", href: "/student/profile", label: "Profile" },
