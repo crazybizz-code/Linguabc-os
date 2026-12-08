@@ -2708,4 +2708,31 @@ select tests.assert((select array_agg(row_no order by row_no) from import_groups
                      where error like 'already a group%') = array[3], 'running again adds nothing twice');
 select tests.assert((select error from import_groups(:'center_a', '[{"row": 4, "name": "Other", "course": "X", "branch": "Nowhere"}]')) like 'branch not found%', 'unknown branch refused');
 select tests.assert((select error from import_groups(:'center_a', '[{"row": 5, "name": "Other", "course": "X", "branch": "Chilonzor", "mentor": "Ghost"}]')) like 'teacher not found%', 'unknown teacher refused');
+\echo '55. Multilevel mocks'
+:as_admin
+select create_mock_session(:'center_a', 'Multilevel December', :'cg', now() - interval '2 hours') as mls \gset
+:as_mentor
+select tests.expect_fail(format($$select set_mock_exam(%L, 'multilevel')$$, :'mls'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select set_mock_exam(%L, 'toefl')$$, :'mls'), 'IELTS or Multilevel');
+select set_mock_exam(:'mls', 'multilevel');
+select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 80}]')$$, :'mls', :'st2'), 'whole numbers from 0 to 75');
+select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 40.5}]')$$, :'mls', :'st2'), 'whole numbers from 0 to 75');
+select save_mock_results(:'mls', format('[{"student_id": "%s", "reading": 52, "listening": 60, "writing": 45, "speaking": 50}]', :'st2')::jsonb);
+select tests.assert((select status = 'completed' and reading_band is null from mock_results where mock_session_id = :'mls' and student_id = :'st2'), 'four scores complete the result');
+select tests.assert((select overall_score = 52 and cefr_level = 'B2' from mock_result_scores where mock_session_id = :'mls' and student_id = :'st2'), 'overall 51.75 -> 52, B2');
+select tests.expect_fail(format($$select set_mock_exam(%L, 'ielts')$$, :'mls'), 'already entered');
+:as_superuser
+select tests.assert(app.multilevel_level(37) = 'below B1' and app.multilevel_level(38) = 'B1' and app.multilevel_level(64) = 'B2' and app.multilevel_level(65) = 'C1', 'CEFR bands');
+select tests.expect_fail(format($$update mock_sessions set listening_test_id = (select id from library_tests limit 1) where id = %L$$, :'mls'), 'multilevel_offline');
+-- personal bests compare Multilevel with Multilevel: +4 in a skill
+update mock_results set released_at = now() where mock_session_id = :'mls' and student_id = :'st2';
+select coalesce(sum(amount), 0) as ml_before from coin_ledger where student_id = :'st2' \gset
+:as_admin
+select create_mock_session(:'center_a', 'Multilevel January', :'cg', now() - interval '1 hour') as mls2 \gset
+select set_mock_exam(:'mls2', 'multilevel');
+select save_mock_results(:'mls2', format('[{"student_id": "%s", "reading": 56, "listening": 62, "writing": 45, "speaking": 50}]', :'st2')::jsonb);
+:as_superuser
+update mock_results set released_at = now() where mock_session_id = :'mls2' and student_id = :'st2';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st2') - :ml_before = 10 + 20, 'reading +4: a personal best; listening +2: not');
 \echo 'ALL TESTS PASSED'
