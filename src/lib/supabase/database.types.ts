@@ -1495,6 +1495,10 @@ export type Database = {
           notes: string | null
           reading_band: number | null
           speaking_band: number | null
+          reading_score: number | null
+          listening_score: number | null
+          writing_score: number | null
+          speaking_score: number | null
           status: Database["public"]["Enums"]["mock_result_status"]
           student_id: string
           updated_at: string
@@ -1512,6 +1516,10 @@ export type Database = {
           notes?: string | null
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
           status?: Database["public"]["Enums"]["mock_result_status"]
           student_id: string
           updated_at?: string
@@ -1529,6 +1537,10 @@ export type Database = {
           notes?: string | null
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
           status?: Database["public"]["Enums"]["mock_result_status"]
           student_id?: string
           updated_at?: string
@@ -1566,6 +1578,7 @@ export type Database = {
           center_id: string
           created_at: string
           examiner_id: string | null
+          exam: string
           group_id: string | null
           id: string
           modules: Database["public"]["Enums"]["skill"][]
@@ -1581,6 +1594,7 @@ export type Database = {
           center_id: string
           created_at?: string
           examiner_id?: string | null
+          exam?: string
           group_id?: string | null
           id?: string
           modules?: Database["public"]["Enums"]["skill"][]
@@ -1596,6 +1610,7 @@ export type Database = {
           center_id?: string
           created_at?: string
           examiner_id?: string | null
+          exam?: string
           group_id?: string | null
           id?: string
           modules?: Database["public"]["Enums"]["skill"][]
@@ -2172,6 +2187,12 @@ export type Database = {
           overall_band: number | null
           reading_band: number | null
           speaking_band: number | null
+          reading_score: number | null
+          listening_score: number | null
+          writing_score: number | null
+          speaking_score: number | null
+          overall_score: number | null
+          cefr_level: string | null
           status: Database["public"]["Enums"]["mock_result_status"] | null
           student_id: string | null
           updated_at: string | null
@@ -2187,6 +2208,12 @@ export type Database = {
           overall_band?: never
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
+          overall_score: number | null
+          cefr_level: string | null
           status?: Database["public"]["Enums"]["mock_result_status"] | null
           student_id?: string | null
           updated_at?: string | null
@@ -2202,6 +2229,12 @@ export type Database = {
           overall_band?: never
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
+          overall_score: number | null
+          cefr_level: string | null
           status?: Database["public"]["Enums"]["mock_result_status"] | null
           student_id?: string | null
           updated_at?: string | null
@@ -2285,6 +2318,7 @@ export type Database = {
       save_discount_rule: { Args: { p_center: string; p_name: string; p_percent: number; p_reason?: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"; p_rule?: string; p_active?: boolean }; Returns: string }
       student_siblings: { Args: { p_student: string }; Returns: { student_id: string; full_name: string; status: string; discount_percent: number | null }[] }
       import_groups: { Args: { p_center: string; p_rows: Json }; Returns: { row_no: number; group_id: string; error: string | null }[] }
+      set_mock_exam: { Args: { p_session: string; p_exam: string }; Returns: undefined }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }

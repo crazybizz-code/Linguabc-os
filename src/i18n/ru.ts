@@ -1622,4 +1622,11 @@ export const ru: Record<string, string> = {
   "Bring your groups and their weekly timetable into LinguABC. Nothing is saved until you check the rows and press Import. Import students after the groups.": "Перенесите группы и их недельное расписание в LinguABC. Ничего не сохраняется, пока вы не проверите строки и не нажмёте «Импорт». Учеников импортируйте после групп.",
   "No header found. The first rows should name the columns, for example Group name, Course, Lesson days.": "Заголовок не найден. В первых строках должны быть названия столбцов, например Название группы, Курс, Дни занятий.",
   "Import at most 500 groups at a time.": "Импортируйте не более 500 групп за раз.",
+  "Exam": "Экзамен",
+  "Multilevel (0–75)": "Multilevel (0–75)",
+  "Multilevel: scores 0–75 per skill": "Multilevel: 0–75 баллов за навык",
+  "Multilevel scores are whole numbers from 0 to 75.": "Баллы Multilevel — целые числа от 0 до 75.",
+  "Multilevel results": "Результаты Multilevel",
+  "Scores 0–75 per skill; B1 from 38, B2 from 51, C1 from 65": "0–75 за навык; B1 от 38, B2 от 51, C1 от 65",
+  "below B1": "ниже B1",
 };

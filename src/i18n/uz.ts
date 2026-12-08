@@ -1622,4 +1622,11 @@ export const uz: Record<string, string> = {
   "Bring your groups and their weekly timetable into LinguABC. Nothing is saved until you check the rows and press Import. Import students after the groups.": "Guruhlaringiz va haftalik jadvalini LinguABC'ga olib keling. Qatorlarni tekshirib, Import tugmasini bosmaguningizcha hech narsa saqlanmaydi. O'quvchilarni guruhlardan keyin import qiling.",
   "No header found. The first rows should name the columns, for example Group name, Course, Lesson days.": "Sarlavha topilmadi. Birinchi qatorlarda ustun nomlari bo'lishi kerak, masalan Guruh nomi, Kurs, Dars kunlari.",
   "Import at most 500 groups at a time.": "Bir martada ko'pi bilan 500 ta guruh import qiling.",
+  "Exam": "Imtihon",
+  "Multilevel (0–75)": "Multilevel (0–75)",
+  "Multilevel: scores 0–75 per skill": "Multilevel: har bir ko'nikma 0–75 ball",
+  "Multilevel scores are whole numbers from 0 to 75.": "Multilevel ballari 0 dan 75 gacha butun son.",
+  "Multilevel results": "Multilevel natijalari",
+  "Scores 0–75 per skill; B1 from 38, B2 from 51, C1 from 65": "Har bir ko'nikma 0–75; B1 38 dan, B2 51 dan, C1 65 dan",
+  "below B1": "B1 dan past",
 };

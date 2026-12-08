@@ -34,6 +34,12 @@ export function CreateMock({ groups, managers, mentors, rooms }: { groups: Group
             {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
         </FieldLabel>
+        <FieldLabel label={t("Exam")}>
+          <select name="exam" defaultValue="ielts" className={inputClass}>
+            <option value="ielts">IELTS (0–9)</option>
+            <option value="multilevel">{t("Multilevel (0–75)")}</option>
+          </select>
+        </FieldLabel>
         <FieldLabel label={t("Mock version")} hint={t("Optional")}><input name="version" placeholder="Cambridge 19 · Test 3" className={inputClass} /></FieldLabel>
         <FieldLabel label={t("Date")}><input name="date" type="date" required defaultValue={todayISO()} className={inputClass} /></FieldLabel>
         <FieldLabel label={t("Starts")}><input name="time" type="time" required defaultValue="09:00" className={inputClass} /></FieldLabel>

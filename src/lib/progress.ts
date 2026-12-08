@@ -14,6 +14,7 @@ const MONTHS = 6;
 
 export type MonthPoint = { month: string; value: number | null; detail: string };
 export type HomeworkRow = { id: string; title: string; skill: string | null; due_at: string; status: string; score: number | null; onTime: boolean | null };
+export type MultilevelRow = { name: string; date: string; listening: number | null; reading: number | null; writing: number | null; speaking: number | null; overall: number | null; level: string | null };
 export type MockRow = { name: string; date: string; listening: number | null; reading: number | null; writing: number | null; speaking: number | null; overall: number | null };
 
 /** "2026-11" in Tashkent time. */
@@ -35,7 +36,7 @@ export async function loadProgress(supabase: Client, studentId: string) {
     supabase.from("attendance_records").select("status, lessons(starts_at)").eq("student_id", studentId).limit(1000),
     supabase.from("enrollments").select("group_id, start_date, end_date").eq("student_id", studentId),
     supabase.from("submissions").select("homework_id, status, score, submitted_at").eq("student_id", studentId),
-    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, mock_sessions(name, scheduled_at)")
+    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, overall_score, cefr_level, mock_sessions(name, scheduled_at)")
       .eq("student_id", studentId).eq("status", "completed"),
   ]);
 
@@ -81,7 +82,15 @@ export async function loadProgress(supabase: Client, studentId: string) {
   })).sort((a, b) => b.count - a.count);
 
   const num = (v: unknown) => (v == null ? null : Number(v));
-  const mockRows: MockRow[] = (mocks.data ?? [])
+  // Multilevel results (0055) are listed on their own; IELTS rows drive the band chart.
+  const multilevel: MultilevelRow[] = (mocks.data ?? []).filter((r) => r.overall_score != null)
+    .map((r) => ({
+      name: r.mock_sessions?.name ?? "Mock", date: r.mock_sessions?.scheduled_at ?? "",
+      listening: r.listening_score, reading: r.reading_score, writing: r.writing_score, speaking: r.speaking_score,
+      overall: r.overall_score, level: r.cefr_level,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const mockRows: MockRow[] = (mocks.data ?? []).filter((r) => r.overall_score == null)
     .map((r) => ({
       name: r.mock_sessions?.name ?? "Mock", date: r.mock_sessions?.scheduled_at ?? "",
       listening: num(r.listening_band), reading: num(r.reading_band), writing: num(r.writing_band), speaking: num(r.speaking_band), overall: num(r.overall_band),
@@ -104,6 +113,7 @@ export async function loadProgress(supabase: Client, studentId: string) {
     homeworkByMonth,
     bySkill,
     mocks: mockRows,
+    multilevel,
     latestBand: latest,
     bandChange: latest != null && previous != null ? latest - previous : null,
   };

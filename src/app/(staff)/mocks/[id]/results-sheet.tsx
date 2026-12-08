@@ -19,7 +19,16 @@ function overall(r: Row) {
   return Math.floor(((v as number[]).reduce((a, b) => a + b, 0) / 4) * 2 + 0.5) / 2;
 }
 
-export function ResultsSheet({ sessionId, modules, initial, canEdit }: { sessionId: string; modules: Module[]; initial: Row[]; canEdit: boolean }) {
+/** Multilevel overall: the rounded mean of the scores; CEFR level from it. */
+function mlOverall(r: Row, modules: Module[]) {
+  const v = modules.map((m) => r[m]);
+  if (v.some((x) => x == null)) return null;
+  return Math.round((v as number[]).reduce((a, b) => a + b, 0) / v.length);
+}
+export const cefr = (n: number) => (n >= 65 ? "C1" : n >= 51 ? "B2" : n >= 38 ? "B1" : "below B1");
+
+export function ResultsSheet({ sessionId, modules, initial, canEdit, exam = "ielts" }: { sessionId: string; modules: Module[]; initial: Row[]; canEdit: boolean; exam?: "ielts" | "multilevel" }) {
+  const ml = exam === "multilevel";
   const t = useT();
   const router = useRouter();
   const [rows, setRows] = useState(initial);
@@ -36,11 +45,12 @@ export function ResultsSheet({ sessionId, modules, initial, canEdit }: { session
     <>
       <div className="flex items-center justify-between border-b border-border/60 px-5 py-3">
         <span className="text-[12.5px] text-muted-foreground">{t("{a} of {b} results entered", { a: done, b: rows.length })}</span>
-        <span className="text-[11.5px] text-muted-foreground">{t("Bands 0–9 in steps of 0.5")}</span>
+        <span className="text-[11.5px] text-muted-foreground">{ml ? t("Multilevel: scores 0–75 per skill") : t("Bands 0–9 in steps of 0.5")}</span>
       </div>
       <ul className="divide-y divide-border/50">
         {rows.map((r) => {
-          const o = full ? overall(r) : null;
+          const o = ml ? null : full ? overall(r) : null;
+          const mo = ml ? mlOverall(r, modules) : null;
           return (
             <li key={r.student_id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2.5 px-5 py-3", r.absent && "bg-[#F7F0EA]/60")}>
               <div className="flex min-w-[180px] flex-1 items-center gap-3">
@@ -56,6 +66,14 @@ export function ResultsSheet({ sessionId, modules, initial, canEdit }: { session
                 {modules.map((m) => (
                   <label key={m} className="flex flex-col">
                     <span className="mb-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5F6B66]">{t(cap(m))}</span>
+                    {ml ? (
+                      <input type="number" min={0} max={75} step={1} inputMode="numeric"
+                        aria-label={`${r.name} ${t(cap(m))}`}
+                        disabled={!canEdit || r.absent || r.released}
+                        value={r[m] ?? ""}
+                        onChange={(e) => update(r.student_id, { [m]: e.target.value === "" ? null : Number(e.target.value) })}
+                        className="h-9 w-[62px] rounded-[9px] sm:w-[74px] border border-border/80 bg-[#FCF8F4] px-2 text-[13px] tabular-nums disabled:opacity-50" />
+                    ) : (
                     <select
                       aria-label={`${r.name} ${t(cap(m))}`}
                       disabled={!canEdit || r.absent || r.released}
@@ -66,9 +84,16 @@ export function ResultsSheet({ sessionId, modules, initial, canEdit }: { session
                       <option value="">—</option>
                       {BANDS.map((b) => <option key={b} value={b}>{b.toFixed(1)}</option>)}
                     </select>
+                    )}
                   </label>
                 ))}
-                {full && (
+                {ml && (
+                  <div className="flex w-[84px] flex-col">
+                    <span className="mb-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5F6B66]">{t("Overall")}</span>
+                    <span className="flex h-9 items-center text-[14px] font-semibold tabular-nums">{r.absent || mo == null ? "—" : `${mo} · ${t(cefr(mo))}`}</span>
+                  </div>
+                )}
+                {!ml && full && (
                   <div className="flex w-[64px] flex-col">
                     <span className="mb-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5F6B66]">{t("Overall")}</span>
                     <span className="flex h-9 items-center text-[15px] font-semibold tabular-nums">{r.absent ? "—" : o?.toFixed(1) ?? "—"}</span>
@@ -92,7 +117,7 @@ export function ResultsSheet({ sessionId, modules, initial, canEdit }: { session
             onClick={() => start(async () => {
               setError(undefined);
               const payload: MockRow[] = rows.filter((r) => !r.released).map(({ student_id, absent, reading, listening, writing, speaking }) => ({ student_id, absent, reading, listening, writing, speaking }));
-              const res = await saveMockResults(sessionId, payload);
+              const res = await saveMockResults(sessionId, payload, exam);
               if (res?.error) setError(t(res.error));
               else { setSaved(true); router.refresh(); }
             })}>

@@ -98,6 +98,28 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
           </>
         )}
       </Panel>
+      {p.multilevel.length > 0 && (
+        <Panel title={t("Multilevel results")} sub={t("Scores 0–75 per skill; B1 from 38, B2 from 51, C1 from 65")}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[420px] text-left text-[12.5px]">
+              <thead><tr className="text-muted-foreground">{[t("Mock"), t("Date"), "L", "R", "W", "S", t("Overall")].map((h) => <th key={h} className="py-1.5 pr-3 font-medium">{h}</th>)}</tr></thead>
+              <tbody>
+                {[...p.multilevel].reverse().map((m, i) => (
+                  <tr key={i} className="border-t border-border/50">
+                    <td className="py-1.5 pr-3 font-medium">{m.name}</td>
+                    <td className="py-1.5 pr-3 text-muted-foreground">{m.date ? date(m.date) : "—"}</td>
+                    <td className="py-1.5 pr-3">{m.listening ?? "—"}</td>
+                    <td className="py-1.5 pr-3">{m.reading ?? "—"}</td>
+                    <td className="py-1.5 pr-3">{m.writing ?? "—"}</td>
+                    <td className="py-1.5 pr-3">{m.speaking ?? "—"}</td>
+                    <td className="py-1.5 pr-3 font-semibold">{m.overall ?? "—"}{m.level ? ` · ${t(m.level)}` : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <Panel title={t("Homework history")} sub={t("Most recent first")}>

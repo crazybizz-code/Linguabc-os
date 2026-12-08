@@ -438,18 +438,26 @@ export async function createMockSession(_: ActionState, form: FormData): Promise
     p_version: optional(form.get("version")) ?? undefined,
   });
   if (error) return { error: friendly(error.message) };
+  if (form.get("exam") === "multilevel" && data) {
+    const r = await supabase.rpc("set_mock_exam", { p_session: data, p_exam: "multilevel" });
+    if (r.error) return { error: friendly(r.error.message) };
+  }
   revalidatePath("/mocks");
   return { ok: true, id: data ?? undefined };
 }
 
 export type MockRow = { student_id: string; absent: boolean } & Partial<Record<Module, number | null>>;
 
-export async function saveMockResults(sessionId: string, rows: MockRow[]): Promise<ActionState> {
+export async function saveMockResults(sessionId: string, rows: MockRow[], exam: "ielts" | "multilevel" = "ielts"): Promise<ActionState> {
   const { supabase } = await getStaffContext();
-  const ok = (v: unknown) => v == null || (typeof v === "number" && v >= 0 && v <= 9 && Number.isInteger(v * 2));
-  if (!rows.every((r) => MODULES.every((m) => ok(r[m])))) return { error: "Bands go from 0 to 9 in steps of 0.5." };
+  const ok = exam === "multilevel"
+    ? (v: unknown) => v == null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 75)
+    : (v: unknown) => v == null || (typeof v === "number" && v >= 0 && v <= 9 && Number.isInteger(v * 2));
+  if (!rows.every((r) => MODULES.every((m) => ok(r[m])))) {
+    return { error: exam === "multilevel" ? "Multilevel scores are whole numbers from 0 to 75." : "Bands go from 0 to 9 in steps of 0.5." };
+  }
   const { error } = await supabase.rpc("save_mock_results", { p_session: sessionId, p_records: rows });
-  if (error) return { error: friendly(error.message) };
+  if (error) return { error: /0 to 75/.test(error.message) ? "Multilevel scores are whole numbers from 0 to 75." : friendly(error.message) };
   revalidatePath("/mocks", "layout");
   revalidatePath("/students", "layout");
   return { ok: true };
