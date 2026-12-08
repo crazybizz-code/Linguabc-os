@@ -836,3 +836,22 @@ export async function decidePrize(_: ActionState, form: FormData): Promise<Actio
   revalidatePath("/coins");
   return { ok: true };
 }
+
+// ------------------------------------------------------------- discount rules
+export async function saveDiscountRule(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const name = str(form.get("name"));
+  const percent = Number(str(form.get("percent")).replace(",", "."));
+  const reason = str(form.get("reason")) as (typeof FEE_REASONS)[number];
+  const rule = str(form.get("rule_id"));
+  if (name.length < 2) return { error: "Name the discount." };
+  if (!(percent > 0 && percent <= 100)) return { error: "Discount must be between 0 and 100." };
+  if (!FEE_REASONS.includes(reason) || reason === "correction") return { error: "Choose a reason." };
+  const { error } = await supabase.rpc("save_discount_rule", {
+    p_center: workspace.centerId, p_name: name, p_percent: percent, p_reason: reason,
+    p_active: form.get("active") !== "off", ...(UUID.test(rule) ? { p_rule: rule } : {}),
+  });
+  if (error) return { error: /already exists/i.test(error.message) ? "A discount with this name already exists." : friendly(error.message) };
+  revalidatePath("/settings");
+  return { ok: true };
+}

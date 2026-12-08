@@ -4,6 +4,7 @@ import { Building2, BookOpen, ShieldCheck, ChevronRight, Check, Minus } from "lu
 import { getStaffContext } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
 import { CentreName } from "./centre-name";
+import { DiscountRuleForm } from "./discount-rules";
 
 export const metadata = { title: "Settings" };
 
@@ -26,6 +27,9 @@ export default async function SettingsPage() {
   if (!isStaff) redirect("/dashboard");
   const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at").eq("id", workspace.centerId).single();
   const owner = workspace.role === "owner";
+  const { data: discounts } = workspace.role === "owner" || workspace.role === "admin"
+    ? await supabase.from("discount_rules").select("id, name, percent, reason, active").eq("center_id", workspace.centerId).order("name")
+    : { data: null };
 
   return (
     <div className="space-y-6">
@@ -88,6 +92,25 @@ export default async function SettingsPage() {
           <li>· {t("Invitation links work for 14 days; staff can send a new link at any time.")}</li>
         </ul>
       </Card>
+      {discounts && (
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border/60 px-5 py-3.5">
+            <div><h2 className="text-[15px] font-semibold">{t("Discounts")}</h2>
+              <p className="text-[12px] text-muted-foreground">{t("Named discounts staff can pick when changing a student's fee.")}</p></div>
+            {owner && <DiscountRuleForm />}
+          </div>
+          {discounts.length === 0 ? <p className="p-5 text-[12.5px] text-muted-foreground">{owner ? t("No discounts yet. Add the ones your centre gives, for example a second child or a teacher's child.") : t("The owner has not added any discounts yet.")}</p> : (
+            <ul className="divide-y divide-border/50">
+              {discounts.map((d) => (
+                <li key={d.id} className={`flex items-center justify-between gap-3 px-5 py-2.5 ${d.active ? "" : "opacity-60"}`}>
+                  <span className="text-[13px]"><span className="font-medium">{d.name}</span> · {Number(d.percent)}%{d.active ? "" : ` · ${t("hidden")}`}</span>
+                  {owner && <DiscountRuleForm rule={{ ...d, percent: Number(d.percent) }} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

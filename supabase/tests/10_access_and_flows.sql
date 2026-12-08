@@ -2656,4 +2656,31 @@ select set_coin_rules(:'center_a', true, '{"ranking": "off"}');
 select tests.expect_count(format($$select * from group_coin_ranking(%L)$$, :'cg'), 0);
 :as_parent
 select tests.assert((select count(*) from coin_ledger where student_id = :'st1') > 0, 'parent sees own child''s coins');
+\echo '53. discount rules and siblings'
+:as_admin
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Sibling', 10, 'sibling')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Sibling', 10, 'sibling')$$, :'center_a'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Too much', 101)$$, :'center_a'), 'at most 100');
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Fix', 5, 'correction')$$, :'center_a'), 'not a discount rule');
+select save_discount_rule(:'center_a', 'Sibling', 10, 'sibling') as dr1 \gset
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Sibling', 15, 'sibling')$$, :'center_a'), 'already exists');
+select save_discount_rule(:'center_a', 'Sibling (2nd child)', 12.5, 'sibling', :'dr1');
+select tests.assert((select name = 'Sibling (2nd child)' and percent = 12.5 from discount_rules where id = :'dr1'), 'rule edited');
+:as_admin
+select tests.expect_count(format($$select * from discount_rules where center_id = %L$$, :'center_a'), 1);
+:as_mentor
+select tests.expect_count(format($$select * from discount_rules where center_id = %L$$, :'center_a'), 0);
+select tests.expect_fail(format($$select * from student_siblings(%L)$$, :'st1'), 'forbidden');
+-- siblings: two students whose parent has the same number, written differently
+:as_superuser
+insert into students (center_id, full_name) values (:'center_a', 'Sib One') returning id as sb1 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Sib Two') returning id as sb2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Not Sib') returning id as sb3 \gset
+insert into guardians (center_id, student_id, full_name, phone) values
+  (:'center_a', :'sb1', 'Mum', '+998 93 765 43 29'), (:'center_a', :'sb2', 'Mum', '93-765-43-29'), (:'center_a', :'sb3', 'Other', '+998 97 111 29 83');
+:as_admin
+select tests.assert((select array_agg(full_name) = array['Sib Two'] from student_siblings(:'sb1')), 'sibling found by phone');
+select tests.expect_count(format($$select * from student_siblings(%L)$$, :'sb3'), 0);
 \echo 'ALL TESTS PASSED'

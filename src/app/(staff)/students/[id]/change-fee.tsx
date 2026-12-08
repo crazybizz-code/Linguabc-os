@@ -21,7 +21,9 @@ const REASONS = [
 ] as const;
 
 /** Owner or admin: change the monthly fee or discount of the active enrolment. */
-export function ChangeFee({ enrollmentId, group, fee, discount }: { enrollmentId: string; group: string; fee: number; discount: number }) {
+type Preset = { id: string; name: string; percent: number; reason: string };
+
+export function ChangeFee({ enrollmentId, group, fee, discount, presets = [] }: { enrollmentId: string; group: string; fee: number; discount: number; presets?: Preset[] }) {
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState(0);
   const router = useRouter();
@@ -33,13 +35,13 @@ export function ChangeFee({ enrollmentId, group, fee, discount }: { enrollmentId
         <Pencil className="h-3.5 w-3.5" /> {t("Change fee or discount")}
       </button>
       <Dialog open={open} onClose={() => { setOpen(false); router.refresh(); }} title={t("Change fee or discount")} description={group} width="max-w-[480px]">
-        <Form key={key} enrollmentId={enrollmentId} fee={fee} discount={discount} onClose={() => { setOpen(false); router.refresh(); }} />
+        <Form key={key} enrollmentId={enrollmentId} fee={fee} discount={discount} presets={presets} onClose={() => { setOpen(false); router.refresh(); }} />
       </Dialog>
     </>
   );
 }
 
-function Form({ enrollmentId, fee, discount, onClose }: { enrollmentId: string; fee: number; discount: number; onClose: () => void }) {
+function Form({ enrollmentId, fee, discount, presets, onClose }: { enrollmentId: string; fee: number; discount: number; presets: Preset[]; onClose: () => void }) {
   const [state, action] = useActionState(changeEnrollmentFee, undefined);
   const [feeText, setFeeText] = useState(fee.toLocaleString("en-US"));
   const [discText, setDiscText] = useState(String(discount));
@@ -70,6 +72,18 @@ function Form({ enrollmentId, fee, discount, onClose }: { enrollmentId: string; 
     <form action={action} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="enrollment_id" value={enrollmentId} />
+      {presets.length > 0 && (
+        <FieldLabel label={t("Use a centre discount")}>
+          <select defaultValue="" className={inputClass} onChange={(e) => {
+            const p = presets.find((x) => x.id === e.target.value);
+            if (!p) return;
+            setDiscText(String(p.percent)); setReason(p.reason); setNote(p.name);
+          }}>
+            <option value="">{t("Choose a discount (optional)")}</option>
+            {presets.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.percent}%</option>)}
+          </select>
+        </FieldLabel>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <FieldLabel label={t("Monthly fee (UZS)")} hint={t("Now {amount}", { amount: formatUZS(fee) })}>
           <input name="monthly_fee" inputMode="numeric" value={feeText} onChange={(e) => setFeeText(e.target.value)} required className={inputClass} />

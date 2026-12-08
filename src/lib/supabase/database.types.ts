@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      discount_rules: {
+        Row: { id: string; center_id: string; name: string; percent: number; reason: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"; active: boolean; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
       coin_ledger: {
         Row: { id: string; center_id: string; student_id: string; amount: number; kind: "attendance" | "homework_on_time" | "homework_score" | "mock_completed" | "personal_best" | "manual" | "redemption" | "refund" | "reversal"; ref_id: string | null; skill: "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "grammar" | null; note: string | null; reverses: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string }
@@ -2276,6 +2282,8 @@ export type Database = {
       set_payroll_enabled: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
       set_billing_plan: { Args: { p_enrollment: string; p_mode: "monthly" | "package" | "course"; p_price: number; p_reason: string; p_package_lessons?: number; p_instalments?: number; p_start?: string }; Returns: Json }
       package_balance: { Args: { p_enrollment: string }; Returns: { used: number; covered: number; lessons_left: number }[] }
+      save_discount_rule: { Args: { p_center: string; p_name: string; p_percent: number; p_reason?: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"; p_rule?: string; p_active?: boolean }; Returns: string }
+      student_siblings: { Args: { p_student: string }; Returns: { student_id: string; full_name: string; status: string; discount_percent: number | null }[] }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }

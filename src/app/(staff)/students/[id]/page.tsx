@@ -65,6 +65,10 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   (payments.data ?? []).forEach((p) => p.kind === "refund" && p.refund_of && refundedOf.set(p.refund_of, (refundedOf.get(p.refund_of) ?? 0) + Number(p.amount)));
 
   const active = (enrollments.data ?? []).find((e) => e.status === "active");
+  const [presets, siblings] = isAdmin ? await Promise.all([
+    supabase.from("discount_rules").select("id, name, percent, reason").eq("active", true).order("name"),
+    supabase.rpc("student_siblings", { p_student: id }),
+  ]) : [{ data: [] }, { data: [] }];
   // lessons left on each active package (owner and admin only)
   const packageLeft = new Map<string, { used: number; covered: number; lessons_left: number }>();
   if (isAdmin) {
@@ -233,11 +237,20 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   <div key={k as string} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v || "—"}</dd></div>
                 ))}
               </dl>
+              {isAdmin && (siblings.data ?? []).length > 0 && (
+                <p className="mt-3 text-[12px] text-[#3B4A42]">{t("Brothers and sisters at the centre:")}{" "}
+                  {(siblings.data ?? []).map((b, i) => (
+                    <span key={b.student_id}>{i > 0 && ", "}<Link href={`/students/${b.student_id}`} className="font-medium hover:underline">{b.full_name}</Link>
+                      {b.discount_percent ? ` (−${Number(b.discount_percent)}%)` : ""}</span>
+                  ))}
+                </p>
+              )}
               {isAdmin && (enrollments.data ?? []).filter((e) => e.status === "active").map((e, _, all) => (
                 <div key={e.id}>
                   {all.length > 1 && <p className="mt-3 text-[12px] text-muted-foreground">{e.groups?.name} · {planText(e)}{Number(e.discount_percent) ? ` · −${Number(e.discount_percent)}%` : ""}</p>}
                   <div className="flex flex-wrap gap-x-4">
-                    {e.billing_mode === "monthly" && <ChangeFee enrollmentId={e.id} group={e.groups?.name ?? ""} fee={Number(e.monthly_fee)} discount={Number(e.discount_percent)} />}
+                    {e.billing_mode === "monthly" && <ChangeFee enrollmentId={e.id} group={e.groups?.name ?? ""} fee={Number(e.monthly_fee)} discount={Number(e.discount_percent)}
+                      presets={(presets.data ?? []).map((p) => ({ ...p, percent: Number(p.percent) }))} />}
                     <BillingPlan enrollmentId={e.id} group={e.groups?.name ?? ""} today={todayISO()}
                       plan={{ mode: e.billing_mode, monthlyFee: Number(e.monthly_fee), price: e.plan_price == null ? null : Number(e.plan_price), lessons: e.package_lessons, instalments: e.instalments }} />
                   </div>
