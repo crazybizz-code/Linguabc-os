@@ -1635,4 +1635,5 @@ export const ru: Record<string, string> = {
   "Coins: {n}": "Монеты: {n}",
   "Weekly report to parents": "Еженедельный отчёт родителям",
   "Saturdays at 10:00: lessons attended, homework handed in, coins and this week's mock result for each child.": "По субботам в 10:00: посещённые уроки, сданные домашние задания, монеты и результат пробного экзамена за неделю по каждому ребёнку.",
+  "The student was added on monthly billing; the plan could not be set. Change it on their page.": "Ученик добавлен с помесячной оплатой; план установить не удалось. Измените его на странице ученика.",
 };

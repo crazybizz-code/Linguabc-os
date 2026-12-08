@@ -120,6 +120,19 @@ export async function addStudent(_: ActionState, form: FormData): Promise<Action
     p_parent_relationship: optional(form.get("parent_relationship")) ?? undefined,
   });
   if (error) return { error: friendly(error.message) };
+  // A package or whole-course plan chosen in the form: switch the new enrolment (0050).
+  const plan = str(form.get("plan"));
+  if (data && optional(form.get("group_id")) && (plan === "package" || plan === "course")) {
+    const price = money(form.get("plan_price"));
+    const { data: enr } = await supabase.from("enrollments").select("id").eq("student_id", data).eq("status", "active").limit(1).maybeSingle();
+    if (enr && price) {
+      const r = await supabase.rpc("set_billing_plan", {
+        p_enrollment: enr.id, p_mode: plan, p_price: price, p_reason: "Chosen at enrolment",
+        ...(plan === "package" ? { p_package_lessons: Number(str(form.get("plan_lessons"))) || 12 } : { p_instalments: Number(str(form.get("plan_instalments"))) || 1 }),
+      });
+      if (r.error) return { error: "The student was added on monthly billing; the plan could not be set. Change it on their page." };
+    }
+  }
   revalidatePath("/", "layout");
   return { ok: true, id: data ?? undefined };
 }

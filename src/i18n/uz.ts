@@ -1635,4 +1635,5 @@ export const uz: Record<string, string> = {
   "Coins: {n}": "Tangalar: {n}",
   "Weekly report to parents": "Ota-onalarga haftalik hisobot",
   "Saturdays at 10:00: lessons attended, homework handed in, coins and this week's mock result for each child.": "Shanba kunlari 10:00 da: har bir farzand bo'yicha qatnashgan darslar, topshirilgan uy vazifalari, tangalar va shu haftadagi mock natijasi.",
+  "The student was added on monthly billing; the plan could not be set. Change it on their page.": "O'quvchi oylik to'lov bilan qo'shildi; rejani o'rnatib bo'lmadi. Uni o'quvchi sahifasida o'zgartiring.",
 };

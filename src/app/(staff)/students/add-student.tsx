@@ -37,12 +37,17 @@ function Wizard({ groups, branches, onClose }: { groups: GroupOption[]; branches
     group_id: "", branch_id: "",
     parent_name: "", parent_phone: "", parent_relationship: "mother",
     monthly_fee: "", discount_percent: "0", due_day: "5",
+    plan: "monthly", plan_price: "", plan_lessons: "12", plan_instalments: "1",
   });
   const formRef = useRef<HTMLFormElement>(null);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
   const group = groups.find((g) => g.id === v.group_id);
   const fee = Number(v.monthly_fee.replace(/\D/g, "")) || group?.fee || 0;
   const monthly = Math.round((fee * (100 - (Number(v.discount_percent) || 0))) / 100);
+  const planPrice = Math.round(((Number(v.plan_price.replace(/\D/g, "")) || 0) * (100 - (Number(v.discount_percent) || 0))) / 100);
+  const payText = v.plan === "package" ? t("{lessons} lessons for {price}", { lessons: v.plan_lessons, price: formatUZS(planPrice) })
+    : v.plan === "course" ? t("course {price} in {n} payment(s)", { price: formatUZS(planPrice), n: v.plan_instalments })
+    : t("{amount} / month · due on day {d}", { amount: formatUZS(monthly), d: v.due_day });
 
   if (state?.ok) {
     return (
@@ -50,7 +55,7 @@ function Wizard({ groups, branches, onClose }: { groups: GroupOption[]; branches
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#E7EFE4]"><Check className="h-6 w-6 text-[#3F6B4A]" strokeWidth={2.2} /></div>
         <p className="mt-4 text-[15px] font-semibold">{t("{name} is enrolled", { name: v.full_name })}</p>
         <p className="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
-          {group ? t("Added to {group}. The first invoice of {amount} was created.", { group: group.name, amount: formatUZS(monthly) }) : t("Saved as a lead — add them to a group when they start.")}
+          {group ? (v.plan === "monthly" ? t("Added to {group}. The first invoice of {amount} was created.", { group: group.name, amount: formatUZS(monthly) }) : `${group.name} · ${payText}`) : t("Saved as a lead — add them to a group when they start.")}
         </p>
         <button type="button" onClick={onClose} className={cn(buttonPrimary, "mt-5")}>{t("Done")}</button>
       </div>
@@ -123,14 +128,36 @@ function Wizard({ groups, branches, onClose }: { groups: GroupOption[]; branches
       {step === 3 && (
         <div className="space-y-4">
           {!group && <p className="rounded-[10px] bg-[#F5ECE8] px-3 py-2.5 text-[12.5px] text-muted-foreground">{t("Payment terms apply once the student joins a group.")}</p>}
-          <div className="grid gap-4 sm:grid-cols-3">
+          {group && (
+            <div className="grid grid-cols-3 gap-2">
+              {(["monthly", "package", "course"] as const).map((m) => (
+                <button key={m} type="button" onClick={() => setV((x) => ({ ...x, plan: m }))}
+                  className={cn("rounded-[10px] border px-3 py-2.5 text-[12.5px] font-medium", v.plan === m ? "border-[#12392B] bg-[#12392B] text-[#FAF5EF]" : "border-border/80 hover:bg-white")}>
+                  {t(m === "monthly" ? "Monthly" : m === "package" ? "Lesson package" : "Whole course")}
+                </button>
+              ))}
+            </div>
+          )}
+          {group && v.plan !== "monthly" && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FieldLabel label={v.plan === "package" ? t("Package price (UZS)") : t("Course price (UZS)")}>
+                <input inputMode="numeric" value={v.plan_price} onChange={set("plan_price")} placeholder="1 200 000" className={inputClass} />
+              </FieldLabel>
+              {v.plan === "package"
+                ? <FieldLabel label={t("Lessons in a package")}><input type="number" min={1} max={200} value={v.plan_lessons} onChange={set("plan_lessons")} className={inputClass} /></FieldLabel>
+                : <FieldLabel label={t("Split into payments")}><input type="number" min={1} max={12} value={v.plan_instalments} onChange={set("plan_instalments")} className={inputClass} /></FieldLabel>}
+              <FieldLabel label={t("Discount %")}><input type="number" min={0} max={100} value={v.discount_percent} onChange={set("discount_percent")} className={inputClass} /></FieldLabel>
+            </div>
+          )}
+          <div className={cn("grid gap-4 sm:grid-cols-3", group && v.plan !== "monthly" && "hidden")}>
             <FieldLabel label={t("Monthly fee (UZS)")} hint={group ? t("Course default {amount}", { amount: formatUZS(group.fee) }) : undefined}>
               <input inputMode="numeric" value={v.monthly_fee} onChange={set("monthly_fee")} placeholder={group ? group.fee.toLocaleString("en-US") : "0"} disabled={!group} className={inputClass} />
             </FieldLabel>
             <FieldLabel label={t("Discount %")}><input type="number" min={0} max={100} value={v.discount_percent} onChange={set("discount_percent")} disabled={!group} className={inputClass} /></FieldLabel>
             <FieldLabel label={t("Due day")} hint={t("Day of month")}><input type="number" min={1} max={28} value={v.due_day} onChange={set("due_day")} disabled={!group} className={inputClass} /></FieldLabel>
           </div>
-          {group && <p className="text-[12.5px] text-[#3B4A42]">{t("Monthly invoice:")} <span className="font-semibold">{formatUZS(monthly)}</span></p>}
+          {group && v.plan === "monthly" && <p className="text-[12.5px] text-[#3B4A42]">{t("Monthly invoice:")} <span className="font-semibold">{formatUZS(monthly)}</span></p>}
+          {group && v.plan !== "monthly" && <p className="text-[12.5px] text-[#3B4A42]">{payText}</p>}
         </div>
       )}
 
@@ -140,7 +167,7 @@ function Wizard({ groups, branches, onClose }: { groups: GroupOption[]; branches
             [t("Student"), `${v.full_name}${v.phone ? ` · ${v.phone}` : ""}`],
             [t("Group"), group ? `${group.name} · ${group.courseName}` : t("No group (lead)")],
             [t("Parent"), v.parent_name ? `${v.parent_name}${v.parent_phone ? ` · ${v.parent_phone}` : ""} (${t(v.parent_relationship[0].toUpperCase() + v.parent_relationship.slice(1))})` : "—"],
-            [t("Payment"), group ? t("{amount} / month · due on day {d}", { amount: formatUZS(monthly), d: v.due_day }) : "—"],
+            [t("Payment"), group ? payText : "—"],
           ].map(([k, val]) => (
             <div key={k} className="flex justify-between gap-4 px-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{val}</dd></div>
           ))}
