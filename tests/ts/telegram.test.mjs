@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { handleUpdate, TEXT } from "../../src/lib/telegram/bot.ts";
 import { dispatchOutbox } from "../../src/lib/telegram/dispatch.ts";
 import { sameSecret } from "../../src/lib/telegram/api.ts";
-import { renderNotification, renderSection, som, when, esc } from "../../src/lib/telegram/format.ts";
+import { renderNotification, renderSection, som, when, esc, invoiceLabel } from "../../src/lib/telegram/format.ts";
 
 const KID1 = "11111111-1111-4111-8111-111111111111";
 const KID2 = "22222222-2222-4222-8222-222222222222";
@@ -168,4 +168,14 @@ test("Uzbek texts: money, Tashkent time, HTML escaping, no English titles", () =
   assert.match(renderNotification("mock_released", { name: "ML", score: 56, level: "B2" }), /umumiy ball <b>56<\/b> \(B2\)/);
   assert.match(renderNotification("mock_released", { name: "Dec", overall: 6.5 }), /umumiy ball <b>6.5<\/b>/);
   assert.match(renderSection("pay", "Aziz", { due_total: 720000, overdue_total: 0, open: [], recent: [] }), /720 000 so‘m/);
+});
+
+test("invoice labels say what the invoice is for", () => {
+  assert.equal(invoiceLabel({ kind: "monthly", period: "2026-12-01" }), "dekabr 2026");
+  assert.equal(invoiceLabel({ period: "2026-12-01" }), "dekabr 2026");
+  assert.equal(invoiceLabel({ kind: "package", seq: 2, lessons: 12, period: "2026-12-01" }), "2-paket (12 dars)");
+  assert.equal(invoiceLabel({ kind: "course", seq: 1, of_n: 3 }), "Kurs to‘lovi 1/3");
+  assert.equal(invoiceLabel({ kind: "course", seq: 1, of_n: 1 }), "Kurs to‘lovi");
+  assert.match(renderSection("pay", "Aziz", { due_total: 800000, overdue_total: 0, recent: [],
+    open: [{ kind: "package", seq: 3, lessons: 8, balance: 800000, status: "pending", due: "2026-12-15", period: "2026-12-01" }] }), /3-paket \(8 dars\): 800 000 so‘m/);
 });

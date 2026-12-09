@@ -124,7 +124,7 @@ export function renderSection(section: Section, child: string, d: Json): string 
       const lines = [`💳 <b>To‘lanishi kerak: ${som(d.due_total)}</b>`];
       if (Number(d.overdue_total ?? 0) > 0) lines.push(`⚠️ Muddati o‘tgan: ${som(d.overdue_total)}`);
       if (d.next_due) lines.push(`📆 Keyingi muddat: ${day(d.next_due)}`);
-      if (open.length) lines.push("\nOchiq hisoblar:\n" + open.map((i) => `• ${month(i.period)}: ${som(i.balance)} (${PAY_STATUS[String(i.status)] ?? esc(i.status)}, muddat ${day(i.due)})`).join("\n"));
+      if (open.length) lines.push("\nOchiq hisoblar:\n" + open.map((i) => `• ${invoiceLabel(i)}: ${som(i.balance)} (${PAY_STATUS[String(i.status)] ?? esc(i.status)}, muddat ${day(i.due)})`).join("\n"));
       lines.push(recent.length ? "\nOxirgi to‘lovlar:\n" + recent.map((p) => `• ${day(p.at)}: ${p.kind === "refund" ? "qaytarildi " : ""}${som(p.amount)} — ${METHODS[String(p.method)] ?? esc(p.method)}, chek ${esc(p.receipt)}`).join("\n") : "\nHali to‘lov qayd etilmagan.");
       lines.push("\n<i>To‘lov markazda qabul qilinadi. Bot orqali to‘lov qilinmaydi.</i>");
       return head + lines.join("\n");
@@ -216,4 +216,11 @@ function weeklyReport(who: string, d: Json): string {
   }
   lines.push("Batafsil: “📊 Natijalar” va “✅ Davomat”.");
   return lines.join("\n");
+}
+
+/** What an invoice is for: the month, or the package or course instalment (0050, 0063). */
+export function invoiceLabel(i: Json): string {
+  if (i.kind === "package") return `${esc(i.seq ?? "")}-paket${i.lessons ? ` (${esc(i.lessons)} dars)` : ""}`;
+  if (i.kind === "course") return i.of_n && Number(i.of_n) > 1 ? `Kurs to‘lovi ${esc(i.seq)}/${esc(i.of_n)}` : "Kurs to‘lovi";
+  return month(i.period);
 }
