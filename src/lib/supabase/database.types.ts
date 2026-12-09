@@ -2387,6 +2387,7 @@ export type Database = {
       cancel_lesson: { Args: { p_lesson: string; p_reason: string }; Returns: undefined }
       move_lesson: { Args: { p_lesson: string; p_starts_at: string; p_ends_at: string }; Returns: undefined }
       mentor_kpis: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
+      update_center_settings: { Args: { p_center: string; p_name: string; p_phone: string; p_address: string; p_timezone: string }; Returns: undefined }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {
         Args: { p_assignment: string; p_due_at: string; p_group: string }

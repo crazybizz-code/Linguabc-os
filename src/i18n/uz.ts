@@ -1902,4 +1902,9 @@ export const uz: Record<string, string> = {
   "Reviews done: work handed in during the period that the system could not mark by itself, and how much of it the mentor has reviewed.": "Tekshirilgan ishlar: davrda topshirilgan, tizim o'zi baholay olmagan ishlar va ularning qanchasini mentor tekshirgani.",
   "Avg review time: hours from hand-in to review, for reviewed work.": "O'rtacha tekshirish vaqti: topshirilgandan tekshirilgunicha o'tgan soatlar.",
   "Released mock band: average overall band of released mocks of the mentor's groups, and the period before. For context only — results depend on more than the mentor.": "E'lon qilingan mock bali: mentor guruhlaridagi e'lon qilingan mocklarning o'rtacha umumiy bali va oldingi davr. Faqat ma'lumot uchun — natija faqat mentorga bog'liq emas.",
+  "Shown to parents in the Telegram bot": "Telegram botda ota-onalarga ko'rsatiladi",
+  "Uzbekistan, UTC+5": "O'zbekiston, UTC+5",
+  "Enter a phone number such as +998 71 200 00 00.": "Telefon raqamini kiriting, masalan +998 71 200 00 00.",
+  "Choose Asia/Tashkent or Asia/Samarkand.": "Asia/Tashkent yoki Asia/Samarkand ni tanlang.",
+  "Keep the address under 300 characters.": "Manzil 300 belgidan oshmasin.",
 };

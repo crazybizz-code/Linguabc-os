@@ -3565,4 +3565,26 @@ select release_mock_results(:'mm1');
 select tests.expect_count(format('select * from mock_results where mock_session_id = %L and released_at is not null', :'mm1'), 1);
 :as_admin
 select tests.assert(create_mock_session(:'center_a', 'Admin mock', :'g3', now() + interval '3 days', :'m_admin') is not null, 'staff still schedule any group');
+\echo '44. centre settings'
+:as_ownerA
+select update_center_settings(:'center_a', 'Alpha English Centre', '+998 71 200 00 00', 'Chilonzor 9, Tashkent', 'Asia/Samarkand');
+select tests.assert((select name = 'Alpha English Centre' and phone = '+998 71 200 00 00' and address = 'Chilonzor 9, Tashkent' and timezone = 'Asia/Samarkand' from centers where id = :'center_a'), 'settings saved');
+select tests.expect_fail(format($$select update_center_settings(%L, 'A', null, null, 'Asia/Tashkent')$$, :'center_a'), '2 to 120');
+select tests.expect_fail(format($$select update_center_settings(%L, 'Alpha', 'call me', null, 'Asia/Tashkent')$$, :'center_a'), 'phone number');
+select tests.expect_fail(format($$select update_center_settings(%L, 'Alpha', null, null, 'Europe/London')$$, :'center_a'), 'Asia/Tashkent');
+select tests.expect_fail(format($$select update_center_settings(%L, 'Alpha', null, repeat('x', 301), 'Asia/Tashkent')$$, :'center_a'), 'address');
+select update_center_settings(:'center_a', 'Alpha English', null, null, 'Asia/Tashkent');
+select tests.assert((select phone is null and address is null and timezone = 'Asia/Tashkent' from centers where id = :'center_a'), 'cleared and back');
+-- direct writes are closed, even for the owner (receipt numbering is safe)
+select tests.expect_fail(format($$update centers set receipt_seq = 0 where id = %L$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$update centers set name = 'Direct' where id = %L$$, :'center_a'), 'permission denied');
+:as_admin
+select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', null, null, 'Asia/Tashkent')$$, :'center_a'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', null, null, 'Asia/Tashkent')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', null, null, 'Asia/Tashkent')$$, :'center_a'), 'forbidden');
+:as_superuser
+select tests.assert((select name from centers where id = :'center_a') = 'Alpha English', 'nobody else changed it');
+
 \echo 'ALL TESTS PASSED'

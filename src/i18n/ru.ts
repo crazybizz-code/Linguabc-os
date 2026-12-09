@@ -1902,4 +1902,9 @@ export const ru: Record<string, string> = {
   "Reviews done: work handed in during the period that the system could not mark by itself, and how much of it the mentor has reviewed.": "Проверено: работы за период, которые система не смогла оценить сама, и сколько из них проверил ментор.",
   "Avg review time: hours from hand-in to review, for reviewed work.": "Среднее время проверки: часы от сдачи до проверки.",
   "Released mock band: average overall band of released mocks of the mentor's groups, and the period before. For context only — results depend on more than the mentor.": "Опубликованный балл мока: средний общий балл опубликованных моков групп ментора и за прошлый период. Только для контекста — результат зависит не только от ментора.",
+  "Shown to parents in the Telegram bot": "Показывается родителям в Telegram-боте",
+  "Uzbekistan, UTC+5": "Узбекистан, UTC+5",
+  "Enter a phone number such as +998 71 200 00 00.": "Введите номер телефона, например +998 71 200 00 00.",
+  "Choose Asia/Tashkent or Asia/Samarkand.": "Выберите Asia/Tashkent или Asia/Samarkand.",
+  "Keep the address under 300 characters.": "Адрес не длиннее 300 символов.",
 };
