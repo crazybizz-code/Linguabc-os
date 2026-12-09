@@ -1716,4 +1716,13 @@ export const uz: Record<string, string> = {
   "Multiple-choice answers were marked automatically. Listen to the recordings and set the final score.": "Test javoblari avtomatik tekshirildi. Yozuvlarni tinglang va yakuniy baho qo'ying.",
   "Waiting for review": "Tekshiruv kutilmoqda",
   "Your teacher will mark the written or spoken part and set the score.": "O'qituvchingiz yozma yoki og'zaki qismni tekshirib, baho qo'yadi.",
+  "May leave ({n})": "Ketishi mumkin ({n})",
+  "Signals from the last four weeks. A call from the teacher or the office this week helps most.": "So'nggi to'rt haftadagi belgilar. Shu hafta o'qituvchi yoki ofisdan qo'ng'iroq eng ko'p yordam beradi.",
+  "missed the last {n} lessons": "oxirgi {n} ta darsni qoldirdi",
+  "came to {a} of {b} lessons": "{b} ta darsdan {a} tasiga keldi",
+  "missed {a} of {b} homework": "{b} ta uy vazifasidan {a} tasini topshirmadi",
+  "owes {sum}, {n} days late": "{sum} qarzi bor, {n} kun kechikkan",
+  "mock fell from {a} to {b}": "mock natijasi {a} dan {b} ga tushdi",
+  "Students who may leave": "Ketishi mumkin bo'lgan o'quvchilar",
+  "{n} student(s) missed lessons, homework or payments in the last four weeks.": "{n} nafar o'quvchi so'nggi to'rt haftada dars, uy vazifasi yoki to'lovni o'tkazib yubordi.",
 };

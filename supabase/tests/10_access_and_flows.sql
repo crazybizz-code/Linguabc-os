@@ -3006,4 +3006,73 @@ select tests.assert((select coalesce(sum(amount), 0) = 0 from coin_ledger where 
 select review_submission((select id from submissions where homework_id = :'sph' and student_id = :'st1'), 70, 'Good fluency');
 :as_student
 select tests.assert((select (r->>'score')::numeric = 70 from (select my_homework_result(:'sph') r) x), 'teacher''s score shown after review');
+\echo '63. students who may leave'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Risk group') returning id as rg \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor2', 'Other risk group') returning id as rg2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Risky Absent') returning id as rk1 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Risky Debtor') returning id as rk2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Steady Student') returning id as rk3 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Elsewhere Absent') returning id as rk4 \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'rk1', :'rg', 1), (:'center_a', :'rk2', :'rg', 1), (:'center_a', :'rk3', :'rg', 1), (:'center_a', :'rk4', :'rg2', 1);
+select id as rk2e from enrollments where student_id = :'rk2' \gset
+-- six lessons: rk1 misses the last three, rk2 the last two, rk3 is there; rk4 misses three in another group
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'rg', now() - make_interval(days => d), now() - make_interval(days => d) + interval '1 hour', 'held' from unnest(array[20, 16, 12, 9, 5, 2]) d;
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'rg2', now() - make_interval(days => d), now() - make_interval(days => d) + interval '1 hour', 'held' from unnest(array[9, 5, 2]) d;
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a'::uuid, l.id, x.student, case
+  when x.student = :'rk1'::uuid and l.starts_at > now() - interval '10 days' then 'absent'
+  when x.student = :'rk2'::uuid and l.starts_at > now() - interval '6 days' then 'absent'
+  when x.student = :'rk4'::uuid then 'absent'
+  else 'present' end::attendance_status
+from lessons l cross join (values (:'rk1'::uuid), (:'rk2'::uuid), (:'rk3'::uuid)) x(student) where l.group_id = :'rg'
+union all
+select :'center_a'::uuid, l.id, :'rk4'::uuid, 'absent'::attendance_status from lessons l where l.group_id = :'rg2';
+-- an excused absence does not break or extend a run
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'rg', now() - interval '1 day', now() - interval '23 hours', 'held') returning id as rl_ex \gset
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'rl_ex', :'rk1', 'excused'), (:'center_a', :'rl_ex', :'rk3', 'present');
+-- rk2 has owed 300,000 since 20 days ago
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date)
+values (:'center_a', :'rk2', :'rk2e', date_trunc('month', now() - interval '40 days')::date, 300000, current_date - 20);
+:as_admin
+select tests.assert((select signals @> '{absences}' and absent_run = 3 from students_at_risk(:'center_a') where student_id = :'rk1'), 'three missed in a row: listed');
+select tests.assert((select signals @> '{absences,payment}' and overdue_balance = 300000 from students_at_risk(:'center_a') where student_id = :'rk2'), 'two missed and a debt: listed');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk3'), 'steady student not listed');
+:as_mentor
+select tests.assert(exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk1'), 'teacher sees their student');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk2'), 'teacher does not see debts, so one signal is not enough');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk4'), 'teacher sees only their groups');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where 'payment' = any(signals)), 'no payment signal for teachers');
+:as_student
+select tests.expect_fail(format($$select * from students_at_risk(%L)$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from students_at_risk(%L)$$, :'center_a'), 'forbidden');
+-- homework and a falling mock: Steady Student stops handing in work and drops a band
+:as_superuser
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+select :'center_a', :'ca2', :'rg', :'m_mentor', now() - make_interval(days => d) from unnest(array[8, 3]) d;
+:as_admin
+select create_mock_session(:'center_a', 'Risk mock 1', :'rg', now() - interval '20 days') as rms1 \gset
+select create_mock_session(:'center_a', 'Risk mock 2', :'rg', now() - interval '3 days') as rms2 \gset
+select save_mock_results(:'rms1', jsonb_build_array(jsonb_build_object('student_id', :'rk3', 'reading', 7, 'listening', 7, 'writing', 6.5, 'speaking', 6.5)));
+select save_mock_results(:'rms2', jsonb_build_array(jsonb_build_object('student_id', :'rk3', 'reading', 6, 'listening', 6, 'writing', 5.5, 'speaking', 6)));
+:as_superuser
+update mock_results set released_at = now() - interval '19 days' where mock_session_id = :'rms1';
+update mock_results set released_at = now() - interval '2 days' where mock_session_id = :'rms2';
+:as_mentor
+select tests.assert((select signals @> '{homework,mock}' and hw_missed = 2 and mock_from = 7 and mock_to = 6
+                     from students_at_risk(:'center_a') where student_id = :'rk3'), 'missed homework and a lower mock: listed');
+-- Monday notice, once a week
+:as_superuser
+select app.send_risk_digest(:'center_a', current_date) as rd \gset
+select tests.assert(:rd >= 2, 'owner and teacher told');
+select tests.assert((select (data->>'count')::int >= 1 from notifications where recipient_id = :'m_mentor' and data->>'kind' = 'at_risk'), 'teacher gets a count');
+select app.send_risk_digest(:'center_a', current_date) as rd2 \gset
+select tests.assert(:rd2 = 0, 'not twice in a week');
+select tests.assert(not exists (select 1 from notifications where data->>'kind' = 'at_risk'
+                     and recipient_id in (select id from memberships where center_id = :'center_a' and role = 'student')), 'students are never told');
+:as_admin
+select tests.expect_fail($$select app.run_risk_digest()$$, 'permission denied');
 \echo 'ALL TESTS PASSED'

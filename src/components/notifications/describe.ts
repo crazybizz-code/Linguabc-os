@@ -72,6 +72,9 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
       return { title: t("Lessons not created"), body: t("{group}: {count} lesson(s) were not created because the room or mentor was already booked ({days}). Add them on the timetable.", {
         group: s("group"), count: s("count"), days }), href: audience === "staff" && d.group_id ? `/groups/${s("group_id")}` : null };
     }
+    case "at_risk":
+      return { title: t("Students who may leave"), body: t("{n} student(s) missed lessons, homework or payments in the last four weeks.", { n: s("count") }),
+        href: audience === "staff" ? "/progress#at-risk" : null };
     case "lead_followups":
       return { title: t("Leads to call back"), body: t("{today} call-back(s) due today, {overdue} overdue.", { today: s("due_today"), overdue: s("overdue") }),
         href: audience === "staff" ? "/leads?view=list" : null };

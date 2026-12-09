@@ -1716,4 +1716,13 @@ export const ru: Record<string, string> = {
   "Multiple-choice answers were marked automatically. Listen to the recordings and set the final score.": "Ответы с выбором проверены автоматически. Прослушайте записи и поставьте итоговую оценку.",
   "Waiting for review": "Ждёт проверки",
   "Your teacher will mark the written or spoken part and set the score.": "Учитель проверит письменную или устную часть и поставит оценку.",
+  "May leave ({n})": "Могут уйти ({n})",
+  "Signals from the last four weeks. A call from the teacher or the office this week helps most.": "Сигналы за последние четыре недели. Больше всего помогает звонок учителя или офиса на этой неделе.",
+  "missed the last {n} lessons": "пропустил(а) последние {n} урока",
+  "came to {a} of {b} lessons": "был(а) на {a} из {b} уроков",
+  "missed {a} of {b} homework": "не сдал(а) {a} из {b} домашних заданий",
+  "owes {sum}, {n} days late": "долг {sum}, просрочка {n} дн.",
+  "mock fell from {a} to {b}": "мок упал с {a} до {b}",
+  "Students who may leave": "Ученики, которые могут уйти",
+  "{n} student(s) missed lessons, homework or payments in the last four weeks.": "{n} учеников пропускали уроки, домашние задания или оплаты за последние четыре недели.",
 };

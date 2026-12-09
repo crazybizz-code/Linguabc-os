@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, TrendingUp } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
-import { Badge, Card, cn, EmptyState, PageHeader, type Tone } from "@/components/ui/primitives";
+import { Badge, Card, cn, EmptyState, formatUZS, PageHeader, type Tone } from "@/components/ui/primitives";
 import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Progress" };
@@ -26,6 +26,8 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
     allRows((from, to) => supabase.from("submissions").select("student_id, score").eq("center_id", center).in("status", ["submitted", "reviewed"]).not("score", "is", null).order("id").range(from, to)),
     supabase.from("groups").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
   ]);
+  // students who may leave: recent signals, worked out in the database (0062)
+  const { data: riskAll } = await supabase.rpc("students_at_risk", { p_center: center });
   const group = typeof rawGroup === "string" && (groups.data ?? []).some((g) => g.id === rawGroup) ? rawGroup : "";
   const groupOf = new Map<string, { id: string; name: string }>();
   (enrollments.data ?? []).forEach((e) => groupOf.set(e.student_id, { id: e.group_id, name: e.groups?.name ?? "" }));
@@ -49,6 +51,15 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
       };
     })
     .sort((a, b) => ["red", "amber", "neutral", "green"].indexOf(a.flag[1]) - ["red", "amber", "neutral", "green"].indexOf(b.flag[1]) || a.name.localeCompare(b.name));
+  const risk = (riskAll ?? []).filter((r) => !group || r.group_id === group);
+  const reasons = (r: NonNullable<typeof riskAll>[number]) => r.signals.map((sig) => {
+    if (sig === "absences") return t("missed the last {n} lessons", { n: r.absent_run });
+    if (sig === "attendance") return t("came to {a} of {b} lessons", { a: r.attended, b: r.marked });
+    if (sig === "homework") return t("missed {a} of {b} homework", { a: r.hw_missed, b: r.hw_due });
+    if (sig === "payment") return t("owes {sum}, {n} days late", { sum: formatUZS(r.overdue_balance ?? 0), n: r.overdue_days ?? 0 });
+    if (sig === "mock") return t("mock fell from {a} to {b}", { a: Number(r.mock_from), b: Number(r.mock_to) });
+    return sig;
+  });
   const counts = { risk: rows.filter((r) => r.flag[1] === "red").length, attention: rows.filter((r) => r.flag[1] === "amber").length };
 
   return (
@@ -62,6 +73,29 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
         ))}
         <span className="ml-auto text-muted-foreground">{t("{a} at risk · {b} need attention", { a: counts.risk, b: counts.attention })}</span>
       </div>
+      {risk.length > 0 && (
+        <div id="at-risk" className="scroll-mt-20">
+        <Card className="overflow-hidden">
+          <div className="border-b border-border/60 bg-[#FBEEDC]/60 px-5 py-3">
+            <p className="text-[14px] font-semibold">{t("May leave ({n})", { n: risk.length })}</p>
+            <p className="text-[12px] text-muted-foreground">{t("Signals from the last four weeks. A call from the teacher or the office this week helps most.")}</p>
+          </div>
+          <ul className="divide-y divide-border/60">
+            {risk.map((r) => (
+              <li key={r.student_id}>
+                <Link href={`/students/${r.student_id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-[#F7F0EA]/60">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] font-medium">{r.full_name}<span className="ml-2 text-[12px] font-normal text-muted-foreground">{r.group_name}</span></span>
+                    <span className="block text-[12.5px] text-[#9A5B1E]">{reasons(r).join(" · ")}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        </div>
+      )}
       <Card className="overflow-hidden">
         {rows.length === 0 ? (
           <EmptyState icon={TrendingUp} title={t("No students yet")} description={t("Progress appears once students are enrolled and lessons are marked.")} />
