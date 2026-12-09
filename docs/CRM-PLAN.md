@@ -124,8 +124,8 @@ Needs our LLC and a lawyer first (see Business tasks).
 1. **Each centre connects its own Click and Payme account.** We never hold centres' money: that needs a Central Bank licence. Keys stored encrypted, server-side only.
 2. **Pay link** in the Telegram bot and in reminders; the provider's webhook writes the payment through `record_payment`.
 3. **Fiscal receipts.** Each payment carries the centre's ИКПУ code and VAT setting; we keep the provider's receipt link. A centre without fiscal setup cannot switch online payments on.
-4. **SMS fallback** through Eskiz for parents without Telegram.
-5. **Debt ladder.** Telegram, then SMS, each with the pay link, on a schedule the owner sets.
+4. ~~SMS fallback through Eskiz.~~ Dropped 9 Dec 2026 (Firdavs): parents are reached through the Telegram bot only.
+5. **Debt ladder.** Telegram reminders with the pay link, on a schedule the owner sets.
 
 Payme has a sandbox (test.paycom.uz); start there. Click and Uzum list none.
 
