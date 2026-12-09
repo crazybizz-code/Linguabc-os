@@ -3081,4 +3081,53 @@ select tests.assert(jsonb_array_length(tg_child_payments(111, :'st1')->'open') >
 select tests.assert((select bool_and(i ? 'kind' and i ? 'seq' and i ? 'of_n' and i ? 'lessons')
                      from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i) is not false, 'open invoices carry kind, seq, of_n, lessons');
 select tests.assert((select i->>'kind' = 'monthly' from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i limit 1) is not false, 'monthly invoices say monthly');
+\echo '65. a student leaves; retention'
+:as_superuser
+select app.center_today_of(:'center_a') as lv_today, date_trunc('month', app.center_today_of(:'center_a'))::date as lv_month \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Leaving group') returning id as lg \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Second group') returning id as lg2 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Leaver One', 'active') returning id as lv1 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Two Groups', 'active') returning id as lv2 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Stayer', 'active') returning id as lv3 \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee, start_date) values
+  (:'center_a', :'lv1', :'lg', 400000, :'lv_month'::date - 60), (:'center_a', :'lv2', :'lg', 400000, :'lv_month'::date - 60),
+  (:'center_a', :'lv2', :'lg2', 400000, :'lv_month'::date - 60), (:'center_a', :'lv3', :'lg', 400000, :'lv_month'::date - 60);
+select id as lve1 from enrollments where student_id = :'lv1' \gset
+select id as lve2 from enrollments where student_id = :'lv2' and group_id = :'lg' \gset
+-- this month, next month (unpaid) and the month after (part paid)
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values
+  (:'center_a', :'lv1', :'lve1', :'lv_month', 400000, :'lv_month'::date + 5),
+  (:'center_a', :'lv1', :'lve1', (:'lv_month'::date + interval '1 month')::date, 400000, (:'lv_month'::date + interval '1 month')::date + 5);
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date)
+values (:'center_a', :'lv1', :'lve1', (:'lv_month'::date + interval '2 months')::date, 400000, (:'lv_month'::date + interval '2 months')::date + 5) returning id as lvi3 \gset
+insert into payments (center_id, student_id, invoice_id, kind, amount, method, receipt_no) values (:'center_a', :'lv1', :'lvi3', 'payment', 100000, 'cash', 'LV-1');
+:as_mentor
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'price')$$, :'lve1', :'lv_today'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'bored')$$, :'lve1', :'lv_today'), 'choose why');
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'other')$$, :'lve1', :'lv_today'), 'say why');
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'price')$$, :'lve1', :'lv_month'::date - 100), 'before the student joined');
+select end_enrollment(:'lve1', :'lv_today', 'price', 'Found a cheaper course') as lvr \gset
+select tests.assert((:'lvr'::jsonb->>'voided')::int = 1 and jsonb_array_length(:'lvr'::jsonb->'kept') = 1 and (:'lvr'::jsonb->>'student_left')::boolean,
+                    'next month voided, paid month kept, student left');
+select tests.assert((select status = 'open' from invoices where enrollment_id = :'lve1' and period = :'lv_month'), 'this month still owed');
+select tests.assert((select status = 'dropped' and end_date = :'lv_today'::date and left_reason = 'price' and ended_by is not null
+                     from enrollments where id = :'lve1'), 'enrolment ended with reason');
+select tests.assert((select status = 'left' from students where id = :'lv1'), 'student marked left');
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'price')$$, :'lve1', :'lv_today'), 'already ended');
+-- still in another group: stays active
+select end_enrollment(:'lve2', :'lv_today', 'schedule') as lvr2 \gset
+select tests.assert(not (:'lvr2'::jsonb->>'student_left')::boolean and (select status = 'active' from students where id = :'lv2'), 'other group: still active');
+-- enrolling again makes them active
+select enroll_student(:'lv1', :'lg2', null, 0, 5::smallint, :'lv_today') as lv_back \gset
+select tests.assert((select status = 'active' from students where id = :'lv1'), 'back again: active');
+-- retention for this month: 3 at the start in Leaving group, 2 left
+select retention_report(:'center_a', :'lv_month', (:'lv_month'::date + interval '1 month' - interval '1 day')::date) as rr \gset
+select tests.assert((select (g->>'at_start')::int = 3 and (g->>'left_of_start')::int = 2 and (g->>'left')::int = 2
+                     from jsonb_array_elements(:'rr'::jsonb->'groups') g where g->>'group' = 'Leaving group'), 'group retention');
+select tests.assert((:'rr'::jsonb->'reasons'->>'price')::int >= 1 and (:'rr'::jsonb->'reasons'->>'schedule')::int >= 1, 'reasons counted');
+:as_mentor
+select tests.expect_fail(format($$select retention_report(%L, current_date - 30, current_date)$$, :'center_a'), 'forbidden');
+:as_acad
+select tests.assert(retention_report(:'center_a', current_date - 30, current_date) ? 'groups', 'academic manager reads it');
 \echo 'ALL TESTS PASSED'

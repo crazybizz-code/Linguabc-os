@@ -16,6 +16,7 @@ import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
 import { ChangeFee } from "./change-fee";
 import { BillingPlan } from "./billing-plan";
+import { EndEnrollment } from "./end-enrollment";
 import { invoiceLabel } from "@/lib/billing";
 import { todayISO } from "@/lib/dates";
 import { intlLocale } from "@/i18n";
@@ -256,6 +257,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                       presets={(presets.data ?? []).map((p) => ({ ...p, percent: Number(p.percent) }))} />}
                     <BillingPlan enrollmentId={e.id} group={e.groups?.name ?? ""} today={todayISO()}
                       plan={{ mode: e.billing_mode, monthlyFee: Number(e.monthly_fee), price: e.plan_price == null ? null : Number(e.plan_price), lessons: e.package_lessons, instalments: e.instalments }} />
+                    <EndEnrollment enrollmentId={e.id} group={e.groups?.name ?? ""} today={todayISO()} />
                   </div>
                 </div>
               ))}

@@ -922,3 +922,36 @@ export async function setWeeklyReport(on: boolean): Promise<{ error?: string }> 
   revalidatePath("/settings");
   return {};
 }
+
+const LEAVE_REASONS = ["price", "schedule", "results", "teacher", "moved", "other_centre", "finished", "break", "other"] as const;
+export type LeaveState = {
+  error?: string; ok?: boolean; voided?: number; studentLeft?: boolean;
+  kept?: { invoice_id: string; period: string; kind: string; seq: number | null; amount: number; paid: number }[];
+} | undefined;
+
+/** Owner or admin: the student leaves a group (end_enrollment, 0064). */
+export async function endEnrollment(_: LeaveState, form: FormData): Promise<LeaveState> {
+  const { supabase } = await getStaffContext();
+  const enrollmentId = str(form.get("enrollment_id"));
+  if (!/^[0-9a-f-]{36}$/i.test(enrollmentId)) return { error: "Choose the group." };
+  const lastDay = str(form.get("last_day"));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) return { error: "Choose the last day." };
+  const reason = str(form.get("reason")) as (typeof LEAVE_REASONS)[number];
+  if (!LEAVE_REASONS.includes(reason)) return { error: "Choose why the student is leaving." };
+  const note = str(form.get("note"));
+  if (reason === "other" && note.length < 3) return { error: "Say why in the note." };
+  if (note.length > 500) return { error: "Keep the note under 500 characters." };
+  const { data, error } = await supabase.rpc("end_enrollment", { p_enrollment: enrollmentId, p_last_day: lastDay, p_reason: reason, p_note: note || undefined });
+  if (error) {
+    if (/already ended/i.test(error.message)) return { error: "This enrolment has already ended." };
+    if (/before the student joined/i.test(error.message)) return { error: "The last day is before the student joined." };
+    if (/three months ago/i.test(error.message)) return { error: "The last day can be at most three months ago." };
+    if (/two months ahead/i.test(error.message)) return { error: "The last day can be at most two months ahead." };
+    return { error: friendly(error.message) };
+  }
+  // No revalidatePath here: in a server action it also re-renders the current
+  // page, and the dialog would vanish with its enrolment before showing the
+  // result. Closing the dialog refreshes the page; other pages load fresh.
+  const r = (data ?? {}) as { voided?: number; kept?: NonNullable<LeaveState>["kept"]; student_left?: boolean };
+  return { ok: true, voided: r.voided ?? 0, kept: r.kept ?? [], studentLeft: !!r.student_left };
+}

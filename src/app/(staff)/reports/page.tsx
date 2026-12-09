@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/current";
 import { Card, PageHeader, cn, formatUZS } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
+import { LEAVE_REASON_LABEL } from "@/lib/leaving";
 
 export const metadata = { title: "Reports" };
 
@@ -16,6 +17,9 @@ type Report = {
   academic: { homework_set: number; submitted: number; average_score: number | null; mocks: number; average_band: number | null };
   months: { month: string; collected: number; invoiced: number }[];
 };
+
+type RetRow = { group?: string; mentor?: string | null; at_start: number; left_of_start: number; joined: number; left: number };
+type Retention = { groups: RetRow[]; teachers: RetRow[]; reasons: Record<string, number>; at_start: number; left_of_start: number; joined: number; left: number };
 
 const PERIODS = { month: "This month", last: "Last month", quarter: "Last 3 months", year: "Last 12 months" } as const;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -36,12 +40,18 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
   const { period: raw } = await searchParams;
   const period = (typeof raw === "string" && raw in PERIODS ? raw : "month") as keyof typeof PERIODS;
   const [from, to] = range(period);
-  const { data, error } = await supabase.rpc("center_report", { p_center: workspace.centerId, p_from: from, p_to: to });
+  const [{ data, error }, { data: ret }] = await Promise.all([
+    supabase.rpc("center_report", { p_center: workspace.centerId, p_from: from, p_to: to }),
+    supabase.rpc("retention_report", { p_center: workspace.centerId, p_from: from, p_to: to }),
+  ]);
   if (error || !data) return <p className="text-[13px] text-[#B4483D]">{t("The report could not be loaded. Try again.")}</p>;
   const r = data as unknown as Report;
   const max = Math.max(1, ...r.months.map((m) => Math.max(m.collected, m.invoiced)));
   const pct = (a: number, b: number) => (b > 0 ? Math.round((100 * a) / b) : null);
   const collectionRate = pct(r.invoices.invoiced - r.invoices.outstanding, r.invoices.invoiced);
+
+  const rt = ret as unknown as Retention | null;
+  const kept = (a: number, l: number) => (a > 0 ? `${Math.round((100 * (a - l)) / a)}%` : "—");
 
   const tiles: [string, string, string?, boolean?][] = [
     [t("Collected"), formatUZS(r.money.collected), t("{n} payments", { n: r.money.payments })],
@@ -115,7 +125,54 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <div className="mt-1 flex justify-between"><span className="text-muted-foreground">{t("Lessons cancelled")}</span><span>{r.lessons.cancelled}</span></div>
           </div>
         </Card>
-      </div>
+            </div>
+      {rt && (
+        <Card className="p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-[15px] font-semibold">{t("Retention")}</h2>
+            <p className="text-[12.5px] text-muted-foreground">
+              {t("Kept {pct} of the {n} students enrolled on the first day · {j} joined · {l} left", { pct: kept(rt.at_start, rt.left_of_start), n: rt.at_start, j: rt.joined, l: rt.left })}
+            </p>
+          </div>
+          {rt.groups.length === 0 ? <p className="mt-2 text-[12.5px] text-muted-foreground">{t("No enrolments in this period.")}</p> : (
+            <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
+              <div className="space-y-5 overflow-x-auto">
+                {([["groups", t("Group")], ["teachers", t("Teacher")]] as const).map(([k, head]) => (
+                  <table key={k} className="w-full min-w-[480px] text-left text-[12.5px]">
+                    <thead className="text-[11px] uppercase tracking-[0.06em] text-[#5F6B66]">
+                      <tr>{[head, t("On the first day"), t("Left"), t("Kept"), t("Joined")].map((h) => <th key={h} className="py-1.5 pr-3 font-medium">{h}</th>)}</tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {rt[k].map((g, i) => (
+                        <tr key={i}>
+                          <td className="py-2 pr-3">{k === "groups" ? <>{g.group}<span className="ml-1.5 text-muted-foreground">{g.mentor ?? ""}</span></> : g.mentor}</td>
+                          <td className="py-2 pr-3 tabular-nums">{g.at_start}</td>
+                          <td className={cn("py-2 pr-3 tabular-nums", g.left > 0 && "text-[#B4483D]")}>{g.left}</td>
+                          <td className="py-2 pr-3 font-medium tabular-nums">{kept(g.at_start, g.left_of_start)}</td>
+                          <td className="py-2 pr-3 tabular-nums">{g.joined}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ))}
+              </div>
+              <div>
+                <h3 className="text-[13px] font-semibold">{t("Why students left")}</h3>
+                {Object.keys(rt.reasons).length === 0 ? <p className="mt-2 text-[12.5px] text-muted-foreground">{t("Nobody left in this period.")}</p> : (
+                  <ul className="mt-3 space-y-2.5">
+                    {Object.entries(rt.reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+                      <li key={k}>
+                        <div className="flex justify-between text-[12.5px]"><span>{t(LEAVE_REASON_LABEL[k] ?? k)}</span><span className="font-medium">{v}</span></div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#F5ECE8]"><div className="h-full rounded-full bg-[#B4483D]" style={{ width: `${pct(v, rt.left) ?? 0}%` }} /></div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

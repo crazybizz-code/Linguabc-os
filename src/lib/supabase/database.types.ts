@@ -580,6 +580,10 @@ export type Database = {
       }
       enrollments: {
         Row: {
+          left_reason: string | null
+          left_note: string | null
+          ended_by: string | null
+          ended_at: string | null
           center_id: string
           created_at: string
           discount_percent: number
@@ -599,6 +603,10 @@ export type Database = {
           student_id: string
         }
         Insert: {
+          left_reason?: string | null
+          left_note?: string | null
+          ended_by?: string | null
+          ended_at?: string | null
           center_id: string
           created_at?: string
           discount_percent?: number
@@ -618,6 +626,10 @@ export type Database = {
           student_id: string
         }
         Update: {
+          left_reason?: string | null
+          left_note?: string | null
+          ended_by?: string | null
+          ended_at?: string | null
           center_id?: string
           created_at?: string
           discount_percent?: number
@@ -2337,6 +2349,8 @@ export type Database = {
       save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean; p_fee_percent?: number }; Returns: string }
       request_prize: { Args: { p_item: string }; Returns: string }
       decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }
+      end_enrollment: { Args: { p_enrollment: string; p_last_day: string; p_reason: string; p_note?: string }; Returns: Json }
+      retention_report: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
       students_at_risk: { Args: { p_center: string }; Returns: { student_id: string; full_name: string; group_id: string; group_name: string; signals: string[]; absent_run: number; attended: number; marked: number; hw_missed: number; hw_due: number; overdue_balance: number | null; overdue_days: number | null; mock_from: number | null; mock_to: number | null; mock_exam: string | null }[] }
       group_coin_ranking: { Args: { p_group: string; p_month?: string }; Returns: { student_id: string | null; name: string; earned: number; rank: number; is_me: boolean }[] }
       set_package_rules: { Args: { p_center: string; p_counting: "held" | "held_except_excused" | "attended"; p_notice: number }; Returns: undefined }
