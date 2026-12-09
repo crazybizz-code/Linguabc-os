@@ -5,13 +5,16 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { buttonPrimary } from "@/components/ui/primitives";
 import { AnswerInput } from "@/components/questions/answer-input";
+import { SpeakRecorder } from "@/components/questions/speak-recorder";
 import { blocksOf, isAnswered, type Answers, type Question, type QuestionGroup } from "@/lib/questions";
 import { saveHomework } from "../../../actions";
 
 export function Quiz({
-  homeworkId, questions, groups, initial,
+  homeworkId, centerId, studentId, questions, groups, initial,
 }: {
   homeworkId: string;
+  centerId: string;
+  studentId: string;
   questions: Question[];
   groups?: QuestionGroup[];
   initial: Answers;
@@ -27,6 +30,15 @@ export function Quiz({
     setMsg({});
     setConfirm(false);
     setAnswers((a) => ({ ...a, [id]: v }));
+  };
+  // a new recording is saved straight away, so it is not lost if the page closes
+  const recorded = (id: string, path: string) => {
+    const next = { ...answers, [id]: path };
+    set(id, path);
+    start(async () => {
+      const r = await saveHomework(homeworkId, next, false);
+      setMsg(r.error ? { error: r.error } : { ok: "Recording saved" });
+    });
   };
   const save = (submit: boolean) =>
     start(async () => {
@@ -58,7 +70,13 @@ export function Quiz({
                 <p className="whitespace-pre-line text-[14px] font-medium leading-snug">
                   {n}.{q.type === "gap" ? "" : ` ${q.prompt}`}
                 </p>
-                <AnswerInput q={q} groups={groups} value={answers[q.id]} onChange={(v) => set(q.id, v)} />
+                {q.type === "speak" ? (
+                  <SpeakRecorder centerId={centerId} homeworkId={homeworkId} studentId={studentId} questionId={q.id}
+                    maxSeconds={q.max_seconds} value={typeof answers[q.id] === "string" ? (answers[q.id] as string) : undefined}
+                    onRecorded={(path) => recorded(q.id, path)} disabled={pending} />
+                ) : (
+                  <AnswerInput q={q} groups={groups} value={answers[q.id]} onChange={(v) => set(q.id, v)} />
+                )}
                 {q.type === "open" && typeof answers[q.id] === "string" && (
                   <p className="mt-1 text-right text-[11px] text-muted-foreground">
                     {(answers[q.id] as string).trim().split(/\s+/).filter(Boolean).length} words

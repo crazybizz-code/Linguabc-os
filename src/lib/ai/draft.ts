@@ -25,6 +25,8 @@ export type DraftQuestion = {
   /** gap: answers a marker would accept. */
   accepted: string[];
   max_words: number;
+  /** speak: recording limit in seconds. */
+  max_seconds: number;
   group?: string;
   explanation: string;
 };
@@ -44,7 +46,7 @@ export type Draft = {
 export function emptyQuestion(id: string, type: QuestionType = "mc"): DraftQuestion {
   return {
     id, type, prompt: "", options: type === "mc" || type === "multi" ? ["", "", "", ""] : [],
-    answer: null, answers: [], choice: "", accepted: [""], max_words: 2, explanation: "",
+    answer: null, answers: [], choice: "", accepted: [""], max_words: 2, max_seconds: 120, explanation: "",
   };
 }
 

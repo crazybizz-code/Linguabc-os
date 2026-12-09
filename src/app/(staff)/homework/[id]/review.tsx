@@ -8,17 +8,23 @@ import { FormDialog } from "@/components/workspace/form-dialog";
 import { reviewSubmission } from "../../actions";
 import { answerText, correctText, type AnswerKey, type Answers, type Marks, type Question, type QuestionGroup } from "@/lib/questions";
 import { useT } from "@/i18n/client";
-import { draftFeedback, type FeedbackDraft } from "./ai-actions";
+import { draftFeedback, draftSpeakingFeedbackFor, type FeedbackDraft } from "./ai-actions";
 
-export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai }: {
+export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings }: {
   submissionId: string; student: string; questions: Question[]; groups?: QuestionGroup[];
   answers: Answers; keyed: AnswerKey; marks: Marks;
   score: number | null; feedback: string | null; reviewed: boolean; ai?: boolean;
+  /** "speak" answers: question id to a signed link. */
+  recordings?: Record<string, string>;
 }) {
   const t = useT();
+  const manual = (q: Question) => q.type === "open" || q.type === "speak";
   return (
     <FormDialog subtle trigger={reviewed ? t("Edit review") : t("Review")} title={student} submitLabel={t("Save review")} action={reviewSubmission}
-      description={questions.every((q) => q.type === "open") ? t("Read the written answers and set the score.") : questions.some((q) => q.type === "open") ? t("Multiple-choice answers were marked automatically. Read the written answers and set the final score.") : t("The score was calculated automatically. Adjust it if needed and leave a short note for the student.")}>
+      description={questions.every((q) => q.type === "speak") ? t("Listen to the recordings and set the score.")
+        : questions.every(manual) ? t("Read the written answers and set the score.")
+        : questions.some((q) => q.type === "speak") && !questions.some((q) => q.type === "open") ? t("Multiple-choice answers were marked automatically. Listen to the recordings and set the final score.")
+        : questions.some(manual) ? t("Multiple-choice answers were marked automatically. Read the written answers and set the final score.") : t("The score was calculated automatically. Adjust it if needed and leave a short note for the student.")}>
       <input type="hidden" name="submission_id" value={submissionId} />
       <ol className="max-h-[42vh] space-y-3 overflow-y-auto rounded-[12px] border border-border/70 bg-white/40 p-3">
         {questions.map((q, n) => {
@@ -34,16 +40,23 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
                   : <X className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", partly ? "text-[#9A5B1E]" : "text-[#B4483D]")} />}
                 <span className="whitespace-pre-line">{n + 1}. {q.prompt}</span>
               </p>
-              <p className={cn("ml-5 mt-0.5 whitespace-pre-line", ok === null ? "" : ok ? "text-[#3F6B4A]" : "text-[#B4483D]")}>
-                {mine ?? t("No answer")}
-              </p>
+              {q.type === "speak" ? (
+                recordings?.[q.id]
+                  ? <audio controls preload="none" src={recordings[q.id]} className="ml-5 mt-1 h-9 w-[calc(100%-1.25rem)]" />
+                  : <p className="ml-5 mt-0.5 text-muted-foreground">{t("No recording")}</p>
+              ) : (
+                <p className={cn("ml-5 mt-0.5 whitespace-pre-line", ok === null ? "" : ok ? "text-[#3F6B4A]" : "text-[#B4483D]")}>
+                  {mine ?? t("No answer")}
+                </p>
+              )}
               {ok === false && <p className="ml-5 text-muted-foreground">{t("Correct:")} {correctText(q, keyed[q.id], groups)}</p>}
-              {mark && mark.total > 1 && <p className="ml-5 text-[11px] text-muted-foreground">{mark.earned}/{mark.total}</p>}
+              {mark && mark.total > 1 && q.type !== "speak" && <p className="ml-5 text-[11px] text-muted-foreground">{mark.earned}/{mark.total}</p>}
             </li>
           );
         })}
       </ol>
       <ReviewFields submissionId={submissionId} ai={ai} written={questions.some((q) => q.type === "open" && typeof answers[q.id] === "string" && (answers[q.id] as string).trim() !== "")}
+        spoken={questions.some((q) => q.type === "speak" && !!recordings?.[q.id])}
         score={score} feedback={feedback} />
     </FormDialog>
   );
@@ -53,8 +66,8 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
  * Score, feedback and the AI draft. A separate component so its state starts
  * fresh each time the dialog opens (FormDialog remounts its children).
  */
-function ReviewFields({ submissionId, ai, written, score, feedback }: {
-  submissionId: string; ai?: boolean; written: boolean; score: number | null; feedback: string | null;
+function ReviewFields({ submissionId, ai, written, spoken, score, feedback }: {
+  submissionId: string; ai?: boolean; written: boolean; spoken: boolean; score: number | null; feedback: string | null;
 }) {
   const t = useT();
   const [scoreVal, setScore] = useState(score != null ? String(Math.round(score)) : "");
@@ -63,23 +76,30 @@ function ReviewFields({ submissionId, ai, written, score, feedback }: {
   const [aiError, setAiError] = useState<string>();
   const [pending, start] = useTransition();
   // The suggested score is shown, never filled in: the teacher decides.
-  const askAi = () => start(async () => {
+  const askAi = (kind: "writing" | "speaking") => start(async () => {
     setAiError(undefined);
-    const r = await draftFeedback(submissionId);
+    const r = kind === "speaking" ? await draftSpeakingFeedbackFor(submissionId) : await draftFeedback(submissionId);
     if (r.error || !r.draft) { setAiError(r.error ?? "Something went wrong. Try again."); return; }
     setDraft(r.draft);
     setText(r.draft.text);
   });
   return (
     <>
-        {ai && written && (
+        {ai && (written || spoken) && (
           <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-muted-foreground">{draft ? t("AI draft. Check it before saving: the student sees only what you save.") : t("Get a band estimate and a feedback draft for the written answers.")}</span>
-              <button type="button" onClick={askAi} disabled={pending}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#BFAFD9] bg-white px-3 text-[12px] font-medium disabled:opacity-50">
-                {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}{draft ? t("Ask again") : t("Draft feedback with AI")}
-              </button>
+              <span className="text-muted-foreground">{draft ? t("AI draft. Check it before saving: the student sees only what you save.")
+                : written ? t("Get a band estimate and a feedback draft for the written answers.")
+                : t("Get a band estimate, a transcript and a feedback draft for the recordings.")}</span>
+              <span className="flex gap-1.5">
+                {[...(written ? ["writing" as const] : []), ...(spoken ? ["speaking" as const] : [])].map((k) => (
+                  <button key={k} type="button" onClick={() => askAi(k)} disabled={pending}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#BFAFD9] bg-white px-3 text-[12px] font-medium disabled:opacity-50">
+                    {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    {k === "speaking" ? t("Speaking feedback with AI") : draft ? t("Ask again") : t("Draft feedback with AI")}
+                  </button>
+                ))}
+              </span>
             </div>
             {aiError && <p className="mt-2 text-[#B4483D]">{t(aiError)}</p>}
             {draft && (
@@ -92,6 +112,12 @@ function ReviewFields({ submissionId, ai, written, score, feedback }: {
                 <ul className="space-y-0.5">
                   {draft.criteria.map((c, i) => <li key={i}><span className="font-medium">{c.name} {c.band.toFixed(1)}</span> · {c.comment}</li>)}
                 </ul>
+                {draft.transcripts?.map((tr, i) => (
+                  <details key={i} className="rounded-[8px] bg-white/70 px-2 py-1">
+                    <summary className="cursor-pointer font-medium">{t("What the AI heard, recording {n}", { n: i + 1 })}</summary>
+                    <p className="mt-1 whitespace-pre-line text-muted-foreground">{tr || "—"}</p>
+                  </details>
+                ))}
               </div>
             )}
           </div>

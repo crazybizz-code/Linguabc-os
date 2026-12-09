@@ -15,8 +15,9 @@ const TYPE_LABEL: Record<QuestionType, string> = {
   matching: "Matching",
   headings: "Matching headings",
   open: "Open answer",
+  speak: "Spoken answer (recording)",
 };
-export const TYPE_ORDER: QuestionType[] = ["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open"];
+export const TYPE_ORDER: QuestionType[] = ["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open", "speak"];
 export const typeLabel = (t: QuestionType) => TYPE_LABEL[t];
 
 const area = `${inputClass} h-auto py-2 leading-relaxed`;
@@ -183,6 +184,17 @@ export function QuestionEditor({
             + {t("Add accepted answer")}
           </button>
           <p className="text-[11px] text-muted-foreground">{t("Add every wording you would accept. Capitals and spacing are ignored.")}</p>
+        </div>
+      )}
+
+      {q.type === "speak" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-[12px] text-muted-foreground" htmlFor={`secs-${q.id}`}>{t("Recording limit")}</label>
+          <select id={`secs-${q.id}`} value={q.max_seconds} onChange={(e) => onChange({ max_seconds: Number(e.target.value) })}
+            className="h-8 rounded-[8px] border border-border/80 bg-[#FCF8F4] px-2 text-[12px]">
+            {[30, 60, 120, 180, 240, 300].map((v) => <option key={v} value={v}>{v < 60 ? t("{n} seconds", { n: v }) : t("{n} min", { n: v / 60 })}</option>)}
+          </select>
+          <p className="w-full text-[11px] text-muted-foreground">{t("Students record their answer in the browser. You score it when you review the work.")}</p>
         </div>
       )}
 

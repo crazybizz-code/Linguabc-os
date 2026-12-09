@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { recordingLinks } from "@/lib/speaking";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
@@ -27,6 +28,9 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   const body = parseContent(h.assignments?.content);
   const aiOn = aiConfigured();
   const questions = body.questions ?? [];
+  // signed links for spoken answers, per submission (storage RLS: staff and the group's teacher)
+  const recordings = new Map(await Promise.all((subs ?? []).filter((r) => r.status === "submitted" || r.status === "reviewed")
+    .map(async (r) => [r.id, await recordingLinks(supabase, questions, (r.answers ?? {}) as Answers)] as const)));
   // PostgREST may embed the one-to-one key as an object or a one-element array.
   const keyEmbed = (keyRow?.assignments as { assignment_keys?: { answers: unknown } | { answers: unknown }[] | null } | null)?.assignment_keys;
   const keyed = ((Array.isArray(keyEmbed) ? keyEmbed[0]?.answers : keyEmbed?.answers) ?? {}) as AnswerKey;
@@ -70,7 +74,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                   {(r.status === "submitted" || r.status === "reviewed") && (
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={questions} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
-                      score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} />
+                      score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)} />
                   )}
                 </li>
               ))}

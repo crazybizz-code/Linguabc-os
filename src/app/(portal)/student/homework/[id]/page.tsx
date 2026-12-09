@@ -1,4 +1,5 @@
 import { readableScript } from "@/lib/ai/script";
+import { recordingLinks } from "@/lib/speaking";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Layers } from "lucide-react";
@@ -19,7 +20,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const { id } = await params;
   const ctx = await getPortalContext("student");
   const { supabase, t } = ctx;
-  const { data: h } = await supabase.from("homework").select("id, due_at, note, assignments(title, content, library_item_id)").eq("id", id).maybeSingle();
+  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, assignments(title, content, library_item_id)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const me = ctx.children[0];
   const [{ data: item }, { data: sub }, { data: result }] = await Promise.all([
@@ -33,6 +34,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const questions = body.questions ?? [];
   const res = result as { status: string; score: number | null; feedback: string | null; answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string } | null;
   const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
+  const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
   const vocab = (Array.isArray(item?.vocabulary) ? item.vocabulary : []) as VocabWord[];
   const due = new Date(h.due_at);
   const late = due.getTime() < Date.parse(new Date().toISOString());
@@ -71,11 +73,11 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
           )}
           <PortalCard title={t("Answers")}>
             <QuestionList questions={questions} groups={body.groups} answers={res.answers}
-              answerKey={res.key ?? {}} marks={res.marks} t={t} showMine />
+              answerKey={res.key ?? {}} marks={res.marks} t={t} showMine recordings={recordings} />
           </PortalCard>
         </>
       ) : (
-        <Quiz homeworkId={h.id} questions={questions} groups={body.groups} initial={(sub?.answers ?? {}) as Answers} />
+        me ? <Quiz homeworkId={h.id} centerId={h.center_id} studentId={me.id} questions={questions} groups={body.groups} initial={(sub?.answers ?? {}) as Answers} /> : null
       )}
     </>
   );

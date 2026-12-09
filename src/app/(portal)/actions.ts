@@ -21,7 +21,8 @@ export async function saveHomework(homeworkId: string, answers: Answers, submit:
   );
   const { supabase } = await getPortalContext("student");
   const { error } = await supabase.rpc("save_submission", { p_homework: homeworkId, p_answers: clean, p_submit: submit });
-  if (error) return { error: /already submitted/i.test(error.message) ? "This homework was already submitted." : /too long/i.test(error.message) ? "Your answers are too long." : "Could not save. Please try again." };
+  if (error) return { error: /already submitted/i.test(error.message) ? "This homework was already submitted." : /too long/i.test(error.message) ? "Your answers are too long."
+    : /recording is missing/i.test(error.message) ? "A recording is missing. Record your answer again." : "Could not save. Please try again." };
   revalidatePath("/student", "layout");
   return { ok: true };
 }

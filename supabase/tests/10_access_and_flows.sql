@@ -2958,4 +2958,41 @@ select tests.assert((select c.amount from coin_redemptions r join invoice_credit
 :as_superuser
 select tests.assert(app.import_key('Gʻulomov') = app.import_key('G''ulomov') and app.import_key('Chilonzor-1') = app.import_key('chilonzor 1')
                     and app.import_key(' Group A. ') = app.import_key('group a'), 'apostrophes, dashes, dots and case ignored');
+\echo '61. speaking homework'
+:as_admin
+select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad speak', 'speaking', 'B1', 'upload', null, '[{"id":"s1","type":"speak","prompt":"Talk","max_seconds":900}]', '{}')$$, :'center_a'), 'between 15 and 300');
+select create_custom_assignment(:'center_a', 'Describe your town', 'speaking', 'B1', 'upload', null,
+  '[{"id":"s1","type":"speak","prompt":"Describe your town","max_seconds":120},{"id":"q2","type":"mc","prompt":"Pick","options":["a","b"]}]', '{"q2":{"answer":0}}') as spa \gset
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Speaking group') returning id as spg \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'spg', 1), (:'center_a', :'st2', :'spg', 1);
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'spa', :'spg', :'m_mentor', now() + interval '2 days') returning id as sph \gset
+select format('%s/%s/%s/s1-abc123def.webm', :'center_a', :'sph', :'st1') as rec1,
+       format('%s/%s/%s/s1-abc123def.webm', :'center_a', :'sph', :'st2') as rec_other,
+       format('%s/%s/%s/q2-abc123def.webm', :'center_a', :'sph', :'st1') as rec_mcq \gset
+-- the student records into their own homework only
+:as_student
+insert into storage.objects (bucket_id, name) values ('speaking-answers', :'rec1');
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$, :'rec_other'), 'row-level security');
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$, :'rec_mcq'), 'row-level security');
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$, :'center_a' || '/x/y/s1-abc123def.webm'), 'row-level security');
+-- the answer must be that recording
+select tests.expect_fail(format($$select save_submission(%L, '{"s1":"%s"}', false)$$, :'sph', :'rec_other'), 'recording is missing');
+select tests.expect_fail(format($$select save_submission(%L, '{"s1":{"x":1}}', false)$$, :'sph'), 'recording is missing');
+select save_submission(:'sph', format('{"s1":"%s","q2":0}', :'rec1')::jsonb, true);
+select tests.assert((select score = 100 from submissions where homework_id = :'sph' and student_id = :'st1'), 'speaking carries no automatic marks');
+-- after submitting, no new takes
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$,
+  format('%s/%s/%s/s1-zzz999yyy.webm', :'center_a', :'sph', :'st1')), 'row-level security');
+-- who can play it
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 1);
+:as_parent
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 1);
+:as_mentor
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 1);
+:as_student2
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 0);
+:as_ownerB
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 0);
 \echo 'ALL TESTS PASSED'
