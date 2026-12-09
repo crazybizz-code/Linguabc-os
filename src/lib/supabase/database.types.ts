@@ -2386,6 +2386,7 @@ export type Database = {
       update_group_schedule: { Args: { p_group: string; p_weekdays: number[]; p_start_time: string; p_end_time: string; p_from: string }; Returns: number }
       cancel_lesson: { Args: { p_lesson: string; p_reason: string }; Returns: undefined }
       move_lesson: { Args: { p_lesson: string; p_starts_at: string; p_ends_at: string }; Returns: undefined }
+      mentor_kpis: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {
         Args: { p_assignment: string; p_due_at: string; p_group: string }
