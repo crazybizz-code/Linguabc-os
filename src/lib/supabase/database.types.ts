@@ -2361,7 +2361,7 @@ export type Database = {
       save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean; p_fee_percent?: number }; Returns: string }
       request_prize: { Args: { p_item: string }; Returns: string }
       decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }
-      end_enrollment: { Args: { p_enrollment: string; p_last_day: string; p_reason: string; p_note?: string }; Returns: Json }
+      end_enrollment: { Args: { p_enrollment: string; p_last_day: string; p_reason?: string; p_note?: string; p_status?: string }; Returns: Json }
       payme_rpc: { Args: { p_center: string; p_method: string; p_params: Json }; Returns: Json }
       payme_route_config: { Args: { p_center: string }; Returns: { key_cipher: string; test_mode: boolean }[] }
       payme_change_key: { Args: { p_center: string; p_key_cipher: string }; Returns: undefined }
@@ -2379,6 +2379,13 @@ export type Database = {
       issue_telegram_link: { Args: { p_guardian: string }; Returns: { token: string; expires_at: string; membership_id: string }[] }
       attach_guardian_to_parent: { Args: { p_guardian: string; p_parent: string }; Returns: undefined }
       revoke_telegram_link: { Args: { p_membership: string }; Returns: number }
+      update_student: { Args: { p_student: string; p_full_name: string; p_phone: string; p_email: string; p_date_of_birth: string | null; p_branch: string | null; p_notes: string }; Returns: undefined }
+      save_guardian: { Args: { p_student: string; p_guardian: string | null; p_full_name: string; p_phone: string; p_relationship: string; p_is_primary: boolean }; Returns: string }
+      transfer_student: { Args: { p_enrollment: string; p_to_group: string; p_date: string; p_keep_fee: boolean }; Returns: string }
+      update_group: { Args: { p_group: string; p_name: string; p_mentor: string | null; p_room_name: string; p_capacity: number | null }; Returns: undefined }
+      update_group_schedule: { Args: { p_group: string; p_weekdays: number[]; p_start_time: string; p_end_time: string; p_from: string }; Returns: number }
+      cancel_lesson: { Args: { p_lesson: string; p_reason: string }; Returns: undefined }
+      move_lesson: { Args: { p_lesson: string; p_starts_at: string; p_ends_at: string }; Returns: undefined }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {
         Args: { p_assignment: string; p_due_at: string; p_group: string }

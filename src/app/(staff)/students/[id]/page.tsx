@@ -19,6 +19,7 @@ import { BillingPlan } from "./billing-plan";
 import { EndEnrollment } from "./end-enrollment";
 import { invoiceLabel } from "@/lib/billing";
 import { todayISO } from "@/lib/dates";
+import { EditStudent, GuardianForm, MoveGroup } from "./manage";
 import { intlLocale } from "@/i18n";
 import { loadProgress } from "@/lib/progress";
 import { ProgressView } from "@/components/progress/progress-view";
@@ -45,7 +46,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const tabs = TABS.filter((t) => t !== "payments" || isAdmin);
   const tab = (tabs as readonly string[]).includes(String(rawTab)) ? (rawTab as (typeof TABS)[number]) : "overview";
 
-  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits] = await Promise.all([
+  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits, groupsList, branchList] = await Promise.all([
     supabase.from("student_overview").select("*").eq("id", id).maybeSingle(),
     supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, billing_mode, plan_price, package_lessons, instalments, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
     supabase.from("guardians").select("id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)").eq("student_id", id),
@@ -56,6 +57,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     isAdmin ? supabase.from("payments").select("id, kind, amount, method, receipt_no, paid_at, invoice_id, refund_of, note").eq("student_id", id).order("paid_at", { ascending: false }) : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("invoices").select("id, void_reason").eq("student_id", id).eq("status", "void") : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("invoice_credits").select("id, invoice_id, amount, reason, note, reverses, at").eq("student_id", id).order("at") : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("groups").select("id, name").eq("center_id", student.center_id).eq("status", "active").order("name") : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("branches").select("id, name").eq("center_id", student.center_id).order("name") : Promise.resolve({ data: null }),
   ]);
   const voidReason = new Map((voided.data ?? []).map((v) => [v.id, v.void_reason]));
   const undone = new Set((credits.data ?? []).filter((c) => c.reverses).map((c) => c.reverses!));
@@ -143,7 +146,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             {isAdmin && !studentLogin && <LoginInvite label={t("Invite student")} field="student_id" value={student.id} action={inviteStudentLogin} who={student.full_name} />}
             {isAdmin && primary && !primary.membership_id && <LoginInvite label={t("Invite parent")} field="guardian_id" value={primary.id} action={inviteParentLogin} who={primary.full_name} />}
             {isAdmin && <EnrollExisting studentId={student.id} student={student.full_name} groups={joinable} today={todayLocal} />}
-            {groupId && <Link href="/groups" className={`${buttonPrimary} h-9 text-[12.5px]`}>{t("Open group")} <ArrowUpRight className="h-4 w-4" /></Link>}
+            {isAdmin && <EditStudent s={student} branches={branchList.data ?? []} />}
+            {isAdmin && active && <MoveGroup studentId={student.id} enrollmentId={active.id} groups={(groupsList.data ?? []).filter((g) => g.id !== active.group_id)} />}
+            {groupId && <Link href={`/groups/${groupId}`} className={`${buttonPrimary} h-9 text-[12.5px]`}>{t("Open group")} <ArrowUpRight className="h-4 w-4" /></Link>}
           </div>
         </div>
         <nav className="flex gap-1 border-t border-border/60 px-4">
@@ -349,6 +354,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
       {tab === "parent" && (
         <Card className="overflow-hidden">
+          {isAdmin && <div className="flex justify-end border-b border-border/60 px-5 py-3"><GuardianForm studentId={student.id} /></div>}
           {(guardians.data ?? []).length === 0 ? <p className="p-8 text-center text-[12.5px] text-muted-foreground">{t("No parent recorded.")}</p> : (
             <ul className="divide-y divide-border/60">
               {(guardians.data ?? []).map((g) => (
@@ -357,7 +363,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                     <Avatar name={g.full_name} />
                     <div><p className="text-[13.5px] font-medium">{g.full_name}{g.is_primary && <span className="ml-2 text-[11px] text-muted-foreground">{t("primary")}</span>}</p><p className="text-[12px] text-muted-foreground">{[g.relationship && t(cap(g.relationship)), g.phone].filter(Boolean).join(" · ")}</p></div>
                   </div>
-                  <div className="min-w-[260px]">
+                  <div className="flex min-w-[260px] flex-wrap items-center gap-2">
+                    {isAdmin && <GuardianForm studentId={student.id} g={g} />}
                     {g.memberships?.status === "active" ? <Badge tone="green">{t("Parent portal active")}</Badge>
                       : g.memberships?.status === "invited" && g.memberships.invite_code ? (isAdmin ? <InviteLink membershipId={g.memberships.id} link={`${siteUrl()}/join?code=${g.memberships.invite_code}`} expiresAt={g.memberships.invite_expires_at} canReissue /> : <Badge tone="amber">{t("Invited")}</Badge>)
                       : isAdmin ? <LoginInvite label={t("Invite to parent portal")} field="guardian_id" value={g.id} action={inviteParentLogin} who={g.full_name} /> : <Badge tone="neutral">{t("No portal access")}</Badge>}

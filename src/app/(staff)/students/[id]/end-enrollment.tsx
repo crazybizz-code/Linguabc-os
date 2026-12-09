@@ -35,6 +35,7 @@ export function EndEnrollment({ enrollmentId, group, today }: { enrollmentId: st
 function Form({ enrollmentId, today, onClose }: { enrollmentId: string; today: string; onClose: () => void }) {
   const [state, action] = useActionState<LeaveState, FormData>(endEnrollment, undefined);
   const [lastDay, setLastDay] = useState(today);
+  const [status, setStatus] = useState("dropped");
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const t = useT();
@@ -43,7 +44,7 @@ function Form({ enrollmentId, today, onClose }: { enrollmentId: string; today: s
     return (
       <div className="flex flex-col items-center py-2 text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#E7EFE4]"><Check className="h-6 w-6 text-[#3F6B4A]" strokeWidth={2.2} /></div>
-        <p className="mt-4 text-[14px] font-medium">{state.studentLeft ? t("Done. The student is marked as left.") : t("Done. The student stays in their other group.")}</p>
+        <p className="mt-4 text-[14px] font-medium">{state.studentLeft ? t("Done. The student has no other group now.") : t("Done. The student stays in their other group.")}</p>
         <p className="mt-1.5 text-[12.5px] text-muted-foreground">
           {state.voided ? t("{n} unpaid invoice(s) after the last day voided.", { n: state.voided }) : t("No invoice after the last day needed voiding.")}
         </p>
@@ -66,13 +67,22 @@ function Form({ enrollmentId, today, onClose }: { enrollmentId: string; today: s
       <FieldLabel label={t("Last day")} hint={t("Unpaid invoices for later months are voided. The month of the last day stays owed.")}>
         <input type="date" name="last_day" required value={lastDay} onChange={(e) => setLastDay(e.target.value)} className={inputClass} />
       </FieldLabel>
-      <FieldLabel label={t("Why are they leaving?")}>
-        <select name="reason" required value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}>
-          <option value="" disabled>{t("Choose a reason")}</option>
-          {Object.entries(LEAVE_REASON_LABEL).map(([v, label]) => <option key={v} value={v}>{t(label)}</option>)}
+      <FieldLabel label={t("What is happening?")}>
+        <select name="status" value={status} onChange={(e) => setStatus(e.target.value)} className={inputClass}>
+          <option value="dropped">{t("Left the centre")}</option>
+          <option value="completed">{t("Finished the course")}</option>
+          <option value="paused">{t("Taking a break")}</option>
         </select>
       </FieldLabel>
-      <FieldLabel label={t("Note")} hint={reason === "other" ? t("Needed for Other") : t("Optional")}>
+      {status === "dropped" && (
+        <FieldLabel label={t("Why are they leaving?")}>
+          <select name="reason" required value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}>
+            <option value="" disabled>{t("Choose a reason")}</option>
+            {Object.entries(LEAVE_REASON_LABEL).filter(([v]) => v !== "finished" && v !== "break").map(([v, label]) => <option key={v} value={v}>{t(label)}</option>)}
+          </select>
+        </FieldLabel>
+      )}
+      <FieldLabel label={t("Note")} hint={status === "dropped" && reason === "other" ? t("Needed for Other") : t("Optional")}>
         <input name="note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
       </FieldLabel>
       <div className="flex justify-end gap-2 border-t border-border/60 pt-4">

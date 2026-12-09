@@ -92,6 +92,9 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "payslip":
       return { title: t("Payslip ready"), body: t("Your pay for {month}: {amount} UZS.", { month: month("month"), amount: money("amount") }),
         href: audience === "staff" && d.month ? `/payroll?month=${s("month").slice(0, 7)}` : null };
+    case "schedule_changed":
+      return { title: t("Timetable changed"), body: t("The {group} timetable changes from {date}: {time}.", { group: s("group"), date: String(d.from ?? ""), time: `${s("start")}–${s("end")}` }),
+        href: audience === "student" ? "/student/schedule" : null };
     default:
       return { title: t(n.title), body: n.body ?? "", href: null };
   }
