@@ -46,7 +46,8 @@ export default async function OverviewPage() {
   const atCapacity = gr.filter((g) => g.capacity && (g.student_count ?? 0) >= g.capacity).length;
   const completedMocks = (mocks.data ?? []).filter((m) => m.status === "completed").length;
   const scheduledMocks = (mocks.data ?? []).filter((m) => m.status === "scheduled").length;
-  const bands = (scores.data ?? []).map((s) => Number(s.overall_band)).filter((b) => !Number.isNaN(b));
+  // IELTS results only: Multilevel results have no band (Number(null) would count them as 0)
+  const bands = (scores.data ?? []).filter((s) => s.overall_band != null).map((s) => Number(s.overall_band)).filter((b) => !Number.isNaN(b));
   const avgBand = bands.length ? (bands.reduce((a, b) => a + b, 0) / bands.length).toFixed(1) : "—";
   const avg = (xs: (number | null)[]) => {
     const v = xs.filter((x): x is number => x != null);
