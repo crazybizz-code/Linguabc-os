@@ -6,6 +6,9 @@ import { Card, PageHeader } from "@/components/ui/primitives";
 import { CentreName } from "./centre-name";
 import { DiscountRuleForm } from "./discount-rules";
 import { WeeklyReportSwitch } from "./weekly-report";
+import { PaymeSettings } from "./payme";
+import { paymentKeysConfigured } from "@/lib/payments/secret-box";
+import { siteUrl } from "@/lib/supabase/config";
 
 export const metadata = { title: "Settings" };
 
@@ -31,6 +34,8 @@ export default async function SettingsPage() {
   const { data: discounts } = workspace.role === "owner" || workspace.role === "admin"
     ? await supabase.from("discount_rules").select("id, name, percent, reason, active").eq("center_id", workspace.centerId).order("name")
     : { data: null };
+
+  const payme = owner ? (await supabase.rpc("payme_settings", { p_center: workspace.centerId })).data : null;
 
   return (
     <div className="space-y-6">
@@ -115,6 +120,13 @@ export default async function SettingsPage() {
               ))}
             </ul>
           )}
+        </Card>
+      )}
+      {owner && (
+        <Card className="p-5">
+          <h2 className="text-[15px] font-semibold">{t("Online payments: Payme")}</h2>
+          <p className="text-[12px] text-muted-foreground">{t("Parents pay an invoice from their portal. The money goes straight to your own Payme account; LinguABC never holds it.")}</p>
+          <PaymeSettings settings={payme as never} endpoint={`${siteUrl()}/api/payme/${workspace.centerId}`} serverReady={paymentKeysConfigured()} />
         </Card>
       )}
     </div>

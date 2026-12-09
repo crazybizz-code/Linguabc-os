@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getStaffContext } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
+import { paymentKeysConfigured, sealKey } from "@/lib/payments/secret-box";
 
 export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number } | undefined;
 
@@ -954,4 +955,44 @@ export async function endEnrollment(_: LeaveState, form: FormData): Promise<Leav
   // result. Closing the dialog refreshes the page; other pages load fresh.
   const r = (data ?? {}) as { voided?: number; kept?: NonNullable<LeaveState>["kept"]; student_left?: boolean };
   return { ok: true, voided: r.voided ?? 0, kept: r.kept ?? [], studentLeft: !!r.student_left };
+}
+
+/** Owner: connect the centre's own Payme cashier (0066). The key is encrypted here and never sent back. */
+export async function savePaymeSettings(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  if (!paymentKeysConfigured()) return { error: "Online payments are not set up on this server yet." };
+  const merchant = str(form.get("merchant_id")).toLowerCase();
+  if (!/^[0-9a-f]{24}$/.test(merchant)) return { error: "The Payme cashier ID is 24 letters and digits." };
+  const key = str(form.get("key"));
+  if (key && (key.length < 8 || key.length > 200)) return { error: "Check the Payme key." };
+  const test = form.get("test_mode") === "on";
+  const ikpu = str(form.get("ikpu")).replace(/\s/g, "");
+  const pkg = str(form.get("package_code")).replace(/\s/g, "");
+  if (ikpu && !/^\d{17}$/.test(ikpu)) return { error: "The IKPU code is 17 digits." };
+  if (pkg && !/^\d{1,20}$/.test(pkg)) return { error: "The package code is digits only." };
+  const vat = Number(str(form.get("vat_percent")) || 0);
+  if (vat !== 0 && vat !== 12) return { error: "VAT is 0 or 12 percent." };
+  const { error } = await supabase.rpc("set_payme_settings", {
+    p_center: workspace.centerId, p_merchant_id: merchant, p_key_cipher: key ? sealKey(key, workspace.centerId) : null,
+    p_test_mode: test, p_ikpu: ikpu || null, p_package_code: pkg || null, p_vat_percent: vat,
+  });
+  if (error) {
+    if (/enter the Payme key/i.test(error.message)) return { error: "Enter the Payme key: it is needed when you connect or change the cashier or switch between test and live." };
+    if (/IKPU and package/i.test(error.message)) return { error: "Live payments need the IKPU and package codes." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/settings");
+  return { ok: true };
+}
+
+export async function setPaymeEnabled(on: boolean): Promise<{ error?: string }> {
+  const { supabase, workspace } = await getStaffContext();
+  const { error } = await supabase.rpc("set_payme_enabled", { p_center: workspace.centerId, p_on: on });
+  if (error) {
+    if (/IKPU and package/i.test(error.message)) return { error: "Live payments need the IKPU and package codes." };
+    if (/connect Payme first/i.test(error.message)) return { error: "Connect Payme first." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/settings");
+  return {};
 }

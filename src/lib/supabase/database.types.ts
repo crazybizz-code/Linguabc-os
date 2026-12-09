@@ -2350,6 +2350,14 @@ export type Database = {
       request_prize: { Args: { p_item: string }; Returns: string }
       decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }
       end_enrollment: { Args: { p_enrollment: string; p_last_day: string; p_reason: string; p_note?: string }; Returns: Json }
+      payme_rpc: { Args: { p_center: string; p_method: string; p_params: Json }; Returns: Json }
+      payme_route_config: { Args: { p_center: string }; Returns: { key_cipher: string; test_mode: boolean }[] }
+      payme_change_key: { Args: { p_center: string; p_key_cipher: string }; Returns: undefined }
+      payme_settings: { Args: { p_center: string }; Returns: Json }
+      set_payme_settings: { Args: { p_center: string; p_merchant_id: string; p_key_cipher: string | null; p_test_mode: boolean; p_ikpu?: string | null; p_package_code?: string | null; p_vat_percent?: number }; Returns: undefined }
+      set_payme_enabled: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
+      payme_invoice_link: { Args: { p_invoice: string }; Returns: Json }
+      payme_enabled: { Args: { p_center: string }; Returns: boolean }
       group_economics: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
       retention_report: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
       students_at_risk: { Args: { p_center: string }; Returns: { student_id: string; full_name: string; group_id: string; group_name: string; signals: string[]; absent_run: number; attended: number; marked: number; hw_missed: number; hw_due: number; overdue_balance: number | null; overdue_days: number | null; mock_from: number | null; mock_to: number | null; mock_exam: string | null }[] }
