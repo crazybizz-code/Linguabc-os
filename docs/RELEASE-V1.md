@@ -2,7 +2,7 @@
 
 _Written 9 Dec 2026. Nothing below has been done yet. Every step changes the live site or database and needs the owner's go-ahead._
 
-`claude/release-v1` holds everything: `main` plus PRs #36 (Telegram bot), #37 (expenses), #38 (admin operations), #39 (mentor KPIs), #40 (mentor mocks), #42 (centre settings), #43 (study suggestions) and the stacked branches up to `claude/payme` (0040–0066). Checked on 9 Dec: full SQL suite and `PROD_SHAPE=1` pass, bot e2e 5/5, `test:ts` 81/81, `tsc`, `eslint`, `next build` clean, and every page opens without an error as owner, admin, mentor, student and parent on a local copy.
+`claude/release-v1` holds everything: `main` plus PRs #36 (Telegram bot), #37 (expenses), #38 (admin operations), #39 (mentor KPIs), #40 (mentor mocks), #42 (centre settings), #43 (study suggestions) and the stacked branches up to `claude/payme` (0040–0066), plus 0067–0068 made on this branch. Checked on 9 Dec: full SQL suite and `PROD_SHAPE=1` pass, bot e2e 5/5, `test:ts` 81/81, `tsc`, `eslint`, `next build` clean, and every page opens without an error as owner, admin, mentor, student and parent on a local copy.
 
 ## 1. Before starting
 1. Read the production migration list (Supabase MCP `list_migrations`, read only). As of 25 Nov it had 0001–0028. Write down what is there now; skip anything already applied.
@@ -30,7 +30,7 @@ Apply each with MCP `apply_migration`, name = file name without `.sql`, content 
 | C | 0035, 0036, 0037, 0038, 0039 | Admin operations, mentor KPIs, mentor mocks, centre settings, Telegram queue health. **0038 removes direct updates to `centers`: deploy the code (step 4) within minutes after it**, or renaming the centre fails meanwhile. |
 | D | 0040–0048 | Rolling lessons, void reasons, auto-billing, re-enrolment, leads, fee changes, import, group attendance, credits. 0040 and 0042 add pg_cron jobs. |
 | E | 0049–0058 | Payroll, billing plans, lead reminders, coins, discounts, group import, Multilevel, weekly report, streaks, coin prizes. Adds pg_cron jobs (see section 5). |
-| F | 0059–0066 | AI feedback, speaking homework (creates the private bucket `speaking-answers`), review pending, students who may leave, bot plan labels, leaving and retention, group economics, Payme. |
+| F | 0059–0068 | AI feedback, speaking homework (creates the private bucket `speaking-answers`), review pending, students who may leave, bot plan labels, leaving and retention, group economics, Payme, Payme link in the bot, moving a package/course student refused. |
 | G (later) | 0033 | Telegram dispatch. Needs `pg_net` and two Vault secrets; do it at Telegram go-live (section 6), not now. |
 
 0033 is the only migration that needs an extension the project does not have. All others apply on Postgres 17 with `pg_cron` (already on).

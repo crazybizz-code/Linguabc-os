@@ -1916,4 +1916,5 @@ export const ru: Record<string, string> = {
   "In your last mock, {skill} was {band} (overall {overall}). Practise {skill} this week.": "В последнем моке {skill}: {band} (общий {overall}). Потренируйте {skill} на этой неделе.",
   "{late} of your last {n} homework tasks were handed in late. Start each one the day it is set.": "{late} из последних {n} заданий сданы с опозданием. Начинайте каждое в день выдачи.",
   "You are on track. Keep it up with one short practice a day.": "Всё идёт хорошо. Продолжайте: одно короткое упражнение в день.",
+  "This student pays by package or course. Set the plan to monthly first (Change billing plan on the student page), move them, then set the plan again in the new group.": "Этот ученик платит пакетом или за курс. Сначала переведите план оплаты на помесячный (кнопка «Изменить план оплаты» на странице ученика), переведите ученика, затем снова задайте план в новой группе.",
 };

@@ -3610,4 +3610,17 @@ update payme_accounts set enabled = false where center_id = :'center_a';
 :as_service_role
 select tests.assert(tg_child_payments(111, :'st1')->'payme' = 'null'::jsonb or not (tg_child_payments(111, :'st1') ? 'payme')
                     or tg_child_payments(111, :'st1')->>'payme' is null, 'Payme off: no cashier, no links');
+\echo '69. moving a student on a package or course plan is refused'
+:as_superuser
+select e.id as tp_en, e.group_id as tp_from from enrollments e where e.center_id = :'center_a' and e.status = 'active' and e.billing_mode = 'monthly' limit 1 \gset
+select g.id as tp_to from groups g where g.center_id = :'center_a' and g.status = 'active' and g.id <> :'tp_from'
+  and not exists (select 1 from enrollments x where x.group_id = g.id and x.status = 'active' and x.student_id = (select student_id from enrollments where id = :'tp_en'))
+  limit 1 \gset
+update enrollments set billing_mode = 'package', plan_price = 900000, package_lessons = 12, plan_started_on = start_date, plan_set_at = now() where id = :'tp_en';
+select app.centre_local_date(:'center_a') as tp_day \gset
+:as_admin
+select tests.expect_fail(format($$select transfer_student(%L, %L, %L, true)$$, :'tp_en', :'tp_to', :'tp_day'), 'pays by package or course');
+:as_superuser
+select tests.assert((select status = 'active' and billing_mode = 'package' from enrollments where id = :'tp_en'), 'nothing changed');
+update enrollments set billing_mode = 'monthly', plan_price = null, package_lessons = null, plan_started_on = null, plan_set_at = null where id = :'tp_en';
 \echo 'ALL TESTS PASSED'
