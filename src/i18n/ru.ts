@@ -1714,4 +1714,6 @@ export const ru: Record<string, string> = {
   "The recordings are too long for AI feedback. Listen and mark them yourself.": "Записи слишком длинные для ИИ. Прослушайте и оцените их сами.",
   "A recording is missing. Record your answer again.": "Запись не найдена. Запишите ответ заново.",
   "Multiple-choice answers were marked automatically. Listen to the recordings and set the final score.": "Ответы с выбором проверены автоматически. Прослушайте записи и поставьте итоговую оценку.",
+  "Waiting for review": "Ждёт проверки",
+  "Your teacher will mark the written or spoken part and set the score.": "Учитель проверит письменную или устную часть и поставит оценку.",
 };

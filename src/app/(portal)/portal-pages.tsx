@@ -169,7 +169,8 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
                     <span className="text-[11.5px] text-muted-foreground">{t("due {date}", { date: new Date(h.due_at).toLocaleDateString(L, { timeZone: "Asia/Tashkent", day: "numeric", month: "short" }) })}</span>
                   </span>
                   <span className="flex items-center gap-2">
-                    {s?.score != null && <span className="text-[13px] font-semibold">{Math.round(Number(s.score))}%</span>}
+                    {s?.score != null ? <span className="text-[13px] font-semibold">{Math.round(Number(s.score))}%</span>
+                      : s?.status === "submitted" && <span className="text-[12px] text-[#9A5B1E]">{t("Waiting for review")}</span>}
                     <Badge tone={tone}>{t(label)}</Badge>
                   </span>
                 </li>

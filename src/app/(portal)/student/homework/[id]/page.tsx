@@ -53,7 +53,11 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
 
       {res && (
         <PortalCard title={t("Your result")} action={res.status === "reviewed" ? <Badge tone="green">{t("Reviewed")}</Badge> : <Badge tone="blue">{t("Submitted")}</Badge>}>
-          <p className="text-[30px] font-semibold tracking-[-0.03em]">{res.score != null ? `${Math.round(Number(res.score))}%` : "—"}</p>
+          {res.score != null
+            ? <p className="text-[30px] font-semibold tracking-[-0.03em]">{Math.round(Number(res.score))}%</p>
+            : res.status === "submitted"
+              ? <p className="text-[15px] font-medium text-[#9A5B1E]">{t("Waiting for review")}<span className="mt-1 block text-[12.5px] font-normal text-muted-foreground">{t("Your teacher will mark the written or spoken part and set the score.")}</span></p>
+              : <p className="text-[30px] font-semibold tracking-[-0.03em]">—</p>}
           {res.feedback && <p className="mt-2 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]"><span className="font-medium">{t("Mentor feedback:")}</span> {res.feedback}</p>}
         </PortalCard>
       )}

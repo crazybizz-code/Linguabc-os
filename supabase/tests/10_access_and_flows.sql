@@ -446,7 +446,8 @@ select tests.assert((select status from assignments where id = :'ca2') = 'approv
 :as_student
 select tests.assert((select content::text from assignments where id = :'ca1') not like '%"answer"%', 'no key in student view');
 select save_submission(:'hw_c', '{"q1":2,"q2":"My essay text"}', true);
-select tests.assert((select score from submissions where homework_id = :'hw_c' and student_id = :'st1') = 100, 'only mc auto-graded');
+select tests.assert((select score is null from submissions where homework_id = :'hw_c' and student_id = :'st1'), 'has an essay: no score until reviewed');
+select tests.assert((select (my_homework_result(:'hw_c')->'marks'->'q1'->>'earned')::int = 1), 'the multiple-choice part is still marked');
 select tests.expect_fail(format($$select save_submission(%L, %L, false)$$, :'hw_c', jsonb_build_object('q2', repeat('x', 100001))), 'too long');
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Sneaky', 'reading', 'B2', 'ai', null, '[{"id":"q1","type":"open","prompt":"Write"}]', '{}')$$, :'center_a'), 'forbidden');
 select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_a'), 'forbidden');
@@ -490,7 +491,8 @@ select assign_assignment(:'ca3', :'group1', now() + interval '3 days') as hw_i \
 -- everything right: 9 marks (multi counts 2)
 :as_student
 select save_submission(:'hw_i', $a$ {"q1":1,"q2":[3,0],"q3":"false","q4":"not_given","q5":" In 1897. ","q6":2,"q7":0,"q8":"my essay"} $a$::jsonb, true);
-select tests.assert((select score from submissions where homework_id = :'hw_i' and student_id = :'st1') = 100, 'all types graded correct');
+select tests.assert((select sum((m->>'earned')::int) = sum((m->>'total')::int) and sum((m->>'total')::int) >= 8
+                     from jsonb_each(my_homework_result(:'hw_i')->'marks') e(k, m)), 'all types graded correct');
 select tests.assert((my_homework_result(:'hw_i')->'marks'->'q2'->>'total') = '2', 'multi is worth two marks');
 select tests.assert((my_homework_result(:'hw_i')->'marks'->>'q8') is null, 'open is not auto-marked');
 
@@ -2981,7 +2983,7 @@ select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) 
 select tests.expect_fail(format($$select save_submission(%L, '{"s1":"%s"}', false)$$, :'sph', :'rec_other'), 'recording is missing');
 select tests.expect_fail(format($$select save_submission(%L, '{"s1":{"x":1}}', false)$$, :'sph'), 'recording is missing');
 select save_submission(:'sph', format('{"s1":"%s","q2":0}', :'rec1')::jsonb, true);
-select tests.assert((select score = 100 from submissions where homework_id = :'sph' and student_id = :'st1'), 'speaking carries no automatic marks');
+select tests.assert((select score is null and status = 'submitted' from submissions where homework_id = :'sph' and student_id = :'st1'), 'waits for the teacher: no score yet');
 -- after submitting, no new takes
 select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$,
   format('%s/%s/%s/s1-zzz999yyy.webm', :'center_a', :'sph', :'st1')), 'row-level security');
@@ -2995,4 +2997,13 @@ select tests.expect_count(format($$select * from storage.objects where name = %L
 select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 0);
 :as_ownerB
 select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 0);
+\echo '62. written or spoken homework waits for review'
+:as_student
+select tests.assert((select r->>'score' is null and r->>'status' = 'submitted' from (select my_homework_result(:'sph') r) x), 'student sees no score yet');
+select tests.assert((select coalesce(sum(amount), 0) = 0 from coin_ledger where student_id = :'st1' and kind = 'homework_score'
+                     and ref_id in (select id from submissions where homework_id = :'sph')), 'no score coins before review');
+:as_mentor
+select review_submission((select id from submissions where homework_id = :'sph' and student_id = :'st1'), 70, 'Good fluency');
+:as_student
+select tests.assert((select (r->>'score')::numeric = 70 from (select my_homework_result(:'sph') r) x), 'teacher''s score shown after review');
 \echo 'ALL TESTS PASSED'

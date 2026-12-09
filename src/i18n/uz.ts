@@ -1714,4 +1714,6 @@ export const uz: Record<string, string> = {
   "The recordings are too long for AI feedback. Listen and mark them yourself.": "Yozuvlar AI uchun juda uzun. Ularni o'zingiz tinglab baholang.",
   "A recording is missing. Record your answer again.": "Yozuv topilmadi. Javobingizni qayta yozing.",
   "Multiple-choice answers were marked automatically. Listen to the recordings and set the final score.": "Test javoblari avtomatik tekshirildi. Yozuvlarni tinglang va yakuniy baho qo'ying.",
+  "Waiting for review": "Tekshiruv kutilmoqda",
+  "Your teacher will mark the written or spoken part and set the score.": "O'qituvchingiz yozma yoki og'zaki qismni tekshirib, baho qo'yadi.",
 };
