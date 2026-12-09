@@ -3130,4 +3130,50 @@ select tests.assert((:'rr'::jsonb->'reasons'->>'price')::int >= 1 and (:'rr'::js
 select tests.expect_fail(format($$select retention_report(%L, current_date - 30, current_date)$$, :'center_a'), 'forbidden');
 :as_acad
 select tests.assert(retention_report(:'center_a', current_date - 30, current_date) ? 'groups', 'academic manager reads it');
+\echo '66. group economics'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Econ One') returning id as eg1 \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Econ Two') returning id as eg2 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Econ Student', 'active') returning id as es1 \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee, start_date) values (:'center_a', :'es1', :'eg1', 600000, '2024-01-01') returning id as ee1 \gset
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'eg1', '2024-01-08 10:00+00', '2024-01-08 11:00+00', 'held'),
+  (:'center_a', :'eg1', '2024-01-15 10:00+00', '2024-01-15 11:00+00', 'held'),
+  (:'center_a', :'eg2', '2024-01-16 10:00+00', '2024-01-16 11:00+00', 'held');
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'es1', case when l.starts_at = '2024-01-08 10:00+00' then 'present' else 'absent' end::attendance_status
+  from lessons l where l.group_id = :'eg1';
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'es1', :'ee1', '2024-01-01', 600000, '2024-01-05') returning id as ei1 \gset
+insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) values (:'center_a', :'es1', :'ei1', 400000, 'cash', 'T66-1', '2024-01-05 08:00+00');
+-- January 2024: 300,000 fixed plus 50,000 a lesson; 3 lessons in two groups
+insert into pay_rules (center_id, member_id, kind, base, rate, starts_on, created_by)
+values (:'center_a', :'m_mentor', 'per_lesson', 300000, 50000, '2024-01-01', :'m_admin');
+:as_mentor
+select tests.expect_fail(format($$select group_economics(%L, '2024-01-01', '2024-01-31')$$, :'center_a'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select group_economics(%L, '2024-01-01', '2024-01-31')$$, :'center_a'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select group_economics(%L, '2024-01-01', '2025-06-30')$$, :'center_a'), 'at most 12 months');
+select group_economics(:'center_a', '2024-01-01', '2024-01-31') as ge \gset
+select tests.assert((select (g->>'teacher_pay')::bigint = 300000 from jsonb_array_elements(:'ge'::jsonb->'groups') g where g->>'group' = 'Econ One'),
+                    'two lessons of three: 100,000 own + 200,000 of the fixed part');
+select tests.assert((select (g->>'teacher_pay')::bigint = 150000 from jsonb_array_elements(:'ge'::jsonb->'groups') g where g->>'group' = 'Econ Two'),
+                    'one lesson: 50,000 + 100,000');
+select tests.assert((select (g->>'invoiced')::bigint = 600000 and (g->>'paid')::bigint = 400000 and (g->>'owed')::bigint = 200000
+                            and (g->>'margin')::bigint = 300000 and (g->>'attendance')::int = 50 and (g->>'students')::int = 1
+                     from jsonb_array_elements(:'ge'::jsonb->'groups') g where g->>'group' = 'Econ One'), 'money, margin and attendance');
+select tests.assert(:'ge'::jsonb->'estimated_months' @> '["2024-01-01"]'::jsonb, 'January 2024 is not approved: estimate');
+:as_superuser
+select coalesce(sum(amount), 0) as ge_total from app.payroll_compute(:'center_a', '2024-01-01') \gset
+select tests.assert((:'ge'::jsonb->>'unassigned_pay')::bigint
+                    = :'ge_total'::bigint
+                      - (select coalesce(sum((g->>'teacher_pay')::bigint), 0) from jsonb_array_elements(:'ge'::jsonb->'groups') g),
+                    'every som of pay is either in a group or unassigned');
+:as_superuser
+select coalesce(sum(amount), 0) as ge_mar from payslips where center_id = :'center_a' and month = '2025-03-01' \gset
+:as_admin
+select group_economics(:'center_a', '2025-03-01', '2025-03-31') as ge3 \gset
+select tests.assert(not (:'ge3'::jsonb->'estimated_months' @> '["2025-03-01"]'::jsonb), 'approved March 2025 uses payslips');
+select tests.assert((select coalesce(sum((g->>'teacher_pay')::bigint), 0) from jsonb_array_elements(:'ge3'::jsonb->'groups') g)
+                    + (:'ge3'::jsonb->>'unassigned_pay')::bigint = :'ge_mar'::bigint, 'approved pay adds up to the payslips');
 \echo 'ALL TESTS PASSED'
