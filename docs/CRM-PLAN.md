@@ -129,6 +129,8 @@ Needs our LLC and a lawyer first (see Business tasks).
 
 Payme has a sandbox (test.paycom.uz); start there. Click and Uzum list none.
 
+Payme built 9 Dec 2026 on `claude/payme` (0066): each centre's own cashier, key encrypted with `PAYMENT_KEYS_SECRET`, endpoint `/api/payme/<centre id>`, Pay button in the parent and student portals. Tested with SQL tests and imitated Payme calls on the local stack; still to do: one run through Payme's sandbox tests with a real test cashier, a pay link in the Telegram bot, Click.
+
 ## Phase 3: owner intelligence (from March, once real data exists)
 
 Churn alerts (absences, unpaid invoices and falling scores together), retention and lifetime value per group and teacher, results next to revenue on the owner dashboard.
