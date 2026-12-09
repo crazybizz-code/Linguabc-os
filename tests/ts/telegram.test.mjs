@@ -153,5 +153,19 @@ test("Uzbek texts: money, Tashkent time, HTML escaping, no English titles", () =
   assert.match(renderNotification("attendance", { status: "absent", student: "<Aziz>", group: "B2", at: "2026-12-01T09:00:00Z" }), /&lt;Aziz&gt;.*kelmadi/s);
   assert.equal(renderNotification("attendance", { status: "present" }), null);
   assert.equal(renderNotification("homework_new", {}), null);
+  const wk = renderNotification("weekly_report", { student: "Aziz", week: "2026-11-28", attended: 3, lessons: 4, hw_done: 2, hw_due: 3, coins: 40,
+    mock: "December mock", band: 6.5, score: null, level: null });
+  assert.match(wk, /Haftalik hisobot: <b>Aziz<\/b>\n🗓 28-noyabr – 4-dekabr/);
+  assert.match(wk, /Darslarda: 3\/4\n/);
+  assert.match(wk, /Uy vazifasi: 2\/3/);
+  assert.match(wk, /Tangalar: \+40/);
+  assert.match(wk, /«December mock»: <b>6.5<\/b>/);
+  const quiet = renderNotification("weekly_report", { student: "<b>", week: "2026-12-05", attended: 2, lessons: 2, hw_due: 0, coins: null, mock: "ML", score: 56, level: "B2" });
+  assert.match(quiet, /&lt;b&gt;/);
+  assert.match(quiet, /hammasida qatnashdi/);
+  assert.doesNotMatch(quiet, /Uy vazifasi|Tangalar/);
+  assert.match(quiet, /«ML»: <b>56 \(B2\)<\/b>/);
+  assert.match(renderNotification("mock_released", { name: "ML", score: 56, level: "B2" }), /umumiy ball <b>56<\/b> \(B2\)/);
+  assert.match(renderNotification("mock_released", { name: "Dec", overall: 6.5 }), /umumiy ball <b>6.5<\/b>/);
   assert.match(renderSection("pay", "Aziz", { due_total: 720000, overdue_total: 0, open: [], recent: [] }), /720 000 so‘m/);
 });

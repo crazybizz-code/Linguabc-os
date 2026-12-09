@@ -180,9 +180,40 @@ export function renderNotification(kind: string, d: Json, tz = DEFAULT_TZ): stri
       return `🚫 Dars bekor qilindi: ${esc(d.group ?? "")} · ${when(d.at, tz)}.`;
     case "lesson_moved":
       return `🔁 Dars vaqti o‘zgardi: ${esc(d.group ?? "")}\n${d.from ? `Avval: ${when(d.from, tz)}\n` : ""}Yangi vaqt: ${when(d.at, tz)}`;
-    case "mock_released":
-      return `📊 Mock natijasi e’lon qilindi${d.name ? `: «${esc(d.name)}»` : ""}${d.overall != null ? `, umumiy ball <b>${esc(d.overall)}</b>` : ""}.\nBatafsil: “📊 Natijalar”.`;
+    case "mock_released": {
+      // IELTS: overall band; Multilevel (0055): score out of 75 and a CEFR level
+      const result = d.score != null ? `<b>${esc(d.score)}</b>${d.level ? ` (${esc(d.level)})` : ""}`
+        : d.overall != null ? `<b>${esc(d.overall)}</b>` : "";
+      return `📊 Mock natijasi e’lon qilindi${d.name ? `: «${esc(d.name)}»` : ""}${result ? `, umumiy ball ${result}` : ""}.\nBatafsil: “📊 Natijalar”.`;
+    }
+    case "weekly_report":
+      return weeklyReport(who, d);
     default:
       return null;
   }
+}
+
+/** "2026-12-05" plus n days, as a plain date (no time zone shift). */
+function addDays(date: string, n: number): string {
+  const t = Date.parse(`${date}T00:00:00Z`);
+  return Number.isNaN(t) ? "" : new Date(t + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Saturday report from 0056: the week, then only the lines that have something in them. */
+function weeklyReport(who: string, d: Json): string {
+  const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
+  const week = /^\d{4}-\d{2}-\d{2}$/.test(String(d.week ?? "")) ? String(d.week) : null;
+  const lines = [`📋 Haftalik hisobot: <b>${who}</b>${week ? `\n🗓 ${day(week)} – ${day(addDays(week, 6))}` : ""}`];
+  const lessons = num(d.lessons), attended = num(d.attended);
+  if (lessons) lines.push(`✅ Darslarda: ${attended ?? 0}/${lessons}${attended === lessons ? " — hammasida qatnashdi" : ""}`);
+  const due = num(d.hw_due), done = num(d.hw_done);
+  if (due) lines.push(`📚 Uy vazifasi: ${done ?? 0}/${due} bajarildi`);
+  const coins = num(d.coins);
+  if (coins) lines.push(`🪙 Tangalar: ${coins > 0 ? "+" : ""}${coins}`);
+  if (d.mock) {
+    const result = num(d.score) != null ? `${esc(d.score)}${d.level ? ` (${esc(d.level)})` : ""}` : num(d.band) != null ? esc(d.band) : null;
+    if (result) lines.push(`📊 «${esc(d.mock)}»: <b>${result}</b>`);
+  }
+  lines.push("Batafsil: “📊 Natijalar” va “✅ Davomat”.");
+  return lines.join("\n");
 }
