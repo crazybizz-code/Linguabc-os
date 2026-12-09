@@ -3075,4 +3075,10 @@ select tests.assert(not exists (select 1 from notifications where data->>'kind' 
                      and recipient_id in (select id from memberships where center_id = :'center_a' and role = 'student')), 'students are never told');
 :as_admin
 select tests.expect_fail($$select app.run_risk_digest()$$, 'permission denied');
+\echo '64. bot payments carry the billing plan'
+:as_service_role
+select tests.assert(jsonb_array_length(tg_child_payments(111, :'st1')->'open') > 0, 'there are open invoices to check');
+select tests.assert((select bool_and(i ? 'kind' and i ? 'seq' and i ? 'of_n' and i ? 'lessons')
+                     from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i) is not false, 'open invoices carry kind, seq, of_n, lessons');
+select tests.assert((select i->>'kind' = 'monthly' from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i limit 1) is not false, 'monthly invoices say monthly');
 \echo 'ALL TESTS PASSED'
