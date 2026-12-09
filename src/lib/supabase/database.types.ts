@@ -2337,7 +2337,7 @@ export type Database = {
       save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean; p_fee_percent?: number }; Returns: string }
       request_prize: { Args: { p_item: string }; Returns: string }
       decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }
-      group_coin_ranking: { Args: { p_group: string; p_month?: string }; Returns: { student_id: string; name: string; earned: number; rank: number; is_me: boolean }[] }
+      group_coin_ranking: { Args: { p_group: string; p_month?: string }; Returns: { student_id: string | null; name: string; earned: number; rank: number; is_me: boolean }[] }
       set_package_rules: { Args: { p_center: string; p_counting: "held" | "held_except_excused" | "attended"; p_notice: number }; Returns: undefined }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {

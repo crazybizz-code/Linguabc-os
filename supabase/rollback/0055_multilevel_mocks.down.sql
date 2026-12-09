@@ -1,5 +1,17 @@
 -- Undo 0055. Multilevel scores are lost: export them first.
 begin;
+create or replace function app.notify_mock_released() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_name text; v_overall numeric;
+begin
+  if new.released_at is null or old.released_at is not null or new.status <> 'completed' then return new; end if;
+  select name into v_name from public.mock_sessions where id = new.mock_session_id;
+  v_overall := app.overall_band(new.reading_band, new.listening_band, new.writing_band, new.speaking_band);
+  perform app.notify(new.center_id, app.family_of(new.student_id), 'mock_released', 'Mock results',
+    format('%s: overall band %s.', v_name, coalesce(v_overall::text, '—')),
+    jsonb_build_object('name', v_name, 'session_id', new.mock_session_id, 'student_id', new.student_id, 'overall', v_overall));
+  return new;
+end $$;
 drop function public.set_mock_exam(uuid, text);
 -- earlier definitions (0019, 0052)
 create or replace function public.save_mock_results(p_session uuid, p_records jsonb)

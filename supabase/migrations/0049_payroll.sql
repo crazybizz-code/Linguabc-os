@@ -185,7 +185,8 @@ create policy pay_rules_select on public.pay_rules for select to authenticated
 create policy pay_adjustments_select on public.pay_adjustments for select to authenticated
   using (app.is_admin(center_id) or app.is_my_membership(member_id));
 create policy payroll_months_select on public.payroll_months for select to authenticated
-  using (app.is_member(center_id));
+  using (exists (select 1 from public.memberships m where m.center_id = payroll_months.center_id and m.user_id = auth.uid()
+                  and m.status = 'active' and m.role in ('owner','admin','academic_manager','mentor')));
 create policy payslips_select on public.payslips for select to authenticated
   using (app.is_admin(center_id) or app.is_my_membership(member_id));
 
@@ -289,7 +290,9 @@ pairs as (   -- every (teacher, group) with work or money this month, or a group
   select h.member_id, h.group_id from held h
   union select u.member_id, u.group_id from units u
   union select f.member_id, f.group_id from fees f
-  union select r.member_id, r.group_id from rules r where r.group_id is not null and r.kind <> 'none'
+  -- a group rule pays only the group's current teacher (or one who held lessons in it, above)
+  union select r.member_id, r.group_id from rules r join public.groups g on g.id = r.group_id
+        where r.group_id is not null and r.kind <> 'none' and g.mentor_id = r.member_id
 ),
 per_group as (
   select p.member_id, p.group_id, g.name as group_name, r.id as rule_id, r.group_id is not null as own_rule,
@@ -299,7 +302,8 @@ per_group as (
                  when 'by_days'    then coalesce(u.by_days, 0)
                  when 'by_lessons' then coalesce(ul.by_lessons, 0)
                  else coalesce(u.on_first, 0) end, 2) as student_units,
-         coalesce(f.base, 0) as fee_base
+         -- a group's cash is shown only where the pay is a share of it: teachers never see money otherwise
+         case when r.kind = 'fee_share' then coalesce(f.base, 0) else 0 end as fee_base
   from pairs p
   join public.groups g on g.id = p.group_id
   left join lateral (   -- the group's own rule wins over the general one
@@ -376,7 +380,8 @@ begin
     raise exception 'choose a group of this centre';
   end if;
   v_by := app.my_staff_membership(p_center);
-  if p_member = app.my_staff_membership(p_center) and not app.has_role(p_center, '{owner}') then
+  if exists (select 1 from public.memberships m where m.id = p_member and m.user_id = auth.uid())
+     and not app.has_role(p_center, '{owner}') then
     raise exception 'only the owner can change your own pay';
   end if;
   if not exists (select 1 from public.memberships where id = p_member and center_id = p_center
@@ -417,7 +422,8 @@ begin
   if not app.is_admin(p_center) then perform app.forbid(); end if;
   perform app.payroll_on(p_center);
   v_by := app.my_staff_membership(p_center);
-  if p_member = app.my_staff_membership(p_center) and not app.has_role(p_center, '{owner}') then
+  if exists (select 1 from public.memberships m where m.id = p_member and m.user_id = auth.uid())
+     and not app.has_role(p_center, '{owner}') then
     raise exception 'only the owner can change your own pay';
   end if;
   if not exists (select 1 from public.memberships where id = p_member and center_id = p_center
@@ -444,7 +450,8 @@ declare a public.pay_adjustments;
 begin
   select * into a from public.pay_adjustments where id = p_adjustment;
   if a.id is null or not app.is_admin(a.center_id) then perform app.forbid(); end if;
-  if a.member_id = app.my_staff_membership(a.center_id) and not app.has_role(a.center_id, '{owner}') then
+  if exists (select 1 from public.memberships m where m.id = a.member_id and m.user_id = auth.uid())
+     and not app.has_role(a.center_id, '{owner}') then
     raise exception 'only the owner can change your own pay';
   end if;
   if p_reason is null or length(trim(p_reason)) < 3 then raise exception 'give a reason for removing it'; end if;
@@ -534,13 +541,20 @@ begin
   if v_me is null then perform app.forbid(); end if;
   perform app.payroll_on(p_center);
   if p_month is null or extract(day from p_month) <> 1 then raise exception 'choose the month'; end if;
-  if p_month > app.center_month(p_center) then raise exception 'the month has not started yet'; end if;
+  -- only finished months: work marked later in an approved month would never be paid
+  if p_month >= app.center_month(p_center) then raise exception 'a month can be approved once it has ended'; end if;
   perform app.payroll_lock(p_center);
   if exists (select 1 from public.payroll_months where center_id = p_center and month = p_month) then
     raise exception 'payroll for this month is already approved';
   end if;
   if exists (select 1 from public.payroll_months where center_id = p_center and month > p_month) then
     raise exception 'a later month is already approved';
+  end if;
+  -- months go in order: once one is approved, the next one must follow it
+  if exists (select 1 from public.payroll_months where center_id = p_center)
+     and not exists (select 1 from public.payroll_months where center_id = p_center
+                      and month = (p_month - interval '1 month')::date) then
+    raise exception 'approve % first', to_char((p_month - interval '1 month')::date, 'YYYY-MM');
   end if;
 
   insert into public.payroll_months (center_id, month, approved_by) values (p_center, p_month, v_me);
@@ -553,6 +567,10 @@ begin
       insert into public.expenses (center_id, spent_on, category, amount, description, created_by)
       values (p_center, v_spent, 'salaries', c.amount, left('Salary ' || v_label || ': ' || c.full_name, 500), v_me)
       returning id into v_exp;
+    end if;
+    if c.amount < 0 then   -- a deduction bigger than the pay is carried to next month, never lost
+      insert into public.pay_adjustments (center_id, member_id, month, amount, reason, created_by)
+      values (p_center, c.member_id, (p_month + interval '1 month')::date, c.amount, 'Carried over from ' || v_label, v_me);
     end if;
     insert into public.payslips (center_id, month, member_id, full_name, rule, groups, lessons_held, student_units,
                                  fee_base, rule_amount, adjustments, amount, expense_id)
@@ -591,3 +609,18 @@ grant execute on function
   public.approve_payroll(uuid, date),
   public.set_payroll_enabled(uuid, boolean)
   to authenticated;
+
+-- A salary posted by an approved month cannot be voided in Finance: the
+-- payslip would still say paid. Corrections go in as next month's adjustment.
+create function app.salary_expense_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if old.voided_at is null and new.voided_at is not null
+     and exists (select 1 from public.payslips p where p.expense_id = old.id) then
+    raise exception 'this salary was posted by an approved payroll month: add a deduction next month instead';
+  end if;
+  return new;
+end $$;
+create trigger expenses_salary_guard before update of voided_at on public.expenses
+  for each row execute function app.salary_expense_guard();
+revoke execute on function app.salary_expense_guard() from public, anon, authenticated;

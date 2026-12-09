@@ -24,12 +24,14 @@ export default async function PlanPage() {
     supabase.from("submissions").select("homework_id, status").eq("student_id", me.id),
     groups.length ? supabase.from("lessons").select("id, starts_at, groups(name)").in("group_id", groups).neq("status", "cancelled").gte("starts_at", now.toISOString()).lte("starts_at", weekEnd).order("starts_at") : Promise.resolve({ data: [] }),
     supabase.from("mock_sessions").select("id, name, scheduled_at").gte("scheduled_at", now.toISOString()).order("scheduled_at").limit(3),
-    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, released_at").eq("student_id", me.id).not("released_at", "is", null).order("released_at", { ascending: false }).limit(1),
+    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, reading_score, listening_score, writing_score, speaking_score, released_at").eq("student_id", me.id).not("released_at", "is", null).order("released_at", { ascending: false }).limit(1),
   ]);
   const done = new Set((subs.data ?? []).filter((s) => s.status === "submitted" || s.status === "reviewed").map((s) => s.homework_id));
   const todo = (hw.data ?? []).filter((h) => !done.has(h.id));
   const last = results.data?.[0];
-  const skills = last ? ([["reading", last.reading_band], ["listening", last.listening_band], ["writing", last.writing_band], ["speaking", last.speaking_band]] as [string, number | null][]).filter(([, b]) => b != null) : [];
+  const skills = last ? // IELTS bands, or Multilevel scores (one scale per result, so the weakest is still the lowest)
+    ([["reading", last.reading_band ?? last.reading_score], ["listening", last.listening_band ?? last.listening_score],
+      ["writing", last.writing_band ?? last.writing_score], ["speaking", last.speaking_band ?? last.speaking_score]] as [string, number | null][]).filter(([, b]) => b != null) : [];
   const weakest = skills.sort((a, b) => Number(a[1]) - Number(b[1]))[0];
   const when = (iso: string) => new Date(iso).toLocaleString(L, { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

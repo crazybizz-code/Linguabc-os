@@ -56,7 +56,9 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "mock_scheduled":
       return { title: t("Mock scheduled"), body: t("{name} on {date}.", { name: s("name"), date: when("at") }), href: audience === "student" ? "/student/mocks" : null };
     case "mock_released":
-      return { title: t("Mock results"), body: t("{name}: overall band {band}.", { name: s("name"), band: d.overall == null ? "—" : Number(d.overall).toFixed(1) }),
+      return { title: t("Mock results"), body: d.score != null || d.level != null
+          ? t("{name}: {score} ({level}).", { name: s("name"), score: d.score == null ? "—" : String(d.score), level: s("level") || "—" })
+          : t("{name}: overall band {band}.", { name: s("name"), band: d.overall == null ? "—" : Number(d.overall).toFixed(1) }),
         href: `${base}/progress${child}` };
     case "lesson_cancelled":
       return { title: t("Lesson cancelled"), body: t("The {group} lesson on {date} is cancelled.", { group: s("group"), date: when("at") }),

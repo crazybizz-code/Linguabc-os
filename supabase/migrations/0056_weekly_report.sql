@@ -7,11 +7,14 @@
 -- reaches the parent portal at once and Telegram through the outbox (0031),
 -- which now accepts the "weekly_report" kind. A child with no lesson held,
 -- no homework due and no mock this week gets no report. Nobody gets two
--- reports for the same week. On by default; the owner can switch it off.
+-- reports for the same week. The week reported runs Saturday to Friday, so
+-- Saturday lessons are in the next report, never lost. On by default for new
+-- centres; existing centres start with it off until the owner switches it on.
 --
 -- Rollback: supabase/rollback/0056_weekly_report.down.sql
 
-alter table public.centers add column weekly_report boolean not null default true;
+alter table public.centers add column weekly_report boolean not null default false;
+alter table public.centers alter column weekly_report set default true;
 
 create or replace function app.tg_kind_wanted(p_kind text) returns boolean
 language sql immutable set search_path = '' as $$
@@ -84,7 +87,7 @@ begin
     v_today := (now() at time zone c.timezone)::date;
     continue when extract(isodow from v_today) <> 6;
     begin
-      v_total := v_total + app.send_weekly_reports(c.id, v_today);
+      v_total := v_total + app.send_weekly_reports(c.id, v_today - 1);   -- Saturday to Friday
     exception when others then
       raise warning 'run_weekly_reports: centre % failed: %', c.id, sqlerrm;
     end;

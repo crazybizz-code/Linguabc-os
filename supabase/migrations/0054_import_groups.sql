@@ -11,6 +11,16 @@
 --
 -- Rollback: supabase/rollback/0054_import_groups.down.sql
 
+-- Names are matched the way the import preview matches them (normaliseHeader
+-- in src/lib/import/group-rows.ts): case, apostrophes (Gʻ/G'/G`), dots,
+-- dashes and brackets do not matter.
+create function app.import_key(p text) returns text
+language sql immutable set search_path = '' as $$
+  select trim(regexp_replace(regexp_replace(regexp_replace(lower(coalesce(p, '')),
+         '[ʻʼ''`’‘"]|\.', '', 'g'), '[_\-:()]+', ' ', 'g'), '\s+', ' ', 'g'));
+$$;
+revoke execute on function app.import_key(text) from public, anon, authenticated;
+
 create function public.import_groups(p_center uuid, p_rows jsonb)
 returns table (row_no int, group_id uuid, error text)
 language plpgsql security definer set search_path = '' as $$
@@ -28,13 +38,13 @@ begin
     begin
       v_name := trim(coalesce(v_row->>'name', ''));
       if length(v_name) < 2 then raise exception 'group name is missing'; end if;
-      if exists (select 1 from public.groups g where g.center_id = p_center and lower(g.name) = lower(v_name)) then
+      if exists (select 1 from public.groups g where g.center_id = p_center and app.import_key(g.name) = app.import_key(v_name)) then
         raise exception 'already a group with this name';
       end if;
 
       if coalesce(trim(v_row->>'branch'), '') <> '' then
         select b.id into v_branch from public.branches b
-         where b.center_id = p_center and b.status = 'active' and lower(b.name) = lower(trim(v_row->>'branch'));
+         where b.center_id = p_center and b.status = 'active' and app.import_key(b.name) = app.import_key(v_row->>'branch');
         if v_branch is null then raise exception 'branch not found in this centre'; end if;
       elsif v_branches = 1 then
         select b.id into v_branch from public.branches b where b.center_id = p_center and b.status = 'active';
@@ -44,8 +54,8 @@ begin
 
       if coalesce(trim(v_row->>'course'), '') = '' then raise exception 'course is missing'; end if;
       select c.id into v_course from public.courses c
-       where c.center_id = p_center and (lower(c.name) = lower(trim(v_row->>'course')) or lower(c.code) = lower(trim(v_row->>'course')))
-       order by (lower(c.name) = lower(trim(v_row->>'course'))) desc limit 1;
+       where c.center_id = p_center and (app.import_key(c.name) = app.import_key(v_row->>'course') or app.import_key(c.code) = app.import_key(v_row->>'course'))
+       order by (app.import_key(c.name) = app.import_key(v_row->>'course')) desc limit 1;
       if v_course is null then
         v_code := left(upper(trim(both '-' from regexp_replace(trim(v_row->>'course'), '[^[:alnum:]]+', '-', 'g'))), 20);
         if v_code = '' then v_code := 'COURSE'; end if;
@@ -62,7 +72,7 @@ begin
       if coalesce(trim(v_row->>'mentor'), '') <> '' then
         select m.id into v_mentor from public.memberships m
          where m.center_id = p_center and m.role = 'mentor' and m.status in ('active', 'invited')
-           and (lower(m.full_name) = lower(trim(v_row->>'mentor')) or lower(m.email) = lower(trim(v_row->>'mentor')))
+           and (app.import_key(m.full_name) = app.import_key(v_row->>'mentor') or app.import_key(m.email) = app.import_key(v_row->>'mentor'))
          limit 1;
         if v_mentor is null then raise exception 'teacher not found in this centre'; end if;
       end if;

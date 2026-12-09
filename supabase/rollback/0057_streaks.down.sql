@@ -61,7 +61,8 @@ begin
      and not exists (select 1 from public.coin_ledger r where r.reverses = l.id);
   if v.id is null then return; end if;
   insert into public.coin_ledger (center_id, student_id, amount, kind, reverses, note)
-  values (v.center_id, v.student_id, -v.amount, 'reversal', v.id, 'attendance corrected');
+  values (v.center_id, v.student_id, -v.amount, 'reversal', v.id,
+          case p_kind when 'attendance' then 'attendance corrected' else 'score corrected' end);
 end $$;
 revoke execute on function app.award_coins(uuid, uuid, public.coin_kind, uuid, int, public.skill),
   app.unaward_coins(uuid, public.coin_kind, uuid) from public, anon, authenticated;

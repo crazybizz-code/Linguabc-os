@@ -23,21 +23,33 @@ alter table public.centers alter column coin_rules set default '{
 update public.centers set coin_rules = '{"expiry_months": 6, "fee_prize_cap": 10}'::jsonb || coin_rules;
 
 alter table public.coin_shop_items add column fee_percent smallint check (fee_percent between 1 and 50);
-alter table public.coin_redemptions add column credit_id uuid references public.invoice_credits(id);
+-- the discount is copied at request time: editing the prize later changes nothing already asked for
+alter table public.coin_redemptions
+  add column fee_percent smallint check (fee_percent between 1 and 50),
+  add column credit_id uuid;
+alter table public.invoice_credits add constraint invoice_credits_id_center_key unique (id, center_id);
+alter table public.coin_redemptions add constraint coin_redemptions_credit_fkey
+  foreign key (credit_id, center_id) references public.invoice_credits(id, center_id);
 
 create or replace view public.coin_balances with (security_invoker = true) as
 select l.center_id, l.student_id, sum(l.amount)::int as balance,
-       coalesce(sum(l.amount) filter (where l.kind not in ('redemption', 'refund', 'expiry')), 0)::int as earned
+       -- compared as text: a new enum value cannot be used in the transaction that adds it
+       coalesce(sum(l.amount) filter (where l.kind::text not in ('redemption', 'refund', 'expiry')), 0)::int as earned
 from public.coin_ledger l group by l.center_id, l.student_id;
 
 -- --------------------------------------------------------------- expiry
 -- Coins earned before p_cutoff that later spending has not used up.
+-- An award and its reversal cancel out and are both left out; a refund
+-- cancels the spending of its prize request. Spending is prizes (net of
+-- refunds), staff deductions and earlier expiry.
 create function app.coins_past(p_student uuid, p_cutoff timestamptz)
 returns int language sql stable security definer set search_path = '' as $$
   select greatest(
-    coalesce(sum(amount) filter (where amount > 0 and created_at < p_cutoff), 0)
-    + coalesce(sum(amount) filter (where amount < 0), 0), 0)::int
-  from public.coin_ledger where student_id = p_student;
+    coalesce(sum(l.amount) filter (where l.amount > 0 and l.kind <> 'refund' and l.created_at < p_cutoff), 0)
+    + coalesce(sum(l.amount) filter (where l.amount < 0 or l.kind = 'refund'), 0), 0)::int
+  from public.coin_ledger l
+  where l.student_id = p_student and l.kind <> 'reversal'
+    and not exists (select 1 from public.coin_ledger r where r.reverses = l.id);
 $$;
 
 create function app.expire_coins(p_center uuid, p_today date)
@@ -134,9 +146,9 @@ begin
   -- fee discounts: at most the centre's cap per student per calendar month
   if v_i.fee_percent is not null then
     select coalesce((coin_rules->>'fee_prize_cap')::int, 10), timezone into v_cap, v_tz from public.centers where id = v_i.center_id;
-    select coalesce(sum(i.fee_percent), 0) into v_taken
-      from public.coin_redemptions r join public.coin_shop_items i on i.id = r.item_id
-     where r.student_id = v_student and r.status in ('requested', 'approved') and i.fee_percent is not null
+    select coalesce(sum(r.fee_percent), 0) into v_taken
+      from public.coin_redemptions r
+     where r.student_id = v_student and r.status in ('requested', 'approved') and r.fee_percent is not null
        and date_trunc('month', r.created_at at time zone v_tz) = date_trunc('month', now() at time zone v_tz);
     if v_taken + v_i.fee_percent > v_cap then
       raise exception 'fee discounts are capped at % percent a month', v_cap;
@@ -144,8 +156,8 @@ begin
   end if;
   select coalesce(sum(amount), 0) into v_balance from public.coin_ledger where student_id = v_student;
   if v_balance < v_i.price then raise exception 'not enough coins: % of %', v_balance, v_i.price; end if;
-  insert into public.coin_redemptions (center_id, student_id, item_id, item_name, price)
-  values (v_i.center_id, v_student, v_i.id, v_i.name, v_i.price) returning id into v_id;
+  insert into public.coin_redemptions (center_id, student_id, item_id, item_name, price, fee_percent)
+  values (v_i.center_id, v_student, v_i.id, v_i.name, v_i.price, v_i.fee_percent) returning id into v_id;
   insert into public.coin_ledger (center_id, student_id, amount, kind, ref_id)
   values (v_i.center_id, v_student, -v_i.price, 'redemption', v_id);
   if v_i.stock is not null then update public.coin_shop_items set stock = stock - 1 where id = v_i.id; end if;
@@ -158,13 +170,14 @@ end $$;
 create or replace function public.decide_prize(p_redemption uuid, p_approve boolean, p_note text default null)
 returns void language plpgsql security definer set search_path = '' as $$
 declare v public.coin_redemptions; v_me uuid; v_pct int; v_inv public.invoices; v_left bigint; v_amount bigint; v_credit uuid;
+        v_cap int; v_already bigint;
 begin
   select * into v from public.coin_redemptions where id = p_redemption for update;
   if v.id is null or not app.is_staff(v.center_id) then perform app.forbid(); end if;
   if v.status <> 'requested' then raise exception 'already decided'; end if;
   if not p_approve and (p_note is null or length(trim(p_note)) < 3) then raise exception 'give a reason'; end if;
   v_me := app.my_staff_membership(v.center_id);
-  select fee_percent into v_pct from public.coin_shop_items where id = v.item_id;
+  v_pct := v.fee_percent;
   if p_approve and v_pct is not null then
     -- a fee discount becomes a credit on the newest invoice still owing
     if not app.is_admin(v.center_id) then perform app.forbid(); end if;
@@ -173,7 +186,14 @@ begin
      order by i.period desc, i.created_at desc limit 1 for update;
     if v_inv.id is null then raise exception 'no unpaid invoice to take the discount from yet'; end if;
     v_left := v_inv.amount - app.invoice_settled(v_inv.id);
-    v_amount := least(round(v_inv.amount * v_pct / 100.0)::bigint, v_left);
+    -- the monthly cap also holds per invoice: requests saved up cannot stack on one bill
+    v_cap := coalesce((select (coin_rules->>'fee_prize_cap')::int from public.centers where id = v.center_id), 10);
+    select coalesce(sum(c.amount), 0) into v_already from public.coin_redemptions r
+      join public.invoice_credits c on c.id = r.credit_id
+     where c.invoice_id = v_inv.id and not exists (select 1 from public.invoice_credits u where u.reverses = c.id);
+    v_amount := least(round(v_inv.amount * v_pct / 100.0)::bigint, v_left,
+                      round(v_inv.amount * v_cap / 100.0)::bigint - v_already);
+    if v_amount <= 0 then raise exception 'this invoice already has the most fee discount allowed'; end if;
     insert into public.invoice_credits (center_id, invoice_id, student_id, amount, reason, note, actor_id)
     values (v.center_id, v_inv.id, v.student_id, v_amount, 'promotion', left('Coin prize: ' || v.item_name, 300), v_me)
     returning id into v_credit;
@@ -253,7 +273,8 @@ begin
                         and l.created_at >= v_from and l.created_at < v_to), 0)::int as earned
     from m
   )
-  select x.student_id,
+  -- classmates get no ids, only a first name
+  select case when v_full or x.student_id in (select app.my_student_ids()) then x.student_id end,
          case when v_full or x.student_id in (select app.my_student_ids()) then x.full_name
               else split_part(x.full_name, ' ', 1) end,
          x.earned, (rank() over (order by x.earned desc))::int,
@@ -270,6 +291,10 @@ begin
   if v.kind in ('reversal', 'redemption', 'refund', 'expiry') then raise exception 'this entry cannot be reversed'; end if;
   if exists (select 1 from public.coin_ledger where reverses = p_entry) then raise exception 'already reversed'; end if;
   if p_note is null or length(trim(p_note)) < 3 then raise exception 'give a reason'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || v.student_id::text, 0));
+  if v.amount > 0 and (select coalesce(sum(amount), 0) from public.coin_ledger where student_id = v.student_id) < v.amount then
+    raise exception 'already spent: the student has fewer coins than this award';
+  end if;
   insert into public.coin_ledger (center_id, student_id, amount, kind, reverses, note, created_by)
   values (v.center_id, v.student_id, -v.amount, 'reversal', v.id, left(trim(p_note), 300), app.my_staff_membership(v.center_id))
   returning id into v_id;

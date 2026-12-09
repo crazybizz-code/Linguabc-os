@@ -2,6 +2,8 @@
 -- Pay rules, adjustments and payslips are lost: export them first. Salary
 -- expenses already posted by approvals stay in expenses (void them there if needed).
 begin;
+drop trigger expenses_salary_guard on public.expenses;
+drop function app.salary_expense_guard();
 drop function public.set_payroll_enabled(uuid, boolean);
 drop function public.approve_payroll(uuid, date);
 drop function public.payroll_month(uuid, date);

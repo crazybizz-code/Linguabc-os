@@ -2511,9 +2511,9 @@ select tests.assert((select array_agg(amount order by seq) = array[333334, 33333
                             and array_agg(period order by seq) = array[:'bp_month'::date, (:'bp_month'::date + interval '1 month')::date, (:'bp_month'::date + interval '2 months')::date]
                        from invoices where enrollment_id = :'bpe' and kind = 'course'), 'instalments add up and fall in consecutive months');
 select tests.assert((select bool_and(of_n = 3) from invoice_balances where enrollment_id = :'bpe' and kind = 'course'), 'each says "of 3"');
--- course -> monthly: unpaid instalments voided; this month's monthly invoice was voided earlier, so billing resumes next month
+-- course -> monthly: unpaid instalments voided; the paid package already covers this month, so billing resumes next month
 select set_billing_plan(:'bpe', 'monthly', 550000, 'back to monthly') as r \gset
-select tests.assert((:'r'::jsonb->>'voided')::int = 3 and (:'r'::jsonb->>'issued')::int = 0, 'instalments voided; this month already had a monthly invoice');
+select tests.assert((:'r'::jsonb->>'voided')::int = 3 and (:'r'::jsonb->>'issued')::int = 0, 'instalments voided; the paid package covers this month');
 select generate_invoices(:'center_a', (:'bp_month'::date + interval '1 month')::date);
 select tests.assert((select amount = 550000 from invoices where enrollment_id = :'bpe' and kind = 'monthly' and period = (:'bp_month'::date + interval '1 month')::date), 'next month billed monthly at the new fee');
 select tests.assert((select monthly_fee = 550000 and plan_price is null from enrollments where id = :'bpe'), 'plan cleared');
@@ -2643,7 +2643,8 @@ select decide_prize(:'cred2', true);
 select tests.expect_fail(format($$select decide_prize(%L, true)$$, :'cred2'), 'already decided');
 -- ranking inside the group: classmates see first names; staff and the mentor see full names
 :as_student2
-select tests.assert((select name = 'Aziz' and earned = 40 from group_coin_ranking(:'cg') where student_id = :'st1'), 'classmate sees first name, coins earned this month');
+select tests.assert((select name = 'Aziz' and earned = 40 from group_coin_ranking(:'cg') where not is_me and name = 'Aziz'), 'classmate sees first name, coins earned this month');
+select tests.assert((select bool_and(student_id is null) from group_coin_ranking(:'cg') where not is_me), 'classmates get no ids');
 select tests.assert((select is_me from group_coin_ranking(:'cg') where student_id = :'st2'), 'own row marked');
 select tests.expect_count(format($$select * from coin_ledger where student_id = %L$$, :'st1'), 0);
 :as_mentor
@@ -2870,4 +2871,91 @@ select tests.expect_fail(format($$select claim_ai_request(%L, 'essay_magic')$$, 
 select tests.expect_fail(format($$select claim_ai_request(%L, 'feedback')$$, :'center_a'), 'forbidden');
 :as_superuser
 select tests.assert((select kind from ai_requests where id = :'aif') = 'feedback', 'feedback draft logged');
+\echo '60. fixes from the December review'
+-- payroll: an admin who also teaches cannot pay themselves through the teaching membership
+:as_superuser
+insert into memberships (center_id, user_id, role, status, full_name)
+values (:'center_a', '00000000-0000-0000-0000-0000000000a2', 'mentor', 'active', 'Admin A') returning id as admin_teach \gset
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-05-01', 99000000)$$, :'center_a', :'admin_teach'), 'your own pay');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-05-01', 5000000, 'self bonus')$$, :'center_a', :'admin_teach'), 'your own pay');
+:as_superuser
+update memberships set status = 'suspended' where id = :'admin_teach';
+-- approval dates are for staff, not students
+:as_student
+select tests.expect_count('select * from payroll_months', 0);
+-- only finished months, and in order
+:as_ownerA
+select tests.expect_fail(format($$select approve_payroll(%L, %L)$$, :'center_a', date_trunc('month', now() at time zone 'Asia/Tashkent')::date), 'once it has ended');
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-05-01')$$, :'center_a'), 'approve 2025-04 first');
+-- a deduction bigger than the pay is carried to the next month
+select add_pay_adjustment(:'center_a', :'pt', '2025-04-01', -90000000, 'equipment damage') as big_cut \gset
+select approve_payroll(:'center_a', '2025-04-01');
+select tests.assert((select amount < 0 and expense_id is null from payslips where member_id = :'pt' and month = '2025-04-01'), 'negative payslip, no expense');
+select tests.assert((select a.amount = s.amount from pay_adjustments a join payslips s on s.member_id = a.member_id and s.month = '2025-04-01'
+                     where a.member_id = :'pt' and a.month = '2025-05-01' and a.reason = 'Carried over from 2025-04'), 'carried into May');
+-- a salary posted by payroll cannot be voided in Finance
+select tests.expect_fail(format($$select void_expense(%L, 'mistake')$$,
+  (select expense_id from payslips where month = '2025-04-01' and expense_id is not null limit 1)), 'approved payroll month');
+-- teachers see a group's cash only when they are paid a share of it
+:as_mentor
+select tests.assert((select bool_and((l->>'fee_base')::bigint = 0 or l->'rule'->>'kind' = 'fee_share')
+                       from jsonb_array_elements(payroll_month(:'center_a', '2025-04-01')->'lines') l), 'no cash figures for other rules');
+-- billing: package and back to monthly in the same month bills the month again
+:as_admin
+select create_student(:'center_a', 'Switch Kid', null, null, null, null, :'bpg', 1000000, 0, 10::smallint, null, null, null) as swk \gset
+select id as swe from enrollments where student_id = :'swk' \gset
+:as_admin
+select set_billing_plan(:'swe', 'package', 800000, 'trying a package', 8::smallint) as r \gset
+select tests.assert((select plan_started_on = greatest(:'bp_month'::date, start_date) from enrollments where id = :'swe'),
+                    'the package counts lessons from the start of the voided month');
+select set_billing_plan(:'swe', 'monthly', 1000000, 'back to monthly') as r \gset
+select tests.assert((:'r'::jsonb->>'issued')::int = 1 and (select count(*) from invoices where enrollment_id = :'swe' and kind = 'monthly'
+                       and period = :'bp_month'::date and status = 'open') = 1, 'this month billed again');
+-- enrolments without a date get the centre's today
+:as_superuser
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'ek', :'sg', 1) returning start_date as ek_start \gset
+select tests.assert(:'ek_start'::date = (now() at time zone 'Asia/Tashkent')::date, 'start date in Tashkent time');
+-- coins: re-marked homework and cancelled lessons take their coins back
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'ca2', :'cg', :'m_mentor', now() + interval '1 day') returning id as rhw \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at, score)
+values (:'center_a', :'rhw', :'ck', 'reviewed', now(), 90) returning id as rsub \gset
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where ref_id = :'rsub' and kind in ('homework_score', 'reversal')) > 0
+                    or (select coalesce(sum(l.amount), 0) from coin_ledger l where l.ref_id = :'rsub') > 0, 'strong score paid');
+update submissions set score = 40 where id = :'rsub';
+select tests.assert((select coalesce(sum(l.amount), 0) from coin_ledger l
+                      where (l.kind = 'homework_score' and l.ref_id = :'rsub')
+                         or l.reverses in (select id from coin_ledger where kind = 'homework_score' and ref_id = :'rsub')) = 0, 're-marked below the bar: taken back');
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '50 hours', now() - interval '49 hours', 'held') returning id as rl \gset
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'rl', :'ck', 'present');
+update lessons set status = 'cancelled' where id = :'rl';
+select tests.assert((select coalesce(sum(l.amount), 0) from coin_ledger l
+                      where (l.kind = 'attendance' and l.ref_id = :'rl')
+                         or l.reverses in (select id from coin_ledger where kind = 'attendance' and ref_id = :'rl')) = 0, 'cancelled lesson: taken back');
+:as_admin
+select tests.expect_fail(format($$select give_coins(%L, -1000, 'too much')$$, :'ck'), 'has only');
+-- expiry: a reversed recent award does not save old coins
+:as_superuser
+insert into students (center_id, full_name) values (:'center_a', 'Expiry Two') returning id as ex2 \gset
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at) values
+  (:'center_a', :'ex2', 100, 'manual', 'january', '2026-01-10 12:00+05') ;
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at)
+values (:'center_a', :'ex2', 50, 'manual', 'july', '2026-07-10 12:00+05') returning id as ex2_jul \gset
+insert into coin_ledger (center_id, student_id, amount, kind, reverses, note, created_at)
+values (:'center_a', :'ex2', -50, 'reversal', :'ex2_jul', 'given by mistake', '2026-07-11 12:00+05');
+select app.expire_coins(:'center_a', '2026-08-01');
+select tests.assert((select -sum(amount) from coin_ledger where student_id = :'ex2' and kind = 'expiry') = 100, 'all 100 January coins expire');
+-- fee prizes keep the percent they were requested at
+:as_student
+select request_prize(:'fp') as fr3 \gset
+:as_admin
+select save_shop_item(:'center_a', '5% off next month', 10, :'fp', p_fee_percent => 10);
+select decide_prize(:'fr3', true);
+select tests.assert((select c.amount from coin_redemptions r join invoice_credits c on c.id = r.credit_id where r.id = :'fr3') = 50000,
+                    'credited at the 5% asked for, not the edited 10%');
+-- group import matches names the way its preview does
+:as_superuser
+select tests.assert(app.import_key('Gʻulomov') = app.import_key('G''ulomov') and app.import_key('Chilonzor-1') = app.import_key('chilonzor 1')
+                    and app.import_key(' Group A. ') = app.import_key('group a'), 'apostrophes, dashes, dots and case ignored');
 \echo 'ALL TESTS PASSED'

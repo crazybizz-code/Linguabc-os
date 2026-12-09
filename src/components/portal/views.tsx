@@ -40,9 +40,9 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
   const base = kind === "parent" ? "/parent" : "/student";
   const latestMock = s.mocks[0];
   const prevMock = s.mocks[1];
-  const trend = latestMock && prevMock && latestMock.overall_band != null && prevMock.overall_band != null
-    ? Number(latestMock.overall_band) > Number(prevMock.overall_band) ? ["Moving in the right direction", "green"]
-      : Number(latestMock.overall_band) < Number(prevMock.overall_band) ? ["Needs attention", "amber"] : ["Steady", "neutral"]
+  const trend = latestMock && prevMock && latestMock.ml === prevMock.ml && latestMock.overall != null && prevMock.overall != null
+    ? Number(latestMock.overall) > Number(prevMock.overall) ? ["Moving in the right direction", "green"]
+      : Number(latestMock.overall) < Number(prevMock.overall) ? ["Needs attention", "amber"] : ["Steady", "neutral"]
     : null;
   const inv = s.invoices[0];
   const lastPay = inv ? s.payments.find((p) => p.invoice_id === inv.id && p.kind === "payment") : undefined;
@@ -88,7 +88,7 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
         <div className="grid grid-cols-3 gap-2">
           <Stat label={t("Attendance")} value={s.attendancePct == null ? "—" : `${s.attendancePct}%`} warn={s.attendancePct != null && s.attendancePct < 85} />
           <Stat label={t("Homework")} value={`${s.homework.done}/${s.homework.total}`} />
-          <Stat label={t("Average band")} value={latestMock?.overall_band ?? "—"} />
+          <Stat label={t(latestMock?.ml ? "Overall score" : "Average band")} value={latestMock?.overallText ?? "—"} />
         </div>
         {s.lastFive.length > 0 && (
           <>
@@ -116,12 +116,12 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
           <>
             <div className="grid grid-cols-2 gap-2">
               {(["reading", "listening", "writing", "speaking"] as const).map((k) =>
-                latestMock[`${k}_band`] != null ? <Stat key={k} label={t(cap(k))} value={latestMock[`${k}_band`]} /> : null,
+                latestMock.skills[k] != null ? <Stat key={k} label={t(cap(k))} value={latestMock.skills[k]} /> : null,
               )}
             </div>
             <p className="mt-2.5 text-[12px] text-muted-foreground">
               {[latestMock.mock_sessions?.name, mockDate && new Date(mockDate).toLocaleDateString(L, { timeZone: TZ, day: "numeric", month: "short" })].filter(Boolean).join(" · ")}
-              {" · "}{t("overall {band}", { band: latestMock.overall_band ?? "—" })}
+              {" · "}{t("overall {band}", { band: latestMock.overallText ?? "—" })}
             </p>
           </>
         ) : (

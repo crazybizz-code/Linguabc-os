@@ -151,6 +151,10 @@ begin
   if v.kind in ('reversal', 'redemption', 'refund') then raise exception 'this entry cannot be reversed'; end if;
   if exists (select 1 from public.coin_ledger where reverses = p_entry) then raise exception 'already reversed'; end if;
   if p_note is null or length(trim(p_note)) < 3 then raise exception 'give a reason'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || v.student_id::text, 0));
+  if v.amount > 0 and (select coalesce(sum(amount), 0) from public.coin_ledger where student_id = v.student_id) < v.amount then
+    raise exception 'already spent: the student has fewer coins than this award';
+  end if;
   insert into public.coin_ledger (center_id, student_id, amount, kind, reverses, note, created_by)
   values (v.center_id, v.student_id, -v.amount, 'reversal', v.id, left(trim(p_note), 300), app.my_staff_membership(v.center_id))
   returning id into v_id;
@@ -211,7 +215,9 @@ begin
   return v_sent;
 end $$;
 
-alter table public.coin_redemptions drop column credit_id;
+alter table public.coin_redemptions drop constraint coin_redemptions_credit_fkey;
+alter table public.coin_redemptions drop column credit_id, drop column fee_percent;
+alter table public.invoice_credits drop constraint invoice_credits_id_center_key;
 alter table public.coin_shop_items drop column fee_percent;
 
 alter table public.coin_ledger disable trigger coin_ledger_never_edited;
@@ -263,7 +269,8 @@ begin
      and not exists (select 1 from public.coin_ledger r where r.reverses = l.id);
   if v.id is null then return; end if;
   insert into public.coin_ledger (center_id, student_id, amount, kind, reverses, note)
-  values (v.center_id, v.student_id, -v.amount, 'reversal', v.id, 'attendance corrected');
+  values (v.center_id, v.student_id, -v.amount, 'reversal', v.id,
+          case p_kind when 'attendance' then 'attendance corrected' else 'score corrected' end);
 end $$;
 revoke execute on function app.award_coins(uuid, uuid, public.coin_kind, uuid, int, public.skill),
   app.unaward_coins(uuid, public.coin_kind, uuid) from public, anon, authenticated;

@@ -29,7 +29,7 @@ export const RULE_FIELDS: { key: Exclude<keyof CoinRules, "ranking">; label: str
   { key: "homework_score", label: "Homework scored at or above the bar" },
   { key: "homework_score_min", label: "The bar (%)" },
   { key: "mock_completed", label: "Finished a mock (when results are released)" },
-  { key: "personal_best", label: "New personal best: a skill 0.5 band above the best so far", hint: "per skill" },
+  { key: "personal_best", label: "New personal best: a skill 0.5 band (Multilevel: 4 points) above the best so far", hint: "per skill" },
   { key: "streak_4", label: "4 study weeks in a row" },
   { key: "streak_8", label: "8 study weeks in a row, then every 4 more" },
   { key: "streak_freezes", label: "Free missed weeks a month (0 to 4)" },

@@ -150,7 +150,8 @@ begin
      and not exists (select 1 from public.coin_ledger r where r.reverses = l.id);
   if v.id is null then return; end if;
   insert into public.coin_ledger (center_id, student_id, amount, kind, reverses, note)
-  values (v.center_id, v.student_id, -v.amount, 'reversal', v.id, 'attendance corrected');
+  values (v.center_id, v.student_id, -v.amount, 'reversal', v.id,
+          case p_kind when 'attendance' then 'attendance corrected' else 'score corrected' end);
 end $$;
 
 create function app.coins_on_attendance() returns trigger
@@ -176,6 +177,28 @@ end $$;
 create trigger attendance_coins after insert or update of status on public.attendance_records
   for each row execute function app.coins_on_attendance();
 
+-- A lesson no longer held (cancelled, or deleted with its attendance) takes back its attendance coins.
+create function app.coins_on_lesson_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_student uuid;
+begin
+  if current_setting('app.cleanup', true) = 'on' or not exists (select 1 from public.centers where id = old.center_id) then
+    return null;
+  end if;
+  if tg_table_name = 'attendance_records' then
+    perform app.unaward_coins(old.student_id, 'attendance', old.lesson_id);
+  else
+    for v_student in select distinct l.student_id from public.coin_ledger l where l.kind = 'attendance' and l.ref_id = old.id loop
+      perform app.unaward_coins(v_student, 'attendance', old.id);
+    end loop;
+  end if;
+  return null;
+end $$;
+create trigger lesson_coins_unheld after update of status on public.lessons
+  for each row when (old.status = 'held' and new.status <> 'held') execute function app.coins_on_lesson_change();
+create trigger attendance_coins_deleted after delete on public.attendance_records
+  for each row execute function app.coins_on_lesson_change();
+
 create function app.coins_on_submission() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare v_due timestamptz; v_min int;
@@ -190,6 +213,8 @@ begin
   if new.score is not null and new.score >= v_min then
     perform app.award_coins(new.center_id, new.student_id, 'homework_score', new.id,
                             app.coin_rule(new.center_id, 'homework_score'));
+  elsif new.score is not null then   -- re-marked below the bar: the coins go back
+    perform app.unaward_coins(new.student_id, 'homework_score', new.id);
   end if;
   return null;
 end $$;
@@ -278,6 +303,11 @@ begin
       raise exception 'weekly limit reached: % of % coins given this week', v_given, v_cap;
     end if;
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || p_student::text, 0));
+  if p_amount < 0 then
+    select coalesce(sum(amount), 0) into v_given from public.coin_ledger where student_id = p_student;
+    if v_given + p_amount < 0 then raise exception 'the student has only % coins', greatest(v_given, 0); end if;
+  end if;
   insert into public.coin_ledger (center_id, student_id, amount, kind, note, created_by)
   values (v_s.center_id, p_student, p_amount, 'manual', left(trim(p_note), 300), v_me)
   returning id into v_id;
@@ -294,6 +324,10 @@ begin
   if v.kind in ('reversal', 'redemption', 'refund') then raise exception 'this entry cannot be reversed'; end if;
   if exists (select 1 from public.coin_ledger where reverses = p_entry) then raise exception 'already reversed'; end if;
   if p_note is null or length(trim(p_note)) < 3 then raise exception 'give a reason'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || v.student_id::text, 0));
+  if v.amount > 0 and (select coalesce(sum(amount), 0) from public.coin_ledger where student_id = v.student_id) < v.amount then
+    raise exception 'already spent: the student has fewer coins than this award';
+  end if;
   insert into public.coin_ledger (center_id, student_id, amount, kind, reverses, note, created_by)
   values (v.center_id, v.student_id, -v.amount, 'reversal', v.id, left(trim(p_note), 300), app.my_staff_membership(v.center_id))
   returning id into v_id;
@@ -405,7 +439,8 @@ end $$;
 
 revoke execute on function app.coins_never_edited(), app.coin_rule(uuid, text),
   app.award_coins(uuid, uuid, public.coin_kind, uuid, int, public.skill), app.unaward_coins(uuid, public.coin_kind, uuid),
-  app.coins_on_attendance(), app.coins_on_submission(), app.coins_on_mock_result() from public, anon, authenticated;
+  app.coins_on_attendance(), app.coins_on_submission(), app.coins_on_mock_result(), app.coins_on_lesson_change()
+  from public, anon, authenticated;
 revoke execute on function public.set_coin_rules(uuid, boolean, jsonb), public.give_coins(uuid, int, text),
   public.reverse_coins(uuid, text), public.save_shop_item(uuid, text, int, uuid, int, text, boolean),
   public.request_prize(uuid), public.decide_prize(uuid, boolean, text), public.group_coin_ranking(uuid, date) from public, anon;

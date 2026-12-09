@@ -163,6 +163,9 @@ begin
                             when 'writing' then new.writing_band else new.speaking_band end
              end;
     continue when v_new is null;
+    -- a disqualified online attempt (band 0) is neither a personal best nor a baseline
+    continue when exists (select 1 from public.mock_attempts a where a.mock_session_id = new.mock_session_id
+                           and a.student_id = new.student_id and a.skill = v_skill and a.disqualified_at is not null);
     select max(case when v_exam = 'multilevel' then
                  case v_skill when 'reading' then r.reading_score when 'listening' then r.listening_score
                               when 'writing' then r.writing_score else r.speaking_score end
@@ -172,7 +175,9 @@ begin
                end)
       into v_prev
       from public.mock_results r
-     where r.student_id = new.student_id and r.id <> new.id and r.released_at is not null and r.status = 'completed';
+     where r.student_id = new.student_id and r.id <> new.id and r.released_at is not null and r.status = 'completed'
+       and not exists (select 1 from public.mock_attempts a where a.mock_session_id = r.mock_session_id
+                        and a.student_id = r.student_id and a.skill = v_skill and a.disqualified_at is not null);
     if v_prev is not null and v_new >= v_prev + v_step then
       perform app.award_coins(new.center_id, new.student_id, 'personal_best', new.id, v_pb, v_skill);
     end if;
@@ -184,3 +189,26 @@ revoke execute on function app.multilevel_overall(int, int, int, int), app.multi
 grant execute on function app.multilevel_overall(int, int, int, int), app.multilevel_level(int) to authenticated;
 revoke execute on function public.set_mock_exam(uuid, text) from public, anon;
 grant execute on function public.set_mock_exam(uuid, text) to authenticated;
+
+-- Multilevel results are announced with their score and level, not a band.
+create or replace function app.notify_mock_released() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_name text; v_exam text; v_overall numeric; v_score int; v_level text;
+begin
+  if new.released_at is null or old.released_at is not null or new.status <> 'completed' then return new; end if;
+  select name, exam into v_name, v_exam from public.mock_sessions where id = new.mock_session_id;
+  if v_exam = 'multilevel' then
+    v_score := app.multilevel_overall(new.reading_score, new.listening_score, new.writing_score, new.speaking_score);
+    v_level := app.multilevel_level(v_score);
+    perform app.notify(new.center_id, app.family_of(new.student_id), 'mock_released', 'Mock results',
+      format('%s: %s (%s).', v_name, coalesce(v_score::text, '—'), coalesce(v_level, '—')),
+      jsonb_build_object('name', v_name, 'session_id', new.mock_session_id, 'student_id', new.student_id,
+                         'score', v_score, 'level', v_level));
+    return new;
+  end if;
+  v_overall := app.overall_band(new.reading_band, new.listening_band, new.writing_band, new.speaking_band);
+  perform app.notify(new.center_id, app.family_of(new.student_id), 'mock_released', 'Mock results',
+    format('%s: overall band %s.', v_name, coalesce(v_overall::text, '—')),
+    jsonb_build_object('name', v_name, 'session_id', new.mock_session_id, 'student_id', new.student_id, 'overall', v_overall));
+  return new;
+end $$;

@@ -31,7 +31,7 @@ export default async function StudentCoins() {
   const WEEK_TONE = { study: "bg-[#5E8C4A]", frozen: "bg-[#D9A441]", missed: "bg-[#D8D4CC]" } as const;
   const balance = bal.data?.balance ?? 0;
   const rankings = await Promise.all((groups.data ?? []).map(async (g) => ({
-    name: g.groups?.name ?? "", rows: (await supabase.rpc("group_coin_ranking", { p_group: g.group_id })).data ?? [],
+    id: g.group_id, name: g.groups?.name ?? "", rows: (await supabase.rpc("group_coin_ranking", { p_group: g.group_id })).data ?? [],
   })));
   const day = (s: string) => new Date(s).toLocaleDateString(L, { timeZone: "Asia/Tashkent", day: "numeric", month: "short" });
   const STATUS: Record<string, "amber" | "green" | "neutral"> = { requested: "amber", approved: "green", rejected: "neutral", cancelled: "neutral" };
@@ -57,7 +57,8 @@ export default async function StudentCoins() {
           {streak.weeks.length > 0 && (
             <div className="mt-3 flex gap-1.5" aria-label={t("Last weeks")}>
               {streak.weeks.map((w) => (
-                <span key={w.week} className={cn("h-6 flex-1 rounded-[6px]", WEEK_TONE[w.status])}
+                <span key={w.week} role="img" className={cn("h-6 flex-1 rounded-[6px]", WEEK_TONE[w.status])}
+                  aria-label={`${day(w.week)}: ${t(w.status === "study" ? "Study week" : w.status === "frozen" ? "Free miss used" : "Missed")}`}
                   title={`${day(w.week)}: ${t(w.status === "study" ? "Study week" : w.status === "frozen" ? "Free miss used" : "Missed")} · ${t("Lessons {a}/{b}", { a: w.attended, b: w.lessons })} · ${t("Homework {a}/{b}", { a: w.hw_done, b: w.hw_due })}`} />
               ))}
             </div>
@@ -67,10 +68,10 @@ export default async function StudentCoins() {
       )}
 
       {rankings.filter((r) => r.rows.length > 0).map((r) => (
-        <PortalCard key={r.name} icon={Trophy} title={t("{group} this month", { group: r.name })}>
+        <PortalCard key={r.id} icon={Trophy} title={t("{group} this month", { group: r.name })}>
           <ul className="space-y-1.5 text-[13px]">
-            {r.rows.slice(0, 5).concat(r.rows.filter((x, i) => i >= 5 && x.is_me)).map((x) => (
-              <li key={x.student_id} className={cn("flex justify-between rounded-[8px] px-2 py-1", x.is_me && "bg-[#E7EFE4] font-semibold")}>
+            {r.rows.slice(0, 5).concat(r.rows.filter((x, i) => i >= 5 && x.is_me)).map((x, i) => (
+              <li key={x.student_id ?? `${x.rank}-${i}`} className={cn("flex justify-between rounded-[8px] px-2 py-1", x.is_me && "bg-[#E7EFE4] font-semibold")}>
                 <span>{x.rank}. {x.name}</span><span>{x.earned}</span>
               </li>
             ))}

@@ -50,7 +50,9 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
   ]);
   const groupList = groups.data ?? [];
   const groupId = typeof sp.group === "string" && groupList.some((g) => g.id === sp.group) ? sp.group : groupList[0]?.id;
-  const ranking = groupId ? (await supabase.rpc("group_coin_ranking", { p_group: groupId })).data ?? [] : [];
+  // staff and the group's teacher always get ids; rows without one are skipped
+  const ranking = (groupId ? (await supabase.rpc("group_coin_ranking", { p_group: groupId })).data ?? [] : [])
+    .flatMap((r) => (r.student_id ? [{ ...r, student_id: r.student_id }] : []));
   // latest closed week per student in the ranking (migration 0057)
   const streakOf = new Map<string, number>();
   if (ranking.length > 0) {
@@ -141,7 +143,7 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
                   <span><span className="font-medium">{r.students?.full_name}</span> · {t(KIND_LABEL[r.kind as CoinKind])}{r.note ? ` · ${r.note}` : ""} <span className="text-muted-foreground">· {when(r.created_at)}</span></span>
                   <span className="flex items-center gap-3">
                     <span className={cn("font-semibold", r.amount < 0 && "text-[#B4483D]")}>{r.amount > 0 ? "+" : ""}{r.amount}</span>
-                    {!reversed.has(r.id) && !["reversal", "redemption", "refund"].includes(r.kind) && <ReverseCoins id={r.id} label={`${r.students?.full_name ?? ""} · ${r.amount}`} />}
+                    {!reversed.has(r.id) && !["reversal", "redemption", "refund", "expiry"].includes(r.kind) && <ReverseCoins id={r.id} label={`${r.students?.full_name ?? ""} · ${r.amount}`} />}
                   </span>
                 </li>
               ))}

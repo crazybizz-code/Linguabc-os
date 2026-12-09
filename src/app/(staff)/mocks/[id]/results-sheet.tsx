@@ -21,9 +21,10 @@ function overall(r: Row) {
 
 /** Multilevel overall: the rounded mean of the scores; CEFR level from it. */
 function mlOverall(r: Row, modules: Module[]) {
-  const v = modules.map((m) => r[m]);
-  if (v.some((x) => x == null)) return null;
-  return Math.round((v as number[]).reduce((a, b) => a + b, 0) / v.length);
+  // same rule as app.multilevel_overall: the mean of the skills scored so far
+  const v = modules.map((m) => r[m]).filter((x): x is number => x != null);
+  if (v.length === 0) return null;
+  return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
 }
 export const cefr = (n: number) => (n >= 65 ? "C1" : n >= 51 ? "B2" : n >= 38 ? "B1" : "below B1");
 

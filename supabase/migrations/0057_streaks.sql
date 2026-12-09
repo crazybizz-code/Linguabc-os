@@ -68,10 +68,13 @@ begin
       (select count(*) from public.attendance_records a join public.lessons l on l.id = a.lesson_id
         where a.student_id = s.id and l.status = 'held' and a.status in ('present', 'late')
           and l.starts_at >= v_from and l.starts_at < v_to)::int as attended,
-      (select count(*) from public.submissions sb join public.homework h on h.id = sb.homework_id
-        where sb.student_id = s.id and h.due_at >= v_from and h.due_at < v_to)::int as hw_due,
+      -- homework counts only in groups the student is still in (rows can outlive a move)
       (select count(*) from public.submissions sb join public.homework h on h.id = sb.homework_id
         where sb.student_id = s.id and h.due_at >= v_from and h.due_at < v_to
+          and exists (select 1 from public.enrollments e where e.student_id = s.id and e.group_id = h.group_id and e.status = 'active'))::int as hw_due,
+      (select count(*) from public.submissions sb join public.homework h on h.id = sb.homework_id
+        where sb.student_id = s.id and h.due_at >= v_from and h.due_at < v_to
+          and exists (select 1 from public.enrollments e where e.student_id = s.id and e.group_id = h.group_id and e.status = 'active')
           and sb.status in ('submitted', 'reviewed') and sb.submitted_at <= h.due_at)::int as hw_done
     from public.students s
     where s.center_id = p_center and s.status = 'active'

@@ -100,9 +100,10 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
     <div className="space-y-6">
       <PageHeader eyebrow={workspace.role === "owner" ? t("Owner") : t("Admin")} title={t("Payroll")}
         description={t("Teacher pay for the month, worked out from attendance and payments. Approving locks the month and adds the salaries to Finance.")}
-        actions={!pm.approved && pm.can_approve && pm.lines.length > 0
-          ? <ApproveMonth month={month} monthLabel={monthLabel(month)} total={formatUZS(pm.total)} count={pm.lines.length} early={early} />
+        actions={!pm.approved && pm.can_approve && pm.lines.length > 0 && !early
+          ? <ApproveMonth month={month} monthLabel={monthLabel(month)} total={formatUZS(pm.total)} count={pm.lines.length} early={false} />
           : undefined} />
+      {!pm.approved && pm.can_approve && early && <p className="-mt-3 text-[12px] text-muted-foreground">{t("You can approve this month once it has ended.")}</p>}
       {nav}
 
       <Card className="grid divide-border/60 sm:grid-cols-3 sm:divide-x">

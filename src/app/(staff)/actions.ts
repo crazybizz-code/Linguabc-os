@@ -459,8 +459,14 @@ export async function createMockSession(_: ActionState, form: FormData): Promise
   });
   if (error) return { error: friendly(error.message) };
   if (form.get("exam") === "multilevel" && data) {
-    const r = await supabase.rpc("set_mock_exam", { p_session: data, p_exam: "multilevel" });
-    if (r.error) return { error: friendly(r.error.message) };
+    // the session already exists: retry once, and never tell the user to create it again
+    let r = await supabase.rpc("set_mock_exam", { p_session: data, p_exam: "multilevel" });
+    if (r.error) r = await supabase.rpc("set_mock_exam", { p_session: data, p_exam: "multilevel" });
+    if (r.error) {
+      console.error("set_mock_exam failed", r.error.message);
+      revalidatePath("/mocks");
+      return { error: "The mock was created but could not be set to Multilevel. Do not create it again; ask your admin to switch it.", id: data };
+    }
   }
   revalidatePath("/mocks");
   return { ok: true, id: data ?? undefined };
@@ -636,7 +642,11 @@ export async function voidExpense(_: ActionState, form: FormData): Promise<Actio
   const reason = str(form.get("reason"));
   if (reason.length < 3) return { error: "Give a reason for voiding." };
   const { error } = await supabase.rpc("void_expense", { p_expense: str(form.get("expense_id")), p_reason: reason });
-  if (error) return { error: /already void/i.test(error.message) ? "That expense was already voided." : friendly(error.message) };
+  if (error) {
+    if (/already void/i.test(error.message)) return { error: "That expense was already voided." };
+    if (/approved payroll month/i.test(error.message)) return { error: "This salary was posted by an approved payroll month. Add a deduction to next month's pay instead." };
+    return { error: friendly(error.message) };
+  }
   revalidatePath("/finance");
   return { ok: true };
 }
@@ -648,6 +658,8 @@ const STUDENT_COUNT_VALUES = ["on_first", "by_days", "by_lessons"] as const;
 
 function payrollError(message: string): string {
   if (/a later month is already approved/i.test(message)) return "A later month is already approved.";
+  if (/once it has ended/i.test(message)) return "You can approve this month once it has ended.";
+  if (/approve \d{4}-\d{2} first/i.test(message)) return "Approve the previous month first: months are approved in order.";
   if (/already approved/i.test(message)) return "Payroll for this month is already approved. Use the next month.";
   if (/teacher or staff/i.test(message)) return "Choose a teacher or staff member of this centre.";
   if (/a year ahead/i.test(message)) return "A rule can start at most a year ahead.";
@@ -817,6 +829,8 @@ export async function giveCoins(_: ActionState, form: FormData): Promise<ActionS
     const cap = error.message.match(/weekly limit reached: (\d+) of (\d+)/i);
     if (cap) return { error: "Weekly limit reached: {given} of {cap} coins given this week.", errorVars: { given: cap[1], cap: cap[2] } };
     if (/only staff/i.test(error.message)) return { error: "Only staff can take coins away." };
+    const left = error.message.match(/has only (\d+) coins/i);
+    if (left) return { error: "The student has only {n} coins.", errorVars: { n: left[1] } };
     if (/switched off/i.test(error.message)) return { error: "Coins are switched off for this centre." };
     return { error: friendly(error.message) };
   }
@@ -829,7 +843,11 @@ export async function reverseCoins(_: ActionState, form: FormData): Promise<Acti
   const note = str(form.get("note"));
   if (note.length < 3) return { error: "Give a reason." };
   const { error } = await supabase.rpc("reverse_coins", { p_entry: str(form.get("entry_id")), p_note: note });
-  if (error) return { error: /already reversed/i.test(error.message) ? "Already corrected." : friendly(error.message) };
+  if (error) {
+    if (/already reversed/i.test(error.message)) return { error: "Already corrected." };
+    if (/already spent/i.test(error.message)) return { error: "The student has already spent these coins. Take away a smaller amount with Give coins instead." };
+    return { error: friendly(error.message) };
+  }
   revalidatePath("/coins");
   return { ok: true };
 }
@@ -871,6 +889,7 @@ export async function decidePrize(_: ActionState, form: FormData): Promise<Actio
   if (error) {
     if (/already decided/i.test(error.message)) return { error: "Someone already decided this request." };
     if (/no unpaid invoice/i.test(error.message)) return { error: "This student has no unpaid invoice to take the discount from. Hand it over once the next invoice is issued." };
+    if (/most fee discount allowed/i.test(error.message)) return { error: "This invoice already has the most fee discount allowed. Hand it over after the next invoice is issued." };
     return { error: friendly(error.message) };
   }
   revalidatePath("/coins");

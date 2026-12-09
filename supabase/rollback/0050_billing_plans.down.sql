@@ -2,6 +2,8 @@
 -- Package and course invoices stay as rows but lose their kind: void or
 -- export them first. Enrolments on other plans go back to monthly billing.
 begin;
+drop trigger enrollments_local_start on public.enrollments;
+drop function app.enrollment_local_start();
 drop function public.set_package_rules(uuid, public.package_counting, smallint);
 drop function public.package_balance(uuid);
 drop function public.set_billing_plan(uuid, public.billing_mode, bigint, text, smallint, smallint, date);
@@ -16,7 +18,29 @@ drop function app.center_today_of(uuid);
 drop trigger enrollment_fee_changes_monthly_only on public.enrollment_fee_changes;
 drop function app.fee_change_monthly_only();
 
--- 0008's issue_invoice
+-- issue_invoice as it was before 0050: 0035's version when 0035 is applied
+-- (it skips months billed before a transfer), otherwise 0008's.
+do $do$
+begin
+  if to_regprocedure('app.period_billed_via_transfer(uuid,date)') is not null then
+    execute $f$
+create or replace function app.issue_invoice(p_enrollment uuid, p_period date)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_e public.enrollments; v_id uuid; v_period date := date_trunc('month', p_period)::date;
+begin
+  select * into v_e from public.enrollments where id = p_enrollment;
+  if app.period_billed_via_transfer(p_enrollment, v_period) then return null; end if;
+  insert into public.invoices (center_id, student_id, enrollment_id, period, amount, due_date)
+  values (v_e.center_id, v_e.student_id, v_e.id, v_period,
+          round(v_e.monthly_fee * (100 - v_e.discount_percent) / 100)::bigint,
+          greatest(v_period + (v_e.due_day - 1), v_e.start_date))
+  on conflict (enrollment_id, period) do nothing
+  returning id into v_id;
+  return v_id;
+end $$;
+    $f$;
+  else
+    execute $f$
 create or replace function app.issue_invoice(p_enrollment uuid, p_period date)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_e public.enrollments; v_id uuid; v_period date := date_trunc('month', p_period)::date;
@@ -30,6 +54,9 @@ begin
   returning id into v_id;
   return v_id;
 end $$;
+    $f$;
+  end if;
+end $do$;
 
 -- The view without the appended columns (as in 0048); student_overview depends on it.
 drop view public.student_overview;
@@ -89,10 +116,23 @@ left join lateral (
 revoke all on public.invoice_balances, public.student_overview from anon;
 grant select on public.invoice_balances, public.student_overview to authenticated;
 
+-- Package/course invoices and monthly ones voided by a plan change would break
+-- the old one-invoice-a-month rule. Those with no money on them are removed;
+-- if any with money remain in a clash, stop and let a person decide.
+delete from public.invoices i
+ where (i.kind <> 'monthly' or i.superseded)
+   and not exists (select 1 from public.payments p where p.invoice_id = i.id)
+   and not exists (select 1 from public.invoice_credits c where c.invoice_id = i.id);
+do $$
+begin
+  if exists (select 1 from public.invoices group by enrollment_id, period having count(*) > 1) then
+    raise exception 'plan invoices with payments share a month with another invoice: settle or move them before rolling back 0050';
+  end if;
+end $$;
 drop index public.invoices_plan_seq;
 drop index public.invoices_monthly_period;
 alter table public.invoices drop constraint invoices_kind_check;
-alter table public.invoices drop column lessons, drop column of_n, drop column seq, drop column kind;
+alter table public.invoices drop column superseded, drop column lessons, drop column of_n, drop column seq, drop column kind;
 alter table public.invoices add constraint invoices_enrollment_id_period_key unique (enrollment_id, period);
 alter table public.enrollments drop constraint enrollments_plan_check;
 alter table public.enrollments drop column plan_set_at, drop column plan_started_on, drop column instalments,

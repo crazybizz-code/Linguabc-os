@@ -49,12 +49,14 @@ alter table public.invoices
   add column seq     smallint,             -- package number or instalment number
   add column of_n    smallint,             -- instalments in the course plan
   add column lessons smallint,             -- lessons a package covers
+  -- voided by a plan change: the month can be billed again if the student comes back to monthly
+  add column superseded boolean not null default false,
   add constraint invoices_kind_check check (
     (kind = 'monthly' and seq is null and of_n is null and lessons is null)
     or (kind = 'package' and seq is not null and of_n is null and lessons is not null)
     or (kind = 'course'  and seq is not null and of_n is not null and lessons is null));
 alter table public.invoices drop constraint invoices_enrollment_id_period_key;
-create unique index invoices_monthly_period on public.invoices (enrollment_id, period) where kind = 'monthly';
+create unique index invoices_monthly_period on public.invoices (enrollment_id, period) where kind = 'monthly' and not superseded;
 create unique index invoices_plan_seq on public.invoices (enrollment_id, kind, seq) where kind <> 'monthly';
 
 -- Same columns as 0048, plus what the invoice is for (appended at the end).
@@ -80,18 +82,24 @@ cross join lateral (select app.invoice_credited(i.id) as credited) c;
 
 -- ------------------------------------------------------------- monthly
 -- 0008's issue_invoice, unchanged except: an enrolment on another plan gets
--- no monthly invoice, and the conflict target names the monthly-only index.
+-- no monthly invoice, the conflict target names the monthly-only index, and
+-- 0035's rule is kept when 0035 is present: no invoice for a month already
+-- billed before a transfer (checked dynamically so either merge order works).
 create or replace function app.issue_invoice(p_enrollment uuid, p_period date)
 returns uuid language plpgsql security definer set search_path = '' as $$
-declare v_e public.enrollments; v_id uuid; v_period date := date_trunc('month', p_period)::date;
+declare v_e public.enrollments; v_id uuid; v_period date := date_trunc('month', p_period)::date; v_billed boolean;
 begin
   select * into v_e from public.enrollments where id = p_enrollment;
   if v_e.billing_mode <> 'monthly' then return null; end if;
+  if to_regprocedure('app.period_billed_via_transfer(uuid,date)') is not null then
+    execute 'select app.period_billed_via_transfer($1, $2)' into v_billed using p_enrollment, v_period;
+    if v_billed then return null; end if;
+  end if;
   insert into public.invoices (center_id, student_id, enrollment_id, period, amount, due_date)
   values (v_e.center_id, v_e.student_id, v_e.id, v_period,
           round(v_e.monthly_fee * (100 - v_e.discount_percent) / 100)::bigint,
           greatest(v_period + (v_e.due_day - 1), v_e.start_date))
-  on conflict (enrollment_id, period) where kind = 'monthly' do nothing
+  on conflict (enrollment_id, period) where kind = 'monthly' and not superseded do nothing
   returning id into v_id;
   return v_id;
 end $$;
@@ -255,8 +263,11 @@ begin
   loop
     if v_inv.paid = 0 and v_inv.credited = 0 then
       update public.invoices
-         set status = 'void', void_reason = left('Billing plan changed: ' || trim(p_reason), 300), voided_at = now(), voided_by = v_by
+         set status = 'void', void_reason = left('Billing plan changed: ' || trim(p_reason), 300), voided_at = now(), voided_by = v_by,
+             superseded = true
        where id = v_inv.id;
+      -- lessons already held in a voided monthly invoice's month must be paid for by the new plan
+      if v_inv.kind = 'monthly' and v_inv.period < v_start then v_start := greatest(v_inv.period, v_e.start_date); end if;
       v_voided := v_voided + 1;
     else
       v_kept := v_kept || jsonb_build_object('invoice_id', v_inv.id, 'period', v_inv.period, 'kind', v_inv.kind,
@@ -275,8 +286,12 @@ begin
   where id = v_e.id;
 
   if p_mode = 'monthly' then
-    -- the switch month, unless a monthly invoice for it already exists (kept or void)
-    if app.issue_invoice(v_e.id, v_from) is not null then v_issued := 1; end if;
+    -- the switch month, unless an invoice kept from the old plan (it has money on it)
+    -- or a live monthly one already covers it; invoices voided by a plan change do not count
+    if not exists (select 1 from public.invoices i where i.enrollment_id = v_e.id and i.period = v_from and i.status = 'open')
+       and app.issue_invoice(v_e.id, v_from) is not null then
+      v_issued := 1;
+    end if;
   elsif p_mode = 'package' then
     if app.bill_package(v_e.id) is not null then v_issued := 1; end if;
   else
@@ -320,3 +335,15 @@ revoke execute on function public.set_billing_plan(uuid, public.billing_mode, bi
   public.package_balance(uuid), public.set_package_rules(uuid, public.package_counting, smallint) from public, anon;
 grant execute on function public.set_billing_plan(uuid, public.billing_mode, bigint, text, smallint, smallint, date),
   public.package_balance(uuid), public.set_package_rules(uuid, public.package_counting, smallint) to authenticated;
+
+-- Enrolments created without a date get the centre's today, not the server's
+-- (UTC): at 03:00 in Tashkent on the 1st, UTC is still the previous month.
+create function app.enrollment_local_start() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.start_date = current_date then new.start_date := app.center_today_of(new.center_id); end if;
+  return new;
+end $$;
+create trigger enrollments_local_start before insert on public.enrollments
+  for each row execute function app.enrollment_local_start();
+revoke execute on function app.enrollment_local_start() from public, anon, authenticated;
