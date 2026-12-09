@@ -1671,4 +1671,10 @@ export const uz: Record<string, string> = {
   "Estimated band {band} · {n} words": "Taxminiy band {band} · {n} so'z",
   "There is no written answer to check.": "Tekshiriladigan yozma javob yo'q.",
   "The written answer is too short for useful feedback.": "Yozma javob foydali fikr uchun juda qisqa.",
+  "Read the written answers and set the score.": "Yozma javoblarni o'qing va ballni qo'ying.",
+  "Suggested score {n}%": "Tavsiya etilgan ball {n}%",
+  "Use this score": "Shu ballni qo'yish",
+  "Someone already decided this request.": "Bu so'rov bo'yicha allaqachon qaror qilingan.",
+  "Enter the plan price in whole UZS.": "Reja narxini butun so'mda kiriting.",
+  "The student was added on monthly billing because the plan had no price. Set the plan on their page.": "Reja narxi kiritilmagani uchun o'quvchi oylik to'lov bilan qo'shildi. Rejani uning sahifasida belgilang.",
 };

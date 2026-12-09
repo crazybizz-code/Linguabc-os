@@ -73,7 +73,7 @@ export function parseDays(raw: string): number[] | "invalid" {
   if (/^(toq|нечетн|нечётн|odd\b)/.test(t)) return [1, 3, 5];
   if (/^(juft|четн|чётн|even\b)/.test(t)) return [2, 4, 6];
   if (/^(har kuni|every day|daily|ежедневно|каждый день)/.test(t)) return [1, 2, 3, 4, 5, 6];
-  const parts = t.split(/[\s,;/\\|\-–—+]+|\bva\b|\bи\b|\band\b/).map((p) => p.replace(/\./g, "").trim()).filter(Boolean);
+  const parts = t.split(/[\s,;/\\|\-–—+]+|\bva\b|(?<=\s)и(?=\s)|\band\b/).map((p) => p.replace(/\./g, "").trim()).filter(Boolean);
   if (parts.length === 0) return "invalid";
   const out = new Set<number>();
   for (const p of parts) {

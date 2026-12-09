@@ -1671,4 +1671,10 @@ export const ru: Record<string, string> = {
   "Estimated band {band} · {n} words": "Ориентировочный band {band} · {n} слов",
   "There is no written answer to check.": "Нет письменного ответа для проверки.",
   "The written answer is too short for useful feedback.": "Письменный ответ слишком короткий для полезного отзыва.",
+  "Read the written answers and set the score.": "Прочитайте письменные ответы и поставьте балл.",
+  "Suggested score {n}%": "Предлагаемый балл {n}%",
+  "Use this score": "Поставить этот балл",
+  "Someone already decided this request.": "По этому запросу уже принято решение.",
+  "Enter the plan price in whole UZS.": "Введите цену плана в целых сумах.",
+  "The student was added on monthly billing because the plan had no price. Set the plan on their page.": "Ученик добавлен с помесячной оплатой, так как у плана не было цены. Задайте план на его странице.",
 };

@@ -9,6 +9,7 @@ test("lesson days in Uzbek, Russian, English and numbers", () => {
   assert.deepEqual(parseDays("Du/Chor/Ju"), [1, 3, 5]);
   assert.deepEqual(parseDays("Se, Pay, Shan"), [2, 4, 6]);
   assert.deepEqual(parseDays("Dushanba-Chorshanba-Juma"), [1, 3, 5]);
+  assert.deepEqual(parseDays("Пн и Ср"), [1, 3]);
   assert.deepEqual(parseDays("Пн-Ср-Пт"), [1, 3, 5]);
   assert.deepEqual(parseDays("вторник, четверг"), [2, 4]);
   assert.deepEqual(parseDays("Mon, Wed, Fri"), [1, 3, 5]);

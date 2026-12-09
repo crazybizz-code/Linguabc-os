@@ -12,6 +12,8 @@ export type ActionState = { error?: string; errorVars?: Record<string, string | 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
 const money = (v: FormDataEntryValue | null) => {
+  // Whole UZS only: "150000.50" or "1 500 000,00" must not become 15,000,050.
+  if (/[.,]\d{1,2}\s*$/.test(str(v))) return null;
   const digits = str(v).replace(/[^\d]/g, "");
   return digits ? Number(digits) : null;
 };
@@ -102,6 +104,10 @@ export async function addStudent(_: ActionState, form: FormData): Promise<Action
     email: str(form.get("email")),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const chosenPlan = str(form.get("plan"));
+  if (optional(form.get("group_id")) && (chosenPlan === "package" || chosenPlan === "course") && !money(form.get("plan_price"))) {
+    return { error: "Enter the plan price in whole UZS." };
+  }
 
   const due = Number(str(form.get("due_day")));
   const { data, error } = await supabase.rpc("create_student", {
@@ -124,6 +130,7 @@ export async function addStudent(_: ActionState, form: FormData): Promise<Action
   const plan = str(form.get("plan"));
   if (data && optional(form.get("group_id")) && (plan === "package" || plan === "course")) {
     const price = money(form.get("plan_price"));
+    if (!price) return { error: "The student was added on monthly billing because the plan had no price. Set the plan on their page." };
     const { data: enr } = await supabase.from("enrollments").select("id").eq("student_id", data).eq("status", "active").limit(1).maybeSingle();
     if (enr && price) {
       const r = await supabase.rpc("set_billing_plan", {
@@ -640,8 +647,8 @@ const PAY_KIND_VALUES = ["fixed", "per_lesson", "per_student", "fee_share", "non
 const STUDENT_COUNT_VALUES = ["on_first", "by_days", "by_lessons"] as const;
 
 function payrollError(message: string): string {
-  if (/already approved/i.test(message)) return "Payroll for this month is already approved. Use the next month.";
   if (/a later month is already approved/i.test(message)) return "A later month is already approved.";
+  if (/already approved/i.test(message)) return "Payroll for this month is already approved. Use the next month.";
   if (/teacher or staff/i.test(message)) return "Choose a teacher or staff member of this centre.";
   if (/a year ahead/i.test(message)) return "A rule can start at most a year ahead.";
   if (/between 0 and 100/i.test(message)) return "The share must be between 0 and 100%.";

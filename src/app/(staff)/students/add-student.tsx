@@ -141,7 +141,7 @@ function Wizard({ groups, branches, onClose }: { groups: GroupOption[]; branches
           {group && v.plan !== "monthly" && (
             <div className="grid gap-4 sm:grid-cols-3">
               <FieldLabel label={v.plan === "package" ? t("Package price (UZS)") : t("Course price (UZS)")}>
-                <input inputMode="numeric" value={v.plan_price} onChange={set("plan_price")} placeholder="1 200 000" className={inputClass} />
+                <input inputMode="numeric" required value={v.plan_price} onChange={set("plan_price")} placeholder="1 200 000" className={inputClass} />
               </FieldLabel>
               {v.plan === "package"
                 ? <FieldLabel label={t("Lessons in a package")}><input type="number" min={1} max={200} value={v.plan_lessons} onChange={set("plan_lessons")} className={inputClass} /></FieldLabel>
