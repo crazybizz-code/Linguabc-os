@@ -50,6 +50,12 @@ export type Database = {
         Update: { amount?: number; category?: string; center_id?: string; corrects?: string | null; created_at?: string; created_by?: string; description?: string; id?: string; replaced_by?: string | null; spent_on?: string; void_reason?: string | null; voided_at?: string | null; voided_by?: string | null }
         Relationships: []
       }
+      telegram_links: {
+        Row: { blocked_at: string | null; center_id: string; chat_id: number; id: string; last_seen_at: string | null; linked_at: string; membership_id: string; revoked_at: string | null; revoked_by: string | null; telegram_user_id: number; username: string | null }
+        Insert: { blocked_at?: string | null; center_id: string; chat_id: number; id?: string; last_seen_at?: string | null; linked_at?: string; membership_id: string; revoked_at?: string | null; revoked_by?: string | null; telegram_user_id: number; username?: string | null }
+        Update: { blocked_at?: string | null; center_id?: string; chat_id?: number; id?: string; last_seen_at?: string | null; linked_at?: string; membership_id?: string; revoked_at?: string | null; revoked_by?: string | null; telegram_user_id?: number; username?: string | null }
+        Relationships: []
+      }
       practice_attempts: {
         Row: { center_id: string; created_at: string; earned: number; id: string; item_id: string; score: number | null; skill: Database["public"]["Enums"]["skill"]; student_id: string; total: number }
         Insert: { center_id: string; created_at?: string; earned?: number; id?: string; item_id: string; score?: number | null; skill: Database["public"]["Enums"]["skill"]; student_id: string; total?: number }
@@ -496,6 +502,8 @@ export type Database = {
           receipt_seq: number
           slug: string
           timezone: string
+          phone: string | null
+          address: string | null
         }
         Insert: {
           auto_billing?: boolean
@@ -512,6 +520,8 @@ export type Database = {
           receipt_seq?: number
           slug: string
           timezone?: string
+          phone?: string | null
+          address?: string | null
         }
         Update: {
           auto_billing?: boolean
@@ -528,6 +538,8 @@ export type Database = {
           receipt_seq?: number
           slug?: string
           timezone?: string
+          phone?: string | null
+          address?: string | null
         }
         Relationships: []
       }
@@ -2363,6 +2375,10 @@ export type Database = {
       students_at_risk: { Args: { p_center: string }; Returns: { student_id: string; full_name: string; group_id: string; group_name: string; signals: string[]; absent_run: number; attended: number; marked: number; hw_missed: number; hw_due: number; overdue_balance: number | null; overdue_days: number | null; mock_from: number | null; mock_to: number | null; mock_exam: string | null }[] }
       group_coin_ranking: { Args: { p_group: string; p_month?: string }; Returns: { student_id: string | null; name: string; earned: number; rank: number; is_me: boolean }[] }
       set_package_rules: { Args: { p_center: string; p_counting: "held" | "held_except_excused" | "attended"; p_notice: number }; Returns: undefined }
+      telegram_queue_health: { Args: { p_center: string }; Returns: Json }
+      issue_telegram_link: { Args: { p_guardian: string }; Returns: { token: string; expires_at: string; membership_id: string }[] }
+      attach_guardian_to_parent: { Args: { p_guardian: string; p_parent: string }; Returns: undefined }
+      revoke_telegram_link: { Args: { p_membership: string }; Returns: number }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {
         Args: { p_assignment: string; p_due_at: string; p_group: string }
