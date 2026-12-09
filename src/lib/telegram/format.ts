@@ -3,6 +3,8 @@
 // Messages use Telegram's HTML parse mode: every value from the database
 // goes through esc().
 
+import { paymeCheckoutUrl } from "../payments/payme.ts";
+
 export type Json = Record<string, unknown>;
 export const DEFAULT_TZ = "Asia/Tashkent";
 
@@ -82,7 +84,8 @@ export type Section = "prof" | "sch" | "att" | "pay" | "hw" | "res" | "grp" | "c
 
 const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
-export function renderSection(section: Section, child: string, d: Json): string {
+/** opts.botName: where Payme sends the parent back after paying. */
+export function renderSection(section: Section, child: string, d: Json, opts: { botName?: string } = {}): string {
   const tz = String(d.timezone ?? DEFAULT_TZ);
   const head = `<b>${esc(child)}</b>\n`;
   switch (section) {
@@ -124,9 +127,21 @@ export function renderSection(section: Section, child: string, d: Json): string 
       const lines = [`💳 <b>To‘lanishi kerak: ${som(d.due_total)}</b>`];
       if (Number(d.overdue_total ?? 0) > 0) lines.push(`⚠️ Muddati o‘tgan: ${som(d.overdue_total)}`);
       if (d.next_due) lines.push(`📆 Keyingi muddat: ${day(d.next_due)}`);
-      if (open.length) lines.push("\nOchiq hisoblar:\n" + open.map((i) => `• ${invoiceLabel(i)}: ${som(i.balance)} (${PAY_STATUS[String(i.status)] ?? esc(i.status)}, muddat ${day(i.due)})`).join("\n"));
+      const payme = d.payme && typeof d.payme === "object" ? (d.payme as Json) : null;
+      const payLink = (i: Json) => {
+        if (!payme || !i.id || Number(i.balance ?? 0) <= 0) return "";
+        if (i.pay_pending) return "\n   ⏳ Payme orqali to‘lov boshlangan";
+        const url = paymeCheckoutUrl({
+          merchantId: String(payme.merchant_id), invoiceId: String(i.id), amountUzs: Number(i.balance),
+          testMode: Boolean(payme.test_mode), lang: "uz", returnUrl: opts.botName ? `https://t.me/${opts.botName}` : "https://t.me",
+        });
+        return `\n   👉 <a href="${esc(url)}">Payme orqali to‘lash</a>`;
+      };
+      if (open.length) lines.push("\nOchiq hisoblar:\n" + open.map((i) => `• ${invoiceLabel(i)}: ${som(i.balance)} (${PAY_STATUS[String(i.status)] ?? esc(i.status)}, muddat ${day(i.due)})${payLink(i)}`).join("\n"));
       lines.push(recent.length ? "\nOxirgi to‘lovlar:\n" + recent.map((p) => `• ${day(p.at)}: ${p.kind === "refund" ? "qaytarildi " : ""}${som(p.amount)} — ${METHODS[String(p.method)] ?? esc(p.method)}, chek ${esc(p.receipt)}`).join("\n") : "\nHali to‘lov qayd etilmagan.");
-      lines.push("\n<i>To‘lov markazda qabul qilinadi. Bot orqali to‘lov qilinmaydi.</i>");
+      lines.push(payme && open.length
+        ? "\n<i>Payme orqali yoki markazda to‘lashingiz mumkin. To‘lov bir necha daqiqada shu yerda ko‘rinadi.</i>"
+        : "\n<i>To‘lov markazda qabul qilinadi.</i>");
       return head + lines.join("\n");
     }
     case "hw": {

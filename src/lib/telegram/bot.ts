@@ -127,7 +127,7 @@ async function showSection(deps: BotDeps, tgUser: number, chat: number, section:
     if (/forbidden/i.test(error.message)) return void (await reply(deps, chat, TEXT.forbidden, back, edit));
     throw new Error(`${section}: ${error.message}`);
   }
-  await reply(deps, chat, renderSection(section, child.full_name, (data ?? {}) as Json), back, edit);
+  await reply(deps, chat, renderSection(section, child.full_name, (data ?? {}) as Json, { botName: deps.botName }), back, edit);
 }
 
 function menuKeyboard(student: string, many: boolean): Keyboard {

@@ -3587,4 +3587,27 @@ select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', nu
 :as_superuser
 select tests.assert((select name from centers where id = :'center_a') = 'Alpha English', 'nobody else changed it');
 
+\echo '68. bot payments offer a Payme link only when it makes sense'
+:as_superuser
+update payme_accounts set enabled = true where center_id = :'center_a';
+:as_service_role
+select tests.assert(tg_child_payments(111, :'st1')->'payme'->>'merchant_id' = '0123456789abcdef01234567', 'Payme on: the bot gets the cashier id');
+select tests.assert(not (tg_child_payments(111, :'st1')->'payme' ? 'key_cipher'), 'never the key');
+select (tg_child_payments(111, :'st1')->'open'->0->>'id') as bp_inv, (tg_child_payments(111, :'st1')->'open'->0->>'balance')::bigint as bp_bal \gset
+select tests.assert((select bool_and(not (i->>'pay_pending')::boolean) from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i
+                     where i->>'id' = :'bp_inv'), 'nothing in progress yet');
+:as_payme
+select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-bot', 'time', (extract(epoch from now()) * 1000)::bigint,
+       'amount', :bp_bal * 100, 'account', jsonb_build_object('invoice_id', :'bp_inv')))->'result'->>'state' as bp_state \gset
+select tests.assert(:'bp_state' = '1', 'a Payme payment is started');
+:as_service_role
+select tests.assert((select (i->>'pay_pending')::boolean from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i
+                     where i->>'id' = :'bp_inv'), 'in progress: the bot shows no second link');
+select tests.expect_fail('select tg_child_payments(999999, ''' || :'st1' || ''')', 'forbidden');
+:as_superuser
+update payme_transactions set state = -1, reason = 3, cancel_time = app.payme_ms() where payme_id = 'pm-bot';
+update payme_accounts set enabled = false where center_id = :'center_a';
+:as_service_role
+select tests.assert(tg_child_payments(111, :'st1')->'payme' = 'null'::jsonb or not (tg_child_payments(111, :'st1') ? 'payme')
+                    or tg_child_payments(111, :'st1')->>'payme' is null, 'Payme off: no cashier, no links');
 \echo 'ALL TESTS PASSED'
