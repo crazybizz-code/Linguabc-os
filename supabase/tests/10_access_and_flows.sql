@@ -3713,4 +3713,26 @@ select tests.assert(not exists (select 1 from staff_activity(:'center_a', :'m_me
 select tests.expect_fail(format($$select * from staff_activity(%L, null, 365)$$, :'center_a'), '1 to 90');
 :as_acad
 select tests.assert((select count(*) from staff_activity(:'center_a')) > 0, 'academic manager sees it too');
+
+\echo '72. new parent-message tables: no direct writes, no anonymous access (0071)'
+do $$
+begin
+  if has_table_privilege('anon', 'public.announcements', 'select')
+     or has_table_privilege('anon', 'public.student_comments', 'select') then
+    raise exception 'anon can read announcements or student_comments';
+  end if;
+  if has_table_privilege('authenticated', 'public.announcements', 'insert')
+     or has_table_privilege('authenticated', 'public.announcements', 'update')
+     or has_table_privilege('authenticated', 'public.announcements', 'delete')
+     or has_table_privilege('authenticated', 'public.student_comments', 'insert')
+     or has_table_privilege('authenticated', 'public.student_comments', 'update')
+     or has_table_privilege('authenticated', 'public.student_comments', 'delete') then
+    raise exception 'authenticated can write announcements or student_comments directly';
+  end if;
+  if not has_table_privilege('authenticated', 'public.announcements', 'select')
+     or not has_table_privilege('authenticated', 'public.student_comments', 'select') then
+    raise exception 'authenticated lost select';
+  end if;
+end $$;
+
 \echo 'ALL TESTS PASSED'
