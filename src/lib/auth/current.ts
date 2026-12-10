@@ -17,14 +17,13 @@ export async function requireSecondStep(supabase: Awaited<ReturnType<typeof crea
 }
 
 /**
- * Interface language. Owners choose (uz / ru / en, default uz) and the
- * choice is stored on their profile; admins, mentors and students use
- * English; parents default to Uzbek.
+ * Interface language. Staff (owner, admin, academic manager, mentor) and
+ * parents choose uz / ru / en, default Uzbek; the choice is stored on their
+ * profile. Students use English (they are learning it).
  */
 export function localeFor(role: Role, saved: string | null | undefined): Locale {
-  if (role === "owner") return isLocale(saved) ? saved : "uz";
-  if (role === "parent") return isLocale(saved) ? saved : "uz";
-  return "en";
+  if (role === "student") return "en";
+  return isLocale(saved) ? saved : "uz";
 }
 
 /**

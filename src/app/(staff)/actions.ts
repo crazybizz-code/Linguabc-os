@@ -438,8 +438,8 @@ export async function setAutoBilling(on: boolean): Promise<{ error?: string }> {
 
 // ---------------------------------------------------------------- language
 export async function setLocale(locale: string) {
-  const { supabase, userId, workspace } = await getStaffContext();
-  if (workspace.role !== "owner" || !["en", "uz", "ru"].includes(locale)) return;
+  const { supabase, userId } = await getStaffContext();   // any staff role (owner, admin, academic manager, mentor)
+  if (!["en", "uz", "ru"].includes(locale)) return;
   await supabase.from("profiles").update({ locale }).eq("id", userId);
   revalidatePath("/", "layout");
 }

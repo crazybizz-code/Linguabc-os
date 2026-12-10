@@ -30,7 +30,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
             </div>
             <div className="flex items-center gap-2">
               <NotificationBell initial={notes} audience="staff" load={myNotifications} markAll={markNotificationsRead} />
-              {workspace.role === "owner" && <LanguageSwitch locale={locale} onChange={setLocale} />}
+              <LanguageSwitch locale={locale} onChange={setLocale} />
               <form action={signOut}>
                 <button className="flex h-9 items-center gap-1.5 rounded-[10px] border border-border/80 bg-[#FCF8F4] px-3 text-[12px] font-medium text-[#17211D] hover:bg-white">
                   <LogOut className="h-3.5 w-3.5" strokeWidth={1.9} /> {t("Sign out")}
