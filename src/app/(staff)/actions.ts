@@ -1174,3 +1174,21 @@ export async function sendAnnouncement(_: ActionState, form: FormData): Promise<
   revalidatePath("/announcements");
   return { ok: true, count: data ?? 0 };
 }
+
+/** Optional note from a teacher to a student's parents (0070). The database checks it is their student. */
+export async function addStudentComment(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const student = str(form.get("student_id"));
+  const body = str(form.get("body"));
+  if (!UUID.test(student)) return { error: "Choose a student." };
+  if (body.length < 3) return { error: "Write the comment." };
+  if (body.length > 1000) return { error: "Keep the comment under 1,000 characters." };
+  const { data, error } = await supabase.rpc("add_student_comment", { p_student: student, p_body: body });
+  if (error) {
+    if (/daily limit/i.test(error.message)) return { error: "You can write 3 comments a day for one student." };
+    return { error: friendly(error.message) };
+  }
+  after(kickTelegramDispatch);   // committed: tell linked parents on Telegram now
+  revalidatePath(`/students/${student}`);
+  return { ok: true, count: data ?? 0 };
+}

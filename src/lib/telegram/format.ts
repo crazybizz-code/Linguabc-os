@@ -210,6 +210,9 @@ export function renderNotification(kind: string, d: Json, tz = DEFAULT_TZ): stri
         `${d.title ? `«${esc(d.title)}»` : "Uy vazifasi"}${score != null ? `: <b>${score}%</b>` : ""}`,
         d.feedback ? `💬 O‘qituvchi izohi: ${esc(d.feedback)}` : ""].filter(Boolean).join("\n");
     }
+    case "teacher_comment":
+      // 0070: optional note from the teacher, plain text, escaped
+      return `💬 O‘qituvchi izohi: <b>${who}</b>${d.author ? `\n👨‍🏫 ${esc(d.author)}` : ""}\n\n${esc(d.body ?? "")}`;
     case "announcement": {
       // 0069: written by the centre; plain text, escaped
       const from = [d.centre ? esc(d.centre) : "", d.group ? esc(d.group) : ""].filter(Boolean).join(" · ");

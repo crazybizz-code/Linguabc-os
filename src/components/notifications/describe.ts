@@ -54,6 +54,9 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
       return { title: t("Homework reviewed"), who: audience === "parent" ? s("student") || undefined : undefined,
         body: t("{title}: {score}%.", { title: s("title"), score: s("score") || "—" }) + (d.feedback ? ` ${s("feedback")}` : ""),
         href: audience === "student" ? `/student/homework/${s("homework_id")}` : audience === "parent" ? `/parent/homework${child}` : null };
+    case "teacher_comment":
+      return { title: t("Comment from the teacher"), who: [s("student"), s("author")].filter(Boolean).join(" · ") || undefined,
+        body: s("body") || (n.body ?? ""), href: audience === "parent" ? `/parent/progress${child}` : null };
     case "announcement":
       // the centre's own words, shown as written
       return { title: t("Announcement"), who: [s("centre"), s("group")].filter(Boolean).join(" · ") || undefined, body: s("body") || (n.body ?? ""), href: null };

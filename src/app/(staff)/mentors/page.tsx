@@ -58,7 +58,8 @@ export default async function MentorsPage({ searchParams }: PageProps<"/mentors"
   return (
     <div className="space-y-6">
       <PageHeader eyebrow={t("Teaching quality")} title={t("Mentors")}
-        description={t("Who teaches what, how their cohorts are moving and where they need academic support.")} />
+        description={t("Who teaches what, how their cohorts are moving and where they need academic support.")}
+        actions={<Link href="/mentors/activity" className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border/80 px-3.5 text-[12.5px] font-medium hover:bg-white">{t("Teacher activity")}</Link>} />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
           <div>

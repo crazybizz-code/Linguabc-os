@@ -32,6 +32,15 @@ export type Database = {
         Update: { student_id?: string }
         Relationships: []
       }
+      student_comments: {
+        Row: { id: string; center_id: string; student_id: string; author_id: string; body: string; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [
+          { foreignKeyName: "student_comments_author_id_center_id_fkey"; columns: ["author_id", "center_id"]; isOneToOne: false; referencedRelation: "memberships"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "student_comments_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
       announcements: {
         Row: { id: string; center_id: string; group_id: string | null; body: string; created_by: string; recipients: number; created_at: string }
         Insert: { id?: string }
@@ -2365,6 +2374,8 @@ export type Database = {
       student_streak: { Args: { p_student: string }; Returns: Json }
       coins_expiring: { Args: { p_student: string }; Returns: Json }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
+      add_student_comment: { Args: { p_student: string; p_body: string }; Returns: number }
+      staff_activity: { Args: { p_center: string; p_mentor?: string | null; p_days?: number }; Returns: { at: string; member_id: string; member_name: string; kind: string; detail: string | null; student: string | null; group_name: string | null; score: number | null }[] }
       send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }

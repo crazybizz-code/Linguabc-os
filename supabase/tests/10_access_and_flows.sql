@@ -3674,4 +3674,43 @@ insert into announcements (center_id, body, created_by) select :'center_a', 'fil
 select tests.expect_fail(format($$select send_announcement(%L, null, 'one too many')$$, :'center_a'), 'daily limit');
 :as_superuser
 delete from announcements where body like 'filler %';
+\echo '71. teacher comments for parents and the staff activity log (0070)'
+:as_mentor
+select add_student_comment(:'st1', 'Speaking improved, needs more vocabulary') as tc_n \gset
+select tests.assert(:tc_n >= 1, 'parents of the student told');
+select tests.expect_fail(format($$select add_student_comment(%L, 'x')$$, :'st1'), 'too short');
+:as_superuser
+select tests.assert(exists (select 1 from notifications where recipient_id = :'m_par' and data->>'kind' = 'teacher_comment'
+                            and data->>'student_id' = :'st1' and data->>'body' like 'Speaking improved%'), 'parent got the comment');
+select tests.assert(not exists (select 1 from notifications where recipient_id = :'m_st1' and data->>'kind' = 'teacher_comment'), 'not sent to the student');
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.data->>'kind' = 'teacher_comment'), 'comment queued for Telegram');
+-- only the student's own teachers and staff
+:as_mentor2
+select tests.expect_fail(format($$select add_student_comment(%L, 'Not my student')$$, :'st1'), 'forbidden');
+select tests.expect_count(format('select * from student_comments where student_id = %L', :'st1'), 0);
+:as_student
+select tests.expect_fail(format($$select add_student_comment(%L, 'I am great')$$, :'st1'), 'forbidden');
+select tests.expect_count('select * from student_comments', 0);
+:as_parent
+select tests.expect_count('select * from student_comments', 0);
+:as_ownerB
+select tests.expect_fail(format($$select add_student_comment(%L, 'Other centre')$$, :'st1'), 'forbidden');
+:as_mentor
+select tests.expect_count(format('select * from student_comments where student_id = %L', :'st1'), 1);
+select add_student_comment(:'st1', 'Second note today');
+select add_student_comment(:'st1', 'Third note today');
+select tests.expect_fail(format($$select add_student_comment(%L, 'Fourth note today')$$, :'st1'), 'daily limit');
+-- activity log: staff only
+select tests.expect_fail(format($$select * from staff_activity(%L)$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from staff_activity(%L)$$, :'center_a'), 'forbidden');
+:as_ownerA
+select tests.assert((select count(*) from staff_activity(:'center_a', :'m_mentor', 30) where kind = 'comment') = 3, 'owner sees the three comments');
+select tests.assert(exists (select 1 from staff_activity(:'center_a', :'m_mentor', 30) where kind = 'homework_reviewed' and score = 72), 'and the homework review');
+select tests.assert(exists (select 1 from staff_activity(:'center_a', null, 30) where kind = 'announcement' and member_id = :'m_admin'), 'and the admin''s announcement');
+select tests.assert(not exists (select 1 from staff_activity(:'center_a', :'m_mentor', 30) where member_id <> :'m_mentor'), 'filter by teacher works');
+select tests.expect_fail(format($$select * from staff_activity(%L, null, 365)$$, :'center_a'), '1 to 90');
+:as_acad
+select tests.assert((select count(*) from staff_activity(:'center_a')) > 0, 'academic manager sees it too');
 \echo 'ALL TESTS PASSED'

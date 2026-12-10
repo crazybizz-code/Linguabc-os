@@ -20,6 +20,7 @@ import { EndEnrollment } from "./end-enrollment";
 import { invoiceLabel } from "@/lib/billing";
 import { todayISO } from "@/lib/dates";
 import { EditStudent, GuardianForm, MoveGroup } from "./manage";
+import { ParentComment } from "./parent-comment";
 import { intlLocale } from "@/i18n";
 import { loadProgress } from "@/lib/progress";
 import { ProgressView } from "@/components/progress/progress-view";
@@ -46,6 +47,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const tabs = TABS.filter((t) => t !== "payments" || isAdmin);
   const tab = (tabs as readonly string[]).includes(String(rawTab)) ? (rawTab as (typeof TABS)[number]) : "overview";
 
+  const comments = tab === "parent"
+    ? await supabase.from("student_comments").select("id, body, created_at, memberships(full_name)").eq("student_id", id).order("created_at", { ascending: false }).limit(30)
+    : { data: [] as { id: string; body: string; created_at: string; memberships: { full_name: string } | null }[] };
   const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits, groupsList, branchList] = await Promise.all([
     supabase.from("student_overview").select("*").eq("id", id).maybeSingle(),
     supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, billing_mode, plan_price, package_lessons, instalments, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
@@ -352,6 +356,27 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         </div>
       )}
 
+      {tab === "parent" && (
+        <Card className="mb-6 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-3.5">
+            <div>
+              <h2 className="text-[14px] font-semibold">{t("Comments for parents")}</h2>
+              <p className="text-[12px] text-muted-foreground">{t("Optional notes from teachers. Parents get them in the app and on Telegram.")}</p>
+            </div>
+            <ParentComment studentId={student.id} name={student.full_name} />
+          </div>
+          {(comments.data ?? []).length === 0 ? <p className="px-5 py-6 text-[12.5px] text-muted-foreground">{t("No comments yet.")}</p> : (
+            <ul className="divide-y divide-border/50">
+              {(comments.data ?? []).map((c) => (
+                <li key={c.id} className="px-5 py-3.5">
+                  <p className="text-[12px] text-muted-foreground">{c.memberships?.full_name ?? ""} · {fmtDT(c.created_at)}</p>
+                  <p className="mt-1 whitespace-pre-line text-[13px]">{c.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
       {tab === "parent" && (
         <Card className="overflow-hidden">
           {isAdmin && <div className="flex justify-end border-b border-border/60 px-5 py-3"><GuardianForm studentId={student.id} /></div>}

@@ -154,6 +154,8 @@ test("Uzbek texts: money, Tashkent time, HTML escaping, no English titles", () =
   assert.equal(renderNotification("attendance", { status: "present" }), null);
   assert.equal(renderNotification("homework_new", {}), null);
   // 0069: homework scores and announcements
+  assert.equal(renderNotification("teacher_comment", { student: "Aziz", author: "Malika <M>", body: "Speaking improved" }),
+    "💬 O‘qituvchi izohi: <b>Aziz</b>\n👨‍🏫 Malika &lt;M&gt;\n\nSpeaking improved");
   assert.equal(renderNotification("homework_reviewed", { student: "Aziz", title: "Essay <1>", score: 72, feedback: "Clearer <topic> sentence" }),
     "📝 Uy vazifasi tekshirildi: <b>Aziz</b>\n«Essay &lt;1&gt;»: <b>72%</b>\n💬 O‘qituvchi izohi: Clearer &lt;topic&gt; sentence");
   assert.equal(renderNotification("homework_reviewed", { student: "Aziz", title: "Essay", score: null }), "📝 Uy vazifasi tekshirildi: <b>Aziz</b>\n«Essay»");
