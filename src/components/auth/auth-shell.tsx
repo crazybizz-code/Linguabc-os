@@ -23,7 +23,7 @@ export function AuthShell({
             <Sparkles className="h-4 w-4 text-[#E8DCCB]" strokeWidth={1.8} />
           </div>
           <div className="leading-tight">
-            <div className="text-[15px] font-semibold tracking-[-0.02em] text-[#FAF5EF]">LinguABC</div>
+            <div className="text-[15px] font-semibold tracking-[-0.02em] text-[#FAF5EF]">Jamy</div>
             <div className="text-[10px] tracking-[0.09em] text-[#7E9A8B]">ACADEMIC OS</div>
           </div>
         </div>
@@ -57,7 +57,7 @@ export function AuthShell({
             <div className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[#12392B]">
               <Sparkles className="h-[14px] w-[14px] text-[#E8DCCB]" strokeWidth={1.9} />
             </div>
-            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#17211D]">LinguABC</span>
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#17211D]">Jamy</span>
           </div>
           {eyebrow && (
             <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-[0.1em] text-[#7A8F7F]">{eyebrow}</p>

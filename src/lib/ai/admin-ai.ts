@@ -10,7 +10,7 @@ function aiError(e: unknown) {
   return "Something went wrong. Try again.";
 }
 
-/** Runs one AI or voice job for a LinguABC admin, recorded as their usage (no centre). */
+/** Runs one AI or voice job for a Jamy admin, recorded as their usage (no centre). */
 export async function withAdminAi<T>(kind: "test" | "audio", run: () => Promise<{ value: T; model: string; prompt: number; completion: number; cost: number }>): Promise<{ value?: T; error?: string }> {
   const { supabase } = await getPlatformContext();
   const { data: id, error } = await supabase.rpc("claim_admin_ai_request", { p_kind: kind });

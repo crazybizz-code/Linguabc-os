@@ -43,7 +43,7 @@ export async function voiceOptions(): Promise<Voice[]> {
 
 export type AudioContext = {
   supabase: Client;
-  /** The centre the recording is for; null for the LinguABC library (platform admins). */
+  /** The centre the recording is for; null for the Jamy library (platform admins). */
   centerId: string | null;
   purpose: "homework" | "test" | "podcast";
 };

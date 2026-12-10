@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { getStaffContext } from "@/lib/auth/current";
-import { Card, PageHeader } from "@/components/ui/primitives";
+import { Card, PageHeader, buttonSecondary } from "@/components/ui/primitives";
 import { AddStudent, type GroupOption } from "./add-student";
 import { StudentsTable, type StudentRow } from "./students-table";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Students" };
 
@@ -10,13 +12,14 @@ export default async function StudentsPage() {
   const center = workspace.centerId;
 
   const [students, enrollments, groups, courses, branches, mentors, invoices] = await Promise.all([
-    supabase.from("student_overview").select("*").eq("center_id", center).order("full_name"),
-    supabase.from("enrollments").select("student_id, group_id").eq("center_id", center).eq("status", "active"),
+    allRows((from, to) => supabase.from("student_overview").select("*").eq("center_id", center).order("full_name").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("enrollments").select("student_id, group_id").eq("center_id", center).eq("status", "active").order("id").range(from, to)),
     supabase.from("group_overview").select("id, name, course_id, mentor_id, capacity, student_count").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("courses").select("id, name, default_monthly_fee").eq("center_id", center),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor"),
-    isAdmin ? supabase.from("invoice_balances").select("student_id").eq("center_id", center) : Promise.resolve({ data: [] as { student_id: string | null }[] }),
+    // Who has ever been billed, and who has a part-paid invoice.
+    isAdmin ? allRows((from, to) => supabase.from("invoice_balances").select("id, student_id, payment_status").eq("center_id", center).order("id").range(from, to)) : Promise.resolve({ data: [] as { student_id: string | null; payment_status: string | null }[] }),
   ]);
 
   const byId = <T extends { id: string | null }>(rows: T[] | null) => new Map((rows ?? []).map((r) => [r.id!, r]));
@@ -27,6 +30,8 @@ export default async function StudentsPage() {
   const enrolledIn = new Map<string, string>();
   (enrollments.data ?? []).forEach((e) => enrolledIn.set(e.student_id, e.group_id));
   const invoiced = new Set((invoices.data ?? []).map((i) => i.student_id));
+  // Something paid but not all of it: same word as the Payments page.
+  const partial = new Set((invoices.data ?? []).filter((i) => i.payment_status === "partial").map((i) => i.student_id));
 
   const rows: StudentRow[] = (students.data ?? []).map((s) => {
     const g = groupMap.get(enrolledIn.get(s.id!) ?? "");
@@ -36,7 +41,7 @@ export default async function StudentsPage() {
       : (s.overdue_count ?? 0) > 0
         ? "Overdue"
         : (s.open_balance ?? 0) > 0
-          ? "Pending"
+          ? (partial.has(s.id) ? "Partial" : "Pending")
           : invoiced.has(s.id)
             ? "Paid"
             : "Lead";
@@ -71,7 +76,10 @@ export default async function StudentsPage() {
         eyebrow={t("Student directory")}
         title={t("Students")}
         description={t("Every enrolled student — academic standing, attendance and payment in one row.")}
-        actions={isAdmin && <AddStudent groups={groupOptions} branches={branches.data ?? []} />}
+        actions={isAdmin && <>
+          <Link href="/students/import" className={buttonSecondary}>{t("Import from Excel")}</Link>
+          <AddStudent groups={groupOptions} branches={branches.data ?? []} />
+        </>}
       />
       <Card className="overflow-hidden">
         <StudentsTable rows={rows} showPayment={isAdmin} />

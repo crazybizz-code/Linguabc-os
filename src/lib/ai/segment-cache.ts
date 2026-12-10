@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
  * hash; a shared test vector keeps the two in step.
  */
 
-export type Scope = string; // a centre id, or "platform" for the LinguABC library
+export type Scope = string; // a centre id, or "platform" for the Jamy library
 
 export type SegmentKey = {
   provider: string;

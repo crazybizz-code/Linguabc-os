@@ -1,5 +1,5 @@
 /**
- * LinguABC podcast shapes shared by the editor (browser) and the AI and
+ * Jamy podcast shapes shared by the editor (browser) and the AI and
  * save code (server). No server-only imports.
  */
 import { splitScript } from "./script";

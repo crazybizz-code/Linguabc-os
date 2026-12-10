@@ -4,7 +4,7 @@ import type { Voice } from "./script";
 import { ENGINE_LABELS, isWorkerEngine, parseEngines, workerEnvName, type EngineId, type WorkerEngineId } from "./worker-protocol";
 
 /**
- * Voice engines offered in the LinguABC Audio Studio (platform admins only).
+ * Voice engines offered in the Jamy Audio Studio (platform admins only).
  *
  *   AUDIO_ENGINES                 fish,chatterbox-turbo,chatterbox,qwen  (default: fish)
  *   CHATTERBOX_TURBO_WORKER_URL   base URL of a worker running TTS_ENGINE=chatterbox-turbo

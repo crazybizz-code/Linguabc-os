@@ -15,6 +15,7 @@ export function storedQuestions(qs: DraftQuestion[], from = 1, groupId: (id?: st
     ...(q.type === "mc" || q.type === "multi" ? { options: q.options.map((o) => o.trim()).filter(Boolean) } : {}),
     ...(q.type === "matching" || q.type === "headings" ? { group: groupId(q.group) } : {}),
     ...(q.type === "gap" ? { max_words: q.max_words } : {}),
+    ...(q.type === "speak" ? { max_seconds: q.max_seconds } : {}),
   }));
 }
 
@@ -26,7 +27,7 @@ export function storedAnswers(qs: DraftQuestion[], from = 1): AnswerKey {
     if (q.type === "multi") return [id, { answer: q.answers, explanation }];
     if (q.type === "tfng" || q.type === "ynng") return [id, { answer: q.choice, explanation }];
     if (q.type === "gap") return [id, { accepted: q.accepted.map((a) => a.trim()).filter(Boolean), explanation }];
-    if (q.type === "open") return [id, { explanation }];
+    if (q.type === "open" || q.type === "speak") return [id, { explanation }];
     return [id, { answer: q.answer, explanation }];
   }));
 }
@@ -46,6 +47,7 @@ export function toDraftQuestion(q: Question, key: AnswerKey[string] | undefined)
   if (type === "multi") d.answers = Array.isArray(a) ? a : [];
   else if (type === "tfng" || type === "ynng") d.choice = typeof a === "string" ? a : "";
   else if (type === "gap") { d.accepted = key?.accepted?.length ? key.accepted : [""]; d.max_words = q.max_words ?? 3; }
+  else if (type === "speak") d.max_seconds = q.max_seconds ?? 120;
   else if (type !== "open") d.answer = typeof a === "number" ? a : null;
   return d;
 }

@@ -23,6 +23,11 @@ import {
   CalendarDays,
   GraduationCap,
   Bell,
+  Inbox,
+  Receipt,
+  Banknote,
+  Coins,
+  Megaphone,
   type LucideIcon,
 } from "lucide-react";
 import { Avatar, cn } from "@/components/ui/primitives";
@@ -42,6 +47,7 @@ const I = {
   branches: { href: "/branches", label: "Branches", icon: Building2 },
   groups: { href: "/groups", label: "Groups", icon: Layers },
   myGroups: { href: "/groups", label: "My groups", icon: Layers },
+  leads: { href: "/leads", label: "Leads", icon: Inbox },
   students: { href: "/students", label: "Students", icon: Users },
   myStudents: { href: "/students", label: "My students", icon: Users },
   schedule: { href: "/schedule", label: "Schedule", icon: CalendarDays },
@@ -52,7 +58,12 @@ const I = {
   analytics: { href: "/analytics", label: "Analytics", icon: BarChart3 },
   payments: { href: "/payments", label: "Payments", icon: Wallet },
   parents: { href: "/parents", label: "Parents", icon: HeartHandshake },
+  announcements: { href: "/announcements", label: "Announcements", icon: Megaphone },
   reports: { href: "/reports", label: "Reports", icon: BarChart3 },
+  finance: { href: "/finance", label: "Finance", icon: Receipt },
+  payroll: { href: "/payroll", label: "Payroll", icon: Banknote },
+  myPay: { href: "/payroll", label: "My pay", icon: Banknote },
+  coins: { href: "/coins", label: "Coins", icon: Coins },
   staff: { href: "/staff", label: "Staff", icon: ShieldCheck },
   staffMentors: { href: "/staff", label: "Staff & mentors", icon: ShieldCheck },
   mentors: { href: "/mentors", label: "Mentors", icon: GraduationCap },
@@ -63,55 +74,58 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
   owner: {
     sections: [
       { title: "Centre", items: [I.overview, I.branches, I.groups] },
-      { title: "Operations", items: [I.payments, I.parents] },
-      { title: "Performance", items: [I.progress, I.reports, I.staffMentors] },
+      { title: "Operations", items: [I.leads, I.payments, I.finance, I.payroll, I.parents, I.announcements] },
+      { title: "Performance", items: [I.progress, I.coins, I.reports, I.mentors, I.staffMentors] },
     ],
-    mobile: [I.overview, I.branches, I.groups, I.payments, I.reports],
+    mobile: [I.overview, I.leads, I.groups, I.payments, I.reports],
   },
   admin: {
     sections: [
       { title: "Today", items: [I.overview, I.schedule, I.attendance] },
-      { title: "Manage", items: [I.students, I.groups, I.staff, I.parents] },
-      { title: "Money & inbox", items: [I.payments, I.notifications] },
+      { title: "Manage", items: [I.leads, I.students, I.groups, I.coins, I.staff, I.parents, I.announcements] },
+      { title: "Money & inbox", items: [I.payments, I.payroll, I.notifications] },
     ],
-    mobile: [I.overview, I.students, I.attendance, I.payments, I.notifications],
+    mobile: [I.overview, I.leads, I.students, I.attendance, I.payments],
   },
   academic_manager: {
     sections: [
       { title: "Academic", items: [I.overview, I.groups, I.mentors, I.students] },
-      { title: "Learning", items: [I.homework, I.mocks, I.progress, I.analytics] },
+      { title: "Learning", items: [I.homework, I.mocks, I.progress, I.coins, I.analytics, I.announcements, I.myPay] },
     ],
     mobile: [I.overview, I.groups, I.homework, I.mocks, I.analytics],
   },
   mentor: {
     sections: [
       { title: "My teaching", items: [I.today, I.myGroups, I.myStudents, I.schedule] },
-      { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress] },
+      { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress, I.coins, I.announcements, I.myPay] },
     ],
-    mobile: [I.today, I.myGroups, I.myStudents, I.attendance, I.homework],
+    mobile: [I.today, I.myGroups, I.myStudents, I.attendance, I.homework, I.myPay],
   },
 };
 
 const PLATFORM: Section = {
-  title: "LinguABC",
+  title: "Jamy",
   items: [
-    { href: "/admin/tests", label: "LinguABC tests", icon: Library },
-    { href: "/admin/podcasts", label: "LinguABC podcasts", icon: Mic },
+    { href: "/admin/tests", label: "Jamy tests", icon: Library },
+    { href: "/admin/podcasts", label: "Jamy podcasts", icon: Mic },
   ],
 };
 
-const menuFor = (role: string, platform: boolean) => {
+const menuFor = (role: string, platform: boolean, payroll: boolean) => {
   const nav = NAV[(role in NAV ? role : "mentor") as StaffRole];
-  return { sections: platform ? [...nav.sections, PLATFORM] : nav.sections, mobile: nav.mobile };
+  // Payroll is optional per centre; the owner always sees it, to switch it on.
+  const keep = (i: Item) => i.href !== "/payroll" || payroll || role === "owner";
+  const sections = nav.sections.map((s) => ({ ...s, items: s.items.filter(keep) }));
+  return { sections: platform ? [...sections, PLATFORM] : sections, mobile: nav.mobile.filter(keep) };
 };
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
-export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false }: {
-  name: string; role: string; roleLabel: string; isPlatformAdmin?: boolean;
+export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false, payroll = false }: {
+  name: string; role: string; roleLabel: string; isPlatformAdmin?: boolean; payroll?: boolean;
 }) {
   const pathname = usePathname();
   const t = useT();
-  const { sections } = menuFor(role, isPlatformAdmin);
+  const { sections } = menuFor(role, isPlatformAdmin, payroll);
 
   return (
     <aside className="sticky top-4 hidden print:!hidden h-[calc(100vh-2rem)] w-[248px] shrink-0 flex-col rounded-[22px] bg-[#12392B] px-3.5 py-5 text-[#FAF5EF] lg:flex">
@@ -121,7 +135,7 @@ export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false }: {
             <Sparkles className="h-4 w-4 text-[#E8DCCB]" strokeWidth={1.8} />
           </div>
           <div className="leading-tight">
-            <div className="text-[15px] font-semibold tracking-[-0.02em]">LinguABC</div>
+            <div className="text-[15px] font-semibold tracking-[-0.02em]">Jamy</div>
             <div className="text-[10px] tracking-[0.09em] text-[#7E9A8B]">ACADEMIC OS</div>
           </div>
         </div>
@@ -190,10 +204,10 @@ export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false }: {
 }
 
 /** Compact nav for phones and tablets. */
-export function MobileNav({ role, isPlatformAdmin = false }: { role: string; isPlatformAdmin?: boolean }) {
+export function MobileNav({ role, isPlatformAdmin = false, payroll = false }: { role: string; isPlatformAdmin?: boolean; payroll?: boolean }) {
   const pathname = usePathname();
   const t = useT();
-  const { mobile } = menuFor(role, isPlatformAdmin);
+  const { mobile } = menuFor(role, isPlatformAdmin, payroll);
   const items = [...mobile, ...(isPlatformAdmin ? PLATFORM.items : [])].filter((i) => !SOON.has(i.href));
   return (
     <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:hidden">

@@ -3,7 +3,12 @@ import { redirect } from "next/navigation";
 import { Building2, BookOpen, ShieldCheck, ChevronRight, Check, Minus } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
-import { CentreName } from "./centre-name";
+import { CentreSettings } from "./centre-name";
+import { DiscountRuleForm } from "./discount-rules";
+import { WeeklyReportSwitch } from "./weekly-report";
+import { PaymeSettings } from "./payme";
+import { paymentKeysConfigured } from "@/lib/payments/secret-box";
+import { siteUrl } from "@/lib/supabase/config";
 
 export const metadata = { title: "Settings" };
 
@@ -24,8 +29,13 @@ const ACCESS: [string, boolean[]][] = [
 export default async function SettingsPage() {
   const { supabase, workspace, isStaff, t } = await getStaffContext();
   if (!isStaff) redirect("/dashboard");
-  const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at").eq("id", workspace.centerId).single();
+  const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at, weekly_report, phone, address").eq("id", workspace.centerId).single();
   const owner = workspace.role === "owner";
+  const { data: discounts } = workspace.role === "owner" || workspace.role === "admin"
+    ? await supabase.from("discount_rules").select("id, name, percent, reason, active").eq("center_id", workspace.centerId).order("name")
+    : { data: null };
+
+  const payme = owner ? (await supabase.rpc("payme_settings", { p_center: workspace.centerId })).data : null;
 
   return (
     <div className="space-y-6">
@@ -33,10 +43,10 @@ export default async function SettingsPage() {
       <div className="grid gap-5 xl:grid-cols-2">
         <Card className="p-5">
           <h2 className="text-[15px] font-semibold">{t("Centre")}</h2>
-          <div className="mt-3"><CentreName name={centre?.name ?? workspace.centerName} canEdit={owner} /></div>
+          <div className="mt-3"><CentreSettings canEdit={owner} c={{ name: centre?.name ?? workspace.centerName, phone: centre?.phone ?? null, address: centre?.address ?? null, timezone: centre?.timezone ?? "Asia/Tashkent" }} /></div>
           <dl className="mt-4 divide-y divide-border/60 text-[12.5px]">
             {[[t("Centre code"), centre?.slug ?? "—"], [t("Time zone"), centre?.timezone ?? "Asia/Tashkent"], [t("Currency"), centre?.currency ?? "UZS"],
-              [t("On LinguABC since"), centre ? new Date(centre.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"]].map(([k, v]) => (
+              [t("On Jamy since"), centre ? new Date(centre.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"]].map(([k, v]) => (
               <div key={k} className="flex justify-between py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
             ))}
           </dl>
@@ -87,7 +97,38 @@ export default async function SettingsPage() {
           <li>· {t("Families hear about new invoices, payments, absences, new homework, mock results and lesson changes as they happen.")}</li>
           <li>· {t("Invitation links work for 14 days; staff can send a new link at any time.")}</li>
         </ul>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+          <div><p className="text-[13px] font-medium">{t("Weekly report to parents")}</p>
+            <p className="text-[12px] text-muted-foreground">{t("Saturdays at 10:00: lessons attended, homework handed in, coins and this week's mock result for each child.")}</p></div>
+          <WeeklyReportSwitch on={centre?.weekly_report ?? true} canChange={owner} />
+        </div>
       </Card>
+      {discounts && (
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border/60 px-5 py-3.5">
+            <div><h2 className="text-[15px] font-semibold">{t("Discounts")}</h2>
+              <p className="text-[12px] text-muted-foreground">{t("Named discounts staff can pick when changing a student's fee.")}</p></div>
+            {owner && <DiscountRuleForm />}
+          </div>
+          {discounts.length === 0 ? <p className="p-5 text-[12.5px] text-muted-foreground">{owner ? t("No discounts yet. Add the ones your centre gives, for example a second child or a teacher's child.") : t("The owner has not added any discounts yet.")}</p> : (
+            <ul className="divide-y divide-border/50">
+              {discounts.map((d) => (
+                <li key={d.id} className={`flex items-center justify-between gap-3 px-5 py-2.5 ${d.active ? "" : "opacity-60"}`}>
+                  <span className="text-[13px]"><span className="font-medium">{d.name}</span> · {Number(d.percent)}%{d.active ? "" : ` · ${t("hidden")}`}</span>
+                  {owner && <DiscountRuleForm rule={{ ...d, percent: Number(d.percent) }} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+      {owner && (
+        <Card className="p-5">
+          <h2 className="text-[15px] font-semibold">{t("Online payments: Payme")}</h2>
+          <p className="text-[12px] text-muted-foreground">{t("Parents pay an invoice from their portal. The money goes straight to your own Payme account; Jamy never holds it.")}</p>
+          <PaymeSettings settings={payme as never} endpoint={`${siteUrl()}/api/payme/${workspace.centerId}`} serverReady={paymentKeysConfigured()} />
+        </Card>
+      )}
     </div>
   );
 }

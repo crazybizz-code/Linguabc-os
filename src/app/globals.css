@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* LinguABC design tokens — taken from the approved Base44 design. */
+/* Jamy design tokens — taken from the approved Base44 design. */
 :root {
   --background: hsl(20 38% 94%);
   --foreground: hsl(160 18% 11%);

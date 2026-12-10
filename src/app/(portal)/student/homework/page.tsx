@@ -52,7 +52,7 @@ export default async function StudentHomeworkList() {
       {done.length > 0 && (
         <PortalCard title={t("Done")}>
           <ul className="divide-y divide-border/60">
-            {done.map((r) => <Row key={r.id} r={r} right={<span className="text-[13px] font-semibold tabular-nums">{r.sub?.score != null ? `${Math.round(Number(r.sub.score))}%` : "—"}</span>} />)}
+            {done.map((r) => <Row key={r.id} r={r} right={<span className="text-[13px] font-semibold tabular-nums">{r.sub?.score != null ? `${Math.round(Number(r.sub.score))}%` : r.sub?.status === "submitted" ? t("Waiting for review") : "—"}</span>} />)}
           </ul>
         </PortalCard>
       )}

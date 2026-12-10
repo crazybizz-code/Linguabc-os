@@ -25,8 +25,12 @@ for f in migrations/*.sql; do
   files+=("$f")
 done
 for f in "${files[@]}"; do
-  psql -q -v ON_ERROR_STOP=1 -d "$DB" -f "$f"
+  # one transaction per file, the way Supabase applies a migration
+  psql -q -1 -v ON_ERROR_STOP=1 -d "$DB" -f "$f"
 done
 psql -q -v ON_ERROR_STOP=1 -v with_audio=$WITH_AUDIO -d "$DB" -f tests/10_access_and_flows.sql
 bash tests/20_telegram_concurrency.sh
 bash tests/30_migration_order.sh
+bash tests/21_transfer_concurrency.sh
+# The bot code against the real tg_* functions (needs Node 22+).
+if command -v node >/dev/null; then (cd .. && node --no-warnings --test tests/ts/telegram.db.e2e.mjs | grep -E '^(#|ℹ) (pass|fail)'); fi

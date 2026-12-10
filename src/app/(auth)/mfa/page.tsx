@@ -13,7 +13,7 @@ export default async function MfaPage() {
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (!(aal?.currentLevel === "aal1" && aal?.nextLevel === "aal2")) redirect("/");
   return (
-    <AuthShell title="Two-step sign-in" subtitle="Open your authenticator app and enter the 6-digit code for LinguABC."
+    <AuthShell title="Two-step sign-in" subtitle="Open your authenticator app and enter the 6-digit code for Jamy."
       footer={<form action={signOut}><button className="font-medium text-[#12392B] hover:underline">Sign out</button></form>}>
       <MfaForm />
     </AuthShell>

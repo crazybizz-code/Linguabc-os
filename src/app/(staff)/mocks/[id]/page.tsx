@@ -17,14 +17,14 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
   const { id } = await params;
   const { supabase, workspace, isStaff, t, locale } = await getStaffContext();
   const { data: s } = await supabase.from("mock_sessions")
-    .select("id, name, version, status, scheduled_at, modules, examiner_id, group_id, reading_test_id, listening_test_id, groups(name), rooms(name)").eq("id", id).maybeSingle();
+    .select("id, name, version, status, scheduled_at, modules, exam, examiner_id, group_id, reading_test_id, listening_test_id, groups(name), rooms(name)").eq("id", id).maybeSingle();
   if (!s) notFound();
   const canRun = s.status !== "cancelled" && (isStaff || s.examiner_id === workspace.membershipId);
   // Mark any online attempt whose time ran out before showing results.
   if (canRun) await supabase.rpc("close_expired_attempts", { p_session: id });
 
   const [results, examiner, attempts, tests] = await Promise.all([
-    supabase.from("mock_result_scores").select("student_id, status, reading_band, listening_band, writing_band, speaking_band, overall_band, released_at, students(full_name)").eq("mock_session_id", id),
+    supabase.from("mock_result_scores").select("student_id, status, reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, released_at, students(full_name)").eq("mock_session_id", id),
     s.examiner_id ? supabase.from("memberships").select("full_name").eq("id", s.examiner_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("mock_attempts").select("student_id, skill, raw_score, total, band, submitted_at, deadline_at, focus_lost, disqualify_reason").eq("mock_session_id", id),
     supabase.from("library_tests").select("id, title, skill, level").eq("status", "published").order("title"),
@@ -42,7 +42,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
     .map((r) => ({
       student_id: r.student_id!, name: r.students?.full_name ?? "—", absent: r.status === "absent",
       released: r.released_at != null, online: online.get(r.student_id!)?.join(" · "),
-      reading: num(r.reading_band), listening: num(r.listening_band), writing: num(r.writing_band), speaking: num(r.speaking_band),
+      reading: num(r.reading_band ?? r.reading_score), listening: num(r.listening_band ?? r.listening_score), writing: num(r.writing_band ?? r.writing_score), speaking: num(r.speaking_band ?? r.speaking_score),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const overalls = (results.data ?? []).map((r) => num(r.overall_band)).filter((v): v is number => v != null);
@@ -58,6 +58,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
     [t("Version"), s.version ?? "—"],
     [t("Examiner"), examiner.data?.full_name ?? t("Not assigned")],
     [t("Room"), s.rooms?.name ?? "—"],
+    [t("Exam"), s.exam === "multilevel" ? t("Multilevel (0–75)") : "IELTS"],
     [t("Modules"), modules.map((m) => t(cap(m))).join(", ")],
   ];
 
@@ -79,11 +80,12 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
             <h2 className="text-[15px] font-semibold">{t("Results")}</h2>
             <p className="text-[12px] text-muted-foreground">{canEdit ? t("Online reading and listening fill in by themselves. Add writing and speaking, save, then send the results — families see nothing until you do.") : t("Only managers and the session's examiner can enter results.")}</p>
           </div>
-          <ResultsSheet sessionId={s.id} modules={[...modules]} initial={rows} canEdit={canEdit} />
+          {/* keyed on what is released, so the sheet picks up the refresh after "Send results" */}
+          <ResultsSheet key={rows.filter((r) => r.released).length} sessionId={s.id} modules={[...modules]} initial={rows} canEdit={canEdit} exam={s.exam === "multilevel" ? "multilevel" : "ielts"} />
           {canRun && rows.some((r) => !r.released) && <ReleaseBar sessionId={s.id} ready={rows.filter((r) => !r.released && (r.absent || modules.every((m) => r[m] != null))).length} />}
         </Card>
         <div className="space-y-5">
-          {(modules.includes("reading") || modules.includes("listening")) && (
+          {s.exam !== "multilevel" && (modules.includes("reading") || modules.includes("listening")) && (
             <OnlineTests sessionId={s.id} canEdit={canRun && s.status !== "completed" && (attempts.data ?? []).length === 0}
               reading={modules.includes("reading") ? { value: s.reading_test_id, options: (tests.data ?? []).filter((x) => x.skill === "reading") } : null}
               listening={modules.includes("listening") ? { value: s.listening_test_id, options: (tests.data ?? []).filter((x) => x.skill === "listening") } : null}

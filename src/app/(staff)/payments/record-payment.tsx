@@ -29,7 +29,7 @@ export function RecordPayment({ invoiceId, student, balance, period, compact }: 
       <button
         type="button"
         onClick={() => { setKey((k) => k + 1); setOpen(true); }}
-        className={compact ? "h-7 rounded-[8px] bg-[#12392B] px-2.5 text-[11.5px] font-medium text-[#FAF5EF] hover:bg-[#0D3024]" : buttonPrimary}
+        className={compact ? "h-7 whitespace-nowrap rounded-[8px] bg-[#12392B] px-2.5 text-[11.5px] font-medium text-[#FAF5EF] hover:bg-[#0D3024]" : buttonPrimary}
       >
         {compact ? t("Record") : t("Record payment")}
       </button>

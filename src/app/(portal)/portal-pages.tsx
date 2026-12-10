@@ -1,4 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { paymeCheckoutUrl } from "@/lib/payments/payme";
+import { siteUrl } from "@/lib/supabase/config";
 import { LogOut } from "lucide-react";
 import { getPortalContext, pickChild, type PortalKind } from "@/lib/portal/context";
 import { loadSummary } from "@/lib/portal/summary";
@@ -91,8 +93,32 @@ export async function PortalPayments({ kind, searchParams }: { kind: PortalKind;
   return (
     <>
       <ChildSwitcher ctx={ctx} current={child.id} base={`/${kind}/payments`} />
-      <PaymentsView ctx={ctx} s={await loadSummary(ctx, child.id)} base={`/${kind}`} />
+      <PaymentsView ctx={ctx} s={await loadSummary(ctx, child.id)} base={`/${kind}`}
+        canPay={(await ctx.supabase.rpc("payme_enabled", { p_center: ctx.workspace.centerId })).data === true}
+        notice={typeof (await searchParams).paid === "string" ? "back" : undefined} />
     </>
+  );
+}
+
+/** Pay one invoice with Payme: the amount is worked out now, in the database, then the family goes to Payme. */
+export async function PortalPay({ kind, id }: { kind: PortalKind; id: string }) {
+  const ctx = await getPortalContext(kind);
+  const { t } = ctx;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const { data, error } = await ctx.supabase.rpc("payme_invoice_link", { p_invoice: id });
+  if (error) notFound();
+  const link = data as { merchant_id?: string; amount?: number; test_mode?: boolean; pending?: boolean } | null;
+  if (link?.merchant_id && link.amount) {
+    redirect(paymeCheckoutUrl({ merchantId: link.merchant_id, invoiceId: id, amountUzs: link.amount, testMode: !!link.test_mode,
+      lang: ctx.locale, returnUrl: `${siteUrl()}/${kind}/payments?paid=1` }));
+  }
+  return (
+    <PortalCard title={t("Pay with Payme")}>
+      <p className="text-[13px] text-muted-foreground">
+        {link?.pending ? t("A Payme payment for this invoice is already in progress. Wait a few minutes, then check Payments.") : t("This invoice cannot be paid online now: it may already be paid.")}
+      </p>
+      <a href={`/${kind}/payments`} className="mt-3 inline-block text-[13px] font-medium text-[#12392B] hover:underline">{t("Back to payments")}</a>
+    </PortalCard>
   );
 }
 
@@ -169,7 +195,8 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
                     <span className="text-[11.5px] text-muted-foreground">{t("due {date}", { date: new Date(h.due_at).toLocaleDateString(L, { timeZone: "Asia/Tashkent", day: "numeric", month: "short" }) })}</span>
                   </span>
                   <span className="flex items-center gap-2">
-                    {s?.score != null && <span className="text-[13px] font-semibold">{Math.round(Number(s.score))}%</span>}
+                    {s?.score != null ? <span className="text-[13px] font-semibold">{Math.round(Number(s.score))}%</span>
+                      : s?.status === "submitted" && <span className="text-[12px] text-[#9A5B1E]">{t("Waiting for review")}</span>}
                     <Badge tone={tone}>{t(label)}</Badge>
                   </span>
                 </li>

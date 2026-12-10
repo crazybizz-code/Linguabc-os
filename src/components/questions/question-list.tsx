@@ -12,8 +12,10 @@ import {
  * from comparing in the browser.
  */
 export function QuestionList({
-  questions, groups, answers, answerKey, marks, t, showMine, start = 1,
+  questions, groups, answers, answerKey, marks, t, showMine, start = 1, recordings,
 }: {
+  /** "speak" answers: question id to a signed link for the recording. */
+  recordings?: Record<string, string>;
   questions: Question[];
   groups?: QuestionGroup[];
   /** The student's answers, when showing a result. */
@@ -58,7 +60,14 @@ export function QuestionList({
                       <span className="whitespace-pre-line">{n}. {q.prompt}</span>
                     </p>
 
-                    {q.type === "gap" || q.type === "open" ? (
+                    {q.type === "speak" ? (
+                      <div className="mt-1.5 space-y-1 pl-6">
+                        {showMine && (recordings?.[q.id]
+                          ? <audio controls preload="none" src={recordings[q.id]} className="h-10 w-full max-w-[420px]" />
+                          : <p className="text-muted-foreground">{t("No recording")}</p>)}
+                        <p className="text-[12px] text-muted-foreground">{t("Spoken answer, scored by the mentor.")}</p>
+                      </div>
+                    ) : q.type === "gap" || q.type === "open" ? (
                       <div className="mt-1.5 space-y-1 pl-6">
                         {showMine && (
                           <p className={cn("whitespace-pre-line rounded-[9px] px-2.5 py-1.5", right === false ? "bg-[#F8E1DE] text-[#B4483D]" : "bg-white/70")}>

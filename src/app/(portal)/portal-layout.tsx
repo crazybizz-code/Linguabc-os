@@ -23,6 +23,7 @@ const NAV: Record<PortalKind, { key: string; href: string; label: string }[]> = 
     { key: "practice", href: "/student/practice", label: "Practice" },
     { key: "mocks", href: "/student/mocks", label: "Mocks" },
     { key: "progress", href: "/student/progress", label: "Progress" },
+    { key: "coins", href: "/student/coins", label: "Coins" },
     { key: "schedule", href: "/student/schedule", label: "Schedule" },
     { key: "payments", href: "/student/payments", label: "Payments" },
     { key: "profile", href: "/student/profile", label: "Profile" },
@@ -38,7 +39,7 @@ export async function PortalLayout({ kind, children }: { kind: PortalKind; child
   return (
     <I18nProvider locale={ctx.locale}>
       <Suspense>
-        <PortalShell title={kind === "parent" ? "LinguABC for parents" : "LinguABC"} centerName={ctx.workspace.centerName}
+        <PortalShell title={kind === "parent" ? "Jamy for parents" : "Jamy"} centerName={ctx.workspace.centerName}
           base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind]} bell={bell}>
           {children}
         </PortalShell>

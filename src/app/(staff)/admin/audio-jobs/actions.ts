@@ -11,7 +11,7 @@ import {
 } from "@/lib/audio-jobs";
 
 /**
- * Audio Studio jobs for the LinguABC library (platform admins only:
+ * Audio Studio jobs for the Jamy library (platform admins only:
  * getPlatformContext is a 404 for anyone else, and the database checks
  * again in enqueue_audio_job). Fish recordings keep their direct actions.
  *

@@ -210,7 +210,7 @@ select receipt_no as rf1 from refund_payment(:'p1', 100000, 'overcharge') \gset
 select tests.assert(:'rf1' = 'RF-000003', 'refund receipt');
 select tests.expect_fail(format($$select * from refund_payment(%L, 400001, 'again')$$, :'p1'), 'exceeds');
 select tests.assert((select balance from invoice_balances where id = :'inv1') = 100000, 'balance after refund');
-select tests.expect_fail(format($$select void_invoice(%L)$$, :'inv1'), 'refund the payments');
+select tests.expect_fail(format($$select void_invoice(%L, 'test')$$, :'inv1'), 'refund the payments');
 :as_superuser
 select tests.expect_fail(format($$update payments set amount = 1 where id = %L$$, :'p1'), 'append-only');
 select tests.expect_fail(format($$delete from payments where id = %L$$, :'p1'), 'append-only');
@@ -336,7 +336,7 @@ select tests.expect_fail(format($$select create_mock_session(%L, 'Bad examiner',
 select tests.expect_fail(format($$select create_mock_session(%L, 'No modules', %L, now(), null, null, '{}')$$, :'center_a', :'group1'), 'at least one');
 select tests.expect_fail(format($$select create_mock_session(%L, 'Vocab', %L, now(), null, null, '{vocabulary}')$$, :'center_a', :'group1'), 'at least one');
 :as_mentor
-select tests.expect_fail(format($$select create_mock_session(%L, 'Mentor mock', %L, now())$$, :'center_a', :'group1'), 'forbidden');
+-- 0037 lets a mentor schedule a mock for a group they lead; see section 42.
 select save_mock_results(:'ms2', jsonb_build_array(jsonb_build_object('student_id', :'st1', 'reading', 6.5, 'listening', 7)));
 select tests.assert((select status from mock_results where mock_session_id = :'ms2' and student_id = :'st1') = 'in_progress', 'partial result');
 select tests.assert((select status from mock_sessions where id = :'ms2') = 'in_progress', 'session in progress');
@@ -446,7 +446,8 @@ select tests.assert((select status from assignments where id = :'ca2') = 'approv
 :as_student
 select tests.assert((select content::text from assignments where id = :'ca1') not like '%"answer"%', 'no key in student view');
 select save_submission(:'hw_c', '{"q1":2,"q2":"My essay text"}', true);
-select tests.assert((select score from submissions where homework_id = :'hw_c' and student_id = :'st1') = 100, 'only mc auto-graded');
+select tests.assert((select score is null from submissions where homework_id = :'hw_c' and student_id = :'st1'), 'has an essay: no score until reviewed');
+select tests.assert((select (my_homework_result(:'hw_c')->'marks'->'q1'->>'earned')::int = 1), 'the multiple-choice part is still marked');
 select tests.expect_fail(format($$select save_submission(%L, %L, false)$$, :'hw_c', jsonb_build_object('q2', repeat('x', 100001))), 'too long');
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Sneaky', 'reading', 'B2', 'ai', null, '[{"id":"q1","type":"open","prompt":"Write"}]', '{}')$$, :'center_a'), 'forbidden');
 select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_a'), 'forbidden');
@@ -490,7 +491,8 @@ select assign_assignment(:'ca3', :'group1', now() + interval '3 days') as hw_i \
 -- everything right: 9 marks (multi counts 2)
 :as_student
 select save_submission(:'hw_i', $a$ {"q1":1,"q2":[3,0],"q3":"false","q4":"not_given","q5":" In 1897. ","q6":2,"q7":0,"q8":"my essay"} $a$::jsonb, true);
-select tests.assert((select score from submissions where homework_id = :'hw_i' and student_id = :'st1') = 100, 'all types graded correct');
+select tests.assert((select sum((m->>'earned')::int) = sum((m->>'total')::int) and sum((m->>'total')::int) >= 8
+                     from jsonb_each(my_homework_result(:'hw_i')->'marks') e(k, m)), 'all types graded correct');
 select tests.assert((my_homework_result(:'hw_i')->'marks'->'q2'->>'total') = '2', 'multi is worth two marks');
 select tests.assert((my_homework_result(:'hw_i')->'marks'->>'q8') is null, 'open is not auto-marked');
 
@@ -884,7 +886,7 @@ update assignment_keys set answers = '{}' where assignment_id = :'key_asg';
 :as_acad
 select tests.assert((select answers->'q1'->>'answer' from assignment_keys where assignment_id = :'key_asg') = '1', 'mentors cannot change a key directly; academic manager still reads it');
 
-\echo '25. LinguABC podcasts'
+\echo '25. Jamy podcasts'
 \set pq '[{"id":"q1","type":"mc","prompt":"Who?","options":["a","b","c"]},{"id":"q2","type":"tfng","prompt":"S"},{"id":"q3","type":"gap","prompt":"It is ____.","max_words":1}]'
 \set pa '{"q1":{"answer":0},"q2":{"answer":"true"},"q3":{"accepted":["red"]}}'
 \set ptr '[{"speaker":"Host","text":"Hello."}]'
@@ -1095,7 +1097,7 @@ select tests.assert(claim_audio_segment(:'center_a', :'seg_h2', 'fish', 's2.1-pr
 update audio_segments set claimed_at = now() - interval '4 minutes' where hash = :'seg_h2';
 :as_acad
 select tests.assert(claim_audio_segment(:'center_a', :'seg_h2', 'fish', 's2.1-pro', 'v2', 50)->>'state' = 'generate', 'stale claim taken over');
--- the LinguABC library scope belongs to platform admins
+-- the Jamy library scope belongs to platform admins
 :as_mentor
 select tests.expect_fail($$select claim_audio_segment(null, '$$ || :'seg_hp' || $$', 'fish', 'm', 'v1', 1)$$, 'forbidden');
 :as_ownerB
@@ -1563,6 +1565,39 @@ select revoke_telegram_link(:'m_par');
 :as_service_role
 select tests.expect_fail(format($$select tg_child_attendance(111, %L)$$, :'st1'), 'forbidden');
 
+\echo '37. Telegram dispatch tick (pg_net and Vault stubbed)'
+:as_superuser
+select tests.assert(app.tg_dispatch_tick() = 0, 'no Vault: nothing is called');
+create schema if not exists vault;
+create table vault.decrypted_secrets (name text, decrypted_secret text);
+create schema if not exists net;
+create table net.calls (url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint
+language sql as $$ insert into net.calls values (url, body, headers); select 1::bigint; $$;
+delete from telegram_outbox;
+select tests.assert(app.tg_dispatch_tick() = 0, 'nothing due: no call');
+-- queue one message for a live link
+:as_admin
+select token as tg_d from issue_telegram_link(:'g1') \gset
+:as_service_role
+select tests.assert((tg_redeem_link(:'tg_d', 111, 111, null)->>'ok')::boolean, 'relinked');
+:as_superuser
+select app.notify(:'center_a', array[:'m_par']::uuid[], 'payment', 'Payment received', 'x', jsonb_build_object('student_id', :'st1', 'amount', 1000));
+select tests.assert(app.tg_dispatch_tick() = 0, 'secrets missing: no call');
+insert into vault.decrypted_secrets values ('telegram_dispatch_url', 'http://insecure.example'), ('telegram_dispatch_secret', 's3cret-s3cret-s3cret-s3cret-1234');
+select tests.assert(app.tg_dispatch_tick() = 0, 'plain http refused');
+update vault.decrypted_secrets set decrypted_secret = 'https://app.example/api/telegram/dispatch' where name = 'telegram_dispatch_url';
+select tests.assert(app.tg_dispatch_tick() = 1, 'due message: one call');
+select tests.assert(app.tg_dispatch_tick() = 0, 'at most one call a minute');
+select tests.assert((select count(*) = 1 and bool_and(headers->>'Authorization' = 'Bearer s3cret-s3cret-s3cret-s3cret-1234') from net.calls), 'bearer secret sent');
+update telegram_dispatch_state set last_called_at = now() - interval '2 minutes';
+select tests.assert(app.tg_dispatch_tick() = 1, 'next minute: called again');
+:as_admin
+select tests.expect_fail($$select app.tg_dispatch_tick()$$, 'permission denied');
+select tests.expect_fail($$select * from telegram_dispatch_state$$, 'permission denied');
+:as_superuser
+drop schema net cascade;
+drop schema vault cascade;
 \echo '39. Telegram: group notices follow the child''s current enrolment'
 -- parent 111 (m_par): Aziz (st1) in group1; Dilnoza (st2) moves to B1 Evening (g3)
 :as_admin
@@ -1630,5 +1665,2052 @@ select * from record_payment(:'inv_tg', 1000, 'cash');
 select tests.assert((select count(*) from payments where student_id = :'st1') = :pay_before + 1, 'payment saved although Telegram queuing failed');
 :as_superuser
 alter table telegram_outbox drop constraint tg_test_break;
+-- put the enrolments back as the earlier sections left them
+:as_superuser
+delete from enrollments where student_id in (:'st1', :'st2') and group_id = :'g3';
+update enrollments set status = 'active', end_date = null where id in (:'e1', :'e2');
 
+\echo '41. refunds and voiding an invoice with a reason'
+:as_admin
+select create_student(:'center_a', 'Refund Kid', null, null, null, null, :'g3', 300000, 0, 10::smallint,
+                      'Dad Refund', '+998 91 777 00 41', 'father') as rk \gset
+select id as rk_inv from invoices where student_id = :'rk' \gset
+select payment_id as rk_p1 from record_payment(:'rk_inv', 100000, 'cash') \gset
+select payment_id as rk_p2 from record_payment(:'rk_inv', 50000, 'card') \gset
+-- refunds: owner only, with a reason, never more than was paid
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, 'typo')$$, :'rk_p1'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, 'typo')$$, :'rk_p1'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, 'typo')$$, :'rk_p1'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select * from refund_payment(%L, 1000, '  ')$$, :'rk_p1'), 'needs a reason');
+select tests.expect_fail(format($$select * from refund_payment(%L, 100001, 'too much')$$, :'rk_p1'), 'exceeds refundable');
+select receipt_no as rk_rf from refund_payment(:'rk_p1', 40000, 'typed 100,000 instead of 60,000') \gset
+select tests.assert(:'rk_rf' like 'RF-%', 'refund gets its own receipt number');
+select tests.assert((select balance from invoice_balances where id = :'rk_inv') = 190000, 'refund reopens the balance');
+select tests.assert((select payment_status from invoice_balances where id = :'rk_inv') = 'partial', 'still partly paid');
+select * from refund_payment(:'rk_p1', 60000, 'rest of the first payment');
+select tests.expect_fail(format($$select * from refund_payment(%L, 1, 'once more')$$, :'rk_p1'), 'exceeds refundable');
+update payments set amount = 1 where id = :'rk_p1';
+:as_superuser
+select tests.expect_fail(format($$update payments set amount = 1 where id = %L$$, :'rk_p1'), 'append-only');
+select tests.assert((select amount from payments where id = :'rk_p1') = 100000, 'payments are never edited');
+:as_ownerA
+-- voiding: owner or admin, a reason, and only once nothing is left paid
+select tests.expect_fail(format($$select void_invoice(%L, 'left')$$, :'rk_inv'), 'refund the payments before voiding');
+select * from refund_payment(:'rk_p2', 50000, 'student left');
+:as_mentor
+select tests.expect_fail(format($$select void_invoice(%L, 'left')$$, :'rk_inv'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select void_invoice(%L, 'left')$$, :'rk_inv'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select void_invoice(%L, '   ')$$, :'rk_inv'), 'needs a reason');
+select void_invoice(:'rk_inv', '  Student left before the month started  ');
+:as_superuser
+select tests.assert((select status = 'void' and void_reason = 'Student left before the month started'
+                            and voided_at is not null and voided_by = :'m_admin'::uuid
+                       from invoices where id = :'rk_inv'), 'void keeps reason, time and who');
+select tests.assert((select payment_status from invoice_balances where id = :'rk_inv') = 'void', 'balance view shows void');
+select tests.assert((select count(*) from activities where student_id = :'rk' and title = 'Invoice voided') = 1, 'void on the timeline');
+:as_admin
+select tests.expect_fail(format($$select void_invoice(%L, 'again')$$, :'rk_inv'), 'already void');
+select tests.expect_fail(format($$select * from record_payment(%L, 1000, 'cash')$$, :'rk_inv'), 'invoice is void');
+-- the older one-argument void refuses: a void always needs a reason
+select create_student(:'center_a', 'Void Kid', null, null, null, null, :'g3', 200000, 0, 10::smallint,
+                      'Mum Void', '+998 91 777 00 42', 'mother') as vk \gset
+select tests.expect_fail(format($$select void_invoice(%L)$$, (select id from invoices where student_id = :'vk')), 'needs a reason');
+select tests.assert((select status from invoices where student_id = :'vk') = 'open', 'one-argument void changes nothing');
+\echo '42. monthly invoices are created automatically'
+:as_admin
+select create_student(:'center_a', 'Auto One', null, null, null, null, :'g3', 400000, 25, 7::smallint, 'P Auto1', '+998 91 777 00 51', 'mother') as ab1 \gset
+select create_student(:'center_a', 'Auto Two', null, null, null, null, :'g3', 400000, 0, 7::smallint, 'P Auto2', '+998 91 777 00 52', 'mother') as ab2 \gset
+select create_student(:'center_a', 'Auto Paused', null, null, null, null, :'g3', 400000, 0, 7::smallint, 'P Auto3', '+998 91 777 00 53', 'mother') as ab3 \gset
+select create_student(:'center_a', 'Auto Later', null, null, null, null, :'g3', 400000, 0, 7::smallint, 'P Auto4', '+998 91 777 00 54', 'mother') as ab4 \gset
+:as_superuser
+select date_trunc('month', app.local_today())::date as ab_period \gset
+-- as if this month had not been billed yet
+delete from invoices where student_id in (:'ab1', :'ab2', :'ab3', :'ab4');
+update enrollments set status = 'paused' where student_id = :'ab3';
+update enrollments set start_date = (:'ab_period'::date + interval '1 month')::date where student_id = :'ab4';
+select tests.assert((select auto_billing from centers where id = :'center_a'), 'new centres have automatic billing on');
+-- only the daily job may run it
+:as_admin
+select tests.expect_fail('select app.run_auto_billing()', 'permission denied');
+:as_superuser
+select tests.assert(app.run_auto_billing() >= 2, 'daily job billed the month');
+select tests.assert((select amount from invoices where student_id = :'ab1' and period = :'ab_period') = 300000, 'discount applied as with the button');
+-- due on the 7th, but never before the student starts (0008)
+select tests.assert((select due_date = greatest(:'ab_period'::date + 6, e.start_date) from invoices i join enrollments e on e.id = i.enrollment_id
+                      where i.student_id = :'ab1' and i.period = :'ab_period'), 'due day applied');
+select tests.assert((select count(*) from invoices where student_id = :'ab2' and period = :'ab_period') = 1, 'active enrolment billed');
+select tests.assert((select count(*) from invoices where student_id = :'ab3') = 0, 'paused enrolment not billed');
+select tests.assert((select count(*) from invoices where student_id = :'ab4') = 0, 'enrolment starting next month not billed yet');
+select tests.assert(app.run_auto_billing() = 0, 'second run the same month creates nothing');
+-- a voided invoice is never issued again
+:as_admin
+select void_invoice((select id from invoices where student_id = :'ab2' and period = :'ab_period'), 'test: left before the month');
+:as_superuser
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab2' and period = :'ab_period' and status = 'void') = 1
+                and (select count(*) from invoices where student_id = :'ab2') = 1, 'voided invoice stays voided');
+-- the owner can switch it off and on; nobody else can
+:as_admin
+select tests.expect_fail(format('select set_auto_billing(%L, false)', :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format('select set_auto_billing(%L, false)', :'center_a'), 'forbidden');
+:as_ownerA
+select set_auto_billing(:'center_a', false);
+:as_superuser
+delete from invoices where student_id = :'ab1';
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab1') = 0, 'switched off: nothing billed');
+:as_ownerA
+select set_auto_billing(:'center_a', true);
+:as_superuser
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab1' and period = :'ab_period') = 1, 'switched back on: billed');
+-- a dropped enrolment is not billed (the job locks and re-reads each one)
+:as_superuser
+delete from invoices where student_id = :'ab1';
+update enrollments set status = 'dropped' where student_id = :'ab1';
+select app.run_auto_billing();
+select tests.assert((select count(*) from invoices where student_id = :'ab1' and period = :'ab_period') = 0, 'dropped enrolment not billed');
+update enrollments set status = 'active' where student_id = :'ab1';
+select app.run_auto_billing();
+-- the button still works the same way
+:as_admin
+select tests.assert(generate_invoices(:'center_a', :'ab_period') = 0, 'button finds everyone already billed');
+\echo '43. an existing lead joins a group from Student 360'
+:as_admin
+select create_student(:'center_a', 'Lead Later', '+998 90 555 00 43') as lead43 \gset
+select tests.assert((select status from students where id = :'lead43') = 'lead', 'saved as a lead');
+select enroll_student(:'lead43', :'g3', 350000, 0, 12::smallint, app.local_today()) as e43 \gset
+select tests.assert((select status from students where id = :'lead43') = 'active', 'lead becomes active when added to a group');
+select tests.assert((select amount from invoices where enrollment_id = :'e43') = 350000, 'first invoice uses the fee chosen');
+select tests.assert((select count(*) from activities where student_id = :'lead43' and title = 'Enrolled') = 1, 'enrolment on the timeline');
+select tests.expect_fail(format($$select enroll_student(%L, %L)$$, :'lead43', :'g3'), 'already enrolled');
+-- a student of another centre cannot be put into this centre's group
+:as_ownerB
+insert into students (center_id, full_name) values (:'center_b', 'Other Centre Kid') returning id as kid_b \gset
+:as_admin
+select tests.expect_fail(format($$select enroll_student(%L, %L)$$, :'kid_b', :'g3'), 'foreign key');
+-- a student who left (or paused, or graduated) is active again when added back (0043)
+select create_student(:'center_a', 'Came Back', '+998 90 555 00 44') as back43 \gset
+:as_superuser
+update students set status = 'left' where id = :'back43';
+:as_admin
+select enroll_student(:'back43', :'g3', 0, 0, 5::smallint, app.local_today()) as eback43 \gset
+select tests.assert((select status from students where id = :'back43') = 'active', 'returning student becomes active');
+select tests.assert((select amount from invoices where enrollment_id = :'eback43') = 0, 'a fee of 0 stays 0 (scholarship)');
+:as_superuser
+update students set status = 'paused' where id = :'back43';
+update enrollments set status = 'dropped' where id = :'eback43';
+:as_admin
+select enroll_student(:'back43', :'g3') as eback43b \gset
+select tests.assert((select status from students where id = :'back43') = 'active', 'paused student becomes active');
+\echo '40. lessons keep coming after 12 weeks'
+:as_admin
+-- started 10 weeks ago, so create_group's 12 weeks run out in about 2 weeks
+select create_group(:'center_a', 'Rolling 40', :'course_a', :'branch_a', null, 'Room 40', 10, app.local_today() - 70,
+                    '{1,3,5}'::smallint[], '07:00', '08:00') as g40 \gset
+select create_group(:'center_a', 'Ending 40', :'course_a', :'branch_a', null, 'Room 41', 10, app.local_today() - 80,
+                    '{2}'::smallint[], '07:00', '08:00') as g40end \gset
+select create_group(:'center_a', 'Archived 40', :'course_a', :'branch_a', null, 'Room 42', 10, app.local_today() - 80,
+                    '{4}'::smallint[], '07:00', '08:00') as g40arc \gset
+:as_superuser
+select max((starts_at at time zone 'Asia/Tashkent')::date) as g40_last from lessons where group_id = :'g40' \gset
+select tests.assert(:'g40_last'::date <= app.local_today() + 13, 'create_group stops after 12 weeks');
+select lessons_generated_until as g40_wm from groups where id = :'g40' \gset
+select tests.assert(:'g40_wm'::date between :'g40_last'::date and :'g40_last'::date + 6, 'watermark follows the range create_group generated');
+-- staff move the last lesson a day earlier and cancel another one
+update lessons set starts_at = starts_at - interval '1 day', ends_at = ends_at - interval '1 day'
+ where group_id = :'g40' and (starts_at at time zone 'Asia/Tashkent')::date = :'g40_last'::date;
+select id as g40_cancel from lessons where group_id = :'g40' and starts_at > now() order by starts_at limit 1 \gset
+update lessons set status = 'cancelled' where id = :'g40_cancel';
+select tests.assert((select lessons_generated_until from groups where id = :'g40') = :'g40_wm'::date, 'moving a lesson keeps the watermark');
+update groups set end_date = app.local_today() + 20 where id = :'g40end';
+update groups set status = 'archived' where id = :'g40arc';
+select count(*) as arc_before from lessons where group_id = :'g40arc' \gset
+-- only the daily job may run it
+:as_admin
+select tests.expect_fail('select app.extend_all_lessons()', 'permission denied');
+:as_ownerA
+select tests.expect_fail(format('select * from app.extend_group_lessons(%L, current_date + 83)', :'g40'), 'permission denied');
+:as_superuser
+select tests.assert(app.extend_all_lessons() > 0, 'daily job created lessons');
+select tests.assert((select max((starts_at at time zone 'Asia/Tashkent')::date) from lessons where group_id = :'g40')
+                    between app.local_today() + 77 and app.local_today() + 83, 'lessons now run 12 weeks ahead');
+select tests.assert((select lessons_generated_until from groups where id = :'g40') = app.local_today() + 83, 'watermark at the horizon');
+-- a lesson added by hand far ahead does not stop the job from filling the weeks before it
+:as_admin
+select create_group(:'center_a', 'Far 40', :'course_a', :'branch_a', null, 'Room 43', 10, app.local_today() - 70,
+                    '{1}'::smallint[], '07:00', '08:00') as g40far \gset
+:as_superuser
+select lessons_generated_until as g40far_wm from groups where id = :'g40far' \gset
+insert into lessons (center_id, group_id, starts_at, ends_at)
+values (:'center_a', :'g40far', ((app.local_today() + 200) + time '12:00') at time zone 'Asia/Tashkent',
+                                ((app.local_today() + 200) + time '13:00') at time zone 'Asia/Tashkent');
+select tests.assert((select lessons_generated_until from groups where id = :'g40far') = :'g40far_wm'::date, 'hand-added lesson does not move the watermark');
+select app.extend_all_lessons();
+select tests.assert((select count(*) from lessons where group_id = :'g40far'
+                       and (starts_at at time zone 'Asia/Tashkent')::date between :'g40far_wm'::date + 1 and app.local_today() + 83) >= 9,
+                    'weeks before a hand-added lesson are still generated');
+-- staff generating a range months ahead does not move the watermark either
+:as_superuser
+update groups set lessons_generated_until = app.local_today() + 10 where id = :'g40far';
+:as_admin
+select generate_lessons(:'g40far', app.local_today() + 150, app.local_today() + 160);
+select tests.assert((select lessons_generated_until from groups where id = :'g40far') = app.local_today() + 10, 'range far ahead does not move the watermark');
+select generate_lessons(:'g40far', app.local_today() + 5, app.local_today() + 30);
+select tests.assert((select lessons_generated_until from groups where id = :'g40far') = app.local_today() + 30, 'range that joins on moves the watermark');
+:as_superuser
+select tests.expect_count(format($$select * from lessons where group_id = %L and (starts_at at time zone 'Asia/Tashkent')::date = %L$$,
+                                 :'g40', :'g40_last'), 0);
+select tests.assert((select status from lessons where id = :'g40_cancel') = 'cancelled', 'cancelled lesson stays cancelled');
+select tests.expect_count(format($$select * from lessons l, lessons c where c.id = %L and l.group_id = c.group_id and l.starts_at = c.starts_at$$,
+                                 :'g40_cancel'), 1);
+select tests.assert((select bool_and(extract(isodow from (starts_at at time zone 'Asia/Tashkent')) in (1,3,5)
+                                     and (starts_at at time zone 'Asia/Tashkent')::time = '07:00')
+                       from lessons where group_id = :'g40' and status = 'scheduled'
+                        and (starts_at at time zone 'Asia/Tashkent')::date > :'g40_last'::date), 'new lessons follow the weekly slots');
+select tests.assert((select max((starts_at at time zone 'Asia/Tashkent')::date) from lessons where group_id = :'g40end')
+                    <= app.local_today() + 20, 'stops at the group end date');
+select tests.assert((select count(*) from lessons where group_id = :'g40arc') = :arc_before, 'archived group not extended');
+-- a second run the same day adds nothing to these groups
+select count(*) as g40_n from lessons where group_id in (:'g40', :'g40end') \gset
+select app.extend_all_lessons();
+select tests.assert((select count(*) from lessons where group_id in (:'g40', :'g40end')) = :g40_n, 'daily job is idempotent');
+-- a clash with another booking skips that lesson, the rest still come
+:as_admin
+-- created at 18:00 so nothing clashes yet (a moved Rolling 40 lesson can sit on any weekday at 07:00)
+select create_group(:'center_a', 'Clash 40', :'course_a', :'branch_a', null, 'Room 40', 10, app.local_today(),
+                    '{2}'::smallint[], '18:00', '19:00') as g40clash \gset
+:as_superuser
+update groups set lessons_generated_until = app.local_today() + 30 where id = :'g40clash';
+update group_schedule_slots set weekday = 1, start_time = '07:00', end_time = '08:00' where group_id = :'g40clash';
+select app.extend_all_lessons();
+select tests.assert((select count(*) from lessons where group_id = :'g40clash'
+                       and extract(isodow from (starts_at at time zone 'Asia/Tashkent')) = 1) = 0,
+                    'clashing slot skipped without stopping the job');
+select tests.assert((select lessons_generated_until from groups where id = :'g40clash') = app.local_today() + 83, 'job finished past the clash');
+select tests.assert((select count(*) from notifications n join memberships m on m.id = n.recipient_id
+                      where n.data->>'kind' = 'lessons_skipped' and n.data->>'group_id' = :'g40clash'
+                        and m.role in ('owner', 'admin')) > 0, 'owners and admins are told about skipped lessons');
+select tests.assert((select count(*) from notifications n join memberships m on m.id = n.recipient_id
+                      where n.data->>'kind' = 'lessons_skipped' and m.role not in ('owner', 'admin')) = 0, 'nobody else gets the skipped-lessons notice');
+\echo '45. change a fee or discount after enrolment'
+:as_admin
+select create_student(:'center_a', 'Fee Kid', null, null, null, null, :'g3', 500000, 0, 10::smallint, 'Fee Mum', '+998 91 777 00 45', 'mother') as fk \gset
+select id as fk_e from enrollments where student_id = :'fk' \gset
+select id as fk_inv from invoices where enrollment_id = :'fk_e' \gset
+-- who may change it
+:as_mentor
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 400000, 0, 'sibling')$$, :'fk_e'), 'permission denied');
+:as_admin
+select tests.expect_fail(format($$update enrollments set monthly_fee = 1 where id = %L$$, :'fk_e'), 'permission denied');
+-- checks
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 500000, 0, 'sibling')$$, :'fk_e'), 'nothing changed');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 500000, 120, 'sibling')$$, :'fk_e'), 'between 0 and 100');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 450000, 0, 'correction')$$, :'fk_e'), 'write a note');
+-- sibling discount from next month: this month's invoice stays
+select change_id as fc1 from change_enrollment_fee(:'fk_e', 500000, 10, 'sibling', 'brother joined') \gset
+select tests.assert((select discount_percent from enrollments where id = :'fk_e') = 10, 'discount changed');
+select tests.assert((select amount from invoices where id = :'fk_inv') = 500000, 'current invoice untouched by default');
+select tests.assert((select old_discount from enrollment_fee_changes where id = :'fc1') = 0 and (select new_discount from enrollment_fee_changes where id = :'fc1') = 10, 'history keeps old and new');
+select tests.assert((select count(*) from activities where student_id = :'fk' and title = 'Fee changed') = 1, 'fee change on the timeline');
+-- re-price this month while unpaid
+select change_id as fc2, repriced as fc2_n from change_enrollment_fee(:'fk_e', 400000, 12.5, 'scholarship', null, true) \gset
+select tests.assert(:fc2_n = 1, 'one invoice re-priced');
+select tests.assert((select amount from invoices where id = :'fk_inv') = 350000, 'unpaid invoice re-priced');
+select tests.assert((select (repriced->0->>'old_amount')::bigint from enrollment_fee_changes where id = :'fc2') = 500000, 'old invoice amount kept');
+-- once paid, re-pricing is refused and nothing changes
+select * from record_payment(:'fk_inv', 100000, 'cash');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 300000, 0, 'price_change', null, true)$$, :'fk_e'), 'already has payments');
+select tests.assert((select monthly_fee from enrollments where id = :'fk_e') = 400000, 'refused change left the fee alone');
+select change_enrollment_fee(:'fk_e', 300000, 0, 'price_change');
+select tests.assert((select amount from invoices where id = :'fk_inv') = 350000, 'paid invoice keeps its amount');
+-- next month's invoice uses the new fee
+:as_superuser
+select app.issue_invoice(:'fk_e', (date_trunc('month', app.local_today()) + interval '1 month')::date) as fk_next \gset
+select tests.assert((select amount from invoices where id = :'fk_next') = 300000, 'next invoice at the new fee');
+-- history is never edited; mentors cannot read it
+select tests.expect_fail(format($$update enrollment_fee_changes set new_fee = 1 where id = %L$$, :'fc1'), 'never edited');
+select tests.expect_fail(format($$delete from enrollment_fee_changes where id = %L$$, :'fc1'), 'never edited');
+begin;
+set local app.cleanup = 'on';
+delete from enrollment_fee_changes where id = :'fc1';
+rollback;
+select tests.assert((select count(*) from enrollment_fee_changes where id = :'fc1') = 1, 'cleanup flag allows delete (rolled back here)');
+-- refunded in full: re-pricing is allowed again (net paid is 0)
+:as_ownerA
+select * from refund_payment((select id from payments where invoice_id = :'fk_inv' and kind = 'payment'), 100000, 'test refund');
+:as_admin
+select repriced as fc_after_refund from change_enrollment_fee(:'fk_e', 300000, 0, 'correction', 'after refund', true) \gset
+select tests.assert(:fc_after_refund >= 1, 'refunded invoice can be re-priced');
+select tests.assert((select amount from invoices where id = :'fk_inv') = 300000, 'refunded invoice now at the new fee');
+-- later months already issued are re-priced too; same values + reprice only aligns invoices
+:as_superuser
+update invoices set amount = 999 where id = :'fk_next';
+:as_admin
+select repriced as fc_align from change_enrollment_fee(:'fk_e', 300000, 0, 'correction', 'align', true) \gset
+select tests.assert(:fc_align = 1 and (select amount from invoices where id = :'fk_next') = 300000, 'later issued invoice re-priced');
+select tests.expect_fail(format($$select * from change_enrollment_fee(%L, 300000, 0, 'sibling')$$, :'fk_e'), 'nothing changed');
+-- at most two decimals
+select tests.expect_fail(format($$select * from change_enrollment_fee(%L, 300000, 16.145, 'sibling')$$, :'fk_e'), 'two decimals');
+-- the timeline (visible to parents) has amounts only, never the note
+select tests.assert((select count(*) from activities where student_id = :'fk' and title = 'Fee changed' and (detail like '%brother%' or detail like '%refund%' or detail like '%sibling%')) = 0, 'no reason or note on the timeline');
+:as_superuser
+select tests.assert(not has_table_privilege('anon', 'public.enrollment_fee_changes', 'select')
+                    and not has_table_privilege('authenticated', 'public.enrollment_fee_changes', 'insert'), 'grants: read only, no anon');
+:as_mentor
+select tests.expect_count(format('select * from enrollment_fee_changes where enrollment_id = %L', :'fk_e'), 0);
+\echo '44. leads pipeline'
+:as_admin
+-- its own group, so seats taken by earlier sections don't matter
+select create_group(:'center_a', 'Leads 44', :'course_a', :'branch_a', null, 'Room 44', 30, app.local_today(),
+                    '{1,3,5}'::smallint[], '20:00', '21:00') as g44 \gset
+:as_admin
+select create_lead(:'center_a', 'Malika (for son Aziz)', '+998 90 111 44 01', 'instagram', 'Malika', 'ad in November',
+                   null, null, 'A2', app.local_today() + 2, 'asked about evening groups') as lead1 \gset
+select tests.assert((select stage from leads where id = :'lead1') = 'new', 'new lead');
+select tests.assert((select count(*) from lead_events where lead_id = :'lead1' and kind = 'created') = 1, 'creation in the history');
+-- same number again is refused, unless the admin says it is a second child
+select tests.expect_fail(format($$select create_lead(%L, 'Malika again', '90 111-44-01')$$, :'center_a'), 'duplicate phone');
+select create_lead(:'center_a', 'Malika (for daughter)', '+998 90 111 44 01', 'instagram', p_allow_duplicate => true) as lead1b \gset
+-- who may see and change leads
+:as_mentor
+select tests.expect_count(format('select * from leads where id = %L', :'lead1'), 0);
+select tests.expect_fail(format($$select move_lead(%L, 'contacted')$$, :'lead1'), 'forbidden');
+:as_acad
+select tests.expect_count(format('select * from leads where id = %L', :'lead1'), 0);
+:as_ownerB
+select tests.expect_count(format('select * from leads where id = %L', :'lead1'), 0);
+select tests.expect_fail(format($$select add_lead_note(%L, 'hi')$$, :'lead1'), 'forbidden');
+select tests.expect_fail(format($$select create_lead(%L, 'Sneaky')$$, :'center_a'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select create_lead(%L, 'Anon')$$, :'center_a'), 'permission denied');
+:as_admin
+select tests.expect_fail(format($$insert into leads (center_id, full_name) values (%L, 'Direct')$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$update leads set stage = 'enrolled' where id = %L$$, :'lead1'), 'permission denied');
+-- stages, notes, trial
+select move_lead(:'lead1', 'contacted', 'called, interested', null, app.local_today() + 1);
+select tests.assert((select next_follow_up_on from leads where id = :'lead1') = app.local_today() + 1, 'follow-up date set');
+select add_lead_note(:'lead1', 'no answer, try tomorrow', app.local_today() + 3);
+select tests.expect_fail(format($$select add_lead_note(%L, '  ')$$, :'lead1'), 'write a note');
+select tests.expect_fail(format($$select move_lead(%L, 'enrolled')$$, :'lead1'), 'use convert_lead');
+select id as trial_lesson from lessons where group_id = :'g44' and status = 'scheduled' and starts_at > now() order by starts_at limit 1 \gset
+select book_trial(:'lead1', :'trial_lesson');
+select tests.assert((select stage from leads where id = :'lead1') = 'trial_booked', 'trial booked');
+select tests.expect_fail(format($$select book_trial(%L, (select id from lessons where starts_at < now() limit 1))$$, :'lead1'), 'scheduled lesson in the future');
+select move_lead(:'lead1', 'trial_attended');
+-- convert: student with the parent, enrolment and first invoice
+select convert_lead(:'lead1', :'g44', 450000, 0, 10::smallint, 'mother') as lead1_student \gset
+select tests.assert((select stage from leads where id = :'lead1') = 'enrolled', 'lead enrolled');
+select tests.assert((select status from students where id = :'lead1_student') = 'active', 'student created active');
+select tests.assert((select full_name from guardians where student_id = :'lead1_student') = 'Malika', 'parent from the contact name');
+select tests.assert((select amount from invoices where student_id = :'lead1_student') = 450000, 'first invoice issued');
+select tests.expect_fail(format($$select convert_lead(%L, %L)$$, :'lead1', :'g44'), 'already enrolled');
+select tests.expect_fail(format($$select move_lead(%L, 'lost', 'x', 'price')$$, :'lead1'), 'already enrolled');
+-- lost needs a reason
+select tests.expect_fail(format($$select move_lead(%L, 'lost')$$, :'lead1b'), 'needs a reason');
+select move_lead(:'lead1b', 'lost', 'too expensive', 'price');
+select tests.assert((select lost_reason from leads where id = :'lead1b') = 'price', 'lost with reason');
+select tests.expect_fail(format($$select book_trial(%L, %L)$$, :'lead1b', :'trial_lesson'), 'lead is closed');
+-- a lost lead can come back
+select move_lead(:'lead1b', 'contacted', 'called back in spring');
+select tests.assert((select lost_reason from leads where id = :'lead1b') is null, 'reopened lead clears the reason');
+-- history is append-only
+:as_superuser
+select tests.expect_fail(format($$update lead_events set note = 'x' where lead_id = %L$$, :'lead1'), 'append-only');
+select tests.assert((select string_agg(kind || ':' || coalesce(stage::text, '-'), ',' order by at, id) from lead_events where lead_id = :'lead1')
+                    = 'created:new,stage:contacted,note:-,trial:trial_booked,stage:trial_attended,converted:enrolled', 'every step in the history, in order');
+-- report
+:as_admin
+select tests.assert((select sum(enrolled) from lead_conversion where center_id = :'center_a' and source = 'instagram') >= 1, 'report counts enrolments by source');
+:as_mentor
+select tests.expect_count(format('select * from lead_conversion where center_id = %L', :'center_a'), 0);
+-- a student added as a lead on the students list gets a lead row; converting it enrols that student
+:as_admin
+select create_student(:'center_a', 'Old Lead', '+998 90 111 44 09') as old_lead_st \gset
+select id as old_lead from leads where student_id = :'old_lead_st' \gset
+select tests.assert((select stage from leads where id = :'old_lead') = 'new', 'Add student without a group makes a lead');
+select tests.assert(convert_lead(:'old_lead', :'g44') = :'old_lead_st'::uuid, 'imported lead keeps its student');
+select tests.assert((select count(*) from students where full_name = 'Old Lead' and center_id = :'center_a') = 1, 'no second student');
+select tests.assert((select status from students where id = :'old_lead_st') = 'active', 'imported lead now active');
+select tests.assert((select count(*) from lead_events where lead_id = :'old_lead' and kind = 'converted') = 1, 'one converted line, not two');
+-- enrolled from the students page instead: the lead closes, and converting it again is refused (no second enrolment)
+select create_student(:'center_a', 'Side Door', '+998 90 111 44 10') as side_st \gset
+select id as side_lead from leads where student_id = :'side_st' \gset
+select enroll_student(:'side_st', :'g44');
+select tests.assert((select stage from leads where id = :'side_lead') = 'enrolled', 'enrolling on the students page closes the lead');
+select tests.expect_fail(format($$select convert_lead(%L, %L)$$, :'side_lead', :'g44'), 'already enrolled');
+select tests.assert((select count(*) from enrollments where student_id = :'side_st') = 1, 'still one enrolment');
+-- duplicates: against any lead, students and parents; null does not skip the check
+select tests.expect_fail(format($$select create_lead(%L, 'Lost one back', '+998 90 111 44 01', p_allow_duplicate => null)$$, :'center_a'), 'duplicate phone: lead');
+select tests.expect_fail(format($$select create_lead(%L, 'A parent', %L)$$, :'center_a', (select phone from guardians where student_id = :'lead1_student')), 'duplicate phone');
+-- trial stages need a trial lesson; going back clears it
+select create_lead(:'center_a', 'Trial Less', '+998 90 111 44 11') as tl \gset
+select tests.expect_fail(format($$select move_lead(%L, 'trial_attended')$$, :'tl'), 'book a trial lesson first');
+select book_trial(:'tl', :'trial_lesson');
+select move_lead(:'tl', 'contacted', 'moved the trial');
+select tests.assert((select trial_lesson_id from leads where id = :'tl') is null, 'earlier stage clears the trial');
+-- a lesson that is not this centre's cannot be booked (the lookup filters by the lead's centre)
+select tests.expect_fail(format($$select book_trial(%L, %L)$$, :'tl', gen_random_uuid()), 'scheduled lesson in the future');
+-- the reason stays in the history and in the report after the lead is reopened
+select create_lead(:'center_a', 'Lost Then Back', '+998 90 111 44 12', 'telegram') as lb \gset
+select move_lead(:'lb', 'lost', 'said too expensive', 'price');
+select move_lead(:'lb', 'contacted', 'called back');
+select tests.assert((select lost_reason from lead_events where lead_id = :'lb' and stage = 'lost') = 'price', 'reason kept in the history');
+select tests.assert((select sum(ever_lost) from lead_conversion where center_id = :'center_a' and source = 'telegram') = 1, 'report keeps the loss after reopening');
+select tests.assert((select sum(lost) from lead_losses where center_id = :'center_a' and lost_reason = 'price') >= 2, 'losses per reason');
+-- grants: anon has nothing; authenticated only reads (RLS decides what)
+:as_superuser
+select tests.assert(not has_table_privilege('anon', 'public.leads', 'select') and not has_table_privilege('anon', 'public.lead_conversion', 'select')
+                    and not has_table_privilege('anon', 'public.lead_losses', 'select'), 'anon has no access');
+select tests.assert(not has_table_privilege('authenticated', 'public.leads', 'truncate') and not has_table_privilege('authenticated', 'public.lead_events', 'delete')
+                    and has_table_privilege('authenticated', 'public.leads', 'select'), 'authenticated only reads');
+:as_student
+select tests.expect_count('select * from leads', 0);
+select tests.expect_count('select * from lead_losses', 0);
+-- a student linked to an enrolled lead is not deleted on its own
+:as_superuser
+select tests.expect_fail(format($$delete from students where id = %L$$, :'lead1_student'), 'foreign key');
+
+\echo '46. import students from a spreadsheet'
+:as_admin
+select create_group(:'center_a', 'Import 46', :'course_a', :'branch_a', null, 'Room 46', 2, app.local_today(),
+                    '{7}'::smallint[], '06:00', '07:00') as g46 \gset
+select count(*) as leads46_before from leads where center_id = :'center_a' \gset
+create temp table imp46 as
+select * from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Imported One', 'phone', '+998 90 464 64 01', 'group_id', :'g46',
+                     'monthly_fee', 400000, 'discount_percent', 10, 'due_day', 7,
+                     'parent_name', 'Parent One', 'parent_phone', '+998 91 464 64 01', 'parent_relationship', 'mother'),
+  jsonb_build_object('row', 3, 'full_name', 'Imported Two', 'phone', '90 464-64-02', 'group_id', :'g46'),
+  jsonb_build_object('row', 4, 'full_name', 'Imported Three', 'phone', '904646403', 'group_id', :'g46'),
+  jsonb_build_object('row', 5, 'full_name', 'Imported Lead', 'phone', '+998 90 464 64 04'),
+  jsonb_build_object('row', 6, 'full_name', 'X'),
+  jsonb_build_object('row', 7, 'full_name', 'Imported Dup', 'phone', '998904646401'),
+  jsonb_build_object('row', 8, 'full_name', 'Imported Disc', 'group_id', :'g46', 'discount_percent', 12.345)
+), 'paid');
+:as_superuser
+select tests.assert((select count(*) from imp46 where error is null) = 3, 'three rows imported');
+select tests.assert((select error from imp46 where row_no = 4) like 'group is full%', 'a full group fails only that row');
+select tests.assert((select error from imp46 where row_no = 6) = 'name is missing', 'missing name reported');
+select tests.assert((select error from imp46 where row_no = 7) = 'already a student with this phone number', 'same number in another format is a duplicate');
+select tests.assert((select error from imp46 where row_no = 8) like 'discount must be%', 'discount with three decimals refused');
+select student_id as imp1 from imp46 where row_no = 2 \gset
+select tests.assert((select status from students where id = :'imp1') = 'active', 'imported student is active');
+select tests.assert((select monthly_fee = 400000 and discount_percent = 10 and due_day = 7 from enrollments where student_id = :'imp1'), 'fee, discount and due day kept');
+select tests.assert((select count(*) from guardians where student_id = :'imp1' and relationship = 'mother') = 1, 'parent added');
+select tests.assert((select status = 'void' and void_reason = 'Paid before Jamy' from invoices where student_id = :'imp1'
+                       and period = date_trunc('month', app.local_today())::date), 'this month marked paid before Jamy');
+select tests.assert((select status from students s join imp46 i on i.student_id = s.id where i.row_no = 5) = 'lead', 'row without a group is a lead');
+select tests.assert((select count(*) from leads where center_id = :'center_a') = :leads46_before + 1, 'only the row without a group became a lead');
+-- running the same file again adds nobody
+:as_admin
+select tests.assert((select count(*) from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Imported One', 'phone', '+998 90 464 64 01', 'group_id', :'g46')), 'owed') where error is null) = 0,
+  'a second run skips students already there');
+-- this month still owed: the invoice stays open
+select create_group(:'center_a', 'Import 46b', :'course_a', :'branch_a', null, 'Room 46', 5, app.local_today(),
+                    '{7}'::smallint[], '07:00', '08:00') as g46b \gset
+select student_id as imp_owed from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Owes This Month', 'phone', '+998 90 464 64 09', 'group_id', :'g46b', 'monthly_fee', 300000)), 'owed') \gset
+select tests.assert((select status = 'open' and amount = 300000 from invoices where student_id = :'imp_owed'), 'owed: this month invoice stays open');
+-- another centre's group, other roles, other centres
+:as_ownerB
+select tests.assert((select error from import_students(:'center_b', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Cross Centre', 'group_id', :'g46')), 'owed')) = 'group not found in this centre', 'cannot import into another centre''s group');
+select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"full_name":"Sneaky"}]'::jsonb)$$, :'center_a'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"full_name":"Sneaky"}]'::jsonb)$$, :'center_a'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select * from import_students(%L, '[]'::jsonb, 'maybe')$$, :'center_a'), 'owed or paid');
+:as_acad
+select tests.expect_fail(format($$select * from import_students(%L, '[{"row":2,"full_name":"Sneaky"}]'::jsonb)$$, :'center_a'), 'forbidden');
+-- an open lead with the same phone is closed as enrolled when that person is imported into a group
+:as_admin
+select create_lead(:'center_a', 'Lead Then Import', '+998 90 464 64 20', 'instagram') as lead46 \gset
+select student_id as imp_lead from import_students(:'center_a', jsonb_build_array(
+  jsonb_build_object('row', 2, 'full_name', 'Lead Then Import', 'phone', '90 464 64 20', 'group_id', :'g46b')), 'owed') \gset
+select tests.assert((select stage = 'enrolled' and student_id = :'imp_lead'::uuid from leads where id = :'lead46'), 'matching open lead closed as enrolled');
+select tests.assert((select count(*) from lead_events where lead_id = :'lead46' and kind = 'converted') = 1, 'lead history shows the conversion');
+
+\echo '47. attendance per group is counted in the database'
+:as_superuser
+select tests.assert((select coalesce(bool_and(v.marked = h.marked and v.came = h.came), true)
+                       and count(*) = (select count(*) from group_attendance)
+                     from (select l.group_id, count(*) as marked,
+                                  count(*) filter (where a.status in ('present', 'late')) as came
+                             from attendance_records a join lessons l on l.id = a.lesson_id
+                            where a.status <> 'excused' group by l.group_id) h
+                     join group_attendance v on v.group_id = h.group_id), 'view matches a hand count, excused left out');
+select tests.assert((select count(*) from group_attendance) > 0, 'some groups have attendance');
+:as_ownerA
+select tests.assert((select count(*) from group_attendance where center_id <> :'center_a') = 0, 'owner sees only their centre');
+:as_mentor
+select tests.assert((select count(*) from group_attendance v
+                      where not exists (select 1 from groups g where g.id = v.group_id)) = 0, 'mentor sees only groups they can see');
+:as_superuser
+
+\echo '48. one-off credits on an invoice'
+:as_admin
+select create_student(:'center_a', 'Credit Kid', null, null, null, null, :'g3', 400000, 0, 10::smallint, 'Credit Mum', '+998 91 777 00 48', 'mother') as ck \gset
+select id as ck_e from enrollments where student_id = :'ck' \gset
+select id as ck_inv from invoices where enrollment_id = :'ck_e' \gset
+-- who may give a credit
+:as_mentor
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'goodwill')$$, :'ck_inv'), 'permission denied');
+-- checks
+:as_admin
+select tests.expect_fail(format($$select credit_invoice(%L, 0, 'goodwill')$$, :'ck_inv'), 'must be positive');
+select tests.expect_fail(format($$select credit_invoice(%L, 50000, 'other')$$, :'ck_inv'), 'write a note');
+select tests.expect_fail(format($$select credit_invoice(%L, 400001, 'goodwill')$$, :'ck_inv'), 'exceeds the remaining balance');
+select tests.expect_fail(format($$insert into invoice_credits (center_id, invoice_id, student_id, amount, reason) values (%L, %L, %L, 1, 'goodwill')$$, :'center_a', :'ck_inv', :'ck'), 'permission denied');
+-- a credit lowers the balance, not the cash
+select credit_invoice(:'ck_inv', 100000, 'cancelled_lessons', 'two lessons cancelled') as cr1 \gset
+select tests.assert((select amount = 400000 and paid = 0 and credited = 100000 and balance = 300000 and payment_status in ('partial', 'overdue')
+                       from invoice_balances where id = :'ck_inv'), 'balance 300,000 after a 100,000 credit; amount and cash unchanged');
+select tests.assert((select open_balance from student_overview where id = :'ck') = 300000, 'Students table balance counts the credit');
+select tests.assert((select count(*) from activities where student_id = :'ck' and title = 'Credit applied') = 1, 'credit on the timeline');
+-- payments can only fill what is left
+select tests.expect_fail(format($$select * from record_payment(%L, 300001, 'cash')$$, :'ck_inv'), 'exceeds the remaining balance 300000');
+select * from record_payment(:'ck_inv', 250000, 'cash');
+select tests.expect_fail(format($$select credit_invoice(%L, 50001, 'goodwill')$$, :'ck_inv'), 'exceeds the remaining balance 50000');
+select credit_invoice(:'ck_inv', 50000, 'promotion') as cr2 \gset
+select tests.assert((select balance = 0 and payment_status = 'paid' and paid = 250000 from invoice_balances where id = :'ck_inv'), 'cash plus credits settle the invoice');
+-- re-pricing an invoice with a credit is refused
+select create_student(:'center_a', 'Credit Kid Two', null, null, null, null, :'g3', 400000, 0, 10::smallint, null, null, null) as ck2 \gset
+select id as ck2_e from enrollments where student_id = :'ck2' \gset
+select credit_invoice((select id from invoices where enrollment_id = :'ck2_e'), 10000, 'goodwill');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 300000, 0, 'price_change', null, true)$$, :'ck2_e'), 'has a credit');
+-- undo: needs a note, only once, and the amount is owed again
+select tests.expect_fail(format($$select undo_invoice_credit(%L, '')$$, :'cr2'), 'write why');
+select undo_invoice_credit(:'cr2', 'promotion was for new students only') as un2 \gset
+select tests.assert((select balance = 50000 and credited = 100000 from invoice_balances where id = :'ck_inv'), 'undone credit is owed again');
+select tests.expect_fail(format($$select undo_invoice_credit(%L, 'again')$$, :'cr2'), 'already undone');
+select tests.expect_fail(format($$select undo_invoice_credit(%L, 'undo the undo')$$, :'un2'), 'already undoes');
+-- the ledger is never edited
+:as_superuser
+select tests.expect_fail(format($$update invoice_credits set amount = 1 where id = %L$$, :'cr1'), 'never edited');
+select tests.expect_fail(format($$delete from invoice_credits where id = %L$$, :'cr1'), 'never edited');
+-- the cash report does not count credits
+select tests.assert((select coalesce(sum(case when kind = 'payment' then amount else -amount end), 0) from payments where invoice_id = :'ck_inv') = 250000, 'only cash in payments');
+-- visibility: same rule as payments
+:as_mentor
+select tests.expect_count(format($$select * from invoice_credits where invoice_id = %L$$, :'ck_inv'), 0);
+:as_ownerB
+select tests.expect_count(format($$select * from invoice_credits where invoice_id = %L$$, :'ck_inv'), 0);
+select tests.expect_count(format($$select * from invoice_balances where id = %L$$, :'ck_inv'), 0);
+:as_ownerA
+select tests.expect_count(format($$select * from invoice_credits where invoice_id = %L$$, :'ck_inv'), 3);
+-- the family's own view (st1's parent) sees credits on st1's invoices
+:as_admin
+select id as st1_inv from invoice_balances where student_id = :'st1' and balance > 0 and payment_status <> 'void' order by period limit 1 \gset
+select balance as st1_bal from invoice_balances where id = :'st1_inv' \gset
+select credit_invoice(:'st1_inv', 1000, 'goodwill') as cr_st1 \gset
+:as_parent
+select tests.assert((select balance from invoice_balances where id = :'st1_inv') = :st1_bal - 1000, 'parent sees the balance after the credit');
+:as_superuser
+-- reminders tell the family what is really owed
+delete from notifications where data->>'invoice_id' = :'st1_inv';
+select tests.assert(app.remind_invoice(:'st1_inv', 'payment_overdue') > 0, 'reminder sent');
+select tests.assert((select bool_and(body like '%: ' || (:st1_bal - 1000) || ' UZS%') from notifications
+                      where data->>'invoice_id' = :'st1_inv' and data->>'kind' = 'payment_overdue'), 'reminder shows the balance after credits');
+:as_admin
+select undo_invoice_credit(:'cr_st1', 'test credit') is not null;
+
+
+\echo '38. expenses and the net cash-based operating result'
+:as_superuser
+select app.center_today(:'center_a') as today_a \gset
+-- owner only: admin, mentor and another centre are refused
+:as_admin
+select tests.expect_fail(format($$select record_expense(%L, %L, 'rent', 5000000, 'November rent')$$, :'center_a', :'today_a'), 'forbidden');
+select tests.expect_fail(format($$select cash_operating_result(%L, %L, %L)$$, :'center_a', :'today_a', :'today_a'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select record_expense(%L, %L, 'rent', 5000000, 'November rent')$$, :'center_a', :'today_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select record_expense(%L, %L, 'rent', 5000000, 'November rent')$$, :'center_a', :'today_a'), 'forbidden');
+select tests.expect_fail(format($$select cash_operating_result(%L, %L, %L)$$, :'center_a', :'today_a', :'today_a'), 'forbidden');
+:as_ownerA
+select record_expense(:'center_a', :'today_a', 'rent', 5000000, 'November rent') as ex1 \gset
+select record_expense(:'center_a', :'today_a', 'salaries', 3000000, 'Mentor salary') as ex2 \gset
+select record_expense(:'center_a', :'today_a', 'supplies', 150000, 'Markers and paper') as ex3 \gset
+select tests.expect_fail(format($$select record_expense(%L, %L::date + 1, 'rent', 1000, 'tomorrow')$$, :'center_a', :'today_a'), 'future');
+select tests.expect_fail(format($$select record_expense(%L, %L, 'rent', 0, 'zero')$$, :'center_a', :'today_a'), 'check constraint');
+select tests.expect_fail(format($$select record_expense(%L, %L, 'rent', -5, 'negative')$$, :'center_a', :'today_a'), 'check constraint');
+select tests.expect_fail(format($$select record_expense(%L, %L, 'bribes', 1000, 'bad category')$$, :'center_a', :'today_a'), 'check constraint');
+select tests.expect_fail(format($$select record_expense(%L, %L, 'rent', 1000, ' ')$$, :'center_a', :'today_a'), 'check constraint');
+-- no direct writes, no edits, no deletes
+select tests.expect_fail(format($$insert into expenses (center_id, spent_on, category, amount, description, created_by) values (%L, %L, 'rent', 1, 'xx', gen_random_uuid())$$, :'center_a', :'today_a'), 'permission denied');
+select tests.expect_fail(format($$update expenses set amount = 1 where id = %L$$, :'ex1'), 'permission denied');
+select tests.expect_fail(format($$delete from expenses where id = %L$$, :'ex1'), 'permission denied');
+:as_superuser
+select tests.expect_fail(format($$update expenses set amount = 1 where id = %L$$, :'ex1'), 'cannot be edited');
+select tests.expect_fail(format($$delete from expenses where id = %L$$, :'ex1'), 'never deleted');
+-- visibility
+:as_ownerA
+select tests.expect_count('select * from expenses', 3);
+:as_admin
+select tests.expect_count('select * from expenses', 0);
+:as_ownerB
+select tests.expect_count('select * from expenses', 0);
+-- void needs a reason, once; a voided entry cannot be edited back
+:as_ownerA
+select tests.expect_fail(format($$select void_expense(%L, '')$$, :'ex3'), 'reason');
+select void_expense(:'ex3', 'entered twice');
+select tests.expect_fail(format($$select void_expense(%L, 'again')$$, :'ex3'), 'already void');
+:as_superuser
+select tests.expect_fail(format($$update expenses set voided_at = null, voided_by = null, void_reason = null where id = %L$$, :'ex3'), 'cannot be edited');
+:as_ownerB
+select tests.expect_fail(format($$select void_expense(%L, 'not mine')$$, :'ex1'), 'forbidden');
+-- correction: right amount recorded, wrong one voided, linked both ways
+:as_ownerA
+select record_expense(:'center_a', :'today_a', 'salaries', 3200000, 'Mentor salary (corrected)', :'ex2') as ex2b \gset
+select tests.assert((select voided_at is not null and void_reason = 'corrected' and replaced_by = :'ex2b' from expenses where id = :'ex2'), 'old entry voided by the correction');
+select tests.assert((select corrects = :'ex2' from expenses where id = :'ex2b'), 'new entry points to the old one');
+select tests.expect_fail(format($$select record_expense(%L, %L, 'salaries', 1, 'twice', %L)$$, :'center_a', :'today_a', :'ex2'), 'already void');
+-- the result: payments minus refunds, minus live expenses; receivables beside it
+select cash_operating_result(:'center_a', date_trunc('month', :'today_a'::date)::date, :'today_a') as cr \gset
+:as_superuser
+select tests.assert((:'cr'::jsonb->>'expenses')::bigint = 5000000 + 3200000, 'voided and corrected entries counted once');
+select tests.assert((:'cr'::jsonb->>'collected')::bigint = (select coalesce(sum(case when kind = 'payment' then amount else -amount end), 0)
+  from payments where center_id = :'center_a' and (paid_at at time zone 'Asia/Tashkent')::date between date_trunc('month', :'today_a'::date)::date and :'today_a'),
+  'collected = payments - refunds in the period');
+select tests.assert((:'cr'::jsonb->>'collected')::bigint > 0, 'there were payments this month');
+select tests.assert((:'cr'::jsonb->>'net_cash_result')::bigint = (:'cr'::jsonb->>'collected')::bigint - (:'cr'::jsonb->>'expenses')::bigint, 'net = collected - expenses');
+select tests.assert((:'cr'::jsonb->'by_category'->>'rent')::bigint = 5000000, 'by category');
+select tests.assert((:'cr'::jsonb->'receivables_now'->>'outstanding')::bigint = (select coalesce(sum(balance), 0) from invoice_balances
+  where center_id = :'center_a' and payment_status in ('pending','partial','overdue')), 'receivables shown, not added');
+select tests.assert(jsonb_array_length(:'cr'::jsonb->'months') = 1, 'one month in the trend');
+select tests.assert((select count(*) from audit_log where table_name = 'expenses') = 6, 'every insert and void audited');
+:as_ownerA
+select tests.expect_fail(format($$select cash_operating_result(%L, %L, %L::date - 1)$$, :'center_a', :'today_a', :'today_a'), 'period');
+\echo '49. teacher payroll'
+-- March 2025 in centre A, on a teacher and group of its own so earlier sections can't change the numbers.
+:as_superuser
+insert into memberships (center_id, role, status, full_name) values (:'center_a', 'mentor', 'invited', 'Pay Teacher') returning id as pt \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'pt', 'Payroll group') returning id as pg \gset
+insert into students (center_id, full_name) values (:'center_a', 'Pay One') returning id as ps1 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Pay Two') returning id as ps2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Pay Three') returning id as ps3 \gset
+-- s1 all month; s2 from the 16th; s3 left on the 10th
+insert into enrollments (center_id, student_id, group_id, start_date, monthly_fee) values (:'center_a', :'ps1', :'pg', '2025-01-01', 500000) returning id as pe1 \gset
+insert into enrollments (center_id, student_id, group_id, start_date, monthly_fee) values (:'center_a', :'ps2', :'pg', '2025-03-16', 500000);
+insert into enrollments (center_id, student_id, group_id, status, start_date, end_date, monthly_fee) values (:'center_a', :'ps3', :'pg', 'dropped', '2025-01-01', '2025-03-10', 500000);
+-- six held lessons in March (Tashkent time); the first is 28 Feb in UTC; the last was taught by a cover teacher
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'pg', '2025-02-28 21:00+00', '2025-02-28 22:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-03 10:00+00', '2025-03-03 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-10 10:00+00', '2025-03-10 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-17 10:00+00', '2025-03-17 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-24 10:00+00', '2025-03-24 11:00+00', 'held'),
+  (:'center_a', :'pg', '2025-03-28 10:00+00', '2025-03-28 11:00+00', 'scheduled'),
+  (:'center_a', :'pg', '2025-02-27 10:00+00', '2025-02-27 11:00+00', 'held');
+insert into lessons (center_id, group_id, mentor_id, starts_at, ends_at, status)
+  values (:'center_a', :'pg', :'m_mentor2', '2025-03-31 10:00+00', '2025-03-31 11:00+00', 'held');
+-- attendance: s1 4 of 6, s2 3 of 3, s3 1 of 3 (late counts) -> 2/3 + 1 + 1/3 = 2.00
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'ps1', case when l.starts_at in ('2025-03-03 10:00+00', '2025-03-17 10:00+00') then 'absent' else 'present' end::attendance_status
+  from lessons l where l.group_id = :'pg' and l.status = 'held' and l.starts_at >= '2025-02-28 21:00+00';
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'ps2', 'present' from lessons l where l.group_id = :'pg' and l.status = 'held' and l.starts_at >= '2025-03-17';
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'ps3', case when l.starts_at = '2025-03-10 10:00+00' then 'late' else 'absent' end::attendance_status
+  from lessons l where l.group_id = :'pg' and l.status = 'held' and l.starts_at between '2025-02-28 21:00+00' and '2025-03-10 10:00+00';
+-- fees: 500,000 paid in March, 100,000 refunded in March, 300,000 paid in April
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'ps1', :'pe1', '2025-03-01', 500000, '2025-03-05') returning id as pi1 \gset
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'ps1', :'pe1', '2025-04-01', 500000, '2025-04-05') returning id as pi2 \gset
+insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) values (:'center_a', :'ps1', :'pi1', 500000, 'cash', 'T49-1', '2025-03-05 08:00+00') returning id as pp1 \gset
+insert into payments (center_id, student_id, invoice_id, kind, amount, method, receipt_no, refund_of, paid_at) values (:'center_a', :'ps1', :'pi1', 'refund', 100000, 'cash', 'T49-2', :'pp1', '2025-03-20 08:00+00');
+insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) values (:'center_a', :'ps1', :'pi2', 300000, 'cash', 'T49-3', '2025-03-31 20:00+00');
+select id as pstu from memberships where center_id = :'center_a' and role = 'student' limit 1 \gset
+
+-- payroll is off until the owner switches it on
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'switched off');
+select tests.expect_fail(format($$select set_payroll_enabled(%L, true)$$, :'center_a'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'switched off');
+:as_ownerA
+select tests.assert(not (payroll_month(:'center_a', '2025-03-01')->>'enabled')::boolean, 'owner sees that payroll is off');
+select set_payroll_enabled(:'center_a', true);
+select tests.assert((payroll_month(:'center_a', '2025-03-01')->>'enabled')::boolean, 'switched on');
+-- who may set rules
+:as_mentor
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'forbidden');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000, 'bonus')$$, :'center_a', :'pt'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'forbidden');
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_student
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select payroll_month(%L, '2025-03-01')$$, :'center_a'), 'permission denied');
+-- checks
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pstu'), 'teacher or staff');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-02', 1000000)$$, :'center_a', :'pt'), '1st of a month');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 0)$$, :'center_a', :'pt'), 'monthly amount');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'per_student', '2025-03-01', 0, 100000)$$, :'center_a', :'pt'), 'how students are counted');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fee_share', '2025-03-01', 0, null, 100.5)$$, :'center_a', :'pt'), 'between 0 and 100');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', %L, 1000000)$$, :'center_a', :'pt', (date_trunc('month', now()) + interval '13 months')::date), 'a year ahead');
+select tests.expect_fail(format($$insert into pay_rules (center_id, member_id, kind, base, starts_on, created_by) values (%L, %L, 'fixed', 1, '2025-03-01', %L)$$, :'center_a', :'pt', :'m_admin'), 'permission denied');
+select tests.expect_fail(format($$select payroll_month(%L, %L)$$, :'center_a', (date_trunc('month', now()) + interval '2 months')::date), 'not started');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 99000000)$$, :'center_a', :'m_admin'), 'only the owner can change your own pay');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000000, 'my own bonus')$$, :'center_a', :'m_admin'), 'only the owner can change your own pay');
+-- each rule, worked out live (admins prepare)
+select set_pay_rule(:'center_a', :'m_mentor2', 'fixed', '2025-01-01', 3000000);
+select set_pay_rule(:'center_a', :'m_mentor2', 'fixed', '2025-04-01', 9000000);
+select set_pay_rule(:'center_a', :'pt', 'per_lesson', '2025-03-01', 0, 50000);
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'lessons_held')::int = 5 and (:'line'::jsonb->>'amount')::bigint = 250000, 'per lesson: 5 own lessons (Tashkent month, cover lesson not counted) x 50,000');
+select set_pay_rule(:'center_a', :'pt', 'per_student', '2025-03-01', 0, 100000, null, 'on_first');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'student_units')::numeric = 2 and (:'line'::jsonb->>'amount')::bigint = 200000, 'per student on the 1st: 2');
+select set_pay_rule(:'center_a', :'pt', 'per_student', '2025-03-01', 0, 100000, null, 'by_days');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'student_units')::numeric = 1.84 and (:'line'::jsonb->>'amount')::bigint = 184000, 'per student by days: 57/31 = 1.84');
+select set_pay_rule(:'center_a', :'pt', 'per_student', '2025-03-01', 0, 100000, null, 'by_lessons');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'student_units')::numeric = 2 and (:'line'::jsonb->>'amount')::bigint = 200000, 'per student by lessons attended: 2/3 + 1 + 1/3');
+select set_pay_rule(:'center_a', :'pt', 'fee_share', '2025-03-01', 1000000, null, 40);
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'fee_base')::bigint = 400000 and (:'line'::jsonb->>'amount')::bigint = 1160000, 'fee share: 1,000,000 + 40% of (500,000 - 100,000 refund); April money not counted');
+-- a second group with a rule of its own: 80,000 per lesson there; the general base is paid once
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'pt', 'Payroll kids') returning id as pg2 \gset
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'pg2', '2025-03-04 10:00+00', '2025-03-04 11:00+00', 'held'),
+  (:'center_a', :'pg2', '2025-03-11 10:00+00', '2025-03-11 11:00+00', 'held');
+insert into courses (center_id, name, code) values (:'center_b', 'B course', 'B-PAY') returning id as course_bp \gset
+insert into groups (center_id, branch_id, course_id, name) values (:'center_b', :'branch_b', :'course_bp', 'B payroll group') returning id as g_tgb_group \gset
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'per_lesson', '2025-03-01', 0, 80000, null, null, null, %L)$$, :'center_a', :'pt', :'g_tgb_group'), 'group of this centre');
+select set_pay_rule(:'center_a', :'pt', 'per_lesson', '2025-03-01', 0, 80000, null, null, null, :'pg2');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'pt' \gset
+select tests.assert((:'line'::jsonb->>'amount')::bigint = 1160000 + 160000, 'general rule in the first group, the group''s own rule in the second');
+select tests.assert(jsonb_array_length(:'line'::jsonb->'groups') = 2
+  and (select bool_and(case when g->>'group_id' = :'pg2' then (g->>'own_rule')::boolean and (g->>'amount')::bigint = 160000
+                            else not (g->>'own_rule')::boolean and (g->>'amount')::bigint = 160000 end)
+         from jsonb_array_elements(:'line'::jsonb->'groups') g), 'per-group breakdown');
+select l as line from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l where l->>'member_id' = :'m_mentor2' \gset
+select tests.assert((:'line'::jsonb->>'amount')::bigint = 3000000 and (:'line'::jsonb->>'lessons_held')::int >= 1, 'fixed: the March rule, not April''s; the cover lesson counts for the cover teacher');
+-- adjustments
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 0, 'nothing')$$, :'center_a', :'pt'), 'enter the amount');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000, '')$$, :'center_a', :'pt'), 'give a reason');
+select add_pay_adjustment(:'center_a', :'pt', '2025-03-01', 200000, 'exam results bonus');
+select add_pay_adjustment(:'center_a', :'pt', '2025-03-01', -50000, 'late twice') as padj \gset
+select add_pay_adjustment(:'center_a', :'m_mentor', '2025-03-01', 10000, 'cover snacks');
+select void_pay_adjustment(:'padj', 'agreed to forgive');
+select tests.expect_fail(format($$select void_pay_adjustment(%L, 'again')$$, :'padj'), 'already removed');
+:as_superuser
+select tests.expect_fail(format($$update pay_adjustments set amount = 1 where id = %L$$, :'padj'), 'cannot be edited');
+select tests.expect_fail(format($$delete from pay_adjustments where id = %L$$, :'padj'), 'never deleted');
+select tests.expect_fail(format($$update pay_rules set base = 1 where member_id = %L$$, :'pt'), 'never edited');
+:as_admin
+select payroll_month(:'center_a', '2025-03-01') as pm \gset
+select tests.assert((select (l->>'amount')::bigint = 1520000 and jsonb_array_length(l->'adjustment_list') = 1
+                       from jsonb_array_elements(:'pm'::jsonb->'lines') l where l->>'member_id' = :'pt'), 'adjustments: +200,000 counted, the removed one not');
+select tests.assert((:'pm'::jsonb->>'can_manage')::boolean and not (:'pm'::jsonb->>'can_approve')::boolean and not (:'pm'::jsonb->>'approved')::boolean, 'admin prepares, cannot approve');
+-- a teacher sees only their own line, draft included
+:as_mentor
+select payroll_month(:'center_a', '2025-03-01') as pm \gset
+select tests.assert(jsonb_array_length(:'pm'::jsonb->'lines') = 1 and (:'pm'::jsonb->'lines'->0->>'member_id') = :'m_mentor'
+                    and (:'pm'::jsonb->'lines'->0->>'amount')::bigint = 10000 and not (:'pm'::jsonb->>'can_manage')::boolean, 'teacher sees own draft only');
+select tests.expect_count(format($$select * from pay_rules where member_id <> %L$$, :'m_mentor'), 0);
+select tests.expect_count(format($$select * from pay_adjustments where member_id <> %L$$, :'m_mentor'), 0);
+:as_acad
+select tests.assert(jsonb_array_length(payroll_month(:'center_a', '2025-03-01')->'lines') = 0, 'academic manager without pay sees no lines');
+-- approving: owner only
+:as_admin
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-03-01')$$, :'center_a'), 'forbidden');
+:as_ownerA
+select count(*) as exp_before from expenses where center_id = :'center_a' and category = 'salaries' and voided_at is null \gset
+select approve_payroll(:'center_a', '2025-03-01') as n_slips \gset
+select tests.assert(:n_slips >= 3, 'one payslip per line');
+select tests.assert((select amount = 1520000 and rule->>'kind' = 'fee_share' and fee_base = 400000 and adjustments = 200000 and jsonb_array_length(groups) = 2
+                       from payslips where member_id = :'pt' and month = '2025-03-01'), 'payslip keeps the numbers and the rule');
+select tests.assert((select e.amount = 1520000 and e.category = 'salaries' and e.spent_on = '2025-03-31'
+                       from payslips s join expenses e on e.id = s.expense_id where s.member_id = :'pt' and s.month = '2025-03-01'), 'salary posted as an expense on the last day of the month');
+select tests.assert((select count(*) from expenses where center_id = :'center_a' and category = 'salaries' and voided_at is null) - :exp_before
+                    = (select count(*) from payslips where center_id = :'center_a' and month = '2025-03-01' and amount > 0), 'one expense per paid payslip');
+:as_superuser
+select tests.assert((select count(*) from notifications where recipient_id = :'m_mentor' and data->>'kind' = 'payslip') = 1, 'teacher told');
+:as_ownerA
+-- the month is locked
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-03-01')$$, :'center_a'), 'already approved');
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-02-01')$$, :'center_a'), 'later month');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-03-01', 1000, 'late bonus')$$, :'center_a', :'pt'), 'already approved');
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-03-01', 1000000)$$, :'center_a', :'pt'), 'already approved');
+:as_superuser
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'pg', '2025-03-30 10:00+00', '2025-03-30 11:00+00', 'held');
+select tests.expect_fail(format($$update payslips set amount = 1 where member_id = %L$$, :'pt'), 'never edited');
+select tests.expect_fail(format($$delete from payroll_months where center_id = %L$$, :'center_a'), 'never edited');
+:as_ownerA
+select tests.assert((select (l->>'amount')::bigint = 1520000 from jsonb_array_elements(payroll_month(:'center_a', '2025-03-01')->'lines') l
+                     where l->>'member_id' = :'pt'), 'approved month does not move');
+select tests.assert((payroll_month(:'center_a', '2025-03-01')->>'approved')::boolean, 'shown as approved');
+-- a teacher reads their own payslip, nobody else's
+:as_mentor
+select tests.expect_count('select * from payslips', 1);
+select tests.assert(jsonb_array_length(payroll_month(:'center_a', '2025-03-01')->'lines') = 1, 'own approved line only');
+:as_mentor2
+select tests.expect_count(format($$select * from payslips where member_id = %L$$, :'pt'), 0);
+:as_ownerB
+select tests.expect_count('select * from payslips', 0);
+-- the next month is a fresh draft with the new rule
+:as_ownerA
+select tests.assert((select (l->>'amount')::bigint = 9000000 from jsonb_array_elements(payroll_month(:'center_a', '2025-04-01')->'lines') l
+                     where l->>'member_id' = :'m_mentor2'), 'April uses the April rule');
+\echo '50. billing plans: lesson packages and whole-course prices'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, name) values (:'center_a', :'branch_a', :'course_a', 'Package group') returning id as bpg \gset
+select (now() at time zone 'Asia/Tashkent')::date as bp_today, date_trunc('month', now() at time zone 'Asia/Tashkent')::date as bp_month \gset
+:as_admin
+select create_student(:'center_a', 'Package Kid', null, null, null, null, :'bpg', 500000, 0, 10::smallint, null, null, null) as bps \gset
+select id as bpe from enrollments where student_id = :'bps' \gset
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'monthly' and status = 'open') = 1, 'starts monthly');
+-- who may change a plan
+:as_mentor
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'try', 8::smallint)$$, :'bpe'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'try', 8::smallint)$$, :'bpe'), 'forbidden');
+select tests.expect_fail(format($$select * from package_balance(%L)$$, :'bpe'), 'forbidden');
+-- checks
+:as_admin
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 0, 'cheaper', 8::smallint)$$, :'bpe'), 'enter the price');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'no size')$$, :'bpe'), '1 to 200 lessons');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'course', 800000, 'too many', null, 13::smallint)$$, :'bpe'), '1 to 12 payments');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, '', 8::smallint)$$, :'bpe'), 'give a reason');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'monthly', 600000, 'new price')$$, :'bpe'), 'change the fee instead');
+select tests.expect_fail(format($$select set_billing_plan(%L, 'package', 800000, 'backdated', 8::smallint, null, %L)$$, :'bpe', (:'bp_month'::date - 1)), 'this month at the earliest');
+-- monthly -> package: the unpaid monthly invoice is voided, package 1 issued
+select set_billing_plan(:'bpe', 'package', 800000, 'prefers packages', 8::smallint) as r \gset
+select tests.assert((:'r'::jsonb->>'voided')::int = 1 and (:'r'::jsonb->>'issued')::int = 1, 'switch voids the unpaid month and issues package 1');
+select tests.assert((select status = 'void' and void_reason like 'Billing plan changed:%' from invoices where enrollment_id = :'bpe' and kind = 'monthly'), 'void carries the reason');
+select tests.assert((select amount = 800000 and seq = 1 and lessons = 8 from invoice_balances where enrollment_id = :'bpe' and kind = 'package'), 'package 1: 8 lessons, 800,000');
+select generate_invoices(:'center_a', :'bp_month');
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'monthly' and status = 'open') = 0, 'monthly billing skips package students');
+select tests.expect_fail(format($$select change_enrollment_fee(%L, 600000, 0, 'price_change')$$, :'bpe'), 'change the billing plan instead');
+-- six held lessons today: 2 left = the notice, so package 2 is issued
+:as_superuser
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'bpg', (:'bp_today'::date + time '00:05' + make_interval(mins => i * 10)) at time zone 'Asia/Tashkent',
+       (:'bp_today'::date + time '00:10' + make_interval(mins => i * 10)) at time zone 'Asia/Tashkent', 'held'
+from generate_series(1, 5) i;
+:as_admin
+select tests.assert((select used = 5 and covered = 8 and lessons_left = 3 from package_balance(:'bpe')), '5 used, 3 left');
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'package') = 1, 'no second package yet');
+:as_superuser
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+values (:'center_a', :'bpg', (:'bp_today'::date + time '02:00') at time zone 'Asia/Tashkent', (:'bp_today'::date + time '02:05') at time zone 'Asia/Tashkent', 'held');
+select tests.assert((select count(*) from invoices where enrollment_id = :'bpe' and kind = 'package' and status = 'open') = 2, 'package 2 issued with 2 lessons left');
+select tests.assert((select seq from invoices where enrollment_id = :'bpe' and kind = 'package' order by seq desc limit 1) = 2, 'numbered 2');
+-- an excused absence does not use a lesson (the default rule)
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', id, :'bps', 'excused' from lessons where group_id = :'bpg' order by starts_at limit 1;
+:as_admin
+select tests.assert((select used = 5 and lessons_left = 11 from package_balance(:'bpe')), 'excused lesson not counted');
+-- the centre can count every held lesson instead
+:as_mentor
+select tests.expect_fail(format($$select set_package_rules(%L, 'held', 2::smallint)$$, :'center_a'), 'forbidden');
+:as_admin
+select set_package_rules(:'center_a', 'held', 2::smallint);
+select tests.assert((select used = 6 from package_balance(:'bpe')), 'every held lesson counts');
+select set_package_rules(:'center_a', 'held_except_excused', 2::smallint);
+-- package -> course: the paid package is kept, the unpaid one voided; 1,000,000 in 3 payments
+select * from record_payment((select id from invoices where enrollment_id = :'bpe' and kind = 'package' and seq = 1), 800000, 'cash');
+select set_billing_plan(:'bpe', 'course', 1000000, 'moved to the full course', null, 3::smallint) as r \gset
+select tests.assert((:'r'::jsonb->>'voided')::int = 1 and jsonb_array_length(:'r'::jsonb->'kept') = 1 and (:'r'::jsonb->>'issued')::int = 3, 'paid package kept, unpaid voided, 3 instalments');
+select tests.assert((select array_agg(amount order by seq) = array[333334, 333333, 333333]::bigint[]
+                            and array_agg(period order by seq) = array[:'bp_month'::date, (:'bp_month'::date + interval '1 month')::date, (:'bp_month'::date + interval '2 months')::date]
+                       from invoices where enrollment_id = :'bpe' and kind = 'course'), 'instalments add up and fall in consecutive months');
+select tests.assert((select bool_and(of_n = 3) from invoice_balances where enrollment_id = :'bpe' and kind = 'course'), 'each says "of 3"');
+-- course -> monthly: unpaid instalments voided; the paid package already covers this month, so billing resumes next month
+select set_billing_plan(:'bpe', 'monthly', 550000, 'back to monthly') as r \gset
+select tests.assert((:'r'::jsonb->>'voided')::int = 3 and (:'r'::jsonb->>'issued')::int = 0, 'instalments voided; the paid package covers this month');
+select generate_invoices(:'center_a', (:'bp_month'::date + interval '1 month')::date);
+select tests.assert((select amount = 550000 from invoices where enrollment_id = :'bpe' and kind = 'monthly' and period = (:'bp_month'::date + interval '1 month')::date), 'next month billed monthly at the new fee');
+select tests.assert((select monthly_fee = 550000 and plan_price is null from enrollments where id = :'bpe'), 'plan cleared');
+select tests.assert((select count(*) from activities where student_id = :'bps' and title = 'Billing plan changed') = 3, 'each change on the timeline');
+-- one monthly invoice per month is still enforced
+:as_superuser
+select tests.expect_fail(format($$insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (%L, %L, %L, %L, 1, %L)$$,
+  :'center_a', :'bps', :'bpe', (:'bp_month'::date + interval '1 month')::date, :'bp_today'), 'duplicate key');
+\echo '51. daily reminder of lead call-backs'
+:as_superuser
+select app.local_today() as lr_today \gset
+select id as m_owner_a from memberships where center_id = :'center_a' and role = 'owner' limit 1 \gset
+insert into leads (center_id, full_name, next_follow_up_on, assigned_to) values
+  (:'center_a', 'Call today', :'lr_today', :'m_mentor2'),
+  (:'center_a', 'Call overdue', :'lr_today'::date - 3, :'m_mentor2'),
+  (:'center_a', 'Call later', :'lr_today'::date + 5, :'m_mentor2'),
+  (:'center_a', 'Nobody''s lead', :'lr_today'::date - 1, null);
+insert into leads (center_id, full_name, next_follow_up_on, assigned_to, stage, lost_reason)
+  values (:'center_a', 'Lost lead', :'lr_today'::date - 9, :'m_mentor2', 'lost', 'price');
+select app.send_lead_reminders() as lr_sent \gset
+select tests.assert(:lr_sent >= 2, 'reminders sent');
+select tests.assert((select (data->>'due_today')::int = 1 and (data->>'overdue')::int = 1 and (data->>'unassigned')::int = 0
+                       from notifications where recipient_id = :'m_mentor2' and data->>'kind' = 'lead_followups'), 'assigned: 1 today, 1 overdue; later and lost leads left out');
+select tests.assert((select (data->>'unassigned')::int >= 1 from notifications where recipient_id = :'m_owner_a' and data->>'kind' = 'lead_followups'), 'unassigned leads go to the owner');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_admin' and data->>'kind' = 'lead_followups') = 1, 'and to admins');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_mentor' and data->>'kind' = 'lead_followups') = 0, 'nothing due, no notice');
+select app.send_lead_reminders();
+select tests.assert((select count(*) from notifications where recipient_id = :'m_mentor2' and data->>'kind' = 'lead_followups') = 1, 'once a day');
+:as_mentor2
+select tests.expect_fail('select app.send_lead_reminders()', 'permission denied');
+\echo '52. coins, prize shop and group ranking'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Coins group') returning id as cg \gset
+insert into students (center_id, full_name) values (:'center_a', 'Coin Kid') returning id as ck \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'cg', 1), (:'center_a', :'st2', :'cg', 1), (:'center_a', :'ck', :'cg', 1);
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '3 hours', now() - interval '2 hours', 'held') returning id as cl1 \gset
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '27 hours', now() - interval '26 hours', 'held') returning id as cl0 \gset
+-- switched off: nothing is awarded
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'cl0', :'st1', 'present');
+select tests.assert((select count(*) from coin_ledger where student_id = :'st1') = 0, 'off: no coins');
+:as_mentor
+select tests.expect_fail(format($$select give_coins(%L, 10, 'good answer')$$, :'st1'), 'switched off');
+-- only the owner sets the rules
+:as_admin
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{}')$$, :'center_a'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"attendance": -1}')$$, :'center_a'), 'whole number');
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"bonus": 5}')$$, :'center_a'), 'unknown coin rule');
+select set_coin_rules(:'center_a', true, '{}');
+-- attendance: present earns 2; a correction takes it back; present again earns it again
+:as_superuser
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'cl1', :'st1', 'present'), (:'center_a', :'cl1', :'st2', 'late');
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 2, 'present: +2');
+select tests.assert((select count(*) from coin_ledger where student_id = :'st2') = 0, 'late: nothing');
+update attendance_records set status = 'absent' where lesson_id = :'cl1' and student_id = :'st1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 0, 'corrected to absent: taken back');
+update attendance_records set status = 'present' where lesson_id = :'cl1' and student_id = :'st1';
+update attendance_records set note = 'again' where lesson_id = :'cl1' and student_id = :'st1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 2, 'present again: +2 once');
+-- homework: on time +5, scored 70%+ +3; late and low earn nothing
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values (:'center_a', :'ca2', :'cg', :'m_mentor', now() + interval '1 day') returning id as chw \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at, score) values
+  (:'center_a', :'chw', :'st1', 'submitted', now(), 80),
+  (:'center_a', :'chw', :'st2', 'submitted', now() + interval '2 days', 50);
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 10, 'homework: +5 on time, +3 for 80%');
+select tests.assert((select count(*) from coin_ledger where student_id = :'st2') = 0, 'late and 50%: nothing');
+update submissions set status = 'reviewed', score = 85 where homework_id = :'chw' and student_id = :'st1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st1') = 10, 'review does not pay twice');
+-- mocks: +10 each; first is the baseline; +20 per skill up 0.5 on the best; the same version again earns no best
+insert into mock_sessions (center_id, group_id, name, version, scheduled_at) values (:'center_a', :'cg', 'Mock A', 'A', now() - interval '20 days') returning id as cms1 \gset
+insert into mock_sessions (center_id, group_id, name, version, scheduled_at) values (:'center_a', :'cg', 'Mock B', 'B', now() - interval '10 days') returning id as cms2 \gset
+insert into mock_sessions (center_id, group_id, name, version, scheduled_at) values (:'center_a', :'cg', 'Mock A again', 'A', now() - interval '1 day') returning id as cms3 \gset
+insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, listening_band) values (:'center_a', :'cms1', :'ck', 'completed', 5.0, 5.5) returning id as cmr1 \gset
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 0, 'unreleased mock: nothing yet');
+update mock_results set released_at = now() where id = :'cmr1';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 10, 'baseline mock: +10 only');
+insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, listening_band, released_at) values (:'center_a', :'cms2', :'ck', 'completed', 6.0, 5.5, now()) returning id as cmr2 \gset
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 40, 'reading +1.0: +10 and +20; listening flat: nothing');
+select tests.assert((select skill = 'reading' from coin_ledger where kind = 'personal_best' and ref_id = :'cmr2'), 'best is per skill');
+insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, released_at) values (:'center_a', :'cms3', :'ck', 'completed', 7.0, now());
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 50, 'same version again: +10, no best');
+-- teacher awards: capped per week, reasons required, only staff take coins away
+:as_mentor
+select tests.expect_fail(format($$select give_coins(%L, 10, '')$$, :'st1'), 'give a reason');
+select give_coins(:'st1', 30, 'best speaking answer');
+select tests.expect_fail(format($$select give_coins(%L, 80, 'too much')$$, :'st1'), 'weekly limit');
+select tests.expect_fail(format($$select give_coins(%L, -5, 'talking')$$, :'st1'), 'only staff');
+:as_student
+select tests.expect_fail(format($$select give_coins(%L, 10, 'myself')$$, :'st1'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select give_coins(%L, 10, 'stranger')$$, :'st1'), 'forbidden');
+:as_admin
+select give_coins(:'st1', -5, 'phone in class') as cdeduct \gset
+select tests.expect_fail(format($$select reverse_coins(%L, '')$$, :'cdeduct'), 'give a reason');
+select reverse_coins(:'cdeduct', 'teacher allowed it');
+select tests.expect_fail(format($$select reverse_coins(%L, 'again')$$, :'cdeduct'), 'already reversed');
+:as_mentor
+select tests.expect_fail(format($$select reverse_coins(%L, 'mine')$$, (select id from coin_ledger where student_id = :'st1' and kind = 'manual' and amount = 30)), 'forbidden');
+:as_superuser
+select tests.assert((select balance from coin_balances where student_id = :'st1') = 40, 'balance 40');
+select tests.expect_fail(format($$update coin_ledger set amount = 1000 where student_id = %L$$, :'st1'), 'never edited');
+-- shop: admins stock it; students ask; staff approve or reject (coins and stock back)
+:as_mentor
+select tests.expect_fail(format($$select save_shop_item(%L, 'Pen', 5)$$, :'center_a'), 'forbidden');
+:as_admin
+select save_shop_item(:'center_a', 'Free extra mock', 40, null, 1, 'one full mock with feedback') as cprize \gset
+select save_shop_item(:'center_a', 'Speaking session', 60) as cprize2 \gset
+:as_parent
+select tests.expect_fail(format($$select request_prize(%L)$$, :'cprize'), 'forbidden');
+:as_student
+select request_prize(:'cprize') as cred \gset
+select tests.assert((select balance from coin_balances where student_id = :'st1') = 0, 'coins held at once');
+:as_student2
+select tests.expect_fail(format($$select request_prize(%L)$$, :'cprize'), 'out of stock');
+:as_mentor
+select tests.expect_fail(format($$select decide_prize(%L, true)$$, :'cred'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select decide_prize(%L, false)$$, :'cred'), 'give a reason');
+select decide_prize(:'cred', false, 'prize no longer offered');
+select tests.assert((select stock from coin_shop_items where id = :'cprize') = 1, 'stock back');
+:as_student
+select tests.assert((select balance from coin_balances where student_id = :'st1') = 40, 'rejected: coins back');
+select request_prize(:'cprize') as cred2 \gset
+select tests.expect_fail(format($$select request_prize(%L)$$, :'cprize2'), 'not enough coins: 0 of 60');
+:as_admin
+select decide_prize(:'cred2', true);
+select tests.expect_fail(format($$select decide_prize(%L, true)$$, :'cred2'), 'already decided');
+-- ranking inside the group: classmates see first names; staff and the mentor see full names
+:as_student2
+select tests.assert((select name = 'Aziz' and earned = 40 from group_coin_ranking(:'cg') where not is_me and name = 'Aziz'), 'classmate sees first name, coins earned this month');
+select tests.assert((select bool_and(student_id is null) from group_coin_ranking(:'cg') where not is_me), 'classmates get no ids');
+select tests.assert((select is_me from group_coin_ranking(:'cg') where student_id = :'st2'), 'own row marked');
+select tests.expect_count(format($$select * from coin_ledger where student_id = %L$$, :'st1'), 0);
+:as_mentor
+select tests.assert((select name = 'Aziz Karimov' from group_coin_ranking(:'cg') where student_id = :'st1'), 'mentor sees full name');
+:as_ownerB
+select tests.expect_fail(format($$select * from group_coin_ranking(%L)$$, :'cg'), 'forbidden');
+:as_ownerA
+select set_coin_rules(:'center_a', true, '{"ranking": "off"}');
+:as_student2
+select tests.expect_count(format($$select * from group_coin_ranking(%L)$$, :'cg'), 0);
+:as_parent
+select tests.assert((select count(*) from coin_ledger where student_id = :'st1') > 0, 'parent sees own child''s coins');
+\echo '53. discount rules and siblings'
+:as_admin
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Sibling', 10, 'sibling')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Sibling', 10, 'sibling')$$, :'center_a'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Too much', 101)$$, :'center_a'), 'at most 100');
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Fix', 5, 'correction')$$, :'center_a'), 'not a discount rule');
+select save_discount_rule(:'center_a', 'Sibling', 10, 'sibling') as dr1 \gset
+select tests.expect_fail(format($$select save_discount_rule(%L, 'Sibling', 15, 'sibling')$$, :'center_a'), 'already exists');
+select save_discount_rule(:'center_a', 'Sibling (2nd child)', 12.5, 'sibling', :'dr1');
+select tests.assert((select name = 'Sibling (2nd child)' and percent = 12.5 from discount_rules where id = :'dr1'), 'rule edited');
+:as_admin
+select tests.expect_count(format($$select * from discount_rules where center_id = %L$$, :'center_a'), 1);
+:as_mentor
+select tests.expect_count(format($$select * from discount_rules where center_id = %L$$, :'center_a'), 0);
+select tests.expect_fail(format($$select * from student_siblings(%L)$$, :'st1'), 'forbidden');
+-- siblings: two students whose parent has the same number, written differently
+:as_superuser
+insert into students (center_id, full_name) values (:'center_a', 'Sib One') returning id as sb1 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Sib Two') returning id as sb2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Not Sib') returning id as sb3 \gset
+insert into guardians (center_id, student_id, full_name, phone) values
+  (:'center_a', :'sb1', 'Mum', '+998 93 765 43 29'), (:'center_a', :'sb2', 'Mum', '93-765-43-29'), (:'center_a', :'sb3', 'Other', '+998 97 111 29 83');
+:as_admin
+select tests.assert((select array_agg(full_name) = array['Sib Two'] from student_siblings(:'sb1')), 'sibling found by phone');
+select tests.expect_count(format($$select * from student_siblings(%L)$$, :'sb3'), 0);
+\echo '54. import groups from a spreadsheet'
+:as_mentor
+select tests.expect_fail(format($$select * from import_groups(%L, '[]')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from import_groups(%L, '[]')$$, :'center_a'), 'forbidden');
+:as_admin
+select count(*) filter (where error is null) as ig_ok from import_groups(:'center_a', format($j$[
+  {"row": 2, "name": "Imported Evening", "course": "Imported IELTS", "branch": "Chilonzor", "mentor": "Mentor Two", "room": "Room 9",
+   "capacity": 12, "start_date": %s, "weekdays": [2, 4], "start_time": "21:30", "end_time": "22:30"},
+  {"row": 3, "name": "Imported Evening", "course": "Imported IELTS", "branch": "Chilonzor"},
+  {"row": 4, "name": "Imported Kids", "course": "imported ielts", "branch": "Nowhere"},
+  {"row": 5, "name": "Imported Kids", "course": "Imported IELTS", "branch": "Chilonzor", "mentor": "Ghost Teacher"},
+  {"row": 6, "name": "Imported Kids", "course": "Kids A1", "branch": "Chilonzor"}
+]$j$, to_json(app.local_today()))::jsonb) \gset
+select tests.assert(:ig_ok = 2, 'rows 2 and 6 imported, the rest refused');
+select tests.assert((select count(*) from groups where center_id = :'center_a' and name in ('Imported Evening', 'Imported Kids')) = 2, 'two groups imported');
+select tests.assert((select capacity = 12 and mentor_id = :'m_mentor2' and room_id is not null from groups where name = 'Imported Evening'), 'mentor, room and capacity set');
+select tests.assert((select count(*) from group_schedule_slots s join groups g on g.id = s.group_id where g.name = 'Imported Evening') = 2, 'two weekly slots');
+select tests.assert((select count(*) from lessons l join groups g on g.id = l.group_id where g.name = 'Imported Evening') between 20 and 26, 'lessons 12 weeks ahead');
+select tests.assert((select count(*) from courses where center_id = :'center_a' and name in ('Imported IELTS', 'Kids A1')) = 2, 'missing courses created once');
+select tests.assert((select course_id from groups where name = 'Imported Evening') = (select id from courses where center_id = :'center_a' and name = 'Imported IELTS'), 'course matched by name');
+select tests.assert((select array_agg(row_no order by row_no) from import_groups(:'center_a', '[{"row": 3, "name": "Imported Evening", "course": "X", "branch": "Chilonzor"}]')
+                     where error like 'already a group%') = array[3], 'running again adds nothing twice');
+select tests.assert((select error from import_groups(:'center_a', '[{"row": 4, "name": "Other", "course": "X", "branch": "Nowhere"}]')) like 'branch not found%', 'unknown branch refused');
+select tests.assert((select error from import_groups(:'center_a', '[{"row": 5, "name": "Other", "course": "X", "branch": "Chilonzor", "mentor": "Ghost"}]')) like 'teacher not found%', 'unknown teacher refused');
+\echo '55. Multilevel mocks'
+:as_admin
+select create_mock_session(:'center_a', 'Multilevel December', :'cg', now() - interval '2 hours') as mls \gset
+:as_mentor
+select tests.expect_fail(format($$select set_mock_exam(%L, 'multilevel')$$, :'mls'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select set_mock_exam(%L, 'toefl')$$, :'mls'), 'IELTS or Multilevel');
+select set_mock_exam(:'mls', 'multilevel');
+select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 80}]')$$, :'mls', :'st2'), 'whole numbers from 0 to 75');
+select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 40.5}]')$$, :'mls', :'st2'), 'whole numbers from 0 to 75');
+select save_mock_results(:'mls', format('[{"student_id": "%s", "reading": 52, "listening": 60, "writing": 45, "speaking": 50}]', :'st2')::jsonb);
+select tests.assert((select status = 'completed' and reading_band is null from mock_results where mock_session_id = :'mls' and student_id = :'st2'), 'four scores complete the result');
+select tests.assert((select overall_score = 52 and cefr_level = 'B2' from mock_result_scores where mock_session_id = :'mls' and student_id = :'st2'), 'overall 51.75 -> 52, B2');
+select tests.expect_fail(format($$select set_mock_exam(%L, 'ielts')$$, :'mls'), 'already entered');
+:as_superuser
+select tests.assert(app.multilevel_level(37) = 'below B1' and app.multilevel_level(38) = 'B1' and app.multilevel_level(64) = 'B2' and app.multilevel_level(65) = 'C1', 'CEFR bands');
+select tests.expect_fail(format($$update mock_sessions set listening_test_id = (select id from library_tests limit 1) where id = %L$$, :'mls'), 'multilevel_offline');
+-- personal bests compare Multilevel with Multilevel: +4 in a skill
+update mock_results set released_at = now() where mock_session_id = :'mls' and student_id = :'st2';
+select coalesce(sum(amount), 0) as ml_before from coin_ledger where student_id = :'st2' \gset
+:as_admin
+select create_mock_session(:'center_a', 'Multilevel January', :'cg', now() - interval '1 hour') as mls2 \gset
+select set_mock_exam(:'mls2', 'multilevel');
+select save_mock_results(:'mls2', format('[{"student_id": "%s", "reading": 56, "listening": 62, "writing": 45, "speaking": 50}]', :'st2')::jsonb);
+:as_superuser
+update mock_results set released_at = now() where mock_session_id = :'mls2' and student_id = :'st2';
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'st2') - :ml_before = 10 + 20, 'reading +4: a personal best; listening +2: not');
+\echo '56. weekly report to parents'
+:as_superuser
+select app.local_today() as wr_today \gset
+select app.send_weekly_reports(:'center_a', :'wr_today') as wr_sent \gset
+select tests.assert(:wr_sent >= 1, 'reports sent');
+select tests.assert((select (data->>'lessons')::int >= 1 and data ? 'coins' and title like 'Haftalik hisobot:%'
+                       from notifications where recipient_id = :'m_par' and data->>'kind' = 'weekly_report' and data->>'student_id' = :'st1'), 'parent gets the child''s week');
+select tests.assert(app.tg_kind_wanted('weekly_report'), 'Telegram accepts it');
+select app.send_weekly_reports(:'center_a', :'wr_today');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_par' and data->>'kind' = 'weekly_report' and data->>'student_id' = :'st1') = 1, 'once a week');
+select tests.assert((select count(*) from notifications where data->>'kind' = 'weekly_report' and data->>'student_id' = :'sb3') = 0, 'nothing to report, no report');
+:as_admin
+select tests.expect_fail(format($$select set_weekly_report(%L, false)$$, :'center_a'), 'forbidden');
+:as_parent
+select tests.expect_fail('select app.send_weekly_reports(gen_random_uuid(), current_date)', 'permission denied');
+:as_ownerA
+select set_weekly_report(:'center_a', false);
+:as_superuser
+select tests.assert(app.send_weekly_reports(:'center_a', :'wr_today' ::date + 7) = 0, 'switched off: nothing sent');
+update centers set weekly_report = true where id = :'center_a';
+\echo '57. study-week streaks'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Streak group') returning id as sg \gset
+insert into students (center_id, full_name) values (:'center_a', 'Streak Kid') returning id as sk \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'sk', :'sg', 1);
+-- one lesson a week on Wednesdays 15:00 Tashkent, 2 Jan to 11 Mar 2026
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'sg', (d::date + 2 + time '15:00') at time zone 'Asia/Tashkent', (d::date + 2 + time '16:00') at time zone 'Asia/Tashkent', 'held'
+  from generate_series(date '2026-01-05', date '2026-03-09', interval '7 days') d
+ where d::date <> date '2026-02-23';
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'sk',
+       case when l.starts_at::date between date '2026-02-02' and date '2026-02-20' then 'absent'
+            when l.starts_at::date >= date '2026-03-09' then 'excused' else 'present' end::attendance_status
+  from lessons l where l.group_id = :'sg';
+-- homework due Sunday 8 March, handed in on time
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'ca2', :'sg', :'m_mentor', timestamptz '2026-03-08 20:00+05') returning id as shw \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at)
+values (:'center_a', :'shw', :'sk', 'submitted', timestamptz '2026-03-07 10:00+05');
+select tests.expect_fail(format($$select app.close_study_week(%L, '2026-01-06')$$, :'center_a'), 'starts on Monday');
+select count(*) as n from (select app.close_study_week(:'center_a', w::date)
+  from generate_series(date '2026-01-05', date '2026-03-09', interval '7 days') w) x \gset
+select tests.assert((select string_agg(status || streak, ',' order by week_start) from study_weeks where student_id = :'sk')
+                    = 'study1,study2,study3,study4,frozen4,frozen4,missed0,study1', 'study, two free misses, then a miss; empty and excused weeks skipped');
+select tests.assert((select sum(amount) from coin_ledger where student_id = :'sk' and kind = 'streak') = 15, 'week 4 bonus +15');
+select tests.assert((select bonus_entry is not null from study_weeks where student_id = :'sk' and week_start = '2026-01-26'), 'bonus linked to its week');
+select app.close_study_week(:'center_a', '2026-01-26');
+select tests.assert((select count(*) from coin_ledger where student_id = :'sk' and kind = 'streak') = 1, 'closing a week twice pays once');
+-- the homework rule: a week with homework left undone is not a study week
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'sg', timestamptz '2026-03-18 15:00+05', timestamptz '2026-03-18 16:00+05', 'held') returning id as sl \gset
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'sl', :'sk', 'present');
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'ca2', :'sg', :'m_mentor', timestamptz '2026-03-19 20:00+05') returning id as shw2 \gset
+insert into submissions (center_id, homework_id, student_id, status) values (:'center_a', :'shw2', :'sk', 'not_started');
+select app.close_study_week(:'center_a', '2026-03-16');
+select tests.assert((select status || streak from study_weeks where student_id = :'sk' and week_start = '2026-03-16') = 'frozen1', 'homework missed: a free miss is used');
+-- owner settings
+:as_ownerA
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"streak_freezes": 5}')$$, :'center_a'), 'free misses');
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"streak_4": 2.5}')$$, :'center_a'), 'whole number');
+select set_coin_rules(:'center_a', true, '{"streak_freezes": 2}');
+-- who can see a streak
+select tests.assert((student_streak(:'sk')->>'best')::int = 4 and (student_streak(:'sk')->>'next_bonus_at')::int = 4, 'owner sees it');
+:as_student
+select tests.assert(student_streak(:'st1') is not null, 'student sees their own');
+select tests.expect_fail(format($$select student_streak(%L)$$, :'sk'), 'forbidden');
+select tests.assert((select count(*) from study_weeks where student_id = :'sk') = 0, 'other students'' weeks are hidden');
+:as_ownerB
+select tests.expect_fail(format($$select student_streak(%L)$$, :'sk'), 'forbidden');
+select tests.expect_fail(format($$select app.close_study_week(%L, '2026-01-05')$$, :'center_a'), 'permission denied');
+:as_superuser
+update centers set coins_enabled = false where id = :'center_a';
+select tests.assert(app.close_study_week(:'center_a', '2026-03-23') = 0, 'coins off: no streaks');
+update centers set coins_enabled = true where id = :'center_a';
+\echo '58. coin expiry and fee-discount prizes'
+:as_superuser
+-- expiry: oldest coins are spent first; what is left after 6 months expires
+insert into students (center_id, full_name) values (:'center_a', 'Expiry Kid') returning id as ek \gset
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at) values
+  (:'center_a', :'ek', 30, 'manual', 'january', '2026-01-10 12:00+05'),
+  (:'center_a', :'ek', -25, 'manual', 'spent in march', '2026-03-10 12:00+05'),
+  (:'center_a', :'ek', 20, 'manual', 'may', '2026-05-10 12:00+05');
+select app.expire_coins(:'center_a', '2026-08-01');
+select tests.assert((select sum(amount) from coin_ledger where student_id = :'ek' and kind = 'expiry') = -5, 'January coins left after spending expire in August');
+select app.expire_coins(:'center_a', '2026-08-01');
+select tests.assert((select count(*) from coin_ledger where student_id = :'ek' and kind = 'expiry') = 1, 'running twice expires nothing more');
+select app.expire_coins(:'center_a', '2026-12-01');
+select tests.assert((select balance from coin_balances where student_id = :'ek') = 0, 'May coins expire in December');
+select tests.assert((select earned from coin_balances where student_id = :'ek') = 25, 'expiry does not lower earned');
+select id as ek_exp from coin_ledger where student_id = :'ek' and kind = 'expiry' limit 1 \gset
+:as_ownerA
+select tests.expect_fail(format($$select reverse_coins(%L, 'oops')$$, :'ek_exp'), 'cannot be reversed');
+select tests.assert((coins_expiring(:'ek')->>'amount')::int = 0, 'nothing left to expire');
+select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"expiry_months": 30}')$$, :'center_a'), '0 \(forever\) to 24');
+select set_coin_rules(:'center_a', true, '{"expiry_months": 0}');
+:as_superuser
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at) values (:'center_a', :'ek', 9, 'manual', 'old', '2025-01-10 12:00+05');
+select tests.assert(app.expire_coins(:'center_a', '2026-12-01') = 0, 'expiry 0: coins never expire');
+:as_ownerA
+select set_coin_rules(:'center_a', true, '{"expiry_months": 6}');
+:as_student
+select tests.expect_fail(format($$select coins_expiring(%L)$$, :'ek'), 'forbidden');
+-- fee-discount prizes: 5% of the newest invoice still owing, capped at 10% a month
+:as_superuser
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'sg', 1000000) returning id as fe \gset
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date)
+values (:'center_a', :'st1', :'fe', '2027-06-01', 1000000, '2027-06-05') returning id as fi \gset
+insert into coin_ledger (center_id, student_id, amount, kind, note) values (:'center_a', :'st1', 60, 'manual', 'for the fee prize test');
+:as_admin
+select tests.expect_fail(format($$select save_shop_item(%L, '15%% off', 10, p_fee_percent => 15)$$, :'center_a'), '1 to 10 percent');
+select save_shop_item(:'center_a', '5% off next month', 10, p_fee_percent => 5) as fp \gset
+:as_student
+select request_prize(:'fp') as fr1 \gset
+select request_prize(:'fp') as fr2 \gset
+select tests.expect_fail(format($$select request_prize(%L)$$, :'fp'), 'capped at 10 percent');
+:as_mentor
+select tests.expect_fail(format($$select decide_prize(%L, true)$$, :'fr1'), 'forbidden');
+:as_admin
+select decide_prize(:'fr1', true);
+select tests.assert((select amount from invoice_credits where invoice_id = :'fi') = 50000, '5% of 1,000,000 credited');
+select tests.assert((select credit_id is not null from coin_redemptions where id = :'fr1'), 'the credit is linked to the prize');
+select decide_prize(:'fr2', false, 'only one this month');
+select tests.assert((select status from coin_redemptions where id = :'fr2') = 'rejected', 'second one returned');
+:as_student
+select tests.assert((select count(*) from invoice_credits where invoice_id = :'fi') = 1, 'the family sees the credit');
+\echo '59. AI feedback drafts count as AI requests'
+:as_admin
+select claim_ai_request(:'center_a', 'feedback') as aif \gset
+select tests.expect_fail(format($$select claim_ai_request(%L, 'essay_magic')$$, :'center_a'), 'ai_requests_kind_check');
+:as_student
+select tests.expect_fail(format($$select claim_ai_request(%L, 'feedback')$$, :'center_a'), 'forbidden');
+:as_superuser
+select tests.assert((select kind from ai_requests where id = :'aif') = 'feedback', 'feedback draft logged');
+\echo '60. fixes from the December review'
+-- payroll: an admin who also teaches cannot pay themselves through the teaching membership
+:as_superuser
+insert into memberships (center_id, user_id, role, status, full_name)
+values (:'center_a', '00000000-0000-0000-0000-0000000000a2', 'mentor', 'active', 'Admin A') returning id as admin_teach \gset
+:as_admin
+select tests.expect_fail(format($$select set_pay_rule(%L, %L, 'fixed', '2025-05-01', 99000000)$$, :'center_a', :'admin_teach'), 'your own pay');
+select tests.expect_fail(format($$select add_pay_adjustment(%L, %L, '2025-05-01', 5000000, 'self bonus')$$, :'center_a', :'admin_teach'), 'your own pay');
+:as_superuser
+update memberships set status = 'suspended' where id = :'admin_teach';
+-- approval dates are for staff, not students
+:as_student
+select tests.expect_count('select * from payroll_months', 0);
+-- only finished months, and in order
+:as_ownerA
+select tests.expect_fail(format($$select approve_payroll(%L, %L)$$, :'center_a', date_trunc('month', now() at time zone 'Asia/Tashkent')::date), 'once it has ended');
+select tests.expect_fail(format($$select approve_payroll(%L, '2025-05-01')$$, :'center_a'), 'approve 2025-04 first');
+-- a deduction bigger than the pay is carried to the next month
+select add_pay_adjustment(:'center_a', :'pt', '2025-04-01', -90000000, 'equipment damage') as big_cut \gset
+select approve_payroll(:'center_a', '2025-04-01');
+select tests.assert((select amount < 0 and expense_id is null from payslips where member_id = :'pt' and month = '2025-04-01'), 'negative payslip, no expense');
+select tests.assert((select a.amount = s.amount from pay_adjustments a join payslips s on s.member_id = a.member_id and s.month = '2025-04-01'
+                     where a.member_id = :'pt' and a.month = '2025-05-01' and a.reason = 'Carried over from 2025-04'), 'carried into May');
+-- a salary posted by payroll cannot be voided in Finance
+select tests.expect_fail(format($$select void_expense(%L, 'mistake')$$,
+  (select expense_id from payslips where month = '2025-04-01' and expense_id is not null limit 1)), 'approved payroll month');
+-- teachers see a group's cash only when they are paid a share of it
+:as_mentor
+select tests.assert((select bool_and((l->>'fee_base')::bigint = 0 or l->'rule'->>'kind' = 'fee_share')
+                       from jsonb_array_elements(payroll_month(:'center_a', '2025-04-01')->'lines') l), 'no cash figures for other rules');
+-- billing: package and back to monthly in the same month bills the month again
+:as_admin
+select create_student(:'center_a', 'Switch Kid', null, null, null, null, :'bpg', 1000000, 0, 10::smallint, null, null, null) as swk \gset
+select id as swe from enrollments where student_id = :'swk' \gset
+:as_admin
+select set_billing_plan(:'swe', 'package', 800000, 'trying a package', 8::smallint) as r \gset
+select tests.assert((select plan_started_on = greatest(:'bp_month'::date, start_date) from enrollments where id = :'swe'),
+                    'the package counts lessons from the start of the voided month');
+select set_billing_plan(:'swe', 'monthly', 1000000, 'back to monthly') as r \gset
+select tests.assert((:'r'::jsonb->>'issued')::int = 1 and (select count(*) from invoices where enrollment_id = :'swe' and kind = 'monthly'
+                       and period = :'bp_month'::date and status = 'open') = 1, 'this month billed again');
+-- enrolments without a date get the centre's today
+:as_superuser
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'ek', :'sg', 1) returning start_date as ek_start \gset
+select tests.assert(:'ek_start'::date = (now() at time zone 'Asia/Tashkent')::date, 'start date in Tashkent time');
+-- coins: re-marked homework and cancelled lessons take their coins back
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'ca2', :'cg', :'m_mentor', now() + interval '1 day') returning id as rhw \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at, score)
+values (:'center_a', :'rhw', :'ck', 'reviewed', now(), 90) returning id as rsub \gset
+select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where ref_id = :'rsub' and kind in ('homework_score', 'reversal')) > 0
+                    or (select coalesce(sum(l.amount), 0) from coin_ledger l where l.ref_id = :'rsub') > 0, 'strong score paid');
+update submissions set score = 40 where id = :'rsub';
+select tests.assert((select coalesce(sum(l.amount), 0) from coin_ledger l
+                      where (l.kind = 'homework_score' and l.ref_id = :'rsub')
+                         or l.reverses in (select id from coin_ledger where kind = 'homework_score' and ref_id = :'rsub')) = 0, 're-marked below the bar: taken back');
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '50 hours', now() - interval '49 hours', 'held') returning id as rl \gset
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'rl', :'ck', 'present');
+update lessons set status = 'cancelled' where id = :'rl';
+select tests.assert((select coalesce(sum(l.amount), 0) from coin_ledger l
+                      where (l.kind = 'attendance' and l.ref_id = :'rl')
+                         or l.reverses in (select id from coin_ledger where kind = 'attendance' and ref_id = :'rl')) = 0, 'cancelled lesson: taken back');
+:as_admin
+select tests.expect_fail(format($$select give_coins(%L, -1000, 'too much')$$, :'ck'), 'has only');
+-- expiry: a reversed recent award does not save old coins
+:as_superuser
+insert into students (center_id, full_name) values (:'center_a', 'Expiry Two') returning id as ex2 \gset
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at) values
+  (:'center_a', :'ex2', 100, 'manual', 'january', '2026-01-10 12:00+05') ;
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at)
+values (:'center_a', :'ex2', 50, 'manual', 'july', '2026-07-10 12:00+05') returning id as ex2_jul \gset
+insert into coin_ledger (center_id, student_id, amount, kind, reverses, note, created_at)
+values (:'center_a', :'ex2', -50, 'reversal', :'ex2_jul', 'given by mistake', '2026-07-11 12:00+05');
+select app.expire_coins(:'center_a', '2026-08-01');
+select tests.assert((select -sum(amount) from coin_ledger where student_id = :'ex2' and kind = 'expiry') = 100, 'all 100 January coins expire');
+-- fee prizes keep the percent they were requested at
+:as_student
+select request_prize(:'fp') as fr3 \gset
+:as_admin
+select save_shop_item(:'center_a', '5% off next month', 10, :'fp', p_fee_percent => 10);
+select decide_prize(:'fr3', true);
+select tests.assert((select c.amount from coin_redemptions r join invoice_credits c on c.id = r.credit_id where r.id = :'fr3') = 50000,
+                    'credited at the 5% asked for, not the edited 10%');
+-- group import matches names the way its preview does
+:as_superuser
+select tests.assert(app.import_key('Gʻulomov') = app.import_key('G''ulomov') and app.import_key('Chilonzor-1') = app.import_key('chilonzor 1')
+                    and app.import_key(' Group A. ') = app.import_key('group a'), 'apostrophes, dashes, dots and case ignored');
+\echo '61. speaking homework'
+:as_admin
+select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad speak', 'speaking', 'B1', 'upload', null, '[{"id":"s1","type":"speak","prompt":"Talk","max_seconds":900}]', '{}')$$, :'center_a'), 'between 15 and 300');
+select create_custom_assignment(:'center_a', 'Describe your town', 'speaking', 'B1', 'upload', null,
+  '[{"id":"s1","type":"speak","prompt":"Describe your town","max_seconds":120},{"id":"q2","type":"mc","prompt":"Pick","options":["a","b"]}]', '{"q2":{"answer":0}}') as spa \gset
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Speaking group') returning id as spg \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'spg', 1), (:'center_a', :'st2', :'spg', 1);
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'spa', :'spg', :'m_mentor', now() + interval '2 days') returning id as sph \gset
+select format('%s/%s/%s/s1-abc123def.webm', :'center_a', :'sph', :'st1') as rec1,
+       format('%s/%s/%s/s1-abc123def.webm', :'center_a', :'sph', :'st2') as rec_other,
+       format('%s/%s/%s/q2-abc123def.webm', :'center_a', :'sph', :'st1') as rec_mcq \gset
+-- the student records into their own homework only
+:as_student
+insert into storage.objects (bucket_id, name) values ('speaking-answers', :'rec1');
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$, :'rec_other'), 'row-level security');
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$, :'rec_mcq'), 'row-level security');
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$, :'center_a' || '/x/y/s1-abc123def.webm'), 'row-level security');
+-- the answer must be that recording
+select tests.expect_fail(format($$select save_submission(%L, '{"s1":"%s"}', false)$$, :'sph', :'rec_other'), 'recording is missing');
+select tests.expect_fail(format($$select save_submission(%L, '{"s1":{"x":1}}', false)$$, :'sph'), 'recording is missing');
+select save_submission(:'sph', format('{"s1":"%s","q2":0}', :'rec1')::jsonb, true);
+select tests.assert((select score is null and status = 'submitted' from submissions where homework_id = :'sph' and student_id = :'st1'), 'waits for the teacher: no score yet');
+-- after submitting, no new takes
+select tests.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('speaking-answers', %L)$$,
+  format('%s/%s/%s/s1-zzz999yyy.webm', :'center_a', :'sph', :'st1')), 'row-level security');
+-- who can play it
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 1);
+:as_parent
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 1);
+:as_mentor
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 1);
+:as_student2
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 0);
+:as_ownerB
+select tests.expect_count(format($$select * from storage.objects where name = %L$$, :'rec1'), 0);
+\echo '62. written or spoken homework waits for review'
+:as_student
+select tests.assert((select r->>'score' is null and r->>'status' = 'submitted' from (select my_homework_result(:'sph') r) x), 'student sees no score yet');
+select tests.assert((select coalesce(sum(amount), 0) = 0 from coin_ledger where student_id = :'st1' and kind = 'homework_score'
+                     and ref_id in (select id from submissions where homework_id = :'sph')), 'no score coins before review');
+:as_mentor
+select review_submission((select id from submissions where homework_id = :'sph' and student_id = :'st1'), 70, 'Good fluency');
+:as_student
+select tests.assert((select (r->>'score')::numeric = 70 from (select my_homework_result(:'sph') r) x), 'teacher''s score shown after review');
+\echo '63. students who may leave'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Risk group') returning id as rg \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor2', 'Other risk group') returning id as rg2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Risky Absent') returning id as rk1 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Risky Debtor') returning id as rk2 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Steady Student') returning id as rk3 \gset
+insert into students (center_id, full_name) values (:'center_a', 'Elsewhere Absent') returning id as rk4 \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'rk1', :'rg', 1), (:'center_a', :'rk2', :'rg', 1), (:'center_a', :'rk3', :'rg', 1), (:'center_a', :'rk4', :'rg2', 1);
+select id as rk2e from enrollments where student_id = :'rk2' \gset
+-- six lessons: rk1 misses the last three, rk2 the last two, rk3 is there; rk4 misses three in another group
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'rg', now() - make_interval(days => d), now() - make_interval(days => d) + interval '1 hour', 'held' from unnest(array[20, 16, 12, 9, 5, 2]) d;
+insert into lessons (center_id, group_id, starts_at, ends_at, status)
+select :'center_a', :'rg2', now() - make_interval(days => d), now() - make_interval(days => d) + interval '1 hour', 'held' from unnest(array[9, 5, 2]) d;
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a'::uuid, l.id, x.student, case
+  when x.student = :'rk1'::uuid and l.starts_at > now() - interval '10 days' then 'absent'
+  when x.student = :'rk2'::uuid and l.starts_at > now() - interval '6 days' then 'absent'
+  when x.student = :'rk4'::uuid then 'absent'
+  else 'present' end::attendance_status
+from lessons l cross join (values (:'rk1'::uuid), (:'rk2'::uuid), (:'rk3'::uuid)) x(student) where l.group_id = :'rg'
+union all
+select :'center_a'::uuid, l.id, :'rk4'::uuid, 'absent'::attendance_status from lessons l where l.group_id = :'rg2';
+-- an excused absence does not break or extend a run
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'rg', now() - interval '1 day', now() - interval '23 hours', 'held') returning id as rl_ex \gset
+insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'rl_ex', :'rk1', 'excused'), (:'center_a', :'rl_ex', :'rk3', 'present');
+-- rk2 has owed 300,000 since 20 days ago
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date)
+values (:'center_a', :'rk2', :'rk2e', date_trunc('month', now() - interval '40 days')::date, 300000, current_date - 20);
+:as_admin
+select tests.assert((select signals @> '{absences}' and absent_run = 3 from students_at_risk(:'center_a') where student_id = :'rk1'), 'three missed in a row: listed');
+select tests.assert((select signals @> '{absences,payment}' and overdue_balance = 300000 from students_at_risk(:'center_a') where student_id = :'rk2'), 'two missed and a debt: listed');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk3'), 'steady student not listed');
+:as_mentor
+select tests.assert(exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk1'), 'teacher sees their student');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk2'), 'teacher does not see debts, so one signal is not enough');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where student_id = :'rk4'), 'teacher sees only their groups');
+select tests.assert(not exists (select 1 from students_at_risk(:'center_a') where 'payment' = any(signals)), 'no payment signal for teachers');
+:as_student
+select tests.expect_fail(format($$select * from students_at_risk(%L)$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from students_at_risk(%L)$$, :'center_a'), 'forbidden');
+-- homework and a falling mock: Steady Student stops handing in work and drops a band
+:as_superuser
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+select :'center_a', :'ca2', :'rg', :'m_mentor', now() - make_interval(days => d) from unnest(array[8, 3]) d;
+:as_admin
+select create_mock_session(:'center_a', 'Risk mock 1', :'rg', now() - interval '20 days') as rms1 \gset
+select create_mock_session(:'center_a', 'Risk mock 2', :'rg', now() - interval '3 days') as rms2 \gset
+select save_mock_results(:'rms1', jsonb_build_array(jsonb_build_object('student_id', :'rk3', 'reading', 7, 'listening', 7, 'writing', 6.5, 'speaking', 6.5)));
+select save_mock_results(:'rms2', jsonb_build_array(jsonb_build_object('student_id', :'rk3', 'reading', 6, 'listening', 6, 'writing', 5.5, 'speaking', 6)));
+:as_superuser
+update mock_results set released_at = now() - interval '19 days' where mock_session_id = :'rms1';
+update mock_results set released_at = now() - interval '2 days' where mock_session_id = :'rms2';
+:as_mentor
+select tests.assert((select signals @> '{homework,mock}' and hw_missed = 2 and mock_from = 7 and mock_to = 6
+                     from students_at_risk(:'center_a') where student_id = :'rk3'), 'missed homework and a lower mock: listed');
+-- Monday notice, once a week
+:as_superuser
+select app.send_risk_digest(:'center_a', current_date) as rd \gset
+select tests.assert(:rd >= 2, 'owner and teacher told');
+select tests.assert((select (data->>'count')::int >= 1 from notifications where recipient_id = :'m_mentor' and data->>'kind' = 'at_risk'), 'teacher gets a count');
+select app.send_risk_digest(:'center_a', current_date) as rd2 \gset
+select tests.assert(:rd2 = 0, 'not twice in a week');
+select tests.assert(not exists (select 1 from notifications where data->>'kind' = 'at_risk'
+                     and recipient_id in (select id from memberships where center_id = :'center_a' and role = 'student')), 'students are never told');
+:as_admin
+select tests.expect_fail($$select app.run_risk_digest()$$, 'permission denied');
+\echo '64. bot payments carry the billing plan'
+:as_service_role
+select tests.assert(jsonb_array_length(tg_child_payments(111, :'st1')->'open') > 0, 'there are open invoices to check');
+select tests.assert((select bool_and(i ? 'kind' and i ? 'seq' and i ? 'of_n' and i ? 'lessons')
+                     from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i) is not false, 'open invoices carry kind, seq, of_n, lessons');
+select tests.assert((select i->>'kind' = 'monthly' from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i limit 1) is not false, 'monthly invoices say monthly');
+\echo '65. a student leaves; retention'
+:as_superuser
+select app.center_today_of(:'center_a') as lv_today, date_trunc('month', app.center_today_of(:'center_a'))::date as lv_month \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Leaving group') returning id as lg \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Second group') returning id as lg2 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Leaver One', 'active') returning id as lv1 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Leaver In Two Groups', 'active') returning id as lv2 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Stayer', 'active') returning id as lv3 \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee, start_date) values
+  (:'center_a', :'lv1', :'lg', 400000, :'lv_month'::date - 60), (:'center_a', :'lv2', :'lg', 400000, :'lv_month'::date - 60),
+  (:'center_a', :'lv2', :'lg2', 400000, :'lv_month'::date - 60), (:'center_a', :'lv3', :'lg', 400000, :'lv_month'::date - 60);
+select id as lve1 from enrollments where student_id = :'lv1' \gset
+select id as lve2 from enrollments where student_id = :'lv2' and group_id = :'lg' \gset
+-- this month, next month (unpaid) and the month after (part paid)
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values
+  (:'center_a', :'lv1', :'lve1', :'lv_month', 400000, :'lv_month'::date + 5),
+  (:'center_a', :'lv1', :'lve1', (:'lv_month'::date + interval '1 month')::date, 400000, (:'lv_month'::date + interval '1 month')::date + 5);
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date)
+values (:'center_a', :'lv1', :'lve1', (:'lv_month'::date + interval '2 months')::date, 400000, (:'lv_month'::date + interval '2 months')::date + 5) returning id as lvi3 \gset
+insert into payments (center_id, student_id, invoice_id, kind, amount, method, receipt_no) values (:'center_a', :'lv1', :'lvi3', 'payment', 100000, 'cash', 'LV-1');
+:as_mentor
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'price')$$, :'lve1', :'lv_today'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'bored')$$, :'lve1', :'lv_today'), 'choose why');
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'other')$$, :'lve1', :'lv_today'), 'say why');
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'price')$$, :'lve1', :'lv_month'::date - 100), 'before the student joined');
+select end_enrollment(:'lve1', :'lv_today', 'price', 'Found a cheaper course') as lvr \gset
+select tests.assert((:'lvr'::jsonb->>'voided')::int = 1 and jsonb_array_length(:'lvr'::jsonb->'kept') = 1 and (:'lvr'::jsonb->>'student_left')::boolean,
+                    'next month voided, paid month kept, student left');
+select tests.assert((select status = 'open' from invoices where enrollment_id = :'lve1' and period = :'lv_month'), 'this month still owed');
+select tests.assert((select status = 'dropped' and end_date = :'lv_today'::date and left_reason = 'price' and ended_by is not null
+                     from enrollments where id = :'lve1'), 'enrolment ended with reason');
+select tests.assert((select status = 'left' from students where id = :'lv1'), 'student marked left');
+select tests.expect_fail(format($$select end_enrollment(%L, %L, 'price')$$, :'lve1', :'lv_today'), 'already ended');
+-- still in another group: stays active
+select end_enrollment(:'lve2', :'lv_today', 'schedule') as lvr2 \gset
+select tests.assert(not (:'lvr2'::jsonb->>'student_left')::boolean and (select status = 'active' from students where id = :'lv2'), 'other group: still active');
+-- enrolling again makes them active
+select enroll_student(:'lv1', :'lg2', null, 0, 5::smallint, :'lv_today') as lv_back \gset
+select tests.assert((select status = 'active' from students where id = :'lv1'), 'back again: active');
+-- retention for this month: 3 at the start in Leaving group, 2 left
+select retention_report(:'center_a', :'lv_month', (:'lv_month'::date + interval '1 month' - interval '1 day')::date) as rr \gset
+select tests.assert((select (g->>'at_start')::int = 3 and (g->>'left_of_start')::int = 2 and (g->>'left')::int = 2
+                     from jsonb_array_elements(:'rr'::jsonb->'groups') g where g->>'group' = 'Leaving group'), 'group retention');
+select tests.assert((:'rr'::jsonb->'reasons'->>'price')::int >= 1 and (:'rr'::jsonb->'reasons'->>'schedule')::int >= 1, 'reasons counted');
+:as_mentor
+select tests.expect_fail(format($$select retention_report(%L, current_date - 30, current_date)$$, :'center_a'), 'forbidden');
+:as_acad
+select tests.assert(retention_report(:'center_a', current_date - 30, current_date) ? 'groups', 'academic manager reads it');
+\echo '66. group economics'
+:as_superuser
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Econ One') returning id as eg1 \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Econ Two') returning id as eg2 \gset
+insert into students (center_id, full_name, status) values (:'center_a', 'Econ Student', 'active') returning id as es1 \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee, start_date) values (:'center_a', :'es1', :'eg1', 600000, '2024-01-01') returning id as ee1 \gset
+insert into lessons (center_id, group_id, starts_at, ends_at, status) values
+  (:'center_a', :'eg1', '2024-01-08 10:00+00', '2024-01-08 11:00+00', 'held'),
+  (:'center_a', :'eg1', '2024-01-15 10:00+00', '2024-01-15 11:00+00', 'held'),
+  (:'center_a', :'eg2', '2024-01-16 10:00+00', '2024-01-16 11:00+00', 'held');
+insert into attendance_records (center_id, lesson_id, student_id, status)
+select :'center_a', l.id, :'es1', case when l.starts_at = '2024-01-08 10:00+00' then 'present' else 'absent' end::attendance_status
+  from lessons l where l.group_id = :'eg1';
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'es1', :'ee1', '2024-01-01', 600000, '2024-01-05') returning id as ei1 \gset
+insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) values (:'center_a', :'es1', :'ei1', 400000, 'cash', 'T66-1', '2024-01-05 08:00+00');
+-- January 2024: 300,000 fixed plus 50,000 a lesson; 3 lessons in two groups
+insert into pay_rules (center_id, member_id, kind, base, rate, starts_on, created_by)
+values (:'center_a', :'m_mentor', 'per_lesson', 300000, 50000, '2024-01-01', :'m_admin');
+:as_mentor
+select tests.expect_fail(format($$select group_economics(%L, '2024-01-01', '2024-01-31')$$, :'center_a'), 'forbidden');
+:as_acad
+select tests.expect_fail(format($$select group_economics(%L, '2024-01-01', '2024-01-31')$$, :'center_a'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select group_economics(%L, '2024-01-01', '2025-06-30')$$, :'center_a'), 'at most 12 months');
+select group_economics(:'center_a', '2024-01-01', '2024-01-31') as ge \gset
+select tests.assert((select (g->>'teacher_pay')::bigint = 300000 from jsonb_array_elements(:'ge'::jsonb->'groups') g where g->>'group' = 'Econ One'),
+                    'two lessons of three: 100,000 own + 200,000 of the fixed part');
+select tests.assert((select (g->>'teacher_pay')::bigint = 150000 from jsonb_array_elements(:'ge'::jsonb->'groups') g where g->>'group' = 'Econ Two'),
+                    'one lesson: 50,000 + 100,000');
+select tests.assert((select (g->>'invoiced')::bigint = 600000 and (g->>'paid')::bigint = 400000 and (g->>'owed')::bigint = 200000
+                            and (g->>'margin')::bigint = 300000 and (g->>'attendance')::int = 50 and (g->>'students')::int = 1
+                     from jsonb_array_elements(:'ge'::jsonb->'groups') g where g->>'group' = 'Econ One'), 'money, margin and attendance');
+select tests.assert(:'ge'::jsonb->'estimated_months' @> '["2024-01-01"]'::jsonb, 'January 2024 is not approved: estimate');
+:as_superuser
+select coalesce(sum(amount), 0) as ge_total from app.payroll_compute(:'center_a', '2024-01-01') \gset
+select tests.assert((:'ge'::jsonb->>'unassigned_pay')::bigint
+                    = :'ge_total'::bigint
+                      - (select coalesce(sum((g->>'teacher_pay')::bigint), 0) from jsonb_array_elements(:'ge'::jsonb->'groups') g),
+                    'every som of pay is either in a group or unassigned');
+:as_superuser
+select coalesce(sum(amount), 0) as ge_mar from payslips where center_id = :'center_a' and month = '2025-03-01' \gset
+:as_admin
+select group_economics(:'center_a', '2025-03-01', '2025-03-31') as ge3 \gset
+select tests.assert(not (:'ge3'::jsonb->'estimated_months' @> '["2025-03-01"]'::jsonb), 'approved March 2025 uses payslips');
+select tests.assert((select coalesce(sum((g->>'teacher_pay')::bigint), 0) from jsonb_array_elements(:'ge3'::jsonb->'groups') g)
+                    + (:'ge3'::jsonb->>'unassigned_pay')::bigint = :'ge_mar'::bigint, 'approved pay adds up to the payslips');
+\echo '67. Payme'
+\set as_payme 'reset role; select set_config(''request.jwt.claims'', ''{"role":"service_role"}'', false); set role service_role;'
+:as_superuser
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'st1', :'e1', '2023-06-01', 300000, '2023-06-05') returning id as pmi \gset
+insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'st1', :'e1', '2023-07-01', 300000, '2023-07-05') returning id as pmi2 \gset
+-- settings: owner only, key write-only, live needs fiscal codes
+:as_admin
+select tests.expect_fail(format($$select set_payme_settings(%L, '0123456789abcdef01234567', 'v1:aa:bb:cc', true)$$, :'center_a'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select set_payme_settings(%L, 'not-an-id', 'v1:aa:bb:cc', true)$$, :'center_a'), '24 letters');
+select tests.expect_fail(format($$select set_payme_settings(%L, '0123456789abcdef01234567', null, true)$$, :'center_a'), 'enter the Payme key');
+select set_payme_settings(:'center_a', '0123456789abcdef01234567', 'v1:aa:bb:cc', false);
+select tests.assert(not (payme_settings(:'center_a') ? 'key_cipher'), 'the key is never read back');
+select tests.expect_fail(format($$select set_payme_enabled(%L, true)$$, :'center_a'), 'IKPU');
+select set_payme_settings(:'center_a', '0123456789abcdef01234567', null, false, '10305008002000000', '1501146', 0::smallint);
+select set_payme_enabled(:'center_a', true);
+select tests.assert((payme_settings(:'center_a')->>'enabled')::boolean, 'live with fiscal codes');
+-- only Payme's route may call the Merchant API functions
+select tests.expect_fail(format($$select payme_rpc(%L, 'CheckTransaction', '{"id":"x"}')$$, :'center_a'), 'permission denied');
+:as_service
+select tests.expect_fail(format($$select payme_rpc(%L, 'CheckTransaction', '{"id":"x"}')$$, :'center_a'), 'permission denied');
+:as_payme
+select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 100, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31001', 'wrong amount');
+select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', gen_random_uuid())))->'error'->>'code' = '-31050', 'unknown invoice');
+select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', '{"amount": 30000000, "account": {"invoice_id": "nope"}}')->'error'->>'code' = '-31050', 'not a uuid');
+select payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi'))) as pc \gset
+select tests.assert((:'pc'::jsonb->'result'->>'allow')::boolean and :'pc'::jsonb->'result'->'detail'->'items'->0->>'code' = '10305008002000000', 'allowed, with fiscal item');
+select tests.assert(payme_rpc(:'center_b', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-32504', 'another centre without Payme');
+-- create, repeat, a second payment while one is pending
+select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-1', 'time', 1700000000000, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi'))) as c1 \gset
+select tests.assert((:'c1'::jsonb->'result'->>'state')::int = 1, 'created');
+select tests.assert(payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-1', 'time', 1700000000000, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'result' = :'c1'::jsonb->'result', 'repeat gives the same answer');
+select tests.assert(payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-2', 'time', 1700000000001, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31008', 'one pending per invoice');
+select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31053', 'check sees the pending one');
+-- perform: the payment goes through record_payment
+select payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-1"}') as p1 \gset
+select tests.assert((:'p1'::jsonb->'result'->>'state')::int = 2, 'performed');
+select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-1"}')->'result' = :'p1'::jsonb->'result', 'perform repeat: same answer');
+:as_superuser
+select tests.assert((select count(*) = 1 from payments where invoice_id = :'pmi' and method = 'payme' and provider_txn_id = 'pm-1' and kind = 'payment' and amount = 300000), 'one payment row');
+select tests.assert((select payment_status = 'paid' from invoice_balances where id = :'pmi'), 'invoice paid');
+:as_payme
+select tests.assert((payme_rpc(:'center_a', 'CheckTransaction', '{"id": "pm-1"}')->'result'->>'state')::int = 2, 'check transaction');
+select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31052', 'already paid');
+select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "nope"}')->'error'->>'code' = '-31003', 'unknown transaction');
+-- cancel after payment: a refund row
+select payme_rpc(:'center_a', 'CancelTransaction', '{"id": "pm-1", "reason": 5}') as x1 \gset
+select tests.assert((:'x1'::jsonb->'result'->>'state')::int = -2, 'cancelled after payment');
+select tests.assert(payme_rpc(:'center_a', 'CancelTransaction', '{"id": "pm-1", "reason": 5}')->'result' = :'x1'::jsonb->'result', 'cancel repeat: same answer');
+:as_superuser
+select tests.assert((select count(*) = 1 from payments where invoice_id = :'pmi' and kind = 'refund' and amount = 300000), 'one refund row');
+select tests.assert((select balance = 300000 from invoice_balances where id = :'pmi'), 'owed again');
+-- a pending payment times out after 12 hours
+:as_payme
+select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-3', 'time', 1700000000002, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')));
+:as_superuser
+update payme_transactions set create_time = create_time - 43300000 where payme_id = 'pm-3';
+:as_payme
+select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-3"}')->'error'->>'code' = '-31008', 'timed out');
+select tests.assert((select state = -1 and reason = 4 from payme_transactions where payme_id = 'pm-3'), 'cancelled with reason 4');
+-- paid at the desk meanwhile: Payme gets -31008 and returns the money
+select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-4', 'time', 1700000000003, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi2')));
+:as_admin
+select record_payment(:'pmi2', 300000, 'cash', null, null);
+:as_payme
+select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-4"}')->'error'->>'code' = '-31008', 'desk was faster');
+select tests.assert((select state = 1 from payme_transactions where payme_id = 'pm-4'), 'still pending until Payme cancels');
+select tests.assert(jsonb_array_length(payme_rpc(:'center_a', 'GetStatement', '{"from": 1600000000000, "to": 1800000000000}')->'result'->'transactions') = 3, 'statement');
+select tests.assert(payme_rpc(:'center_a', 'ChangeEverything', '{}')->'error'->>'code' = '-32601', 'unknown method');
+-- the Pay button
+:as_parent
+select tests.assert((payme_invoice_link(:'pmi')->>'amount')::bigint = 300000 and payme_invoice_link(:'pmi')->>'merchant_id' = '0123456789abcdef01234567', 'parent gets the link data');
+select tests.assert(payme_invoice_link(:'pmi2') is null or (payme_invoice_link(:'pmi2') ? 'pending'), 'nothing to pay or pending: no link');
+:as_mentor
+select tests.expect_fail(format($$select payme_invoice_link(%L)$$, :'pmi'), 'forbidden');
+select tests.expect_count('select * from payme_transactions', 0);
+:as_admin
+select tests.assert((select count(*) from payme_transactions) = 3, 'admin sees the transactions');
+select tests.expect_fail($$insert into payme_transactions (center_id, payme_id, invoice_id, student_id, amount, payme_time, create_time, test) values (gen_random_uuid(), 'x', gen_random_uuid(), gen_random_uuid(), 1, 1, 1, true)$$, '');
+select tests.expect_fail($$select key_cipher from payme_accounts$$, 'permission denied');
+\echo '45. Telegram delivery health (no sensitive data)'
+:as_superuser
+insert into telegram_outbox (center_id, notification_id, link_id, status, last_error, attempts)
+select n.center_id, n.id, l.id, 'failed', '429 Too Many Requests: retry after 30 for chat 777 Karim', 6
+from notifications n, telegram_links l
+where n.center_id = :'center_a' and l.center_id = :'center_a'
+  and not exists (select 1 from telegram_outbox o where o.notification_id = n.id and o.link_id = l.id)
+limit 1;
+:as_admin
+select telegram_queue_health(:'center_a') as h \gset
+select tests.assert((:'h'::jsonb->>'failed')::int >= 1, 'failures counted');
+select tests.assert(:'h'::jsonb->'failure_classes' ? '429', 'failure class is the status only');
+select tests.assert(:'h'::text !~ '(Karim|777|chat|Too Many)', 'no names, chat ids or Telegram text');
+:as_ownerA
+select tests.assert(telegram_queue_health(:'center_a') ? 'linked_parents', 'owner sees it');
+:as_mentor
+select tests.expect_fail(format($$select telegram_queue_health(%L)$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select telegram_queue_health(%L)$$, :'center_a'), 'forbidden');
+:as_parent
+select tests.expect_fail(format($$select telegram_queue_health(%L)$$, :'center_a'), 'forbidden');
+
+\echo '40. admin operations: edit students, move between groups, change timetables'
+-- edit a student: owner/admin only, validated
+:as_mentor
+select tests.expect_fail(format($$select update_student(%L, 'X Y', null, null, null, null, null)$$, :'st3'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select update_student(%L, 'X Y', null, null, null, null, null)$$, :'st3'), 'forbidden');
+:as_admin
+select update_student(:'st3', 'Third Student Edited', '+998 90 555 44 33', 'Third@Mail.uz', '2010-05-01', :'branch_a', 'note');
+select tests.assert((select full_name = 'Third Student Edited' and email = 'third@mail.uz' and date_of_birth = '2010-05-01' from students where id = :'st3'), 'student edited');
+select tests.expect_fail(format($$select update_student(%L, 'X', null, null, null, null, null)$$, :'st3'), 'full name');
+select tests.expect_fail(format($$select update_student(%L, 'Xx Yy', null, 'not-an-email', null, null, null)$$, :'st3'), 'valid email');
+select tests.expect_fail(format($$select update_student(%L, 'Xx Yy', null, null, current_date + 1, null, null)$$, :'st3'), 'date of birth');
+-- parents: add and edit; one primary
+:as_admin
+select save_guardian(:'st3', null, 'Mother Three', '+998901110000', 'mother', true) as g_new \gset
+select save_guardian(:'st3', null, 'Father Three', '+998901110001', 'father', true) as g_new2 \gset
+select tests.assert((select count(*) filter (where is_primary) = 1 and bool_or(id = :'g_new2' and is_primary) from guardians where student_id = :'st3'), 'one primary parent');
+select save_guardian(:'st3', :'g_new', 'Mother Three-Edited', '+998901110009', 'mother', false);
+select tests.assert((select full_name from guardians where id = :'g_new') = 'Mother Three-Edited', 'parent edited');
+select tests.expect_fail(format($$select save_guardian(%L, %L, 'Wrong child', null, 'mother', false)$$, :'st1', :'g_new'), 'forbidden');
+select tests.expect_fail(format($$select save_guardian(%L, null, 'Bad Rel', null, 'uncle', false)$$, :'st3'), 'relationship');
+:as_mentor
+select tests.expect_fail(format($$select save_guardian(%L, null, 'Nope Nope', null, 'mother', false)$$, :'st3'), 'forbidden');
+
+-- transfer: one step, same fee terms, no second invoice for a month already billed
+:as_admin
+select e.id as en1, e.monthly_fee as fee1 from enrollments e where e.student_id = :'st1' and e.group_id = :'group1' and e.status = 'active' \gset
+select count(*) as inv_before from invoices where student_id = :'st1' and period = date_trunc('month', current_date) \gset
+:as_mentor
+select tests.expect_fail(format($$select transfer_student(%L, %L, current_date, true)$$, :'en1', :'g3'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select transfer_student(%L, %L, current_date, true)$$, :'en1', :'g3'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select transfer_student(%L, %L, current_date, true)$$, :'en1', :'group1'), 'already in this group');
+select transfer_student(:'en1', :'g3', current_date, true) as en1b \gset
+select tests.assert((select status = 'completed' and end_date = current_date from enrollments where id = :'en1'), 'old enrolment ended');
+select tests.assert((select status = 'active' and group_id = :'g3' and monthly_fee = :fee1 from enrollments where id = :'en1b'), 'new enrolment with the same fee');
+select tests.assert((select count(*) from invoices where student_id = :'st1' and period = date_trunc('month', current_date)) = :inv_before, 'no double billing this month');
+select tests.expect_fail(format($$select transfer_student(%L, %L, current_date, true)$$, :'en1', :'group1'), 'not active');
+-- the mentor of the old group no longer sees the student's new work; the new group's mentor does
+:as_mentor2
+select tests.assert(exists (select 1 from students where id = :'st1'), 'new mentor sees the student');
+
+-- leaving a group: status follows; a second end is refused
+:as_admin
+select e.id as en2 from enrollments e where e.student_id = :'st2' and e.status = 'active' order by start_date desc limit 1 \gset
+select tests.expect_fail(format($$select end_enrollment(%L, current_date, 'moved', null, 'expelled')$$, :'en2'), 'left, finished or');
+select tests.expect_fail(format($$select end_enrollment(%L, '2000-01-01', 'moved')$$, :'en2'), 'before the student joined');
+select end_enrollment(:'en2', current_date, 'moved', 'moved away');
+select tests.assert((select status from students where id = :'st2')
+                    = case when exists (select 1 from enrollments where student_id = :'st2' and status = 'active') then 'active' else 'left' end::student_status,
+                    'left only when no other group remains (earlier sections may have enrolled st2 elsewhere)');
+select tests.assert((select count(*) from activities where student_id = :'st2' and title like 'Left %' and ref_id = :'en2') = 1, 'timeline entry');
+select tests.expect_fail(format($$select end_enrollment(%L, current_date, 'moved')$$, :'en2'), 'not active');
+:as_mentor
+select tests.expect_fail(format($$select end_enrollment(%L, current_date, 'moved')$$, :'en1b'), 'forbidden');
+
+-- timetable: a clashing timetable is refused and nothing changes
+:as_admin
+select count(*) as g2_lessons from lessons where group_id = :'group2' \gset
+select tests.expect_fail(format($$select update_group_schedule(%L, '{1}', '10:00', '11:00', current_date + 1)$$, :'group2'), 'schedule conflict');
+select tests.assert((select count(*) from lessons where group_id = :'group2') = :g2_lessons, 'nothing saved after a clash');
+select tests.expect_fail(format($$select update_group_schedule(%L, '{1}', '10:00', '11:00', current_date - 1)$$, :'group2'), 'past');
+select tests.expect_fail(format($$select update_group_schedule(%L, '{}', '10:00', '11:00', current_date + 1)$$, :'group2'), 'at least one day');
+-- a valid change: future lessons without attendance are rebuilt; past and attended ones stay
+select count(*) as g3_past from lessons where group_id = :'g3' and starts_at < now() \gset
+select update_group_schedule(:'g3', '{5,6}', '15:00', '16:30', current_date + 1) as g3_new \gset
+select tests.assert(:g3_new between 20 and 26, 'new lessons made');
+select tests.assert((select count(*) from lessons where group_id = :'g3' and starts_at < now()) = :g3_past, 'past lessons kept');
+select tests.assert((select count(*) from lessons where group_id = :'g3' and starts_at > (current_date + 1)::timestamp at time zone 'Asia/Tashkent'
+  and extract(isodow from starts_at at time zone 'Asia/Tashkent') not in (5, 6)) = 0, 'only the new days from that date');
+select tests.assert((select count(*) from group_schedule_slots where group_id = :'g3') = 2, 'slots replaced');
+:as_student
+select tests.assert((select count(*) from notifications where data->>'kind' = 'schedule_changed' and data->>'group_id' = :'g3') = 1, 'student in the group told once');
+:as_parent
+select tests.assert((select count(*) from notifications where data->>'kind' = 'schedule_changed') = 1, 'parent told too');
+:as_mentor
+select tests.expect_fail(format($$select update_group_schedule(%L, '{1}', '15:00', '16:00', current_date + 1)$$, :'g3'), 'forbidden');
+
+-- group details: mentor and room follow into future lessons; clashes refused
+:as_admin
+select update_group(:'g3', 'B1 Evening (renamed)', :'m_mentor', 'Room 7', 12);
+select tests.assert((select bool_and(mentor_id = :'m_mentor') from lessons where group_id = :'g3' and starts_at > now() and status = 'scheduled'), 'future lessons follow the mentor');
+select tests.expect_fail(format($$select update_group(%L, 'B1 Evening', null, null, 0)$$, :'g3'), 'Capacity');
+-- one lesson: move onto group1's lesson time with the same mentor -> clash; then a free time
+select id as g3l, starts_at as g3s from lessons where group_id = :'g3' and status = 'scheduled' and starts_at > now() order by starts_at limit 1 \gset
+select starts_at as g1s, ends_at as g1e from lessons where group_id = :'group1' and status = 'scheduled' and starts_at > now() order by starts_at limit 1 \gset
+select tests.expect_fail(format($$select move_lesson(%L, %L, %L)$$, :'g3l', :'g1s', :'g1e'), 'schedule conflict');
+select tests.expect_fail(format($$select move_lesson(%L, now() - interval '1 day', now() - interval '23 hours')$$, :'g3l'), 'past');
+select move_lesson(:'g3l', :'g3s'::timestamptz + interval '2 hours', :'g3s'::timestamptz + interval '3 hours 30 minutes');
+:as_student
+select tests.assert((select count(*) from notifications where data->>'kind' = 'lesson_moved') >= 1, 'move announced');
+:as_admin
+select cancel_lesson(:'g3l', 'teacher ill');
+select tests.assert((select status from lessons where id = :'g3l') = 'cancelled', 'cancelled');
+select tests.expect_fail(format($$select cancel_lesson(%L, null)$$, :'g3l'), 'already cancelled');
+select tests.expect_fail(format($$select cancel_lesson(%L, null)$$, :'lesson_past'), 'Attendance was already taken');
+select tests.expect_fail(format($$select move_lesson(%L, now() + interval '3 days', now() + interval '3 days 1 hour')$$, :'lesson_past'), '');
+:as_mentor2
+select tests.expect_fail(format($$select cancel_lesson(%L, null)$$, :'lesson_future'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select cancel_lesson(%L, null)$$, :'lesson_future'), 'forbidden');
+
+\echo '43. transfers never bill a month twice'
+:as_admin
+insert into courses (center_id, name, code, level, default_monthly_fee)
+  values (:'center_a', 'IELTS C1', 'C1-T', 'C1', 1000000) returning id as course_c1 \gset
+select create_group(:'center_a', 'T-A', :'course_a', :'branch_a', null, null, 20) as t_a \gset
+select create_group(:'center_a', 'T-B', :'course_c1', :'branch_a', null, null, 20) as t_b \gset
+select create_group(:'center_a', 'T-C', :'course_a', :'branch_a', null, null, 20) as t_c \gset
+insert into students (center_id, branch_id, full_name) values
+  (:'center_a', :'branch_a', 'Paid Full'), (:'center_a', :'branch_a', 'Paid Part'),
+  (:'center_a', :'branch_a', 'Void Inv'), (:'center_a', :'branch_a', 'Two Groups'), (:'center_a', :'branch_a', 'Transfer Race');
+select id as s_full from students where full_name = 'Paid Full' \gset
+select id as s_part from students where full_name = 'Paid Part' \gset
+select id as s_void from students where full_name = 'Void Inv' \gset
+select id as s_two  from students where full_name = 'Two Groups' \gset
+select id as s_race from students where full_name = 'Transfer Race' \gset
+select enroll_student(:'s_full', :'t_a') as e_full \gset
+select enroll_student(:'s_part', :'t_a') as e_part \gset
+select enroll_student(:'s_void', :'t_a') as e_void \gset
+select enroll_student(:'s_two', :'t_a') as e_two_a \gset
+select enroll_student(:'s_two', :'t_c') as e_two_c \gset
+select enroll_student(:'s_race', :'t_a') as e_race \gset
+select date_trunc('month', app.local_today())::date as this_m, (date_trunc('month', app.local_today()) + interval '1 month')::date as next_m \gset
+-- 1. fully paid this month, moved to a dearer course without keeping the fee
+select id as inv_full, amount as amt_full from invoices where enrollment_id = :'e_full' and period = :'this_m' \gset
+select * from record_payment(:'inv_full', :amt_full, 'cash');
+select transfer_student(:'e_full', :'t_b', app.local_today(), false) as e_full2 \gset
+select tests.assert((select count(*) from invoices where student_id = :'s_full' and period = :'this_m' and status = 'open') = 1, 'fully paid: no second invoice for the month');
+select tests.assert((select balance from invoice_balances where id = :'inv_full') = 0, 'still fully paid');
+select tests.assert((select monthly_fee from enrollments where id = :'e_full2') = 1000000, 'new course fee when not kept');
+select tests.assert((select transferred_from from enrollments where id = :'e_full2') = :'e_full', 'transfer recorded');
+-- 2. partly paid: the balance stays on the original invoice, nothing new
+select id as inv_part from invoices where enrollment_id = :'e_part' and period = :'this_m' \gset
+select * from record_payment(:'inv_part', 300000, 'cash');
+select transfer_student(:'e_part', :'t_b', app.local_today(), true) as e_part2 \gset
+select tests.assert((select count(*) from invoices where student_id = :'s_part' and period = :'this_m' and status = 'open') = 1, 'partly paid: still one invoice');
+select tests.assert((select balance from invoice_balances where id = :'inv_part') = (select amount from invoices where id = :'inv_part') - 300000, 'balance carried on the original invoice');
+select tests.assert((select monthly_fee from enrollments where id = :'e_part2') = (select monthly_fee from enrollments where id = :'e_part'), 'fee kept when asked');
+-- 3. voided invoice does not count: the new group bills the month once
+select id as inv_void from invoices where enrollment_id = :'e_void' and period = :'this_m' \gset
+:as_ownerA
+select void_invoice(:'inv_void', 'Billed by mistake');
+:as_admin
+select transfer_student(:'e_void', :'t_c', app.local_today(), true) as e_void2 \gset
+select tests.assert((select count(*) from invoices where student_id = :'s_void' and period = :'this_m' and status = 'open') = 1, 'void invoice replaced by one open invoice');
+-- 4. a second, unrelated enrolment keeps its own invoice; the moved one is not billed again
+select transfer_student(:'e_two_a', :'t_b', app.local_today(), true) as e_two_b \gset
+select tests.assert((select count(*) from invoices where student_id = :'s_two' and period = :'this_m' and status = 'open') = 2, 'two groups: two invoices, not three');
+-- 5. future-dated transfers are refused in V1
+select tests.expect_fail(format($$select transfer_student(%L, %L, app.local_today() + 5, true)$$, :'e_race', :'t_b'), 'future');
+-- 6. a chain of transfers in one month still bills once
+select transfer_student(:'e_full2', :'t_c', app.local_today(), true) as e_full3 \gset
+select tests.assert((select count(*) from invoices where student_id = :'s_full' and period = :'this_m' and status = 'open') = 1, 'two hops: still one invoice');
+-- 7. monthly billing after transfers: this month unchanged, next month once per active place, at the new fee
+select generate_invoices(:'center_a', :'this_m');
+select generate_invoices(:'center_a', :'this_m');
+select tests.assert((select count(*) from invoices where student_id = :'s_full' and period = :'this_m' and status = 'open') = 1, 'billing run: no double for the transfer month');
+select tests.assert((select count(*) from invoices where student_id = :'s_part' and period = :'this_m' and status = 'open') = 1, 'billing run: partly paid student not billed again');
+select tests.assert((select count(*) from invoices where student_id = :'s_two' and period = :'this_m' and status = 'open') = 2, 'billing run: two groups stay two');
+select generate_invoices(:'center_a', :'next_m');
+select tests.assert((select count(*) from invoices where student_id = :'s_full' and period = :'next_m') = 1, 'next month billed once');
+select tests.assert((select enrollment_id from invoices where student_id = :'s_full' and period = :'next_m') = :'e_full3', 'next month billed to the current group');
+select tests.assert((select count(*) from invoices where student_id = :'s_part' and period = :'next_m' and enrollment_id = :'e_part2') = 1, 'partly paid: next month on the new place');
+
+\echo '41. mentor KPIs'
+:as_superuser
+select app.local_today() - 60 as k_from, app.local_today() as k_to \gset
+-- independent counts for Mentor A over the same window
+select count(*) filter (where status <> 'cancelled' and starts_at < now()) as k_due,
+       count(*) filter (where status <> 'cancelled' and starts_at < now() and exists (select 1 from attendance_records a where a.lesson_id = l.id)) as k_rec
+from lessons l where mentor_id = :'m_mentor'
+  and starts_at >= (:'k_from'::date)::timestamp at time zone 'Asia/Tashkent' and starts_at < (:'k_to'::date + 1)::timestamp at time zone 'Asia/Tashkent' \gset
+select tests.assert(:k_due > 0 and :k_rec > 0, 'fixture has lessons with attendance');
+:as_ownerA
+select mentor_kpis(:'center_a', :'k_from', :'k_to') as kp \gset
+select (select x from jsonb_array_elements(:'kp'::jsonb->'mentors') x where x->>'mentor_id' = :'m_mentor') as kpa \gset
+select tests.assert((:'kpa'::jsonb->>'lessons_due')::int = :k_due, 'lessons due counted from lessons');
+select tests.assert((:'kpa'::jsonb->>'attendance_recorded')::int = :k_rec, 'attendance recorded counted');
+select tests.assert((:'kpa'::jsonb->>'attendance_completion')::int = round(100.0 * :k_rec / :k_due), 'completion = recorded / due');
+select tests.assert(jsonb_array_length(:'kp'::jsonb->'mentors') = (select count(*) from memberships where center_id = :'center_a' and role = 'mentor' and status in ('active','invited')), 'owner sees every mentor');
+-- reviews: a hand-in needing review, then reviewed; turnaround is measured
+:as_superuser
+select count(*) as rv_before from submissions s join homework h on h.id = s.homework_id join groups g on g.id = h.group_id
+  where g.mentor_id = :'m_mentor' and s.status = 'reviewed' \gset
+select tests.assert((:'kpa'::jsonb->>'reviews_done')::int <= (:'kpa'::jsonb->>'reviews_needed')::int, 'done never above needed');
+select count(*) as k_need, count(*) filter (where s.status = 'reviewed') as k_done
+from submissions s join homework h on h.id = s.homework_id join groups g on g.id = h.group_id
+where g.mentor_id = :'m_mentor' and s.submitted_at >= (:'k_from'::date)::timestamp at time zone 'Asia/Tashkent'
+  and s.submitted_at < (:'k_to'::date + 1)::timestamp at time zone 'Asia/Tashkent'
+  and (s.status = 'reviewed' or (s.status = 'submitted' and s.score is null)) \gset
+select tests.assert((:'kpa'::jsonb->>'reviews_needed')::int = :k_need and (:'kpa'::jsonb->>'reviews_done')::int = :k_done, 'reviews counted from submissions');
+select tests.assert(:k_need > 0, 'fixture has work needing review');
+select tests.assert(:'kpa'::jsonb->'mock_band_avg' is not null, 'mock band key present');
+-- access: academic manager sees all; a mentor only themself; strangers nothing
+:as_acad
+select tests.assert(jsonb_array_length(mentor_kpis(:'center_a', :'k_from', :'k_to')->'mentors') = jsonb_array_length(:'kp'::jsonb->'mentors'), 'academic manager sees all');
+:as_mentor
+select tests.assert((select count(*) = 1 and bool_and(x->>'mentor_id' = :'m_mentor') from jsonb_array_elements(mentor_kpis(:'center_a', :'k_from', :'k_to')->'mentors') x), 'mentor sees only own row');
+:as_student
+select tests.expect_fail(format($$select mentor_kpis(%L, %L, %L)$$, :'center_a', :'k_from', :'k_to'), 'forbidden');
+:as_parent
+select tests.expect_fail(format($$select mentor_kpis(%L, %L, %L)$$, :'center_a', :'k_from', :'k_to'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select mentor_kpis(%L, %L, %L)$$, :'center_a', :'k_from', :'k_to'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select mentor_kpis(%L, %L, %L)$$, :'center_a', :'k_to', :'k_from'), 'period');
+-- a new review moves review_completion, and a cancelled lesson is not counted as due
+:as_superuser
+select id as k_les from lessons where mentor_id = :'m_mentor' and status = 'scheduled' and starts_at < now()
+  and starts_at >= (:'k_from'::date)::timestamp at time zone 'Asia/Tashkent'
+  and not exists (select 1 from attendance_records a where a.lesson_id = lessons.id) order by starts_at desc limit 1 \gset
+update lessons set status = 'cancelled' where id = :'k_les';
+:as_ownerA
+select (select x from jsonb_array_elements(mentor_kpis(:'center_a', :'k_from', :'k_to')->'mentors') x where x->>'mentor_id' = :'m_mentor') as kpb \gset
+select tests.assert((:'kpb'::jsonb->>'lessons_due')::int = :k_due - 1 and (:'kpb'::jsonb->>'lessons_cancelled')::int = (:'kpa'::jsonb->>'lessons_cancelled')::int + 1, 'cancelled lesson leaves "due"');
+
+\echo '42. mentors schedule mocks for their own groups'
+-- start from a known state: Aziz (st1) is in group1 (other sections may have moved him)
+:as_superuser
+update enrollments set status = 'completed' where student_id = :'st1' and status = 'active' and group_id <> :'group1';
+update enrollments set status = 'active', end_date = null where id = :'e1'
+  and not exists (select 1 from enrollments where student_id = :'st1' and group_id = :'group1' and status = 'active');
+:as_mentor
+select create_mock_session(:'center_a', 'Mentor mock', :'group1', now() + interval '2 days', :'m_admin') as mm1 \gset
+:as_superuser
+select tests.assert((select examiner_id = :'m_mentor' from mock_sessions where id = :'mm1'), 'the mentor is the examiner (requested examiner ignored)');
+select tests.assert((select count(*) from mock_results where mock_session_id = :'mm1') =
+                    (select count(*) from enrollments where group_id = :'group1' and status = 'active'), 'participants from the group');
+:as_mentor
+-- a group this mentor does not lead (chosen now: earlier sections may change mentors)
+:as_superuser
+select id as g_not_mine from groups where center_id = :'center_a' and mentor_id is distinct from :'m_mentor' and status = 'active' order by name limit 1 \gset
+:as_mentor
+select tests.expect_fail(format($$select create_mock_session(%L, 'Not my group', %L, now() + interval '2 days')$$, :'center_a', :'g_not_mine'), 'forbidden');
+select tests.expect_fail(format($$select create_mock_session(%L, 'No group', null, now() + interval '2 days')$$, :'center_a'), 'forbidden');
+:as_mentor2
+select tests.expect_fail(format($$select create_mock_session(%L, 'Other mentor', %L, now() + interval '2 days')$$, :'center_a', :'group1'), 'forbidden');
+:as_student
+select tests.expect_fail(format($$select create_mock_session(%L, 'Student', %L, now() + interval '2 days')$$, :'center_a', :'group1'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select create_mock_session(%L, 'Other centre', %L, now() + interval '2 days')$$, :'center_a', :'group1'), 'forbidden');
+-- the mentor runs it: enters bands and releases; families see it only after release
+:as_mentor
+select save_mock_results(:'mm1', format('[{"student_id":"%s","reading":6.5,"listening":7,"writing":6,"speaking":6.5}]', :'st1')::jsonb);
+:as_student
+select tests.expect_count(format('select * from mock_results where mock_session_id = %L', :'mm1'), 0);
+:as_mentor
+select release_mock_results(:'mm1');
+:as_student
+select tests.expect_count(format('select * from mock_results where mock_session_id = %L and released_at is not null', :'mm1'), 1);
+:as_admin
+select tests.assert(create_mock_session(:'center_a', 'Admin mock', :'g3', now() + interval '3 days', :'m_admin') is not null, 'staff still schedule any group');
+\echo '44. centre settings'
+:as_ownerA
+select update_center_settings(:'center_a', 'Alpha English Centre', '+998 71 200 00 00', 'Chilonzor 9, Tashkent', 'Asia/Samarkand');
+select tests.assert((select name = 'Alpha English Centre' and phone = '+998 71 200 00 00' and address = 'Chilonzor 9, Tashkent' and timezone = 'Asia/Samarkand' from centers where id = :'center_a'), 'settings saved');
+select tests.expect_fail(format($$select update_center_settings(%L, 'A', null, null, 'Asia/Tashkent')$$, :'center_a'), '2 to 120');
+select tests.expect_fail(format($$select update_center_settings(%L, 'Alpha', 'call me', null, 'Asia/Tashkent')$$, :'center_a'), 'phone number');
+select tests.expect_fail(format($$select update_center_settings(%L, 'Alpha', null, null, 'Europe/London')$$, :'center_a'), 'Asia/Tashkent');
+select tests.expect_fail(format($$select update_center_settings(%L, 'Alpha', null, repeat('x', 301), 'Asia/Tashkent')$$, :'center_a'), 'address');
+select update_center_settings(:'center_a', 'Alpha English', null, null, 'Asia/Tashkent');
+select tests.assert((select phone is null and address is null and timezone = 'Asia/Tashkent' from centers where id = :'center_a'), 'cleared and back');
+-- direct writes are closed, even for the owner (receipt numbering is safe)
+select tests.expect_fail(format($$update centers set receipt_seq = 0 where id = %L$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$update centers set name = 'Direct' where id = %L$$, :'center_a'), 'permission denied');
+:as_admin
+select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', null, null, 'Asia/Tashkent')$$, :'center_a'), 'forbidden');
+:as_mentor
+select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', null, null, 'Asia/Tashkent')$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', null, null, 'Asia/Tashkent')$$, :'center_a'), 'forbidden');
+:as_superuser
+select tests.assert((select name from centers where id = :'center_a') = 'Alpha English', 'nobody else changed it');
+
+\echo '68. bot payments offer a Payme link only when it makes sense'
+:as_superuser
+update payme_accounts set enabled = true where center_id = :'center_a';
+:as_service_role
+select tests.assert(tg_child_payments(111, :'st1')->'payme'->>'merchant_id' = '0123456789abcdef01234567', 'Payme on: the bot gets the cashier id');
+select tests.assert(not (tg_child_payments(111, :'st1')->'payme' ? 'key_cipher'), 'never the key');
+select (tg_child_payments(111, :'st1')->'open'->0->>'id') as bp_inv, (tg_child_payments(111, :'st1')->'open'->0->>'balance')::bigint as bp_bal \gset
+select tests.assert((select bool_and(not (i->>'pay_pending')::boolean) from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i
+                     where i->>'id' = :'bp_inv'), 'nothing in progress yet');
+:as_payme
+select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-bot', 'time', (extract(epoch from now()) * 1000)::bigint,
+       'amount', :bp_bal * 100, 'account', jsonb_build_object('invoice_id', :'bp_inv')))->'result'->>'state' as bp_state \gset
+select tests.assert(:'bp_state' = '1', 'a Payme payment is started');
+:as_service_role
+select tests.assert((select (i->>'pay_pending')::boolean from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i
+                     where i->>'id' = :'bp_inv'), 'in progress: the bot shows no second link');
+select tests.expect_fail('select tg_child_payments(999999, ''' || :'st1' || ''')', 'forbidden');
+:as_superuser
+update payme_transactions set state = -1, reason = 3, cancel_time = app.payme_ms() where payme_id = 'pm-bot';
+update payme_accounts set enabled = false where center_id = :'center_a';
+:as_service_role
+select tests.assert(tg_child_payments(111, :'st1')->'payme' = 'null'::jsonb or not (tg_child_payments(111, :'st1') ? 'payme')
+                    or tg_child_payments(111, :'st1')->>'payme' is null, 'Payme off: no cashier, no links');
+\echo '69. moving a student on a package or course plan is refused'
+:as_superuser
+select e.id as tp_en, e.group_id as tp_from from enrollments e where e.center_id = :'center_a' and e.status = 'active' and e.billing_mode = 'monthly' limit 1 \gset
+select g.id as tp_to from groups g where g.center_id = :'center_a' and g.status = 'active' and g.id <> :'tp_from'
+  and not exists (select 1 from enrollments x where x.group_id = g.id and x.status = 'active' and x.student_id = (select student_id from enrollments where id = :'tp_en'))
+  limit 1 \gset
+update enrollments set billing_mode = 'package', plan_price = 900000, package_lessons = 12, plan_started_on = start_date, plan_set_at = now() where id = :'tp_en';
+select app.centre_local_date(:'center_a') as tp_day \gset
+:as_admin
+select tests.expect_fail(format($$select transfer_student(%L, %L, %L, true)$$, :'tp_en', :'tp_to', :'tp_day'), 'pays by package or course');
+:as_superuser
+select tests.assert((select status = 'active' and billing_mode = 'package' from enrollments where id = :'tp_en'), 'nothing changed');
+update enrollments set billing_mode = 'monthly', plan_price = null, package_lessons = null, plan_started_on = null, plan_set_at = null where id = :'tp_en';
+\echo '70. parents hear homework scores and announcements (0069)'
+-- homework: a teacher's review reaches the parent in the app and on Telegram
+:as_superuser
+select id as hr_sub from submissions where student_id = :'st1' and homework_id = :'hw1' \gset
+update submissions set status = 'submitted', score = null, feedback = null, reviewed_at = null, reviewed_by = null where id = :'hr_sub';
+:as_mentor
+select review_submission(:'hr_sub', 72, 'Paragraph 2 needs a clearer topic sentence');
+:as_superuser
+select tests.assert((select count(*) from notifications where recipient_id = :'m_par' and data->>'kind' = 'homework_reviewed'
+                     and data->>'score' = '72' and data->>'student_id' = :'st1' and data->>'feedback' like 'Paragraph 2%') = 1, 'parent gets the score and comment');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_st1' and data->>'kind' = 'homework_reviewed' and data->>'score' = '72') = 1, 'student still told');
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.data->>'kind' = 'homework_reviewed' and n.data->>'score' = '72'), 'score queued for Telegram');
+-- announcements: who may send, who hears
+:as_mentor
+select tests.expect_fail(format($$select send_announcement(%L, null, 'Holiday tomorrow')$$, :'center_a'), 'only staff');
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'Room changed')$$, :'center_a', :'group2'), 'forbidden');
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'hi')$$, :'center_a', :'group1'), 'too short');
+select send_announcement(:'center_a', :'group1', 'Room 2 tomorrow') as an_n \gset
+select tests.assert(:an_n >= 2, 'group: students and parents told');
+:as_superuser
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.body = 'Room 2 tomorrow' and n.data->>'body' = 'Room 2 tomorrow'), 'group notice queued for Telegram');
+:as_ownerB
+select tests.expect_fail(format($$select send_announcement(%L, null, 'hi there')$$, :'center_a'), 'only staff');
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'hi there')$$, :'center_b', :'group1'), 'forbidden');
+:as_student
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'hello all')$$, :'center_a', :'group1'), 'forbidden');
+select tests.expect_count('select * from announcements', 0);
+:as_admin
+select send_announcement(:'center_a', null, 'No lessons on 1 January') as an_all \gset
+:as_superuser
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.body = 'No lessons on 1 January'), 'centre notice queued for Telegram');
+select tests.assert(not exists (select 1 from notifications where body = 'No lessons on 1 January' and recipient_id = :'m_mentor'), 'staff are not in the audience');
+select tests.assert(not exists (select 1 from notifications n join memberships m on m.id = n.recipient_id
+                                where n.body = 'No lessons on 1 January' and m.center_id <> :'center_a'), 'no other centre hears it');
+select tests.assert((select recipients from announcements where body = 'No lessons on 1 January') = :an_all, 'count stored');
+:as_mentor2
+select tests.expect_count('select * from announcements', 0);
+:as_mentor
+select tests.expect_count('select * from announcements', 1);
+:as_admin
+select tests.expect_count('select * from announcements', 2);
+-- at most 20 a day per centre
+:as_superuser
+insert into announcements (center_id, body, created_by) select :'center_a', 'filler ' || n, :'m_admin' from generate_series(1, 18) n;
+:as_admin
+select tests.expect_fail(format($$select send_announcement(%L, null, 'one too many')$$, :'center_a'), 'daily limit');
+:as_superuser
+delete from announcements where body like 'filler %';
+\echo '71. teacher comments for parents and the staff activity log (0070)'
+:as_mentor
+select add_student_comment(:'st1', 'Speaking improved, needs more vocabulary') as tc_n \gset
+select tests.assert(:tc_n >= 1, 'parents of the student told');
+select tests.expect_fail(format($$select add_student_comment(%L, 'x')$$, :'st1'), 'too short');
+:as_superuser
+select tests.assert(exists (select 1 from notifications where recipient_id = :'m_par' and data->>'kind' = 'teacher_comment'
+                            and data->>'student_id' = :'st1' and data->>'body' like 'Speaking improved%'), 'parent got the comment');
+select tests.assert(not exists (select 1 from notifications where recipient_id = :'m_st1' and data->>'kind' = 'teacher_comment'), 'not sent to the student');
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.data->>'kind' = 'teacher_comment'), 'comment queued for Telegram');
+-- only the student's own teachers and staff
+:as_mentor2
+select tests.expect_fail(format($$select add_student_comment(%L, 'Not my student')$$, :'st1'), 'forbidden');
+select tests.expect_count(format('select * from student_comments where student_id = %L', :'st1'), 0);
+:as_student
+select tests.expect_fail(format($$select add_student_comment(%L, 'I am great')$$, :'st1'), 'forbidden');
+select tests.expect_count('select * from student_comments', 0);
+:as_parent
+select tests.expect_count('select * from student_comments', 0);
+:as_ownerB
+select tests.expect_fail(format($$select add_student_comment(%L, 'Other centre')$$, :'st1'), 'forbidden');
+:as_mentor
+select tests.expect_count(format('select * from student_comments where student_id = %L', :'st1'), 1);
+select add_student_comment(:'st1', 'Second note today');
+select add_student_comment(:'st1', 'Third note today');
+select tests.expect_fail(format($$select add_student_comment(%L, 'Fourth note today')$$, :'st1'), 'daily limit');
+-- activity log: staff only
+select tests.expect_fail(format($$select * from staff_activity(%L)$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select * from staff_activity(%L)$$, :'center_a'), 'forbidden');
+:as_ownerA
+select tests.assert((select count(*) from staff_activity(:'center_a', :'m_mentor', 30) where kind = 'comment') = 3, 'owner sees the three comments');
+select tests.assert(exists (select 1 from staff_activity(:'center_a', :'m_mentor', 30) where kind = 'homework_reviewed' and score = 72), 'and the homework review');
+select tests.assert(exists (select 1 from staff_activity(:'center_a', null, 30) where kind = 'announcement' and member_id = :'m_admin'), 'and the admin''s announcement');
+select tests.assert(not exists (select 1 from staff_activity(:'center_a', :'m_mentor', 30) where member_id <> :'m_mentor'), 'filter by teacher works');
+select tests.expect_fail(format($$select * from staff_activity(%L, null, 365)$$, :'center_a'), '1 to 90');
+:as_acad
+select tests.assert((select count(*) from staff_activity(:'center_a')) > 0, 'academic manager sees it too');
 \echo 'ALL TESTS PASSED'

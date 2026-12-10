@@ -5,7 +5,7 @@ import { planScript, type Cast, type Voice } from "./script";
 import type { Speech } from "./fish";
 
 /**
- * Qwen3-TTS pilot: the LinguABC TTS worker (workers/tts, Python, Modal GPU)
+ * Qwen3-TTS pilot: the Jamy TTS worker (workers/tts, Python, Modal GPU)
  * speaks a whole script and returns one MP3. Off unless AUDIO_PROVIDER=qwen.
  *
  *   QWEN_TTS_URL      the worker's /render endpoint

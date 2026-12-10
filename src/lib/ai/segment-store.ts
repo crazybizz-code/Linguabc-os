@@ -12,7 +12,7 @@ export const segmentCacheEnabled = () => !/^(off|false|0)$/i.test(process.env.AU
 /**
  * The segment cache in Supabase (migration 0029), acting as the signed-in
  * user: the RPCs and storage policies decide which scope they may use.
- * centerId null is the LinguABC library (platform admins).
+ * centerId null is the Jamy library (platform admins).
  */
 export function supabaseSegmentStore(supabase: Client, centerId: string | null): SegmentStore {
   return {

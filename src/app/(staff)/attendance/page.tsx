@@ -4,6 +4,7 @@ import { getStaffContext } from "@/lib/auth/current";
 import { attendanceWindow, todayISO } from "@/lib/dates";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
+import { allRows } from "@/lib/supabase/paging";
 
 export const metadata = { title: "Attendance" };
 const TZ = "Asia/Tashkent";
@@ -18,11 +19,11 @@ export default async function AttendancePage() {
 
   // RLS limits mentors to the groups they teach.
   const [lessons, groups, enrollments, marks] = await Promise.all([
-    supabase.from("lessons").select("id, group_id, starts_at, ends_at, status").eq("center_id", workspace.centerId)
-      .neq("status", "cancelled").gte("starts_at", from).lte("starts_at", to).order("starts_at", { ascending: false }),
+    allRows((a, b) => supabase.from("lessons").select("id, group_id, starts_at, ends_at, status").eq("center_id", workspace.centerId)
+      .neq("status", "cancelled").gte("starts_at", from).lte("starts_at", to).order("starts_at", { ascending: false }).order("id").range(a, b)),
     supabase.from("groups").select("id, name").eq("center_id", workspace.centerId),
-    supabase.from("enrollments").select("group_id").eq("center_id", workspace.centerId).eq("status", "active"),
-    supabase.from("attendance_records").select("lesson_id").eq("center_id", workspace.centerId).gte("marked_at", from),
+    allRows((a, b) => supabase.from("enrollments").select("group_id").eq("center_id", workspace.centerId).eq("status", "active").order("id").range(a, b)),
+    allRows((a, b) => supabase.from("attendance_records").select("lesson_id").eq("center_id", workspace.centerId).gte("marked_at", from).order("id").range(a, b)),
   ]);
   const groupName = new Map((groups.data ?? []).map((g) => [g.id, g.name]));
   const size = new Map<string, number>();

@@ -14,6 +14,66 @@ export type Database = {
   }
   public: {
     Tables: {
+      discount_rules: {
+        Row: { id: string; center_id: string; name: string; percent: number; reason: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"; active: boolean; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
+      coin_ledger: {
+        Row: { id: string; center_id: string; student_id: string; amount: number; kind: "attendance" | "homework_on_time" | "homework_score" | "mock_completed" | "personal_best" | "streak" | "expiry" | "manual" | "redemption" | "refund" | "reversal"; ref_id: string | null; skill: "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "grammar" | null; note: string | null; reverses: string | null; created_by: string | null; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [{ foreignKeyName: "coin_ledger_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] }]
+      }
+      study_weeks: {
+        Row: { center_id: string; student_id: string; week_start: string; status: "study" | "frozen" | "missed"; streak: number; attended: number; lessons: number; hw_done: number; hw_due: number; bonus_entry: string | null; created_at: string }
+        Insert: { student_id: string; week_start: string }
+        Update: { student_id?: string }
+        Relationships: []
+      }
+      student_comments: {
+        Row: { id: string; center_id: string; student_id: string; author_id: string; body: string; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [
+          { foreignKeyName: "student_comments_author_id_center_id_fkey"; columns: ["author_id", "center_id"]; isOneToOne: false; referencedRelation: "memberships"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "student_comments_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
+      announcements: {
+        Row: { id: string; center_id: string; group_id: string | null; body: string; created_by: string; recipients: number; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [
+          { foreignKeyName: "announcements_group_id_center_id_fkey"; columns: ["group_id", "center_id"]; isOneToOne: false; referencedRelation: "groups"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "announcements_created_by_center_id_fkey"; columns: ["created_by", "center_id"]; isOneToOne: false; referencedRelation: "memberships"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
+      coin_shop_items: {
+        Row: { id: string; center_id: string; name: string; description: string | null; price: number; stock: number | null; active: boolean; fee_percent: number | null; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
+      coin_redemptions: {
+        Row: { id: string; center_id: string; student_id: string; item_id: string; item_name: string; price: number; status: "requested" | "approved" | "rejected" | "cancelled"; decided_by: string | null; decided_at: string | null; note: string | null; credit_id: string | null; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [{ foreignKeyName: "coin_redemptions_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] }]
+      }
+      expenses: {
+        Row: { amount: number; category: string; center_id: string; corrects: string | null; created_at: string; created_by: string; description: string; id: string; replaced_by: string | null; spent_on: string; void_reason: string | null; voided_at: string | null; voided_by: string | null }
+        Insert: { amount: number; category: string; center_id: string; corrects?: string | null; created_at?: string; created_by: string; description: string; id?: string; replaced_by?: string | null; spent_on: string; void_reason?: string | null; voided_at?: string | null; voided_by?: string | null }
+        Update: { amount?: number; category?: string; center_id?: string; corrects?: string | null; created_at?: string; created_by?: string; description?: string; id?: string; replaced_by?: string | null; spent_on?: string; void_reason?: string | null; voided_at?: string | null; voided_by?: string | null }
+        Relationships: []
+      }
+      telegram_links: {
+        Row: { blocked_at: string | null; center_id: string; chat_id: number; id: string; last_seen_at: string | null; linked_at: string; membership_id: string; revoked_at: string | null; revoked_by: string | null; telegram_user_id: number; username: string | null }
+        Insert: { blocked_at?: string | null; center_id: string; chat_id: number; id?: string; last_seen_at?: string | null; linked_at?: string; membership_id: string; revoked_at?: string | null; revoked_by?: string | null; telegram_user_id: number; username?: string | null }
+        Update: { blocked_at?: string | null; center_id?: string; chat_id?: number; id?: string; last_seen_at?: string | null; linked_at?: string; membership_id?: string; revoked_at?: string | null; revoked_by?: string | null; telegram_user_id?: number; username?: string | null }
+        Relationships: []
+      }
       practice_attempts: {
         Row: { center_id: string; created_at: string; earned: number; id: string; item_id: string; score: number | null; skill: Database["public"]["Enums"]["skill"]; student_id: string; total: number }
         Insert: { center_id: string; created_at?: string; earned?: number; id?: string; item_id: string; score?: number | null; skill: Database["public"]["Enums"]["skill"]; student_id: string; total?: number }
@@ -446,6 +506,13 @@ export type Database = {
       }
       centers: {
         Row: {
+          auto_billing: boolean
+          package_counting: "held" | "held_except_excused" | "attended"
+          package_notice: number
+          coins_enabled: boolean
+          weekly_report: boolean
+          coin_rules: Json
+          payroll_enabled: boolean
           created_at: string
           currency: string
           id: string
@@ -453,8 +520,17 @@ export type Database = {
           receipt_seq: number
           slug: string
           timezone: string
+          phone: string | null
+          address: string | null
         }
         Insert: {
+          auto_billing?: boolean
+          package_counting?: "held" | "held_except_excused" | "attended"
+          package_notice?: number
+          coins_enabled?: boolean
+          weekly_report?: boolean
+          coin_rules?: Json
+          payroll_enabled?: boolean
           created_at?: string
           currency?: string
           id?: string
@@ -462,8 +538,17 @@ export type Database = {
           receipt_seq?: number
           slug: string
           timezone?: string
+          phone?: string | null
+          address?: string | null
         }
         Update: {
+          auto_billing?: boolean
+          package_counting?: "held" | "held_except_excused" | "attended"
+          package_notice?: number
+          coins_enabled?: boolean
+          weekly_report?: boolean
+          coin_rules?: Json
+          payroll_enabled?: boolean
           created_at?: string
           currency?: string
           id?: string
@@ -471,6 +556,8 @@ export type Database = {
           receipt_seq?: number
           slug?: string
           timezone?: string
+          phone?: string | null
+          address?: string | null
         }
         Relationships: []
       }
@@ -523,9 +610,19 @@ export type Database = {
       }
       enrollments: {
         Row: {
+          left_reason: string | null
+          left_note: string | null
+          ended_by: string | null
+          ended_at: string | null
           center_id: string
           created_at: string
           discount_percent: number
+          billing_mode: "monthly" | "package" | "course"
+          plan_price: number | null
+          package_lessons: number | null
+          instalments: number | null
+          plan_started_on: string | null
+          plan_set_at: string | null
           due_day: number
           end_date: string | null
           group_id: string
@@ -536,9 +633,19 @@ export type Database = {
           student_id: string
         }
         Insert: {
+          left_reason?: string | null
+          left_note?: string | null
+          ended_by?: string | null
+          ended_at?: string | null
           center_id: string
           created_at?: string
           discount_percent?: number
+          billing_mode?: "monthly" | "package" | "course"
+          plan_price?: number | null
+          package_lessons?: number | null
+          instalments?: number | null
+          plan_started_on?: string | null
+          plan_set_at?: string | null
           due_day?: number
           end_date?: string | null
           group_id: string
@@ -549,9 +656,19 @@ export type Database = {
           student_id: string
         }
         Update: {
+          left_reason?: string | null
+          left_note?: string | null
+          ended_by?: string | null
+          ended_at?: string | null
           center_id?: string
           created_at?: string
           discount_percent?: number
+          billing_mode?: "monthly" | "package" | "course"
+          plan_price?: number | null
+          package_lessons?: number | null
+          instalments?: number | null
+          plan_started_on?: string | null
+          plan_set_at?: string | null
           due_day?: number
           end_date?: string | null
           group_id?: string
@@ -851,6 +968,45 @@ export type Database = {
           },
         ]
       }
+      invoice_credits: {
+        Row: {
+          actor_id: string | null
+          amount: number
+          at: string
+          center_id: string
+          id: string
+          invoice_id: string
+          note: string | null
+          reason: Database["public"]["Enums"]["credit_reason"]
+          reverses: string | null
+          student_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          amount: number
+          at?: string
+          center_id: string
+          id?: string
+          invoice_id: string
+          note?: string | null
+          reason: Database["public"]["Enums"]["credit_reason"]
+          reverses?: string | null
+          student_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number
+          at?: string
+          center_id?: string
+          id?: string
+          invoice_id?: string
+          note?: string | null
+          reason?: Database["public"]["Enums"]["credit_reason"]
+          reverses?: string | null
+          student_id?: string
+        }
+        Relationships: []
+      }
       invoices: {
         Row: {
           amount: number
@@ -858,11 +1014,18 @@ export type Database = {
           created_at: string
           due_date: string
           enrollment_id: string
+          kind: "monthly" | "package" | "course"
+          seq: number | null
+          of_n: number | null
+          lessons: number | null
           id: string
           last_reminded_at: string | null
           period: string
           status: Database["public"]["Enums"]["invoice_status"]
           student_id: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
         Insert: {
           amount: number
@@ -870,11 +1033,18 @@ export type Database = {
           created_at?: string
           due_date: string
           enrollment_id: string
+          kind?: "monthly" | "package" | "course"
+          seq?: number | null
+          of_n?: number | null
+          lessons?: number | null
           id?: string
           last_reminded_at?: string | null
           period: string
           status?: Database["public"]["Enums"]["invoice_status"]
           student_id: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
           amount?: number
@@ -882,11 +1052,18 @@ export type Database = {
           created_at?: string
           due_date?: string
           enrollment_id?: string
+          kind?: "monthly" | "package" | "course"
+          seq?: number | null
+          of_n?: number | null
+          lessons?: number | null
           id?: string
           last_reminded_at?: string | null
           period?: string
           status?: Database["public"]["Enums"]["invoice_status"]
           student_id?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
           {
@@ -979,6 +1156,109 @@ export type Database = {
             referencedColumns: ["id", "center_id"]
           },
         ]
+      }
+      lead_events: {
+        Row: {
+          id: string
+          center_id: string
+          lead_id: string
+          kind: string
+          stage: Database["public"]["Enums"]["lead_stage"] | null
+          lost_reason: Database["public"]["Enums"]["lead_lost_reason"] | null
+          note: string | null
+          actor_id: string | null
+          at: string
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          lead_id: string
+          kind: string
+          stage?: Database["public"]["Enums"]["lead_stage"] | null
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          note?: string | null
+          actor_id?: string | null
+          at?: string
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          lead_id?: string
+          kind?: string
+          stage?: Database["public"]["Enums"]["lead_stage"] | null
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          note?: string | null
+          actor_id?: string | null
+          at?: string
+        }
+        Relationships: []
+      }
+      leads: {
+        Row: {
+          id: string
+          center_id: string
+          branch_id: string | null
+          full_name: string
+          phone: string | null
+          phone_digits: string | null
+          contact_name: string | null
+          source: Database["public"]["Enums"]["lead_source"]
+          source_note: string | null
+          stage: Database["public"]["Enums"]["lead_stage"]
+          lost_reason: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost_note: string | null
+          course_id: string | null
+          level: string | null
+          next_follow_up_on: string | null
+          assigned_to: string | null
+          trial_lesson_id: string | null
+          student_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          branch_id?: string | null
+          full_name: string
+          phone?: string | null
+          contact_name?: string | null
+          source?: Database["public"]["Enums"]["lead_source"]
+          source_note?: string | null
+          stage?: Database["public"]["Enums"]["lead_stage"]
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost_note?: string | null
+          course_id?: string | null
+          level?: string | null
+          next_follow_up_on?: string | null
+          assigned_to?: string | null
+          trial_lesson_id?: string | null
+          student_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          branch_id?: string | null
+          full_name?: string
+          phone?: string | null
+          contact_name?: string | null
+          source?: Database["public"]["Enums"]["lead_source"]
+          source_note?: string | null
+          stage?: Database["public"]["Enums"]["lead_stage"]
+          lost_reason?: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost_note?: string | null
+          course_id?: string | null
+          level?: string | null
+          next_follow_up_on?: string | null
+          assigned_to?: string | null
+          trial_lesson_id?: string | null
+          student_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       library_answer_keys: {
         Row: {
@@ -1266,6 +1546,10 @@ export type Database = {
           notes: string | null
           reading_band: number | null
           speaking_band: number | null
+          reading_score: number | null
+          listening_score: number | null
+          writing_score: number | null
+          speaking_score: number | null
           status: Database["public"]["Enums"]["mock_result_status"]
           student_id: string
           updated_at: string
@@ -1283,6 +1567,10 @@ export type Database = {
           notes?: string | null
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
           status?: Database["public"]["Enums"]["mock_result_status"]
           student_id: string
           updated_at?: string
@@ -1300,6 +1588,10 @@ export type Database = {
           notes?: string | null
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
           status?: Database["public"]["Enums"]["mock_result_status"]
           student_id?: string
           updated_at?: string
@@ -1337,6 +1629,7 @@ export type Database = {
           center_id: string
           created_at: string
           examiner_id: string | null
+          exam: string
           group_id: string | null
           id: string
           modules: Database["public"]["Enums"]["skill"][]
@@ -1352,6 +1645,7 @@ export type Database = {
           center_id: string
           created_at?: string
           examiner_id?: string | null
+          exam?: string
           group_id?: string | null
           id?: string
           modules?: Database["public"]["Enums"]["skill"][]
@@ -1367,6 +1661,7 @@ export type Database = {
           center_id?: string
           created_at?: string
           examiner_id?: string | null
+          exam?: string
           group_id?: string | null
           id?: string
           modules?: Database["public"]["Enums"]["skill"][]
@@ -1770,6 +2065,19 @@ export type Database = {
       }
     }
     Views: {
+      coin_balances: {
+        Row: { center_id: string | null; student_id: string | null; balance: number | null; earned: number | null }
+        Relationships: []
+      }
+      group_attendance: {
+        Row: {
+          came: number | null
+          center_id: string | null
+          group_id: string | null
+          marked: number | null
+        }
+        Relationships: []
+      }
       group_overview: {
         Row: {
           branch_id: string | null
@@ -1859,6 +2167,11 @@ export type Database = {
           amount: number | null
           balance: number | null
           center_id: string | null
+          credited: number | null
+          kind: "monthly" | "package" | "course" | null
+          seq: number | null
+          of_n: number | null
+          lessons: number | null
           due_date: string | null
           enrollment_id: string | null
           id: string | null
@@ -1891,6 +2204,27 @@ export type Database = {
           },
         ]
       }
+      lead_conversion: {
+        Row: {
+          center_id: string | null
+          month: string | null
+          source: Database["public"]["Enums"]["lead_source"] | null
+          leads: number | null
+          enrolled: number | null
+          ever_lost: number | null
+          open: number | null
+        }
+        Relationships: []
+      }
+      lead_losses: {
+        Row: {
+          center_id: string | null
+          month: string | null
+          lost_reason: Database["public"]["Enums"]["lead_lost_reason"] | null
+          lost: number | null
+        }
+        Relationships: []
+      }
       mock_result_scores: {
         Row: {
           listening_raw: number | null
@@ -1904,6 +2238,12 @@ export type Database = {
           overall_band: number | null
           reading_band: number | null
           speaking_band: number | null
+          reading_score: number | null
+          listening_score: number | null
+          writing_score: number | null
+          speaking_score: number | null
+          overall_score: number | null
+          cefr_level: string | null
           status: Database["public"]["Enums"]["mock_result_status"] | null
           student_id: string | null
           updated_at: string | null
@@ -1919,6 +2259,12 @@ export type Database = {
           overall_band?: never
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
+          overall_score: number | null
+          cefr_level: string | null
           status?: Database["public"]["Enums"]["mock_result_status"] | null
           student_id?: string | null
           updated_at?: string | null
@@ -1934,6 +2280,12 @@ export type Database = {
           overall_band?: never
           reading_band?: number | null
           speaking_band?: number | null
+          reading_score?: number | null
+          listening_score?: number | null
+          writing_score?: number | null
+          speaking_score?: number | null
+          overall_score: number | null
+          cefr_level: string | null
           status?: Database["public"]["Enums"]["mock_result_status"] | null
           student_id?: string | null
           updated_at?: string | null
@@ -2003,6 +2355,60 @@ export type Database = {
     }
     Functions: {
       accept_invite: { Args: { p_code: string }; Returns: string }
+      record_expense: { Args: { p_center: string; p_spent_on: string; p_category: string; p_amount: number; p_description: string; p_corrects?: string }; Returns: string }
+      void_expense: { Args: { p_expense: string; p_reason: string }; Returns: undefined }
+      cash_operating_result: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
+      set_pay_rule: { Args: { p_center: string; p_member: string; p_kind: "none" | "fixed" | "per_lesson" | "per_student" | "fee_share"; p_starts_on: string; p_base?: number; p_rate?: number; p_percent?: number; p_student_count?: "on_first" | "by_days" | "by_lessons"; p_note?: string; p_group?: string }; Returns: string }
+      add_pay_adjustment: { Args: { p_center: string; p_member: string; p_month: string; p_amount: number; p_reason: string }; Returns: string }
+      void_pay_adjustment: { Args: { p_adjustment: string; p_reason: string }; Returns: undefined }
+      payroll_month: { Args: { p_center: string; p_month: string }; Returns: Json }
+      approve_payroll: { Args: { p_center: string; p_month: string }; Returns: number }
+      set_payroll_enabled: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
+      set_billing_plan: { Args: { p_enrollment: string; p_mode: "monthly" | "package" | "course"; p_price: number; p_reason: string; p_package_lessons?: number; p_instalments?: number; p_start?: string }; Returns: Json }
+      package_balance: { Args: { p_enrollment: string }; Returns: { used: number; covered: number; lessons_left: number }[] }
+      save_discount_rule: { Args: { p_center: string; p_name: string; p_percent: number; p_reason?: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"; p_rule?: string; p_active?: boolean }; Returns: string }
+      student_siblings: { Args: { p_student: string }; Returns: { student_id: string; full_name: string; status: string; discount_percent: number | null }[] }
+      import_groups: { Args: { p_center: string; p_rows: Json }; Returns: { row_no: number; group_id: string; error: string | null }[] }
+      set_mock_exam: { Args: { p_session: string; p_exam: string }; Returns: undefined }
+      set_weekly_report: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
+      student_streak: { Args: { p_student: string }; Returns: Json }
+      coins_expiring: { Args: { p_student: string }; Returns: Json }
+      set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
+      add_student_comment: { Args: { p_student: string; p_body: string }; Returns: number }
+      staff_activity: { Args: { p_center: string; p_mentor?: string | null; p_days?: number }; Returns: { at: string; member_id: string; member_name: string; kind: string; detail: string | null; student: string | null; group_name: string | null; score: number | null }[] }
+      send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }
+      give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
+      reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }
+      save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean; p_fee_percent?: number }; Returns: string }
+      request_prize: { Args: { p_item: string }; Returns: string }
+      decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }
+      end_enrollment: { Args: { p_enrollment: string; p_last_day: string; p_reason?: string; p_note?: string; p_status?: string }; Returns: Json }
+      payme_rpc: { Args: { p_center: string; p_method: string; p_params: Json }; Returns: Json }
+      payme_route_config: { Args: { p_center: string }; Returns: { key_cipher: string; test_mode: boolean }[] }
+      payme_change_key: { Args: { p_center: string; p_key_cipher: string }; Returns: undefined }
+      payme_settings: { Args: { p_center: string }; Returns: Json }
+      set_payme_settings: { Args: { p_center: string; p_merchant_id: string; p_key_cipher: string | null; p_test_mode: boolean; p_ikpu?: string | null; p_package_code?: string | null; p_vat_percent?: number }; Returns: undefined }
+      set_payme_enabled: { Args: { p_center: string; p_on: boolean }; Returns: undefined }
+      payme_invoice_link: { Args: { p_invoice: string }; Returns: Json }
+      payme_enabled: { Args: { p_center: string }; Returns: boolean }
+      group_economics: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
+      retention_report: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
+      students_at_risk: { Args: { p_center: string }; Returns: { student_id: string; full_name: string; group_id: string; group_name: string; signals: string[]; absent_run: number; attended: number; marked: number; hw_missed: number; hw_due: number; overdue_balance: number | null; overdue_days: number | null; mock_from: number | null; mock_to: number | null; mock_exam: string | null }[] }
+      group_coin_ranking: { Args: { p_group: string; p_month?: string }; Returns: { student_id: string | null; name: string; earned: number; rank: number; is_me: boolean }[] }
+      set_package_rules: { Args: { p_center: string; p_counting: "held" | "held_except_excused" | "attended"; p_notice: number }; Returns: undefined }
+      telegram_queue_health: { Args: { p_center: string }; Returns: Json }
+      issue_telegram_link: { Args: { p_guardian: string }; Returns: { token: string; expires_at: string; membership_id: string }[] }
+      attach_guardian_to_parent: { Args: { p_guardian: string; p_parent: string }; Returns: undefined }
+      revoke_telegram_link: { Args: { p_membership: string }; Returns: number }
+      update_student: { Args: { p_student: string; p_full_name: string; p_phone: string; p_email: string; p_date_of_birth: string | null; p_branch: string | null; p_notes: string }; Returns: undefined }
+      save_guardian: { Args: { p_student: string; p_guardian: string | null; p_full_name: string; p_phone: string; p_relationship: string; p_is_primary: boolean }; Returns: string }
+      transfer_student: { Args: { p_enrollment: string; p_to_group: string; p_date: string; p_keep_fee: boolean }; Returns: string }
+      update_group: { Args: { p_group: string; p_name: string; p_mentor: string | null; p_room_name: string; p_capacity: number | null }; Returns: undefined }
+      update_group_schedule: { Args: { p_group: string; p_weekdays: number[]; p_start_time: string; p_end_time: string; p_from: string }; Returns: number }
+      cancel_lesson: { Args: { p_lesson: string; p_reason: string }; Returns: undefined }
+      move_lesson: { Args: { p_lesson: string; p_starts_at: string; p_ends_at: string }; Returns: undefined }
+      mentor_kpis: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }
+      update_center_settings: { Args: { p_center: string; p_name: string; p_phone: string; p_address: string; p_timezone: string }; Returns: undefined }
       approve_assignment: { Args: { p_assignment: string }; Returns: undefined }
       assign_homework: {
         Args: { p_assignment: string; p_due_at: string; p_group: string }
@@ -2045,6 +2451,30 @@ export type Database = {
           p_phone?: string
         }
         Returns: string
+      }
+      credit_invoice: {
+        Args: {
+          p_amount: number
+          p_invoice: string
+          p_note?: string
+          p_reason: Database["public"]["Enums"]["credit_reason"]
+        }
+        Returns: string
+      }
+      undo_invoice_credit: {
+        Args: { p_credit: string; p_note: string }
+        Returns: string
+      }
+      change_enrollment_fee: {
+        Args: {
+          p_discount_percent: number
+          p_enrollment: string
+          p_monthly_fee: number
+          p_note?: string
+          p_reason: Database["public"]["Enums"]["fee_change_reason"]
+          p_reprice_current?: boolean
+        }
+        Returns: { change_id: string; repriced: number }[]
       }
       enroll_student: {
         Args: {
@@ -2140,6 +2570,57 @@ export type Database = {
         Returns: number
       }
       group_mentor_name: { Args: { p_group: string }; Returns: string }
+      create_lead: {
+        Args: {
+          p_center: string
+          p_full_name: string
+          p_phone?: string
+          p_source?: Database["public"]["Enums"]["lead_source"]
+          p_contact_name?: string
+          p_source_note?: string
+          p_course?: string
+          p_branch?: string
+          p_level?: string
+          p_next_follow_up?: string
+          p_note?: string
+          p_allow_duplicate?: boolean
+        }
+        Returns: string
+      }
+      move_lead: {
+        Args: {
+          p_lead: string
+          p_stage: Database["public"]["Enums"]["lead_stage"]
+          p_note?: string
+          p_lost_reason?: Database["public"]["Enums"]["lead_lost_reason"]
+          p_next_follow_up?: string
+        }
+        Returns: undefined
+      }
+      add_lead_note: {
+        Args: { p_lead: string; p_note: string; p_next_follow_up?: string }
+        Returns: undefined
+      }
+      book_trial: {
+        Args: { p_lead: string; p_lesson: string }
+        Returns: undefined
+      }
+      convert_lead: {
+        Args: {
+          p_lead: string
+          p_group: string
+          p_monthly_fee?: number
+          p_discount_percent?: number
+          p_due_day?: number
+          p_parent_relationship?: string
+          p_start?: string
+        }
+        Returns: string
+      }
+      import_students: {
+        Args: { p_center: string; p_rows: Json; p_this_month?: string }
+        Returns: { row_no: number; student_id: string | null; error: string | null }[]
+      }
       generate_lessons: {
         Args: { p_from: string; p_group: string; p_to: string }
         Returns: number
@@ -2251,6 +2732,10 @@ export type Database = {
         Args: { p_answers: Json; p_homework: string; p_submit?: boolean }
         Returns: Database["public"]["Enums"]["submission_status"]
       }
+      set_auto_billing: {
+        Args: { p_center: string; p_on: boolean }
+        Returns: undefined
+      }
       set_member_status: {
         Args: {
           p_membership: string
@@ -2258,7 +2743,9 @@ export type Database = {
         }
         Returns: undefined
       }
-      void_invoice: { Args: { p_invoice: string }; Returns: undefined }
+      void_invoice:
+        | { Args: { p_invoice: string }; Returns: undefined }
+        | { Args: { p_invoice: string; p_reason: string }; Returns: undefined }
     }
     Enums: {
       activity_type:
@@ -2273,6 +2760,11 @@ export type Database = {
       attendance_status: "present" | "late" | "absent" | "excused"
       cefr_level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
       enrollment_status: "active" | "paused" | "completed" | "dropped"
+      credit_reason: "cancelled_lessons" | "promotion" | "goodwill" | "correction" | "other"
+      fee_change_reason: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"
+      lead_lost_reason: "price" | "schedule" | "chose_competitor" | "no_answer" | "not_ready" | "other"
+      lead_source: "instagram" | "telegram" | "referral" | "walk_in" | "website" | "other"
+      lead_stage: "new" | "contacted" | "trial_booked" | "trial_attended" | "enrolled" | "lost"
       invoice_status: "open" | "void"
       lesson_status: "scheduled" | "held" | "cancelled"
       member_role:
@@ -2449,6 +2941,11 @@ export const Constants = {
       attendance_status: ["present", "late", "absent", "excused"],
       cefr_level: ["A1", "A2", "B1", "B2", "C1", "C2"],
       enrollment_status: ["active", "paused", "completed", "dropped"],
+      credit_reason: ["cancelled_lessons", "promotion", "goodwill", "correction", "other"],
+      fee_change_reason: ["sibling", "scholarship", "loyalty", "price_change", "correction", "other"],
+      lead_lost_reason: ["price", "schedule", "chose_competitor", "no_answer", "not_ready", "other"],
+      lead_source: ["instagram", "telegram", "referral", "walk_in", "website", "other"],
+      lead_stage: ["new", "contacted", "trial_booked", "trial_attended", "enrolled", "lost"],
       invoice_status: ["open", "void"],
       lesson_status: ["scheduled", "held", "cancelled"],
       member_role: [

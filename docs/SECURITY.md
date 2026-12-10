@@ -12,7 +12,7 @@ Confirmed by the owner on 2026-11-19. Both must be fixed before V1 goes live.
 - Every business row has `center_id`.
 - Child tables reference parents with composite `(id, center_id)` foreign keys, so a row can't point into another centre even by mistake.
 - RLS hides other centres completely. The SQL suite checks two centres against each other: section 5, "who sees what".
-- Only the LinguABC library is shared across centres:
+- Only the Jamy library is shared across centres:
   - published `library_items` can be read by any signed-in user;
   - `library_answer_keys` can be read by staff and mentors of any centre (`app.is_any_staff()`).
 - New tables must include `center_id`, composite foreign keys and RLS. Revoke `anon`.
@@ -78,7 +78,7 @@ A few specific rules:
 - A payment counts only after the **server verifies it with the provider**, through the provider's signature or callback check. A browser redirect or any value sent by the client is never proof of payment.
 - Verified payments are written through `record_payment`, with the provider's transaction id in `provider_txn_id`. Retries then don't create duplicates, and the append-only ledger and receipt numbering still apply.
 - The parent pays only invoices of their own linked children. The amount comes from the invoice on the server, never from the client.
-- Card details are entered on the provider's page and never reach LinguABC.
+- Card details are entered on the provider's page and never reach Jamy.
 - Provider keys and secrets are server-only environment variables.
 
 ## File uploads
@@ -89,7 +89,7 @@ A few specific rules:
 - The prompt tells the model to ignore instructions inside the file. The mentor edits every draft before saving, and `check_questions` validates the structure in the database.
 - AI limits are enforced in the database: 20 requests per user per hour and 200 per centre per day. Every request is logged in `ai_requests`.
 - Library HTML is sanitised with `sanitize-html`: links get `rel="noopener noreferrer"` and iframes are sandboxed.
-- **Platform admins** (`platform_admins`) can be added only from SQL, as the database owner. They write the LinguABC library tests. Test keys and transcripts are readable by them alone, not by centre staff: anyone can register a centre, so staff-readable keys would leak mock answers.
+- **Platform admins** (`platform_admins`) can be added only from SQL, as the database owner. They write the Jamy library tests. Test keys and transcripts are readable by them alone, not by centre staff: anyone can register a centre, so staff-readable keys would leak mock answers.
 - **Storage:** listening audio is in the private `listening-audio` bucket, one folder per centre (`{center_id}/…`). Storage policies (0017) keep each centre's files apart: staff and mentors of that centre can upload and listen; students and parents can listen only to audio set as homework for their group. Playback uses 2-hour signed URLs. Transcripts sit with the answer key.
 
 ## Secrets
@@ -112,7 +112,7 @@ A few specific rules:
 - AI agents don't type passwords into the production site. The owner signs in for visual checks.
 - Before deleting, list exactly what will be removed. Delete only the agreed QA centre, and only after the owner confirms.
 - **How to delete a QA centre:** deleting the `centers` row alone fails, because cascades run into `NO ACTION` membership foreign keys.
-  - In one transaction, delete the centre's rows children-first: submissions → homework → keys → assignments → … → memberships. Then delete the centre, then its auth users (profiles cascade).
+  - In one transaction, run `set local app.cleanup = 'on'` (fee history refuses deletes otherwise), then delete the centre's rows children-first: submissions → homework → keys → assignments → … → memberships. Leads (`lead_events`, then `leads`) go before students, since an enrolled lead points at its student. Then delete the centre, then its auth users (profiles cascade).
   - Fingerprint the other centres before and after, and roll back if anything changed.
   - `audit_log` is append-only and keeps its rows. That's by design.
 - Don't apply migrations, deploy, or change live data unless asked.

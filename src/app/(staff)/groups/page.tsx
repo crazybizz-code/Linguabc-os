@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { inChunks } from "@/lib/supabase/paging";
 import { BookOpen, CalendarDays, Layers, Users } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
-import { Badge, Card, EmptyState, PageHeader, Progress, cn, formatUZS } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, PageHeader, Progress, buttonSecondary, cn, formatUZS } from "@/components/ui/primitives";
 import { CreateCourse, CreateGroup } from "./create-group";
 
 export const metadata = { title: "Groups & courses" };
@@ -11,18 +12,22 @@ const hhmm = (t: string) => t.slice(0, 5);
 export default async function GroupsPage({ searchParams }: PageProps<"/groups">) {
   const { tab } = await searchParams;
   const showCourses = tab === "courses";
-  const { supabase, workspace, isStaff, t } = await getStaffContext();
+  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
   const center = workspace.centerId;
 
-  const [groups, courses, branches, mentors, rooms, slots, attendance] = await Promise.all([
+  const [groups, courses, branches, mentors, rooms, slots] = await Promise.all([
     supabase.from("group_overview").select("*").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("courses").select("id, name, code, level, duration_weeks, default_monthly_fee").eq("center_id", center).order("name"),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor").in("status", ["active", "invited"]).order("full_name"),
     supabase.from("rooms").select("id, name").eq("center_id", center),
     supabase.from("group_schedule_slots").select("group_id, weekday, start_time, end_time").eq("center_id", center),
-    supabase.from("attendance_records").select("status, lessons!inner(group_id)").eq("center_id", center),
   ]);
+  // Attendance per active group, all time, counted in the database (0047).
+  const activeIds = (groups.data ?? []).map((g) => g.id!);
+  const attendance = showCourses || !activeIds.length ? [] : await inChunks(activeIds, (part) => supabase.from("group_attendance")
+    .select("group_id, marked, came").eq("center_id", center).in("group_id", part));
+  const attByGroup = new Map(attendance.map((a) => [a.group_id!, { marked: a.marked ?? 0, came: a.came ?? 0 }]));
 
   const name = <T extends { id: string }>(rows: T[] | null, key: keyof T) => new Map((rows ?? []).map((r) => [r.id, String(r[key])]));
   const courseName = name(courses.data, "name");
@@ -54,7 +59,7 @@ export default async function GroupsPage({ searchParams }: PageProps<"/groups">)
         eyebrow={t("Academic operations")}
         title={t("Groups & courses")}
         description={t("Every running group, its mentor, room and rhythm — and the course structure behind them.")}
-        actions={<>{tabs}{isStaff && (showCourses ? <CreateCourse /> : createGroup)}</>}
+        actions={<>{tabs}{isAdmin && !showCourses && <Link href="/groups/import" className={buttonSecondary}>{t("Import from Excel")}</Link>}{isStaff && (showCourses ? <CreateCourse /> : createGroup)}</>}
       />
 
       {showCourses ? (
@@ -86,9 +91,8 @@ export default async function GroupsPage({ searchParams }: PageProps<"/groups">)
             const gs = (slots.data ?? []).filter((s) => s.group_id === g.id);
             const days = [...new Set(gs.map((s) => s.weekday))].sort().map((d) => t(DAY[d])).join(" / ");
             const time = gs[0] ? `${hhmm(gs[0].start_time)}–${hhmm(gs[0].end_time)}` : null;
-            const att = (attendance.data ?? []).filter((a) => a.lessons?.group_id === g.id);
-            const marked = att.filter((a) => a.status !== "excused");
-            const pct = marked.length ? Math.round((100 * marked.filter((a) => a.status === "present" || a.status === "late").length) / marked.length) : null;
+            const att = attByGroup.get(g.id!);
+            const pct = att?.marked ? Math.round((100 * att.came) / att.marked) : null;
             const full = g.capacity != null && (g.student_count ?? 0) >= g.capacity;
             const tone = pct != null && pct < 85 ? "amber" : "green";
             return (

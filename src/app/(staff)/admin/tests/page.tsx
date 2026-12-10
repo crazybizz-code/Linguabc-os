@@ -3,7 +3,7 @@ import { getPlatformContext } from "@/lib/auth/platform";
 import { Badge, Card, type Tone } from "@/components/ui/primitives";
 import { NewTestForm } from "./new-test";
 
-export const metadata = { title: "LinguABC tests" };
+export const metadata = { title: "Jamy tests" };
 const TONE: Record<string, Tone> = { draft: "amber", published: "green", hidden: "neutral" };
 
 export default async function LibraryTestsPage() {
@@ -14,9 +14,9 @@ export default async function LibraryTestsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("LinguABC tests")}</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("Jamy tests")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">
-          {t("Full IELTS Academic reading and listening tests for every centre. Only LinguABC admins see this page.")}
+          {t("Full IELTS Academic reading and listening tests for every centre. Only Jamy admins see this page.")}
         </p>
       </div>
       <NewTestForm />

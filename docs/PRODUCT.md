@@ -3,7 +3,7 @@
 > Sources: merged PRs #1–#17, the code, and product decisions the owner confirmed on 2026-11-19. Anything marked **(to confirm)** is still open.
 
 ## Vision
-LinguABC OS is a B2B platform sold to language learning centres. The app calls itself "the operating system behind a well-run learning centre". One deployment hosts many centres, and each is isolated from the others. The first market is Uzbekistan: UZS currency, Asia/Tashkent time, Uzbek and Russian interface, and local payment methods (Click, Payme, Uzum). The teaching side centres on IELTS preparation.
+Jamy is a B2B platform sold to language learning centres. The app calls itself "the operating system behind a well-run learning centre". One deployment hosts many centres, and each is isolated from the others. The first market is Uzbekistan: UZS currency, Asia/Tashkent time, Uzbek and Russian interface, and local payment methods (Click, Payme, Uzum). The teaching side centres on IELTS preparation.
 
 The product has two halves that meet in Student 360.
 
@@ -20,7 +20,7 @@ The business side of a centre:
 ### Academic OS
 The teaching side:
 - attendance marking
-- homework from the LinguABC library (277 published articles and podcasts), from uploaded worksheets or written by AI
+- homework from the Jamy library (277 published articles and podcasts), from uploaded worksheets or written by AI
 - IELTS question types, marked in the database
 - mentor review and approval
 - mock exam sessions with band entry

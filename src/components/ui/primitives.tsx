@@ -123,5 +123,6 @@ export function formatUZS(amount: number | null | undefined) {
 
 /** Adds thousands separators to long numbers in free text ("500000 UZS" → "500,000 UZS"). */
 export function prettyNumbers(text: string | null | undefined) {
-  return (text ?? "").replace(/\b\d{4,}\b/g, (n) => Number(n).toLocaleString("en-US"));
+  // amounts only: a number that is part of a date, time or code (2026-12-09, 09.12.2026, 10:30) is left alone
+  return (text ?? "").replace(/(?<![\d./:-])\d{4,}(?![\d]|[./:-]\d)/g, (n) => Number(n).toLocaleString("en-US"));
 }

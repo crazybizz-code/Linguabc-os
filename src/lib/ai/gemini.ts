@@ -59,10 +59,17 @@ async function failure(res: Response): Promise<never> {
   throw new AiUnavailable("The AI service had a problem. Try again shortly.");
 }
 
+const AUDIO_FORMAT: Record<string, string> = {
+  "audio/mp4": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/webm": "webm",
+};
+
 async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, opts: Opts): Promise<AiResult<T>> {
   const base = process.env.OPENROUTER_BASE_URL || "https://openrouter.ai";
   const content = parts.map((p) => {
     if ("text" in p) return { type: "text", text: p.text };
+    // audio goes as input_audio with a format name (m4a, ogg, mp3, wav, webm)
+    const audio = AUDIO_FORMAT[p.inlineData.mimeType];
+    if (audio) return { type: "input_audio", input_audio: { data: p.inlineData.data, format: audio } };
     const url = `data:${p.inlineData.mimeType};base64,${p.inlineData.data}`;
     return p.inlineData.mimeType === "application/pdf"
       ? { type: "file", file: { filename: "worksheet.pdf", file_data: url } }
@@ -80,7 +87,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
     usage: { include: true },
     provider: { require_parameters: true },
   };
-  const headers = { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "HTTP-Referer": "https://app.linguabc.xyz", "X-Title": "LinguABC" };
+  const headers = { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "HTTP-Referer": "https://app.linguabc.xyz", "X-Title": "Jamy" };
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await post(`${base}/api/v1/chat/completions`, headers, body);
     if (res.ok) {

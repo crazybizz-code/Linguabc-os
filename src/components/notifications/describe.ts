@@ -51,18 +51,56 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
       return { title: t("New homework"), body: t("{title}, due {date}.", { title: s("title"), date: when("due") }),
         href: audience === "student" ? `/student/homework/${s("homework_id")}` : null };
     case "homework_reviewed":
-      return { title: t("Homework reviewed"), body: t("{title}: {score}%.", { title: s("title"), score: s("score") || "—" }),
-        href: audience === "student" ? `/student/homework/${s("homework_id")}` : null };
+      return { title: t("Homework reviewed"), who: audience === "parent" ? s("student") || undefined : undefined,
+        body: t("{title}: {score}%.", { title: s("title"), score: s("score") || "—" }) + (d.feedback ? ` ${s("feedback")}` : ""),
+        href: audience === "student" ? `/student/homework/${s("homework_id")}` : audience === "parent" ? `/parent/homework${child}` : null };
+    case "teacher_comment":
+      return { title: t("Comment from the teacher"), who: [s("student"), s("author")].filter(Boolean).join(" · ") || undefined,
+        body: s("body") || (n.body ?? ""), href: audience === "parent" ? `/parent/progress${child}` : null };
+    case "announcement":
+      // the centre's own words, shown as written
+      return { title: t("Announcement"), who: [s("centre"), s("group")].filter(Boolean).join(" · ") || undefined, body: s("body") || (n.body ?? ""), href: null };
     case "mock_scheduled":
       return { title: t("Mock scheduled"), body: t("{name} on {date}.", { name: s("name"), date: when("at") }), href: audience === "student" ? "/student/mocks" : null };
     case "mock_released":
-      return { title: t("Mock results"), body: t("{name}: overall band {band}.", { name: s("name"), band: d.overall == null ? "—" : Number(d.overall).toFixed(1) }),
+      return { title: t("Mock results"), body: d.score != null || d.level != null
+          ? t("{name}: {score} ({level}).", { name: s("name"), score: d.score == null ? "—" : String(d.score), level: s("level") || "—" })
+          : t("{name}: overall band {band}.", { name: s("name"), band: d.overall == null ? "—" : Number(d.overall).toFixed(1) }),
         href: `${base}/progress${child}` };
     case "lesson_cancelled":
       return { title: t("Lesson cancelled"), body: t("The {group} lesson on {date} is cancelled.", { group: s("group"), date: when("at") }),
         href: audience === "student" ? "/student/schedule" : null };
     case "lesson_moved":
       return { title: t("Lesson moved"), body: t("The {group} lesson on {from} moved to {date}.", { group: s("group"), from: when("from"), date: when("at") }),
+        href: audience === "student" ? "/student/schedule" : null };
+    case "lessons_skipped": {
+      // Days the job could not fill because the room or mentor was already booked.
+      const days = Array.isArray(d.days) ? (d.days as string[]).map((x) => new Date(`${x}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short" })).join(", ") : "";
+      return { title: t("Lessons not created"), body: t("{group}: {count} lesson(s) were not created because the room or mentor was already booked ({days}). Add them on the timetable.", {
+        group: s("group"), count: s("count"), days }), href: audience === "staff" && d.group_id ? `/groups/${s("group_id")}` : null };
+    }
+    case "at_risk":
+      return { title: t("Students who may leave"), body: t("{n} student(s) missed lessons, homework or payments in the last four weeks.", { n: s("count") }),
+        href: audience === "staff" ? "/progress#at-risk" : null };
+    case "lead_followups":
+      return { title: t("Leads to call back"), body: t("{today} call-back(s) due today, {overdue} overdue.", { today: s("due_today"), overdue: s("overdue") }),
+        href: audience === "staff" ? "/leads?view=list" : null };
+    case "weekly_report": {
+      const parts = [
+        Number(d.lessons) > 0 ? t("Lessons: {a} of {b}", { a: s("attended"), b: s("lessons") }) : "",
+        Number(d.hw_due) > 0 ? t("Homework: {a} of {b}", { a: s("hw_done"), b: s("hw_due") }) : "",
+        d.coins != null && Number(d.coins) !== 0 ? t("Coins: {n}", { n: s("coins") }) : "",
+        d.band != null ? `${s("mock")}: ${Number(d.band).toFixed(1)}` : d.score != null ? `${s("mock")}: ${s("score")} (${t(s("level"))})` : "",
+      ].filter(Boolean);
+      return { title: t("Week report: {student}", { student: s("student") }), body: parts.join(" · "), href: audience === "parent" ? `/parent/progress${child}` : null };
+    }
+    case "prize_requested":
+      return { title: t("Prize requested"), body: t("{item} for {price} coins.", { item: s("item"), price: s("price") }), href: audience === "staff" ? "/coins" : null };
+    case "payslip":
+      return { title: t("Payslip ready"), body: t("Your pay for {month}: {amount} UZS.", { month: month("month"), amount: money("amount") }),
+        href: audience === "staff" && d.month ? `/payroll?month=${s("month").slice(0, 7)}` : null };
+    case "schedule_changed":
+      return { title: t("Timetable changed"), body: t("The {group} timetable changes from {date}: {time}.", { group: s("group"), date: String(d.from ?? ""), time: `${s("start")}–${s("end")}` }),
         href: audience === "student" ? "/student/schedule" : null };
     default:
       return { title: t(n.title), body: n.body ?? "", href: null };

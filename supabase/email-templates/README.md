@@ -4,8 +4,8 @@ Paste into **Supabase → Authentication → Emails → Templates**.
 
 | Template | Subject | File |
 |---|---|---|
-| Confirm signup | `Confirm your LinguABC account` | `confirm-signup.html` |
-| Reset password | `Reset your LinguABC password` | `reset-password.html` |
+| Confirm signup | `Confirm your Jamy account` | `confirm-signup.html` |
+| Reset password | `Reset your Jamy password` | `reset-password.html` |
 | Change email address | `Confirm your new email` | `change-email.html` |
 
 Links point to `{{ .SiteURL }}/auth/confirm` (handled by `src/app/auth/confirm/route.ts`),

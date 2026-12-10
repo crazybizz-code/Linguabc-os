@@ -84,7 +84,7 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
       <Card className="overflow-hidden">
         {!list?.length ? (
           <EmptyState icon={BookOpen} title={past ? t("Nothing past due yet") : t("No homework assigned")}
-            description={t("Pick something from the LinguABC library and set it for a group — it takes under a minute.")}
+            description={t("Pick something from the Jamy library and set it for a group — it takes under a minute.")}
             action={<Link href="/homework/library" className={buttonPrimary}>{t("Open the library")}</Link>} />
         ) : (
           <ul className="divide-y divide-border/60">
@@ -122,7 +122,7 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
       <div className="grid gap-3 md:grid-cols-3">
         {[
           [Upload, "Upload your material", "PDF, DOCX or an existing worksheet.", "/homework/new/upload"],
-          [Layers, "LinguABC library", "Curated articles and podcasts with ready questions.", "/homework/library"],
+          [Layers, "Jamy library", "Curated articles and podcasts with ready questions.", "/homework/library"],
           [Sparkles, "Create with AI", "Targeted practice on a specific sub-skill.", "/homework/new/ai"],
         ].map(([Icon, title, desc, href]) => {
           const I = Icon as typeof Upload;

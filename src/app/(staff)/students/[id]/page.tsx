@@ -6,8 +6,21 @@ import { siteUrl } from "@/lib/supabase/config";
 import { Avatar, Badge, Card, Progress, buttonPrimary, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
 import { InviteLink } from "../../staff/invite-staff";
 import { RecordPayment } from "../../payments/record-payment";
+import { RefundPayment } from "../../payments/refund-payment";
+import { VoidInvoice } from "../../payments/void-invoice";
+import { CreditInvoice, UndoCredit } from "../../payments/credit-invoice";
+import { CREDIT_REASONS } from "@/lib/credits";
+import { EnrollExisting } from "./enroll-existing";
+import type { GroupOption } from "../add-student";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
+import { ChangeFee } from "./change-fee";
+import { BillingPlan } from "./billing-plan";
+import { EndEnrollment } from "./end-enrollment";
+import { invoiceLabel } from "@/lib/billing";
+import { todayISO } from "@/lib/dates";
+import { EditStudent, GuardianForm, MoveGroup } from "./manage";
+import { ParentComment } from "./parent-comment";
 import { intlLocale } from "@/i18n";
 import { loadProgress } from "@/lib/progress";
 import { ProgressView } from "@/components/progress/progress-view";
@@ -23,7 +36,8 @@ const METHOD_LABEL: Record<string, string> = { cash: "Cash", card: "Card", bank_
 export default async function StudentPage({ params, searchParams }: PageProps<"/students/[id]">) {
   const { id } = await params;
   const { tab: rawTab } = await searchParams;
-  const { supabase, isAdmin, t, locale } = await getStaffContext();
+  const { supabase, isAdmin, workspace, t, locale } = await getStaffContext();
+  const isOwner = workspace.role === "owner";
   const L = intlLocale(locale);
   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(L, { timeZone: TZ, day: "numeric", month: "short", year: "numeric" });
   const fmtDT = (iso: string) => new Date(iso).toLocaleString(L, { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -33,18 +47,66 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const tabs = TABS.filter((t) => t !== "payments" || isAdmin);
   const tab = (tabs as readonly string[]).includes(String(rawTab)) ? (rawTab as (typeof TABS)[number]) : "overview";
 
-  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments] = await Promise.all([
+  const comments = tab === "parent"
+    ? await supabase.from("student_comments").select("id, body, created_at, memberships(full_name)").eq("student_id", id).order("created_at", { ascending: false }).limit(30)
+    : { data: [] as { id: string; body: string; created_at: string; memberships: { full_name: string } | null }[] };
+  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits, groupsList, branchList] = await Promise.all([
     supabase.from("student_overview").select("*").eq("id", id).maybeSingle(),
-    supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
+    supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, billing_mode, plan_price, package_lessons, instalments, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
     supabase.from("guardians").select("id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)").eq("student_id", id),
     supabase.from("attendance_records").select("id, status, note, lessons(starts_at, groups(name))").eq("student_id", id).order("marked_at", { ascending: false }).limit(60),
     supabase.from("activities").select("id, type, title, detail, occurred_at").eq("student_id", id).order("occurred_at", { ascending: false }).limit(20),
-    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band").eq("student_id", id).eq("status", "completed").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, overall_score, cefr_level, reading_score, listening_score, writing_score, speaking_score").eq("student_id", id).eq("status", "completed").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     isAdmin ? supabase.from("invoice_balances").select("*").eq("student_id", id).order("period", { ascending: false }) : Promise.resolve({ data: null }),
-    isAdmin ? supabase.from("payments").select("id, kind, amount, method, receipt_no, paid_at, invoice_id").eq("student_id", id).order("paid_at", { ascending: false }) : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("payments").select("id, kind, amount, method, receipt_no, paid_at, invoice_id, refund_of, note").eq("student_id", id).order("paid_at", { ascending: false }) : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("invoices").select("id, void_reason").eq("student_id", id).eq("status", "void") : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("invoice_credits").select("id, invoice_id, amount, reason, note, reverses, at").eq("student_id", id).order("at") : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("groups").select("id, name").eq("center_id", student.center_id).eq("status", "active").order("name") : Promise.resolve({ data: null }),
+    isAdmin ? supabase.from("branches").select("id, name").eq("center_id", student.center_id).order("name") : Promise.resolve({ data: null }),
   ]);
+  const voidReason = new Map((voided.data ?? []).map((v) => [v.id, v.void_reason]));
+  const undone = new Set((credits.data ?? []).filter((c) => c.reverses).map((c) => c.reverses!));
+  const creditsOf = new Map<string, NonNullable<typeof credits.data>>();
+  (credits.data ?? []).forEach((c) => !c.reverses && creditsOf.set(c.invoice_id, [...(creditsOf.get(c.invoice_id) ?? []), c]));
+  const creditReason = new Map<string, string>(CREDIT_REASONS);
+  const refundedOf = new Map<string, number>();
+  (payments.data ?? []).forEach((p) => p.kind === "refund" && p.refund_of && refundedOf.set(p.refund_of, (refundedOf.get(p.refund_of) ?? 0) + Number(p.amount)));
 
   const active = (enrollments.data ?? []).find((e) => e.status === "active");
+  const [presets, siblings] = isAdmin ? await Promise.all([
+    supabase.from("discount_rules").select("id, name, percent, reason").eq("active", true).order("name"),
+    supabase.rpc("student_siblings", { p_student: id }),
+  ]) : [{ data: [] }, { data: [] }];
+  // lessons left on each active package (owner and admin only)
+  const packageLeft = new Map<string, { used: number; covered: number; lessons_left: number }>();
+  if (isAdmin) {
+    await Promise.all((enrollments.data ?? []).filter((e) => e.status === "active" && e.billing_mode === "package").map(async (e) => {
+      const { data } = await supabase.rpc("package_balance", { p_enrollment: e.id });
+      if (data?.[0]) packageLeft.set(e.id, data[0]);
+    }));
+  }
+  const planText = (e: NonNullable<typeof active>) => e.billing_mode === "package"
+    ? t("{lessons} lessons for {price}", { lessons: e.package_lessons ?? 0, price: formatUZS(Number(e.plan_price)) })
+      + (packageLeft.get(e.id) ? ` · ${t("{n} left", { n: packageLeft.get(e.id)!.lessons_left })}` : "")
+    : e.billing_mode === "course"
+      ? t("course {price} in {n} payment(s)", { price: formatUZS(Number(e.plan_price)), n: e.instalments ?? 1 })
+      : formatUZS(e.monthly_fee);
+  // Groups this student could join: active, and not already theirs.
+  let joinable: GroupOption[] = [];
+  if (isAdmin) {
+    const [gs, cs] = await Promise.all([
+      supabase.from("group_overview").select("id, name, course_id, capacity, student_count").eq("center_id", student.center_id).eq("status", "active").order("name"),
+      supabase.from("courses").select("id, name, default_monthly_fee").eq("center_id", student.center_id),
+    ]);
+    const mine = new Set((enrollments.data ?? []).filter((e) => e.status === "active").map((e) => e.group_id));
+    const course = new Map((cs.data ?? []).map((c) => [c.id, c]));
+    joinable = (gs.data ?? []).filter((g) => !mine.has(g.id!)).map((g) => ({
+      id: g.id!, name: g.name!, courseName: course.get(g.course_id!)?.name ?? "",
+      fee: Number(course.get(g.course_id!)?.default_monthly_fee ?? 0),
+      seatsLeft: g.capacity == null ? null : Math.max(0, g.capacity - (g.student_count ?? 0)),
+    }));
+  }
+  const todayLocal = new Date().toLocaleDateString("en-CA", { timeZone: TZ });
   const groupId = active?.group_id;
   const [mentor, nextLesson] = await Promise.all([
     active?.groups?.mentor_id ? supabase.from("memberships").select("full_name").eq("id", active.groups.mentor_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -87,7 +149,10 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             )}
             {isAdmin && !studentLogin && <LoginInvite label={t("Invite student")} field="student_id" value={student.id} action={inviteStudentLogin} who={student.full_name} />}
             {isAdmin && primary && !primary.membership_id && <LoginInvite label={t("Invite parent")} field="guardian_id" value={primary.id} action={inviteParentLogin} who={primary.full_name} />}
-            {groupId && <Link href="/groups" className={`${buttonPrimary} h-9 text-[12.5px]`}>{t("Open group")} <ArrowUpRight className="h-4 w-4" /></Link>}
+            {isAdmin && <EnrollExisting studentId={student.id} student={student.full_name} groups={joinable} today={todayLocal} />}
+            {isAdmin && <EditStudent s={student} branches={branchList.data ?? []} />}
+            {isAdmin && active && <MoveGroup studentId={student.id} enrollmentId={active.id} groups={(groupsList.data ?? []).filter((g) => g.id !== active.group_id)} />}
+            {groupId && <Link href={`/groups/${groupId}`} className={`${buttonPrimary} h-9 text-[12.5px]`}>{t("Open group")} <ArrowUpRight className="h-4 w-4" /></Link>}
           </div>
         </div>
         <nav className="flex gap-1 border-t border-border/60 px-4">
@@ -150,15 +215,18 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             )}
             <Card className="p-5">
               <h2 className="text-[15px] font-semibold">{t("Current bands")}</h2>
-              <p className="mt-0.5 text-[12.5px] text-muted-foreground">{mock.data ? t("Latest mock · overall {band}", { band: mock.data.overall_band }) : t("No mock results yet")}</p>
+              <p className="mt-0.5 text-[12.5px] text-muted-foreground">{mock.data ? t("Latest mock · overall {band}", { band: mock.data.overall_band ?? (mock.data.overall_score != null ? `${mock.data.overall_score} (${mock.data.cefr_level ?? "—"})` : "—") }) : t("No mock results yet")}</p>
               {mock.data && (
                 <div className="mt-4 space-y-3">
                   {(["reading", "listening", "writing", "speaking"] as const).map((s) => {
-                    const v = mock.data![`${s}_band`];
+                    // IELTS band out of 9, or Multilevel score out of 75
+                    const band = mock.data![`${s}_band`];
+                    const v = band ?? mock.data![`${s}_score`];
+                    const max = band != null ? 9 : 75;
                     return (
                       <div key={s}>
                         <div className="flex justify-between text-[12.5px]"><span className="text-muted-foreground">{t(cap(s))}</span><span className="font-semibold">{v ?? "—"}</span></div>
-                        <div className="mt-1.5"><Progress value={v == null ? 0 : (Number(v) / 9) * 100} /></div>
+                        <div className="mt-1.5"><Progress value={v == null ? 0 : (Number(v) / max) * 100} /></div>
                       </div>
                     );
                   })}
@@ -174,7 +242,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   [t("Group"), active?.groups?.name],
                   [t("Mentor"), mentor.data?.full_name],
                   [t("Enrolled"), active?.start_date],
-                  ...(isAdmin ? [[t("Monthly fee"), active ? `${formatUZS(active.monthly_fee)}${Number(active.discount_percent) ? ` · −${Number(active.discount_percent)}%` : ""}` : null]] : []),
+                  ...(isAdmin ? [[active && active.billing_mode !== "monthly" ? t("Billing plan") : t("Monthly fee"), active ? `${planText(active)}${Number(active.discount_percent) ? ` · −${Number(active.discount_percent)}%` : ""}` : null]] : []),
                   [t("Phone"), student.phone],
                   [t("Parent"), primary?.full_name],
                   [t("Parent phone"), primary?.phone],
@@ -182,6 +250,26 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   <div key={k as string} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v || "—"}</dd></div>
                 ))}
               </dl>
+              {isAdmin && (siblings.data ?? []).length > 0 && (
+                <p className="mt-3 text-[12px] text-[#3B4A42]">{t("Brothers and sisters at the centre:")}{" "}
+                  {(siblings.data ?? []).map((b, i) => (
+                    <span key={b.student_id}>{i > 0 && ", "}<Link href={`/students/${b.student_id}`} className="font-medium hover:underline">{b.full_name}</Link>
+                      {b.discount_percent ? ` (−${Number(b.discount_percent)}%)` : ""}</span>
+                  ))}
+                </p>
+              )}
+              {isAdmin && (enrollments.data ?? []).filter((e) => e.status === "active").map((e, _, all) => (
+                <div key={e.id}>
+                  {all.length > 1 && <p className="mt-3 text-[12px] text-muted-foreground">{e.groups?.name} · {planText(e)}{Number(e.discount_percent) ? ` · −${Number(e.discount_percent)}%` : ""}</p>}
+                  <div className="flex flex-wrap gap-x-4">
+                    {e.billing_mode === "monthly" && <ChangeFee enrollmentId={e.id} group={e.groups?.name ?? ""} fee={Number(e.monthly_fee)} discount={Number(e.discount_percent)}
+                      presets={(presets.data ?? []).map((p) => ({ ...p, percent: Number(p.percent) }))} />}
+                    <BillingPlan enrollmentId={e.id} group={e.groups?.name ?? ""} today={todayISO()}
+                      plan={{ mode: e.billing_mode, monthlyFee: Number(e.monthly_fee), price: e.plan_price == null ? null : Number(e.plan_price), lessons: e.package_lessons, instalments: e.instalments }} />
+                    <EndEnrollment enrollmentId={e.id} group={e.groups?.name ?? ""} today={todayISO()} />
+                  </div>
+                </div>
+              ))}
             </Card>
           </div>
         </div>
@@ -213,14 +301,28 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             {(invoices.data ?? []).length === 0 ? <p className="p-6 text-[12.5px] text-muted-foreground">{t("No invoices yet.")}</p> : (
               <ul className="divide-y divide-border/60">
                 {(invoices.data ?? []).map((i) => (
-                  <li key={i.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                    <div>
-                      <p className="text-[13px] font-medium">{new Date(`${i.period}T00:00:00Z`).toLocaleString(L, { month: "long", year: "numeric", timeZone: "UTC" })}</p>
-                      <p className="text-[12px] text-muted-foreground">{formatUZS(Number(i.amount))} · {t("due {date}", { date: i.due_date })}{Number(i.balance) > 0 ? ` · ${t("{amount} left", { amount: formatUZS(Number(i.balance)) })}` : ""}</p>
+                  <li key={i.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 py-3">
+                    <div className="min-w-[180px] flex-1">
+                      <p className="text-[13px] font-medium">{invoiceLabel(i, t, L)}</p>
+                      <p className="text-[12px] text-muted-foreground">{formatUZS(Number(i.amount))} · {t("due {date}", { date: i.due_date })}{Number(i.balance) > 0 && i.payment_status !== "void" ? ` · ${t("{amount} left", { amount: formatUZS(Number(i.balance)) })}` : ""}</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone={PAY_TONE[i.payment_status ?? "pending"]}>{t(cap(i.payment_status ?? ""))}</Badge>
-                      {Number(i.balance) > 0 && i.payment_status !== "void" && <RecordPayment compact invoiceId={i.id!} student={student.full_name} balance={Number(i.balance)} period={i.period!.slice(0, 7)} />}
+                    <div className="flex flex-col items-end gap-1">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Badge tone={PAY_TONE[i.payment_status ?? "pending"]}>{t(cap(i.payment_status ?? ""))}</Badge>
+                        {Number(i.balance) > 0 && i.payment_status !== "void" && <RecordPayment compact invoiceId={i.id!} student={student.full_name} balance={Number(i.balance)} period={i.period!.slice(0, 7)} />}
+                        {Number(i.balance) > 0 && i.payment_status !== "void" && <CreditInvoice invoiceId={i.id!} student={student.full_name} balance={Number(i.balance)} period={i.period!.slice(0, 7)} />}
+                        {i.payment_status !== "void" && Number(i.paid) === 0 && <VoidInvoice invoiceId={i.id!} student={student.full_name} period={i.period!.slice(0, 7)} amount={Number(i.amount)} />}
+                      </div>
+                      {i.payment_status === "void" && voidReason.get(i.id!) && <p className="max-w-[220px] text-right text-[11px] text-muted-foreground">{voidReason.get(i.id!)}</p>}
+                      {(creditsOf.get(i.id!) ?? []).map((c) => (
+                        <div key={c.id} className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <span className={undone.has(c.id) ? "line-through" : ""}>
+                            {t("Credit")} − {formatUZS(Number(c.amount))} · {t(creditReason.get(c.reason) ?? c.reason)}{c.note ? ` · ${c.note}` : ""}
+                          </span>
+                          {undone.has(c.id) ? <span>· {t("undone")}</span>
+                            : i.payment_status !== "void" && <UndoCredit creditId={c.id} label={`${formatUZS(Number(c.amount))} · ${t(creditReason.get(c.reason) ?? c.reason)}`} />}
+                        </div>
+                      ))}
                     </div>
                   </li>
                 ))}
@@ -233,8 +335,19 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               <ul className="divide-y divide-border/60">
                 {(payments.data ?? []).map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                    <div><p className="text-[13px] font-medium">{p.kind === "refund" ? "−" : ""}{formatUZS(p.amount)}</p><p className="text-[12px] text-muted-foreground">{fmtDate(p.paid_at)} · {t(METHOD_LABEL[p.method] ?? p.method)}</p></div>
-                    <Link href={`/payments/receipt/${p.id}`} target="_blank" className="font-mono text-[12px] text-[#12392B] hover:underline">{p.receipt_no}</Link>
+                    <div>
+                      <p className="text-[13px] font-medium">{p.kind === "refund" ? `− ${formatUZS(p.amount)} · ${t("Refund")}` : formatUZS(p.amount)}</p>
+                      <p className="text-[12px] text-muted-foreground">{fmtDate(p.paid_at)} · {t(METHOD_LABEL[p.method] ?? p.method)}{p.kind === "refund" && p.note ? ` · ${p.note}` : ""}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {isOwner && p.kind === "payment" && (
+                        <RefundPayment compact student={student.full_name}
+                          payments={Number(p.amount) - (refundedOf.get(p.id) ?? 0) > 0
+                            ? [{ id: p.id, receiptNo: p.receipt_no, date: p.paid_at.slice(0, 10), refundable: Number(p.amount) - (refundedOf.get(p.id) ?? 0) }]
+                            : []} />
+                      )}
+                      <Link href={`/payments/receipt/${p.id}`} target="_blank" className="font-mono text-[12px] text-[#12392B] hover:underline">{p.receipt_no}</Link>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -244,7 +357,29 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       )}
 
       {tab === "parent" && (
+        <Card className="mb-6 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-3.5">
+            <div>
+              <h2 className="text-[14px] font-semibold">{t("Comments for parents")}</h2>
+              <p className="text-[12px] text-muted-foreground">{t("Optional notes from teachers. Parents get them in the app and on Telegram.")}</p>
+            </div>
+            <ParentComment studentId={student.id} name={student.full_name} />
+          </div>
+          {(comments.data ?? []).length === 0 ? <p className="px-5 py-6 text-[12.5px] text-muted-foreground">{t("No comments yet.")}</p> : (
+            <ul className="divide-y divide-border/50">
+              {(comments.data ?? []).map((c) => (
+                <li key={c.id} className="px-5 py-3.5">
+                  <p className="text-[12px] text-muted-foreground">{c.memberships?.full_name ?? ""} · {fmtDT(c.created_at)}</p>
+                  <p className="mt-1 whitespace-pre-line text-[13px]">{c.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+      {tab === "parent" && (
         <Card className="overflow-hidden">
+          {isAdmin && <div className="flex justify-end border-b border-border/60 px-5 py-3"><GuardianForm studentId={student.id} /></div>}
           {(guardians.data ?? []).length === 0 ? <p className="p-8 text-center text-[12.5px] text-muted-foreground">{t("No parent recorded.")}</p> : (
             <ul className="divide-y divide-border/60">
               {(guardians.data ?? []).map((g) => (
@@ -253,7 +388,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                     <Avatar name={g.full_name} />
                     <div><p className="text-[13.5px] font-medium">{g.full_name}{g.is_primary && <span className="ml-2 text-[11px] text-muted-foreground">{t("primary")}</span>}</p><p className="text-[12px] text-muted-foreground">{[g.relationship && t(cap(g.relationship)), g.phone].filter(Boolean).join(" · ")}</p></div>
                   </div>
-                  <div className="min-w-[260px]">
+                  <div className="flex min-w-[260px] flex-wrap items-center gap-2">
+                    {isAdmin && <GuardianForm studentId={student.id} g={g} />}
                     {g.memberships?.status === "active" ? <Badge tone="green">{t("Parent portal active")}</Badge>
                       : g.memberships?.status === "invited" && g.memberships.invite_code ? (isAdmin ? <InviteLink membershipId={g.memberships.id} link={`${siteUrl()}/join?code=${g.memberships.invite_code}`} expiresAt={g.memberships.invite_expires_at} canReissue /> : <Badge tone="amber">{t("Invited")}</Badge>)
                       : isAdmin ? <LoginInvite label={t("Invite to parent portal")} field="guardian_id" value={g.id} action={inviteParentLogin} who={g.full_name} /> : <Badge tone="neutral">{t("No portal access")}</Badge>}

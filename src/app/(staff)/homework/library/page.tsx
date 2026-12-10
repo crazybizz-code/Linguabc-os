@@ -35,7 +35,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/homework
   return (
     <div className="space-y-6">
       <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
-      <PageHeader eyebrow={t("LinguABC library")} title={t("Library")}
+      <PageHeader eyebrow={t("Jamy library")} title={t("Library")}
         description={t("Curated articles and podcasts, each with comprehension questions. Open one to preview it and set it for a group.")} />
 
       <form className="flex flex-wrap items-center gap-2" action="/homework/library">

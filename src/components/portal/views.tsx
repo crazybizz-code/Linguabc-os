@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { invoiceLabel } from "@/lib/billing";
 import { BarChart3, BookOpen, CalendarClock, Bell, ChevronRight, Wallet } from "lucide-react";
 import { Badge, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
@@ -39,9 +40,9 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
   const base = kind === "parent" ? "/parent" : "/student";
   const latestMock = s.mocks[0];
   const prevMock = s.mocks[1];
-  const trend = latestMock && prevMock && latestMock.overall_band != null && prevMock.overall_band != null
-    ? Number(latestMock.overall_band) > Number(prevMock.overall_band) ? ["Moving in the right direction", "green"]
-      : Number(latestMock.overall_band) < Number(prevMock.overall_band) ? ["Needs attention", "amber"] : ["Steady", "neutral"]
+  const trend = latestMock && prevMock && latestMock.ml === prevMock.ml && latestMock.overall != null && prevMock.overall != null
+    ? Number(latestMock.overall) > Number(prevMock.overall) ? ["Moving in the right direction", "green"]
+      : Number(latestMock.overall) < Number(prevMock.overall) ? ["Needs attention", "amber"] : ["Steady", "neutral"]
     : null;
   const inv = s.invoices[0];
   const lastPay = inv ? s.payments.find((p) => p.invoice_id === inv.id && p.kind === "payment") : undefined;
@@ -87,7 +88,7 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
         <div className="grid grid-cols-3 gap-2">
           <Stat label={t("Attendance")} value={s.attendancePct == null ? "—" : `${s.attendancePct}%`} warn={s.attendancePct != null && s.attendancePct < 85} />
           <Stat label={t("Homework")} value={`${s.homework.done}/${s.homework.total}`} />
-          <Stat label={t("Average band")} value={latestMock?.overall_band ?? "—"} />
+          <Stat label={t(latestMock?.ml ? "Overall score" : "Average band")} value={latestMock?.overallText ?? "—"} />
         </div>
         {s.lastFive.length > 0 && (
           <>
@@ -115,12 +116,12 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
           <>
             <div className="grid grid-cols-2 gap-2">
               {(["reading", "listening", "writing", "speaking"] as const).map((k) =>
-                latestMock[`${k}_band`] != null ? <Stat key={k} label={t(cap(k))} value={latestMock[`${k}_band`]} /> : null,
+                latestMock.skills[k] != null ? <Stat key={k} label={t(cap(k))} value={latestMock.skills[k]} /> : null,
               )}
             </div>
             <p className="mt-2.5 text-[12px] text-muted-foreground">
               {[latestMock.mock_sessions?.name, mockDate && new Date(mockDate).toLocaleDateString(L, { timeZone: TZ, day: "numeric", month: "short" })].filter(Boolean).join(" · ")}
-              {" · "}{t("overall {band}", { band: latestMock.overall_band ?? "—" })}
+              {" · "}{t("overall {band}", { band: latestMock.overallText ?? "—" })}
             </p>
           </>
         ) : (
@@ -138,7 +139,7 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
               <Badge tone={PAY_TONE[inv.payment_status ?? "pending"]}>{t(cap(inv.payment_status ?? ""))}</Badge>
             </div>
             <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-              {t("{month} tuition", { month: new Date(`${inv.period}T00:00:00Z`).toLocaleString(L, { month: "long", timeZone: "UTC" }) })} · {t("due {date}", { date: day(inv.due_date, L) })}
+              {inv.kind && inv.kind !== "monthly" ? invoiceLabel(inv, t, L) : t("{month} tuition", { month: new Date(`${inv.period}T00:00:00Z`).toLocaleString(L, { month: "long", timeZone: "UTC" }) })} · {t("due {date}", { date: day(inv.due_date, L) })}
               {Number(inv.balance) > 0 && Number(inv.balance) < Number(inv.amount) ? ` · ${t("{amount} left", { amount: formatUZS(Number(inv.balance)) })}` : ""}
             </p>
             {lastPay && (
@@ -200,7 +201,7 @@ export function AttendanceView({ ctx, s }: { ctx: PortalContext; s: Summary }) {
   );
 }
 
-export function PaymentsView({ ctx, s, base }: { ctx: PortalContext; s: Summary; base: string }) {
+export function PaymentsView({ ctx, s, base, canPay = false, notice }: { ctx: PortalContext; s: Summary; base: string; canPay?: boolean; notice?: "back" }) {
   const { t } = ctx;
   const L = intlLocale(ctx.locale);
   const open = s.invoices.filter((i) => Number(i.balance) > 0 && i.payment_status !== "void");
@@ -209,13 +210,16 @@ export function PaymentsView({ ctx, s, base }: { ctx: PortalContext; s: Summary;
   const next = [...open].sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))[0];
   return (
     <>
+      {notice === "back" && (
+        <p className="rounded-[12px] bg-[#E7EFE4] px-3.5 py-2.5 text-[12.5px] text-[#3F6B4A]">{t("Back from Payme. A successful payment shows here within a minute, with its receipt.")}</p>
+      )}
       {owed > 0 && (
         <div className={`rounded-[16px] border px-4 py-3.5 ${overdue.length ? "border-[#E8C4BE] bg-[#FBEDEA]" : "border-[#E7D3B5] bg-[#FBF3E6]"}`}>
           <p className={`text-[12px] font-medium uppercase tracking-[0.08em] ${overdue.length ? "text-[#B4483D]" : "text-[#8A5A26]"}`}>
             {t(overdue.length ? "Payment overdue" : "To pay")}
           </p>
           <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em]">{formatUZS(owed)}</p>
-          {next && <p className="mt-0.5 text-[12px] text-muted-foreground">{t(overdue.length ? "was due {date}" : "due {date}", { date: day(next.due_date, L) })} · {t("Pay at the centre's front desk.")}</p>}
+          {next && <p className="mt-0.5 text-[12px] text-muted-foreground">{t(overdue.length ? "was due {date}" : "due {date}", { date: day(next.due_date, L) })}{canPay ? "" : ` · ${t("Pay at the centre's front desk.")}`}</p>}
         </div>
       )}
       <PortalCard title={t("Invoices")}>
@@ -224,10 +228,15 @@ export function PaymentsView({ ctx, s, base }: { ctx: PortalContext; s: Summary;
             {s.invoices.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div>
-                  <p className="text-[13px] font-medium">{new Date(`${i.period}T00:00:00Z`).toLocaleString(L, { month: "long", year: "numeric", timeZone: "UTC" })}</p>
+                  <p className="text-[13px] font-medium">{invoiceLabel(i, t, L)}</p>
                   <p className="text-[11.5px] text-muted-foreground">{formatUZS(Number(i.amount))} · {t("due {date}", { date: day(i.due_date, L) })}{Number(i.balance) > 0 ? ` · ${t("{amount} left", { amount: formatUZS(Number(i.balance)) })}` : ""}</p>
                 </div>
-                <Badge tone={PAY_TONE[i.payment_status ?? "pending"]}>{t(cap(i.payment_status ?? ""))}</Badge>
+                <div className="flex shrink-0 items-center gap-2">
+                  {canPay && i.payment_status !== "void" && i.payment_status !== "paid" && Number(i.balance) > 0 && (
+                    <a href={`${base}/pay/${i.id}`} className="rounded-[10px] bg-[#12392B] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#0E2E22]">{t("Pay with Payme")}</a>
+                  )}
+                  <Badge tone={PAY_TONE[i.payment_status ?? "pending"]}>{t(cap(i.payment_status ?? ""))}</Badge>
+                </div>
               </li>
             ))}
           </ul>
@@ -249,7 +258,7 @@ export function PaymentsView({ ctx, s, base }: { ctx: PortalContext; s: Summary;
             ))}
           </ul>
         )}
-        <p className="mt-2 rounded-[10px] bg-[#F5ECE8] px-3 py-2.5 text-[11.5px] text-muted-foreground">{t("Pay at the centre's front desk. Online payment is coming soon.")}</p>
+        <p className="mt-2 rounded-[10px] bg-[#F5ECE8] px-3 py-2.5 text-[11.5px] text-muted-foreground">{canPay ? t("Pay with Payme next to an invoice, or at the centre's front desk.") : t("Pay at the centre's front desk. Online payment is coming soon.")}</p>
       </PortalCard>
     </>
   );

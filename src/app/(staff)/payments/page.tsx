@@ -1,10 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/current";
-import { monthStartISO } from "@/lib/dates";
-import { Card, PageHeader, cn } from "@/components/ui/primitives";
+import { localDateISO, monthStartISO } from "@/lib/dates";
+import { fetchAllPages, inChunks } from "@/lib/supabase/paging";
+import { Card, PageHeader, buttonSecondary, cn } from "@/components/ui/primitives";
 import { PaymentsTable, type InvoiceRow } from "./payments-table";
+import type { RefundablePayment } from "./refund-payment";
 import { RunBilling } from "./run-billing";
+import { AutoBilling } from "./auto-billing";
+import { PackageRules } from "./package-rules";
+import { invoiceLabel } from "@/lib/billing";
 import { intlLocale } from "@/i18n";
 
 export const metadata = { title: "Payments" };
@@ -26,30 +31,65 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const period = typeof month === "string" && /^\d{4}-\d{2}-01$/.test(month) ? month : current;
   const center = workspace.centerId;
 
-  const [inv, students, enrollments, groups, guardians, payments, reminded] = await Promise.all([
-    supabase.from("invoice_balances").select("*").eq("center_id", center).eq("period", period),
-    supabase.from("students").select("id, full_name").eq("center_id", center),
-    supabase.from("enrollments").select("id, group_id").eq("center_id", center),
-    supabase.from("groups").select("id, name").eq("center_id", center),
-    supabase.from("guardians").select("student_id, full_name, is_primary").eq("center_id", center),
-    supabase.from("payments").select("id, invoice_id, kind, amount, paid_at").eq("center_id", center).order("paid_at", { ascending: false }),
-    supabase.from("invoices").select("id, last_reminded_at").eq("center_id", center).eq("period", period),
-  ]);
-  const remindedAt = new Map((reminded.data ?? []).map((i) => [i.id, i.last_reminded_at]));
-  const studentName = new Map((students.data ?? []).map((s) => [s.id, s.full_name]));
-  const enrollGroup = new Map((enrollments.data ?? []).map((e) => [e.id, e.group_id]));
-  const groupName = new Map((groups.data ?? []).map((g) => [g.id, g.name]));
-  const parent = new Map<string, string>();
-  (guardians.data ?? []).sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).forEach((g) => !parent.has(g.student_id) && parent.set(g.student_id, g.full_name));
-  const lastPay = new Map<string, { id: string; date: string }>();
-  (payments.data ?? []).forEach((p) => p.kind === "payment" && p.invoice_id && !lastPay.has(p.invoice_id) && lastPay.set(p.invoice_id, { id: p.id, date: p.paid_at.slice(0, 10) }));
+  const nextMonth = shift(period, 1);
+  const centerRow = await supabase.from("centers").select("auto_billing, package_counting, package_notice").eq("id", center).maybeSingle();
 
-  const rows: InvoiceRow[] = (inv.data ?? [])
+  // Every query is paged or chunked: PostgREST stops at 1,000 rows, and a centre's
+  // payment history passes that within a few months.
+  const [inv, monthPayments] = await Promise.all([
+    fetchAllPages((from, to) => supabase.from("invoice_balances").select("*")
+      .eq("center_id", center).eq("period", period).order("id").range(from, to)),
+    // Money in during this month in Tashkent time (CENTER_TZ, UTC+5 all year),
+    // whatever invoice it was for. A payment at 02:00 on the 1st is this month's.
+    fetchAllPages((from, to) => supabase.from("payments").select("kind, amount")
+      .eq("center_id", center).gte("paid_at", `${period}T00:00:00+05:00`).lt("paid_at", `${nextMonth}T00:00:00+05:00`)
+      .order("id").range(from, to)),
+  ]);
+  const invoiceIds = inv.map((i) => i.id!);
+  const studentIds = inv.map((i) => i.student_id!);
+  const [students, enrollments, groups, guardians, payments, reminded] = await Promise.all([
+    inChunks(studentIds, (ids) => supabase.from("students").select("id, full_name").in("id", ids)),
+    inChunks(inv.map((i) => i.enrollment_id!).filter(Boolean), (ids) => supabase.from("enrollments").select("id, group_id").in("id", ids)),
+    fetchAllPages((from, to) => supabase.from("groups").select("id, name").eq("center_id", center).order("id").range(from, to)),
+    inChunks(studentIds, (ids) => supabase.from("guardians").select("student_id, full_name, is_primary").in("student_id", ids)),
+    // Payments on this month's invoices. An invoice rarely has more than a few
+    // payments, so 50 invoices per chunk stays well under 1,000 rows.
+    inChunks(invoiceIds, (ids) => supabase.from("payments").select("id, invoice_id, kind, amount, paid_at, receipt_no, refund_of")
+      .in("invoice_id", ids), 50),
+    inChunks(invoiceIds, (ids) => supabase.from("invoices").select("id, last_reminded_at, void_reason").in("id", ids)),
+  ]);
+  const remindedAt = new Map(reminded.map((i) => [i.id, i.last_reminded_at]));
+  const studentName = new Map(students.map((s) => [s.id, s.full_name]));
+  const enrollGroup = new Map(enrollments.map((e) => [e.id, e.group_id]));
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const parent = new Map<string, string>();
+  guardians.sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).forEach((g) => !parent.has(g.student_id) && parent.set(g.student_id, g.full_name));
+  // Chunks come back one after another, so sort again before taking the newest payment.
+  payments.sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+  const voidReason = new Map(reminded.map((i) => [i.id, i.void_reason]));
+  // What is still refundable on each payment, grouped by invoice (newest payment first).
+  // Refunds carry the original payment's invoice_id, so they are in this list too.
+  const refunded = new Map<string, number>();
+  payments.forEach((p) => p.kind === "refund" && p.refund_of && refunded.set(p.refund_of, (refunded.get(p.refund_of) ?? 0) + Number(p.amount)));
+  const refundable = new Map<string, RefundablePayment[]>();
+  payments.forEach((p) => {
+    if (p.kind !== "payment" || !p.invoice_id) return;
+    const left = Number(p.amount) - (refunded.get(p.id) ?? 0);
+    if (left <= 0) return;
+    const list = refundable.get(p.invoice_id) ?? [];
+    list.push({ id: p.id, receiptNo: p.receipt_no, date: localDateISO(p.paid_at), refundable: left });
+    refundable.set(p.invoice_id, list);
+  });
+  const lastPay = new Map<string, { id: string; date: string }>();
+  payments.forEach((p) => p.kind === "payment" && p.invoice_id && !lastPay.has(p.invoice_id) && lastPay.set(p.invoice_id, { id: p.id, date: localDateISO(p.paid_at) }));
+
+  const rows: InvoiceRow[] = inv
     .map((i) => ({
       id: i.id!,
       studentId: i.student_id!,
       student: studentName.get(i.student_id!) ?? "—",
       group: groupName.get(enrollGroup.get(i.enrollment_id!) ?? "") ?? "—",
+      plan: i.kind && i.kind !== "monthly" ? invoiceLabel(i, t, intlLocale(locale)) : null,
       amount: Number(i.amount),
       balance: Number(i.balance),
       dueDate: i.due_date!,
@@ -58,11 +98,11 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       lastPaymentId: lastPay.get(i.id!)?.id ?? null,
       parent: parent.get(i.student_id!) ?? "—",
       remindedAt: remindedAt.get(i.id!) ?? null,
+      voidReason: voidReason.get(i.id!) ?? null,
+      refundable: refundable.get(i.id!) ?? [],
     }))
     .sort((a, b) => a.student.localeCompare(b.student));
 
-  const nextMonth = shift(period, 1);
-  const monthPayments = (payments.data ?? []).filter((p) => p.paid_at.slice(0, 10) >= period && p.paid_at.slice(0, 10) < nextMonth);
   const collected = monthPayments.reduce((a, p) => a + (p.kind === "payment" ? Number(p.amount) : -Number(p.amount)), 0);
   const sumBy = (s: string[]) => rows.filter((r) => s.includes(r.status)).reduce((a, r) => a + r.balance, 0);
   const countBy = (s: string[]) => rows.filter((r) => s.includes(r.status)).length;
@@ -80,7 +120,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         eyebrow={t("Administrative operations")}
         title={t("Payments")}
         description={t("Student tuition — who has paid, who hasn't, and what to do about it. Families get an in-app reminder 3 days before a fee is due and weekly while it is overdue.")}
-        actions={<RunBilling period={period} label={monthOnly(period)} />}
+        actions={<div className="flex flex-wrap items-center justify-end gap-3"><AutoBilling on={centerRow.data?.auto_billing ?? false} canChange={workspace.role === "owner"} /><PackageRules counting={centerRow.data?.package_counting ?? "held_except_excused"} notice={centerRow.data?.package_notice ?? 2} /><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
       />
       <Card className="grid grid-cols-2 divide-border/60 xl:grid-cols-4 xl:divide-x">
         {kpis.map((k) => (
@@ -100,7 +140,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           <Link href={`/payments?month=${nextMonth}`} className="rounded-[8px] border border-border/80 px-2.5 py-1 hover:bg-white">→</Link>
           {period !== current && <Link href="/payments" className="ml-2 text-[#12392B] hover:underline">{t("This month")}</Link>}
         </div>
-        <PaymentsTable rows={rows} periodLabel={label(period)} />
+        <PaymentsTable rows={rows} periodLabel={label(period)} isOwner={workspace.role === "owner"} />
       </Card>
     </div>
   );

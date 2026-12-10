@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { z } from "zod";
 
 /**
- * The contract between the app and the LinguABC voice workers
+ * The contract between the app and the Jamy voice workers
  * (workers/tts: linguabc_tts/jobs.py, http_app.py). Pure: no Next.js or
  * Supabase imports, so it is unit-tested directly (tests/ts/worker-protocol.test.mjs).
  *
@@ -29,7 +29,7 @@ export const ENGINE_LABELS: Record<EngineId, string> = {
 };
 
 /**
- * AUDIO_ENGINES: the engines offered in the LinguABC Audio Studio, comma
+ * AUDIO_ENGINES: the engines offered in the Jamy Audio Studio, comma
  * separated, e.g. "fish,chatterbox-turbo,chatterbox". Unknown names are
  * ignored; Fish is always first when listed; unset means Fish only.
  */

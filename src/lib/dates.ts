@@ -6,6 +6,11 @@ export function todayISO(tz = CENTER_TZ): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+/** "YYYY-MM-DD" of a stored timestamp, in the centre's timezone (not UTC). */
+export function localDateISO(iso: string, tz = CENTER_TZ): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+}
+
 /** "YYYY-MM-01" for the current month in the centre's timezone. */
 export function monthStartISO(tz = CENTER_TZ): string {
   return `${todayISO(tz).slice(0, 7)}-01`;

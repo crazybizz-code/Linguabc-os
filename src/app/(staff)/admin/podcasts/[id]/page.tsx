@@ -11,7 +11,7 @@ import type { AnswerKey, Question } from "@/lib/questions";
 import { PodcastEditor } from "../podcast-editor";
 import type { PodcastSave } from "../actions";
 
-export const metadata = { title: "LinguABC podcast" };
+export const metadata = { title: "Jamy podcast" };
 // Drafting an episode and recording it can take a minute or two.
 export const maxDuration = 300;
 
@@ -21,9 +21,9 @@ export default async function LibraryPodcastPage({ params }: PageProps<"/admin/p
   const { id } = await params;
   const { supabase, t } = await getPlatformContext();
   const voices = await voiceOptions();
-  // Engine choice is for LinguABC admins only: this page is platform-only (getPlatformContext).
+  // Engine choice is for Jamy admins only: this page is platform-only (getPlatformContext).
   const engines = await studioEngines();
-  const back = <Link href="/admin/podcasts" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("LinguABC podcasts")}</Link>;
+  const back = <Link href="/admin/podcasts" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy podcasts")}</Link>;
 
   if (id === "new") {
     return <div className="space-y-5">{back}<PodcastEditor id={null} status="draft" initial={EMPTY} voices={voices} engines={engines} /></div>;
