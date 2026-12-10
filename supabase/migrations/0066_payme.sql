@@ -1,7 +1,7 @@
 -- 0066: parents pay invoices online through Payme.
 --
 -- Each centre connects its OWN Payme cashier: money goes straight from the
--- parent's card to the centre. LinguABC never holds it.
+-- parent's card to the centre. Jamy never holds it.
 --
 --   payme_accounts      one row per centre: cashier id, the key (encrypted by
 --                       the app with PAYMENT_KEYS_SECRET before it gets here;

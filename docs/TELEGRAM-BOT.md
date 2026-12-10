@@ -47,7 +47,7 @@ _Holat (2026-11-25): bot BotFather’da yaratilgan, guruhlarga qo‘shish o‘ch
 - [x] Bot yaratildi
 - [x] `/setjoingroups` → Disable
 - [ ] `/setprivacy` → Enable
-- [ ] `/setdescription`, `/setabouttext` (o‘zbekcha: “LinguABC ota-onalar boti. Havola faqat markazdan olinadi.”)
+- [ ] `/setdescription`, `/setabouttext` (o‘zbekcha: “Jamy ota-onalar boti. Havola faqat markazdan olinadi.”)
 - [ ] `/setcommands`: `start - Boshlash`, `stop - Botni uzish`
 
 **C. Vercel → Settings → Environment Variables (Production, “Sensitive”)**

@@ -3,7 +3,7 @@ import "@fontsource-variable/inter";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "LinguABC OS", template: "%s · LinguABC OS" },
+  title: { default: "Jamy", template: "%s · Jamy" },
   description: "The operating system behind a well-run learning centre.",
 };
 

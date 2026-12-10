@@ -11,7 +11,7 @@ import { releaseMockResults, setMockTests } from "../../actions";
 type Option = { id: string; title: string; level: string | null };
 type Pick = { value: string | null; options: Option[] } | null;
 
-/** Which LinguABC test students take online for reading and listening. */
+/** Which Jamy test students take online for reading and listening. */
 export function OnlineTests({ sessionId, canEdit, reading, listening, started }: {
   sessionId: string; canEdit: boolean; reading: Pick; listening: Pick; started: number;
 }) {
@@ -45,13 +45,13 @@ export function OnlineTests({ sessionId, canEdit, reading, listening, started }:
         <h2 className="text-[15px] font-semibold">{t("Online test")}</h2>
         <p className="text-[12px] text-muted-foreground">
           {started ? t("{n} students have started, so the tests are fixed.", { n: started })
-            : t("Choose a LinguABC test and students take it in the app, timed like the real exam.")}
+            : t("Choose a Jamy test and students take it in the app, timed like the real exam.")}
         </p>
       </div>
       {row("Listening", listening, l, setL)}
       {row("Reading", reading, r, setR)}
       {(reading?.options.length === 0 || listening?.options.length === 0) && (
-        <p className="text-[11.5px] text-muted-foreground">{t("No published LinguABC test of this kind yet.")}</p>
+        <p className="text-[11.5px] text-muted-foreground">{t("No published Jamy test of this kind yet.")}</p>
       )}
       {error && <p className="text-[12.5px] text-[#B4483D]">{error}</p>}
       {canEdit && dirty && (

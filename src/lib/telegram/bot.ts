@@ -32,7 +32,7 @@ const SECTION_RPC: Record<Section, string> = {
 const MAX_TEXT = 3900;
 
 export const TEXT = {
-  notLinked: "👋 Assalomu alaykum! Bu LinguABC ota-onalar boti.\n\nHisobingiz hali ulanmagan. Markaz administratoridan <b>Telegram havola</b> so‘rang va uni shu telefonda oching.",
+  notLinked: "👋 Assalomu alaykum! Bu Jamy ota-onalar boti.\n\nHisobingiz hali ulanmagan. Markaz administratoridan <b>Telegram havola</b> so‘rang va uni shu telefonda oching.",
   badLink: "⚠️ Havola yaroqsiz yoki muddati o‘tgan. Markazdan yangi havola so‘rang.",
   linked: (center: string) => `✅ Hisobingiz ulandi: <b>${esc(center)}</b>.\nEndi farzandingiz haqidagi ma’lumotlarni shu yerda ko‘rasiz va muhim xabarlarni olasiz.`,
   forbidden: "⛔ Bu ma’lumot sizga ochiq emas. Kerak bo‘lsa, markaz bilan bog‘laning.",

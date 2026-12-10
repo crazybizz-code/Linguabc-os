@@ -39,7 +39,7 @@ export async function PortalLayout({ kind, children }: { kind: PortalKind; child
   return (
     <I18nProvider locale={ctx.locale}>
       <Suspense>
-        <PortalShell title={kind === "parent" ? "LinguABC for parents" : "LinguABC"} centerName={ctx.workspace.centerName}
+        <PortalShell title={kind === "parent" ? "Jamy for parents" : "Jamy"} centerName={ctx.workspace.centerName}
           base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind]} bell={bell}>
           {children}
         </PortalShell>

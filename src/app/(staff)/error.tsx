@@ -19,7 +19,7 @@ export default function StaffError({ error, retry }: { error: unknown; retry: ()
         <AlertTriangle className="h-5 w-5 text-[#9A5B1E]" strokeWidth={2} />
       </div>
       <h2 className="mt-4 text-[16px] font-semibold">{t("This page could not be loaded")}</h2>
-      <p className="mt-1.5 text-[13px] text-muted-foreground">{t("Nothing was changed. Try again in a moment; if it keeps happening, tell the LinguABC team.")}</p>
+      <p className="mt-1.5 text-[13px] text-muted-foreground">{t("Nothing was changed. Try again in a moment; if it keeps happening, tell the Jamy team.")}</p>
       <button type="button" onClick={() => retry()} className={`${buttonPrimary} mt-5`}>
         <RotateCw className="h-4 w-4" /> {t("Try again")}
       </button>

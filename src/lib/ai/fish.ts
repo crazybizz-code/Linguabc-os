@@ -12,7 +12,7 @@ export { MAX_SCRIPT_CHARS, splitScript };
  *   FISH_AUDIO_API_KEY   required
  *   FISH_AUDIO_VOICES    comma-separated voice (model) ids; defaults below
  *   FISH_AUDIO_MODEL     TTS model header (default "s2.1-pro": s1 retires on 31 Dec 2026)
- *   FISH_AUDIO_PODCAST_MODEL  model for LinguABC library podcasts (default: FISH_AUDIO_MODEL)
+ *   FISH_AUDIO_PODCAST_MODEL  model for Jamy library podcasts (default: FISH_AUDIO_MODEL)
  *   FISH_AUDIO_TEMPERATURE  sampling temperature, 0-1 (default 0.3)
  *   FISH_AUDIO_BASE_URL  only for local testing
  *
@@ -272,5 +272,5 @@ export async function speakScript(script: string, chosen: Cast = {}, opts: { mod
   };
 }
 
-/** The model LinguABC podcasts are recorded with (the owner chose S2.1 Pro). */
+/** The model Jamy podcasts are recorded with (the owner chose S2.1 Pro). */
 export const podcastModel = () => process.env.FISH_AUDIO_PODCAST_MODEL || process.env.FISH_AUDIO_MODEL || DEFAULT_MODEL;

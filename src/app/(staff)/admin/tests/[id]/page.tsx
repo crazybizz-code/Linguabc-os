@@ -11,7 +11,7 @@ import type { Level } from "@/lib/ai/draft";
 import type { AnswerKey, QuestionGroup, Question } from "@/lib/questions";
 import { TestEditor } from "./test-editor";
 
-export const metadata = { title: "LinguABC test" };
+export const metadata = { title: "Jamy test" };
 // Drafting a section and recording it can take a minute or two.
 export const maxDuration = 300;
 
@@ -46,7 +46,7 @@ export default async function LibraryTestPage({ params }: PageProps<"/admin/test
 
   return (
     <div className="space-y-5">
-      <Link href="/admin/tests" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("LinguABC tests")}</Link>
+      <Link href="/admin/tests" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy tests")}</Link>
       <TestEditor id={test.id} status={test.status} voices={skill === "listening" ? await voiceOptions() : []}
         engines={skill === "listening" ? await studioEngines() : undefined}
         initial={{ title: test.title, skill, level: (test.level ?? "B2") as Level, sections }} audioUrls={urls.map((u) => u ?? undefined)} />

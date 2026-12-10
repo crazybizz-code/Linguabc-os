@@ -4,7 +4,7 @@ import { getPlatformContext } from "@/lib/auth/platform";
 import { Badge, buttonPrimary, Card, type Tone } from "@/components/ui/primitives";
 import { LEVELS } from "@/lib/ai/draft";
 
-export const metadata = { title: "LinguABC podcasts" };
+export const metadata = { title: "Jamy podcasts" };
 const TONE: Record<string, Tone> = { draft: "amber", published: "green", hidden: "neutral" };
 
 export default async function LibraryPodcastsPage({ searchParams }: PageProps<"/admin/podcasts">) {
@@ -24,9 +24,9 @@ export default async function LibraryPodcastsPage({ searchParams }: PageProps<"/
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("LinguABC podcasts")}</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("Jamy podcasts")}</h1>
           <p className="mt-1 max-w-[640px] text-[13.5px] text-muted-foreground">
-            {t("Original listening episodes from A1 to C2, recorded with Fish Audio, for every centre's homework library. Only LinguABC admins see this page.")}
+            {t("Original listening episodes from A1 to C2, recorded with Fish Audio, for every centre's homework library. Only Jamy admins see this page.")}
           </p>
         </div>
         <Link href="/admin/podcasts/new" className={buttonPrimary}><Plus className="h-4 w-4" /> {t("New podcast")}</Link>

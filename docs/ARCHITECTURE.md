@@ -59,7 +59,7 @@ Migrations live in `supabase/migrations/` (0001–0030):
 | 0015 | AI usage accounting: model, tokens, cost |
 | 0016 | IELTS question types and per-question marks (`grade_one`, `mark_map`, `grade_answers`, `submission_marks`, `check_questions`) |
 | 0017 | Listening audio: private `listening-audio` bucket and its storage policies, `assignment_keys.transcript`, `create_custom_assignment(p_audio_path)`, transcript in `my_homework_result`, AI request kind `audio` |
-| 0018 | LinguABC library tests: `platform_admins`, `library_tests`, `library_test_keys` (admins only), private `library-audio` bucket, admin RPCs (`new_library_test`, `save_library_test`, `set_library_test_status`, `delete_library_test`, `claim_admin_ai_request`) |
+| 0018 | Jamy library tests: `platform_admins`, `library_tests`, `library_test_keys` (admins only), private `library-audio` bucket, admin RPCs (`new_library_test`, `save_library_test`, `set_library_test_status`, `delete_library_test`, `claim_admin_ai_request`) |
 | 0019 | Online mocks: `mock_sessions.reading_test_id`/`listening_test_id`, `mock_attempts`, `mock_results.released_at` and raw scores, Academic band tables (`app.academic_band`), release before families see results, student RPCs (`my_online_mocks`, `start_mock_module`, `save_mock_answers`, `submit_mock_module`, `report_mock_focus`), staff RPCs (`set_mock_tests`, `close_expired_attempts`, `release_mock_results`), `norm_answer` keeps decimals |
 | 0020 | Mock lockdown: `leave_mock_module` ends a part with 0 when the student leaves the exam screen, `mock_attempts.disqualified_at`/`disqualify_reason`, in-app notifications to the session's staff (`app.notify_mock_staff`) |
 | 0021 | `notifications` in the `supabase_realtime` publication (live bell); the "left a mock" notice names the student and group |
@@ -84,16 +84,16 @@ Other rules the database enforces:
 - Library audio (`library_items.audio_url`) and assignment `audio_url` are external URLs.
 - Cue-card progress is kept only in the browser's `localStorage`.
 - **Audio segment cache (0029, not applied yet):** every spoken turn is kept in the private `audio-segments` bucket, keyed by a SHA-256 of provider, model, voice, expression, exact text, settings and scope (`src/lib/ai/segment-cache.ts`).
-  - Scope is the centre, or `platform` for the LinguABC library (platform admins). The scope is in the hash, the path and the row, so no centre reads or claims another's segments. Students and parents never read segments; they hear the joined recording in the existing buckets, as before.
+  - Scope is the centre, or `platform` for the Jamy library (platform admins). The scope is in the hash, the path and the row, so no centre reads or claims another's segments. Students and parents never read segments; they hear the joined recording in the existing buckets, as before.
   - `claim_audio_segment` gives a missing segment to one caller; others (even the same user in another tab) wait, so nobody pays twice. A claim older than 3 minutes can be taken over.
   - Each new segment is uploaded and finished as soon as it is spoken (checkpoint), so a failure later loses nothing paid for; re-recording after an edit speaks only the changed turns.
   - No update or delete policy: cached files are immutable. Rows go with their centre (`on delete cascade`); the files of a deleted centre stay in the bucket until removed with the service role.
   - Each recording logs one line: hits, misses, repeats, failures, bytes spoken and saved (~$ at the Fish list price). `ai_requests.prompt_tokens` now holds only the bytes actually sent to Fish.
   - Without the migration, or with `AUDIO_SEGMENT_CACHE=off`, recordings are spoken as before.
 
-## LinguABC library tests (0018)
+## Jamy library tests (0018)
 - **Full IELTS Academic tests** for every centre: reading (3 passages: 13 + 13 + 14 questions) and listening (4 recorded parts, 10 questions each). All are numbered q1..q40 across sections.
-- **Written by LinguABC** with AI drafts (`src/lib/ai/test-draft.ts`, one section per call in the official shape) and Fish Audio recordings. The content is original, so there is no third-party licence.
+- **Written by Jamy** with AI drafts (`src/lib/ai/test-draft.ts`, one section per call in the official shape) and Fish Audio recordings. The content is original, so there is no third-party licence.
 - **Who can do what:**
   - Platform admins (`platform_admins`; there's no UI or grant to change it) use `/admin/tests` to create, edit, record, publish and hide tests.
   - Publishing checks the shape: 40 questions, 4 recorded parts or 3 passages.
@@ -139,7 +139,7 @@ Other rules the database enforces:
   - Limits, enforced in the database: 20 requests per user per hour and 200 per centre per day.
   - Every request is recorded in `ai_requests` (model, tokens, cost).
 - **Mocks:** `mock_sessions` for a group, snapshotting its active students; `mock_results` with bands per module (0–9 in halves). The overall band comes from a view.
-  - **Online (0019):** staff or the examiner pick a published LinguABC reading and/or listening test for the session.
+  - **Online (0019):** staff or the examiner pick a published Jamy reading and/or listening test for the session.
     - Students take it at `/exam/{session}/{skill}`: full screen, IELTS computer-delivered layout, autosave.
     - The server sets the deadline: reading 60 minutes, listening 40 (the recording plays once, then 2 minutes to check).
     - **Lockdown (0020):** a big warning before starting, and a device without full screen can't start.
@@ -181,7 +181,7 @@ Other rules the database enforces:
 - **Vercel project** `linguabc-os` (team `crazybizz-codes-projects`), region `fra1`.
   - Every push gets a preview deployment; `main` deploys to production.
   - URLs: `linguabc-os.vercel.app`; auth emails use `app.linguabc.xyz`.
-- **Supabase:** one project, `qycffcuuavtlojkxrkiz`, "LinguABC OS", eu-central-1. It's the production database, and there's no staging project.
+- **Supabase:** one project, `qycffcuuavtlojkxrkiz`, "Jamy", eu-central-1. It's the production database, and there's no staging project.
   - Migrations are applied by hand (`supabase db push`, the SQL editor, or the MCP `apply_migration`).
 - The public Supabase URL and publishable key are defaults in `src/lib/supabase/config.ts`, so builds work without env setup.
 - Server actions accept request bodies up to 5 MB (`next.config.ts`), because Vercel caps them at 4.5 MB.

@@ -886,7 +886,7 @@ update assignment_keys set answers = '{}' where assignment_id = :'key_asg';
 :as_acad
 select tests.assert((select answers->'q1'->>'answer' from assignment_keys where assignment_id = :'key_asg') = '1', 'mentors cannot change a key directly; academic manager still reads it');
 
-\echo '25. LinguABC podcasts'
+\echo '25. Jamy podcasts'
 \set pq '[{"id":"q1","type":"mc","prompt":"Who?","options":["a","b","c"]},{"id":"q2","type":"tfng","prompt":"S"},{"id":"q3","type":"gap","prompt":"It is ____.","max_words":1}]'
 \set pa '{"q1":{"answer":0},"q2":{"answer":"true"},"q3":{"accepted":["red"]}}'
 \set ptr '[{"speaker":"Host","text":"Hello."}]'
@@ -1097,7 +1097,7 @@ select tests.assert(claim_audio_segment(:'center_a', :'seg_h2', 'fish', 's2.1-pr
 update audio_segments set claimed_at = now() - interval '4 minutes' where hash = :'seg_h2';
 :as_acad
 select tests.assert(claim_audio_segment(:'center_a', :'seg_h2', 'fish', 's2.1-pro', 'v2', 50)->>'state' = 'generate', 'stale claim taken over');
--- the LinguABC library scope belongs to platform admins
+-- the Jamy library scope belongs to platform admins
 :as_mentor
 select tests.expect_fail($$select claim_audio_segment(null, '$$ || :'seg_hp' || $$', 'fish', 'm', 'v1', 1)$$, 'forbidden');
 :as_ownerB
@@ -2110,8 +2110,8 @@ select student_id as imp1 from imp46 where row_no = 2 \gset
 select tests.assert((select status from students where id = :'imp1') = 'active', 'imported student is active');
 select tests.assert((select monthly_fee = 400000 and discount_percent = 10 and due_day = 7 from enrollments where student_id = :'imp1'), 'fee, discount and due day kept');
 select tests.assert((select count(*) from guardians where student_id = :'imp1' and relationship = 'mother') = 1, 'parent added');
-select tests.assert((select status = 'void' and void_reason = 'Paid before LinguABC' from invoices where student_id = :'imp1'
-                       and period = date_trunc('month', app.local_today())::date), 'this month marked paid before LinguABC');
+select tests.assert((select status = 'void' and void_reason = 'Paid before Jamy' from invoices where student_id = :'imp1'
+                       and period = date_trunc('month', app.local_today())::date), 'this month marked paid before Jamy');
 select tests.assert((select status from students s join imp46 i on i.student_id = s.id where i.row_no = 5) = 'lead', 'row without a group is a lead');
 select tests.assert((select count(*) from leads where center_id = :'center_a') = :leads46_before + 1, 'only the row without a group became a lead');
 -- running the same file again adds nobody

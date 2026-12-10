@@ -1,4 +1,4 @@
-# LinguABC OS (V1)
+# Jamy (V1)
 
 The learning-centre operating system: a Next.js app on Vercel with a
 Supabase backend (Postgres + Auth + Row Level Security).

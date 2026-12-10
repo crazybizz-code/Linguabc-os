@@ -7,7 +7,7 @@ import { Badge, cn } from "@/components/ui/primitives";
 export const metadata = { title: "Practice" };
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
-/** Self-practice from the LinguABC library: reading articles and listening podcasts at the student's level. */
+/** Self-practice from the Jamy library: reading articles and listening podcasts at the student's level. */
 export default async function PracticePage({ searchParams }: PageProps<"/student/practice">) {
   const ctx = await getPortalContext("student");
   const { supabase, t } = ctx;

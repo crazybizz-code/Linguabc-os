@@ -102,10 +102,10 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
 };
 
 const PLATFORM: Section = {
-  title: "LinguABC",
+  title: "Jamy",
   items: [
-    { href: "/admin/tests", label: "LinguABC tests", icon: Library },
-    { href: "/admin/podcasts", label: "LinguABC podcasts", icon: Mic },
+    { href: "/admin/tests", label: "Jamy tests", icon: Library },
+    { href: "/admin/podcasts", label: "Jamy podcasts", icon: Mic },
   ],
 };
 
@@ -133,7 +133,7 @@ export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false, payrol
             <Sparkles className="h-4 w-4 text-[#E8DCCB]" strokeWidth={1.8} />
           </div>
           <div className="leading-tight">
-            <div className="text-[15px] font-semibold tracking-[-0.02em]">LinguABC</div>
+            <div className="text-[15px] font-semibold tracking-[-0.02em]">Jamy</div>
             <div className="text-[10px] tracking-[0.09em] text-[#7E9A8B]">ACADEMIC OS</div>
           </div>
         </div>

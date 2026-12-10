@@ -5,7 +5,7 @@
 | Engine | How it records | Who can pick it |
 |---|---|---|
 | Fish Audio | Directly in the server action (`src/lib/ai/fish.ts`), as before | Everyone who records today (default) |
-| Chatterbox Turbo | Job on a GPU worker (`workers/tts`, `TTS_ENGINE=chatterbox-turbo`) | LinguABC platform admins, in the Audio Studio |
+| Chatterbox Turbo | Job on a GPU worker (`workers/tts`, `TTS_ENGINE=chatterbox-turbo`) | Jamy platform admins, in the Audio Studio |
 | Chatterbox 0.5B | Job on a worker (`TTS_ENGINE=chatterbox`) | Platform admins |
 | Qwen3-TTS | Job on a worker (`TTS_ENGINE=qwen-clone`/`qwen-custom`) | Platform admins |
 

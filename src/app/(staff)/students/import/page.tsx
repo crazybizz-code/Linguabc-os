@@ -38,7 +38,7 @@ export default async function ImportStudentsPage() {
       <PageHeader
         eyebrow={t("Students")}
         title={t("Import from Excel")}
-        description={t("Bring your current student list into LinguABC. Nothing is saved until you check the rows and press Import.")}
+        description={t("Bring your current student list into Jamy. Nothing is saved until you check the rows and press Import.")}
       />
       <ImportWizard
         groups={(groups.data ?? []).map((g) => ({

@@ -45,7 +45,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
             <li>{t("A group can have its own rule, for example a share in one group and a price per lesson in another.")}</li>
             <li>{t("Admins can prepare the month; only you approve it. Teachers see their own pay.")}</li>
           </ul>
-          <p className="mt-3 text-[12.5px] text-muted-foreground">{t("If your centre pays teachers outside LinguABC, leave it off. Nobody but you sees it while it is off.")}</p>
+          <p className="mt-3 text-[12.5px] text-muted-foreground">{t("If your centre pays teachers outside Jamy, leave it off. Nobody but you sees it while it is off.")}</p>
           <div className="mt-5"><PayrollSwitch on={false} /></div>
         </Card>
       </div>

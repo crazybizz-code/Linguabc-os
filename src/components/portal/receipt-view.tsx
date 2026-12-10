@@ -39,7 +39,7 @@ export function ReceiptView({ p, centerName, t, locale, receivedBy }: { p: Payme
           <div key={k} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
         ))}
       </dl>
-      <p className="mt-6 text-[11px] text-muted-foreground">{t("Issued by LinguABC")} · app.linguabc.xyz</p>
+      <p className="mt-6 text-[11px] text-muted-foreground">{t("Issued by Jamy")} · app.linguabc.xyz</p>
     </div>
   );
 }

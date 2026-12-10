@@ -1,5 +1,5 @@
 -- =====================================================================
--- LinguABC OS — attendance per group, counted in the database
+-- Jamy — attendance per group, counted in the database
 -- The Groups page used to download every attendance record of every
 -- active group and count them in the browser's server. Now it reads one
 -- row per group. Same rule as before: excused absences do not count,

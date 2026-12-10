@@ -63,7 +63,7 @@ function IssueLink({ guardianId, label, small }: { guardianId: string; label: st
         {state?.error ? <p className="text-[13px] text-[#B4483D]">{t(state.error)}</p> : (
           <>
             <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-              {t("Give this link to the parent in person or by SMS. It opens the LinguABC bot on their phone and works once, for 24 hours. A new link cancels the old one.")}
+              {t("Give this link to the parent in person or by SMS. It opens the Jamy bot on their phone and works once, for 24 hours. A new link cancels the old one.")}
             </p>
             <div className="mt-4"><CopyLink link={state?.link ?? ""} /></div>
           </>

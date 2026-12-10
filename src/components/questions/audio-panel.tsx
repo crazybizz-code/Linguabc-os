@@ -8,7 +8,7 @@ import { useT } from "@/i18n/client";
 import { defaultCast, speakersOf, type Cast, type Voice } from "@/lib/ai/script";
 import { useAudioJob } from "./use-audio-job";
 
-/** An engine offered in the LinguABC Audio Studio (platform admins only; see src/lib/ai/engines.ts). */
+/** An engine offered in the Jamy Audio Studio (platform admins only; see src/lib/ai/engines.ts). */
 export type StudioEngineOption = { id: string; label: string; voices: Voice[]; async: boolean };
 
 /** Job actions for engines that run on a voice worker (src/app/(staff)/admin/audio-jobs/actions.ts). */
@@ -30,7 +30,7 @@ export type RecoveredStudioJob = { id: string; provider: string; status: string;
  * Generates the recording for a listening script and previews it.
  *
  * Without `engines` (centres' homework) it behaves as before: one direct
- * recording through `record`. With `engines` (LinguABC Audio Studio, platform
+ * recording through `record`. With `engines` (Jamy Audio Studio, platform
  * admins), the admin picks an engine; Fish still records directly, and the
  * open-source engines run as a job with live progress, automatic QA and,
  * when QA flags something, a listen-and-approve step.

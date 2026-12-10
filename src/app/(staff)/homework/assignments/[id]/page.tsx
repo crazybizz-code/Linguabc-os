@@ -14,7 +14,7 @@ import { ApproveButton } from "./approve";
 export const metadata = { title: "Assignment" };
 const TONE: Record<string, Tone> = { draft: "neutral", pending_approval: "amber", approved: "green", archived: "neutral" };
 const LABEL: Record<string, string> = { draft: "Draft", pending_approval: "Waiting for approval", approved: "Approved", archived: "Archived" };
-const SOURCE: Record<string, string> = { upload: "Uploaded worksheet", ai: "Created with AI", library: "LinguABC library" };
+const SOURCE: Record<string, string> = { upload: "Uploaded worksheet", ai: "Created with AI", library: "Jamy library" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default async function AssignmentPage({ params }: PageProps<"/homework/assignments/[id]">) {

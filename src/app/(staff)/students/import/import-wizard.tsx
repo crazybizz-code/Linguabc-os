@@ -90,7 +90,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
   const template = () => {
     const csv = TEMPLATE.map((r) => r.map((c) => (/[",;\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: "linguabc-students-template.csv" });
+    const a = Object.assign(document.createElement("a"), { href: url, download: "jamy-students-template.csv" });
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -180,7 +180,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
         <Card className="p-5">
           <p className="text-[13.5px] font-semibold">{t("This month's fee")}</p>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
-            {t("Students with a group get this month's invoice, as with Add student. If families already paid this month before LinguABC, the invoice is cancelled with the reason \"Paid before LinguABC\" and billing starts next month.")}
+            {t("Students with a group get this month's invoice, as with Add student. If families already paid this month before Jamy, the invoice is cancelled with the reason \"Paid before Jamy\" and billing starts next month.")}
           </p>
           <div className="mt-3 flex flex-wrap gap-4 text-[13px]">
             <label className="flex items-center gap-2"><input type="radio" name="this_month" checked={thisMonth === "owed"} onChange={() => setThisMonth("owed")} /> {t("Families still owe this month")}</label>

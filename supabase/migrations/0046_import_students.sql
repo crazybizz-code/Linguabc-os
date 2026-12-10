@@ -1,6 +1,6 @@
 -- 0046: import students from a spreadsheet (CRM plan, phase 1, item 5).
 --
--- A centre moving to LinguABC brings a list of its students, usually from
+-- A centre moving to Jamy brings a list of its students, usually from
 -- Excel. import_students takes the rows the import page has already read
 -- and checked, and adds each one the way the Add student dialog does:
 -- student, parent, enrolment and this month's invoice, with the same
@@ -13,7 +13,7 @@
 --
 -- Families have often paid the current month before the move. With
 -- p_this_month = 'paid' that month's invoice is cancelled with the reason
--- "Paid before LinguABC" through void_invoice (0041). A cancelled invoice is
+-- "Paid before Jamy" through void_invoice (0041). A cancelled invoice is
 -- never issued again, so automatic billing (0042) starts from next month.
 --
 -- Students are inserted as active when they have a group, so the leads
@@ -89,7 +89,7 @@ begin
         if p_this_month = 'paid' then
           select i.id into v_invoice from public.invoices i
            where i.enrollment_id = v_enrollment and i.period = date_trunc('month', v_today)::date and i.status <> 'void';
-          if v_invoice is not null then perform public.void_invoice(v_invoice, 'Paid before LinguABC'); end if;
+          if v_invoice is not null then perform public.void_invoice(v_invoice, 'Paid before Jamy'); end if;
         end if;
         -- An open lead with this phone is the same person: close it as enrolled, so the report counts it.
         if v_digits is not null then

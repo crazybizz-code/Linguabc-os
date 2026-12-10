@@ -87,7 +87,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
     usage: { include: true },
     provider: { require_parameters: true },
   };
-  const headers = { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "HTTP-Referer": "https://app.linguabc.xyz", "X-Title": "LinguABC" };
+  const headers = { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "HTTP-Referer": "https://app.linguabc.xyz", "X-Title": "Jamy" };
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await post(`${base}/api/v1/chat/completions`, headers, body);
     if (res.ok) {

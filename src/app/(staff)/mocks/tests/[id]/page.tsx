@@ -8,7 +8,7 @@ import type { Question, QuestionGroup } from "@/lib/questions";
 export const metadata = { title: "Test preview" };
 type Section = { id: string; title?: string; passage?: string; audio_path?: string; groups?: QuestionGroup[]; questions?: Question[] };
 
-/** A published LinguABC test as staff choose it for a mock: content only, never the key. */
+/** A published Jamy test as staff choose it for a mock: content only, never the key. */
 export default async function TestPreviewPage({ params }: PageProps<"/mocks/tests/[id]">) {
   const { id } = await params;
   const { supabase, t } = await getStaffContext();
