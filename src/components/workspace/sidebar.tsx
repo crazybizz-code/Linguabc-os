@@ -27,6 +27,7 @@ import {
   Receipt,
   Banknote,
   Coins,
+  Megaphone,
   type LucideIcon,
 } from "lucide-react";
 import { Avatar, cn } from "@/components/ui/primitives";
@@ -57,6 +58,7 @@ const I = {
   analytics: { href: "/analytics", label: "Analytics", icon: BarChart3 },
   payments: { href: "/payments", label: "Payments", icon: Wallet },
   parents: { href: "/parents", label: "Parents", icon: HeartHandshake },
+  announcements: { href: "/announcements", label: "Announcements", icon: Megaphone },
   reports: { href: "/reports", label: "Reports", icon: BarChart3 },
   finance: { href: "/finance", label: "Finance", icon: Receipt },
   payroll: { href: "/payroll", label: "Payroll", icon: Banknote },
@@ -72,7 +74,7 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
   owner: {
     sections: [
       { title: "Centre", items: [I.overview, I.branches, I.groups] },
-      { title: "Operations", items: [I.leads, I.payments, I.finance, I.payroll, I.parents] },
+      { title: "Operations", items: [I.leads, I.payments, I.finance, I.payroll, I.parents, I.announcements] },
       { title: "Performance", items: [I.progress, I.coins, I.reports, I.mentors, I.staffMentors] },
     ],
     mobile: [I.overview, I.leads, I.groups, I.payments, I.reports],
@@ -80,7 +82,7 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
   admin: {
     sections: [
       { title: "Today", items: [I.overview, I.schedule, I.attendance] },
-      { title: "Manage", items: [I.leads, I.students, I.groups, I.coins, I.staff, I.parents] },
+      { title: "Manage", items: [I.leads, I.students, I.groups, I.coins, I.staff, I.parents, I.announcements] },
       { title: "Money & inbox", items: [I.payments, I.payroll, I.notifications] },
     ],
     mobile: [I.overview, I.leads, I.students, I.attendance, I.payments],
@@ -88,14 +90,14 @@ const NAV: Record<StaffRole, { sections: Section[]; mobile: Item[] }> = {
   academic_manager: {
     sections: [
       { title: "Academic", items: [I.overview, I.groups, I.mentors, I.students] },
-      { title: "Learning", items: [I.homework, I.mocks, I.progress, I.coins, I.analytics, I.myPay] },
+      { title: "Learning", items: [I.homework, I.mocks, I.progress, I.coins, I.analytics, I.announcements, I.myPay] },
     ],
     mobile: [I.overview, I.groups, I.homework, I.mocks, I.analytics],
   },
   mentor: {
     sections: [
       { title: "My teaching", items: [I.today, I.myGroups, I.myStudents, I.schedule] },
-      { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress, I.coins, I.myPay] },
+      { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress, I.coins, I.announcements, I.myPay] },
     ],
     mobile: [I.today, I.myGroups, I.myStudents, I.attendance, I.homework, I.myPay],
   },

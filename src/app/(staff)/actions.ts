@@ -1155,3 +1155,22 @@ export async function moveLesson(_: ActionState, form: FormData): Promise<Action
   revalidatePath("/schedule");
   return { ok: true };
 }
+
+/** Announcement to the whole centre or one group (0069). The database checks who may send and to whom. */
+export async function sendAnnouncement(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const to = str(form.get("to"));
+  const body = str(form.get("body"));
+  if (to !== "centre" && !UUID.test(to)) return { error: "Choose who gets the message." };
+  if (body.length < 3) return { error: "Write the message." };
+  if (body.length > 1000) return { error: "Keep the message under 1,000 characters." };
+  const { data, error } = await supabase.rpc("send_announcement", { p_center: workspace.centerId, p_group: to === "centre" ? null : to, p_body: body });
+  if (error) {
+    if (/daily limit/i.test(error.message)) return { error: "Your centre has sent 20 announcements in the last 24 hours. Try again later." };
+    if (/only staff/i.test(error.message)) return { error: "Only staff can write to the whole centre." };
+    return { error: friendly(error.message) };
+  }
+  after(kickTelegramDispatch);   // committed: tell linked parents on Telegram now
+  revalidatePath("/announcements");
+  return { ok: true, count: data ?? 0 };
+}

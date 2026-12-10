@@ -203,6 +203,18 @@ export function renderNotification(kind: string, d: Json, tz = DEFAULT_TZ): stri
     }
     case "weekly_report":
       return weeklyReport(who, d);
+    case "homework_reviewed": {
+      // 0069: a teacher reviewed the work; score is a percentage
+      const score = d.score == null || d.score === "" ? null : esc(d.score);
+      return [`📝 Uy vazifasi tekshirildi: <b>${who}</b>`,
+        `${d.title ? `«${esc(d.title)}»` : "Uy vazifasi"}${score != null ? `: <b>${score}%</b>` : ""}`,
+        d.feedback ? `💬 O‘qituvchi izohi: ${esc(d.feedback)}` : ""].filter(Boolean).join("\n");
+    }
+    case "announcement": {
+      // 0069: written by the centre; plain text, escaped
+      const from = [d.centre ? esc(d.centre) : "", d.group ? esc(d.group) : ""].filter(Boolean).join(" · ");
+      return `📢 <b>E’lon</b>${from ? ` · ${from}` : ""}\n\n${esc(d.body ?? "")}`;
+    }
     default:
       return null;
   }

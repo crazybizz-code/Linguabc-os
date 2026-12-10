@@ -32,6 +32,15 @@ export type Database = {
         Update: { student_id?: string }
         Relationships: []
       }
+      announcements: {
+        Row: { id: string; center_id: string; group_id: string | null; body: string; created_by: string; recipients: number; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: [
+          { foreignKeyName: "announcements_group_id_center_id_fkey"; columns: ["group_id", "center_id"]; isOneToOne: false; referencedRelation: "groups"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "announcements_created_by_center_id_fkey"; columns: ["created_by", "center_id"]; isOneToOne: false; referencedRelation: "memberships"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
       coin_shop_items: {
         Row: { id: string; center_id: string; name: string; description: string | null; price: number; stock: number | null; active: boolean; fee_percent: number | null; created_at: string }
         Insert: { id?: string }
@@ -2356,6 +2365,7 @@ export type Database = {
       student_streak: { Args: { p_student: string }; Returns: Json }
       coins_expiring: { Args: { p_student: string }; Returns: Json }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
+      send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }
       save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean; p_fee_percent?: number }; Returns: string }

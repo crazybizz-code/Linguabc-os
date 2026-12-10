@@ -51,8 +51,12 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
       return { title: t("New homework"), body: t("{title}, due {date}.", { title: s("title"), date: when("due") }),
         href: audience === "student" ? `/student/homework/${s("homework_id")}` : null };
     case "homework_reviewed":
-      return { title: t("Homework reviewed"), body: t("{title}: {score}%.", { title: s("title"), score: s("score") || "—" }),
-        href: audience === "student" ? `/student/homework/${s("homework_id")}` : null };
+      return { title: t("Homework reviewed"), who: audience === "parent" ? s("student") || undefined : undefined,
+        body: t("{title}: {score}%.", { title: s("title"), score: s("score") || "—" }) + (d.feedback ? ` ${s("feedback")}` : ""),
+        href: audience === "student" ? `/student/homework/${s("homework_id")}` : audience === "parent" ? `/parent/homework${child}` : null };
+    case "announcement":
+      // the centre's own words, shown as written
+      return { title: t("Announcement"), who: [s("centre"), s("group")].filter(Boolean).join(" · ") || undefined, body: s("body") || (n.body ?? ""), href: null };
     case "mock_scheduled":
       return { title: t("Mock scheduled"), body: t("{name} on {date}.", { name: s("name"), date: when("at") }), href: audience === "student" ? "/student/mocks" : null };
     case "mock_released":

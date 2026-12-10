@@ -153,6 +153,13 @@ test("Uzbek texts: money, Tashkent time, HTML escaping, no English titles", () =
   assert.match(renderNotification("attendance", { status: "absent", student: "<Aziz>", group: "B2", at: "2026-12-01T09:00:00Z" }), /&lt;Aziz&gt;.*kelmadi/s);
   assert.equal(renderNotification("attendance", { status: "present" }), null);
   assert.equal(renderNotification("homework_new", {}), null);
+  // 0069: homework scores and announcements
+  assert.equal(renderNotification("homework_reviewed", { student: "Aziz", title: "Essay <1>", score: 72, feedback: "Clearer <topic> sentence" }),
+    "📝 Uy vazifasi tekshirildi: <b>Aziz</b>\n«Essay &lt;1&gt;»: <b>72%</b>\n💬 O‘qituvchi izohi: Clearer &lt;topic&gt; sentence");
+  assert.equal(renderNotification("homework_reviewed", { student: "Aziz", title: "Essay", score: null }), "📝 Uy vazifasi tekshirildi: <b>Aziz</b>\n«Essay»");
+  assert.equal(renderNotification("announcement", { centre: "Alpha", group: "B2 Morning", body: "Ertaga dars <yo‘q>" }),
+    "📢 <b>E’lon</b> · Alpha · B2 Morning\n\nErtaga dars &lt;yo‘q&gt;");
+  assert.equal(renderNotification("announcement", { centre: "Alpha", group: null, body: "1-yanvar dam" }), "📢 <b>E’lon</b> · Alpha\n\n1-yanvar dam");
   const wk = renderNotification("weekly_report", { student: "Aziz", week: "2026-11-28", attended: 3, lessons: 4, hw_done: 2, hw_due: 3, coins: 40,
     mock: "December mock", band: 6.5, score: null, level: null });
   assert.match(wk, /Haftalik hisobot: <b>Aziz<\/b>\n🗓 28-noyabr – 4-dekabr/);

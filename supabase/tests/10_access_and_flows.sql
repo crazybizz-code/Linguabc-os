@@ -3623,4 +3623,55 @@ select tests.expect_fail(format($$select transfer_student(%L, %L, %L, true)$$, :
 :as_superuser
 select tests.assert((select status = 'active' and billing_mode = 'package' from enrollments where id = :'tp_en'), 'nothing changed');
 update enrollments set billing_mode = 'monthly', plan_price = null, package_lessons = null, plan_started_on = null, plan_set_at = null where id = :'tp_en';
+\echo '70. parents hear homework scores and announcements (0069)'
+-- homework: a teacher's review reaches the parent in the app and on Telegram
+:as_superuser
+select id as hr_sub from submissions where student_id = :'st1' and homework_id = :'hw1' \gset
+update submissions set status = 'submitted', score = null, feedback = null, reviewed_at = null, reviewed_by = null where id = :'hr_sub';
+:as_mentor
+select review_submission(:'hr_sub', 72, 'Paragraph 2 needs a clearer topic sentence');
+:as_superuser
+select tests.assert((select count(*) from notifications where recipient_id = :'m_par' and data->>'kind' = 'homework_reviewed'
+                     and data->>'score' = '72' and data->>'student_id' = :'st1' and data->>'feedback' like 'Paragraph 2%') = 1, 'parent gets the score and comment');
+select tests.assert((select count(*) from notifications where recipient_id = :'m_st1' and data->>'kind' = 'homework_reviewed' and data->>'score' = '72') = 1, 'student still told');
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.data->>'kind' = 'homework_reviewed' and n.data->>'score' = '72'), 'score queued for Telegram');
+-- announcements: who may send, who hears
+:as_mentor
+select tests.expect_fail(format($$select send_announcement(%L, null, 'Holiday tomorrow')$$, :'center_a'), 'only staff');
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'Room changed')$$, :'center_a', :'group2'), 'forbidden');
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'hi')$$, :'center_a', :'group1'), 'too short');
+select send_announcement(:'center_a', :'group1', 'Room 2 tomorrow') as an_n \gset
+select tests.assert(:an_n >= 2, 'group: students and parents told');
+:as_superuser
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.body = 'Room 2 tomorrow' and n.data->>'body' = 'Room 2 tomorrow'), 'group notice queued for Telegram');
+:as_ownerB
+select tests.expect_fail(format($$select send_announcement(%L, null, 'hi there')$$, :'center_a'), 'only staff');
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'hi there')$$, :'center_b', :'group1'), 'forbidden');
+:as_student
+select tests.expect_fail(format($$select send_announcement(%L, %L, 'hello all')$$, :'center_a', :'group1'), 'forbidden');
+select tests.expect_count('select * from announcements', 0);
+:as_admin
+select send_announcement(:'center_a', null, 'No lessons on 1 January') as an_all \gset
+:as_superuser
+select tests.assert(exists (select 1 from telegram_outbox o join notifications n on n.id = o.notification_id
+                            where n.recipient_id = :'m_par' and n.body = 'No lessons on 1 January'), 'centre notice queued for Telegram');
+select tests.assert(not exists (select 1 from notifications where body = 'No lessons on 1 January' and recipient_id = :'m_mentor'), 'staff are not in the audience');
+select tests.assert(not exists (select 1 from notifications n join memberships m on m.id = n.recipient_id
+                                where n.body = 'No lessons on 1 January' and m.center_id <> :'center_a'), 'no other centre hears it');
+select tests.assert((select recipients from announcements where body = 'No lessons on 1 January') = :an_all, 'count stored');
+:as_mentor2
+select tests.expect_count('select * from announcements', 0);
+:as_mentor
+select tests.expect_count('select * from announcements', 1);
+:as_admin
+select tests.expect_count('select * from announcements', 2);
+-- at most 20 a day per centre
+:as_superuser
+insert into announcements (center_id, body, created_by) select :'center_a', 'filler ' || n, :'m_admin' from generate_series(1, 18) n;
+:as_admin
+select tests.expect_fail(format($$select send_announcement(%L, null, 'one too many')$$, :'center_a'), 'daily limit');
+:as_superuser
+delete from announcements where body like 'filler %';
 \echo 'ALL TESTS PASSED'
