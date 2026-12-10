@@ -94,7 +94,7 @@ export function renderSection(section: Section, child: string, d: Json, opts: { 
       return head + [
         `🏫 ${esc(d.center)}`,
         groups.length ? groups.map((g) => `👥 ${esc(g.group)} — ${esc(g.course)}${g.level ? ` (${esc(g.level)})` : ""}`).join("\n") : "Hozircha guruhga yozilmagan.",
-        d.joined_on ? `📆 Markazda: ${day(d.joined_on)} dan` : "",
+        d.joined_on ? `📆 Markazda: ${day(d.joined_on)}dan` : "",
       ].filter(Boolean).join("\n");
     }
     case "grp": {
