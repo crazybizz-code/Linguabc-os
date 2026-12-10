@@ -7,6 +7,7 @@ import { CentreSettings } from "./centre-name";
 import { DiscountRuleForm } from "./discount-rules";
 import { WeeklyReportSwitch } from "./weekly-report";
 import { PaymeSettings } from "./payme";
+import { YourData } from "./your-data";
 import { paymentKeysConfigured } from "@/lib/payments/secret-box";
 import { siteUrl } from "@/lib/supabase/config";
 
@@ -27,7 +28,7 @@ const ACCESS: [string, boolean[]][] = [
 
 /** Centre identity, roles and the defaults every module inherits. */
 export default async function SettingsPage() {
-  const { supabase, workspace, isStaff, t } = await getStaffContext();
+  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
   if (!isStaff) redirect("/dashboard");
   const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at, weekly_report, phone, address").eq("id", workspace.centerId).single();
   const owner = workspace.role === "owner";
@@ -129,6 +130,7 @@ export default async function SettingsPage() {
           <PaymeSettings settings={payme as never} endpoint={`${siteUrl()}/api/payme/${workspace.centerId}`} serverReady={paymentKeysConfigured()} />
         </Card>
       )}
+      {isAdmin && <YourData owner={owner} t={t} />}
     </div>
   );
 }
