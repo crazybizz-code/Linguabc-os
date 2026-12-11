@@ -8,7 +8,7 @@ Each item says who does it, what "done" means, and roughly how long it takes. It
 
 | # | Item | Who | Effort | Status |
 |---|---|---|---|---|
-| 1 | Excel exports: status words in Uzbek/Russian | Claude | 1 h | to do |
+| 1 | Excel exports: status words in Uzbek/Russian | Claude | 1 h | done (branch) |
 | 2 | Remove the Payme leftovers | Claude | 2 h | to do |
 | 3 | Install on the phone (home-screen app) | Claude | half a day | to do |
 | 4 | Error alerts and uptime check, to Telegram | Claude + Yodgor (2 settings) | half a day | to do |
