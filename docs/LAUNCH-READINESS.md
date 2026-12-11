@@ -11,7 +11,7 @@ Each item says who does it, what "done" means, and roughly how long it takes. It
 | 1 | Excel exports: status words in Uzbek/Russian | Claude | 1 h | done (branch) |
 | 2 | Remove the Payme leftovers | Claude | 2 h | done (branch) |
 | 3 | Install on the phone (home-screen app) | Claude | half a day | done (branch) |
-| 4 | Error alerts and uptime check, to Telegram | Claude + Yodgor (2 settings) | half a day | to do |
+| 4 | Error alerts and uptime check, to Telegram | Claude + Yodgor (ALERT_CHAT_ID) | half a day | done (branch) |
 | 5 | Two-step sign-in enforced by the database | Claude | half a day | to do |
 | 6 | Help and support inside the app | Claude + Firdavs (support contact) | 1 day | to do |
 | 7 | Terms of Service and Privacy Policy | Claude drafts, lawyer approves | draft 3 h | to do |
