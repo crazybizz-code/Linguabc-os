@@ -3675,4 +3675,39 @@ select tests.expect_fail('select * from ops_uptime_state', 'permission denied');
 select tests.expect_fail('select * from ops_uptime_state', 'permission denied');
 :as_superuser
 
+\echo '74. two-step sign-in enforced by the database (0075)'
+:as_superuser
+-- no function may read auth.uid() directly any more, and every RLS table has the rule
+select tests.assert(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'app') and p.prosrc like '%auth.uid()%' and p.proname not in ('aal_ok', 'current_uid')), 'functions use app.current_uid()');
+select tests.assert(not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity
+    and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname and p.policyname = 'aal_required')), 'every RLS table has aal_required');
+-- owner A without a factor: unchanged
+:as_ownerA
+select count(*) as mfa_students from students \gset
+select tests.assert(:mfa_students > 0, 'owner without a factor sees students');
+-- owner A turns on two-step sign-in
+:as_superuser
+insert into auth.mfa_factors (user_id, status) values ('00000000-0000-0000-0000-0000000000a1', 'verified');
+-- a password-only session (aal1): signed out as far as the data goes
+reset role; select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal1"}', false); set role authenticated;
+select tests.expect_count('select * from students', 0);
+select tests.expect_count('select * from memberships', 0);
+select tests.expect_count('select * from centers', 0);
+select tests.assert(not app.has_role(:'center_a', '{owner}'), 'no role at aal1');
+select tests.expect_fail(format($$select * from invite_member(%L, 'mentor', 'Sneaky')$$, :'center_a'), 'forbidden|not allowed|permission');
+select tests.expect_fail(format($$insert into branches (center_id, name) values (%L, 'Hidden')$$, :'center_a'), 'row-level security');
+-- after the code (aal2): everything back
+reset role; select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}', false); set role authenticated;
+select tests.expect_count('select * from students', :mfa_students);
+select tests.assert(app.has_role(:'center_a', '{owner}'), 'owner again at aal2');
+-- an unverified factor does not count
+:as_superuser
+update auth.mfa_factors set status = 'unverified' where user_id = '00000000-0000-0000-0000-0000000000a1';
+:as_ownerA
+select tests.expect_count('select * from students', :mfa_students);
+:as_superuser
+delete from auth.mfa_factors where user_id = '00000000-0000-0000-0000-0000000000a1';
+
 \echo 'ALL TESTS PASSED'

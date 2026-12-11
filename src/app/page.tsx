@@ -3,6 +3,7 @@ import { LogOut, Ticket } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaces, homePath } from "@/lib/auth/workspace";
+import { requireSecondStep } from "@/lib/auth/current";
 import { signOut } from "./(auth)/actions";
 
 /** Sends each person to the workspace their role belongs to. */
@@ -12,6 +13,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!userId) redirect("/login");
+  // before any data: with two-step sign-in on, the database shows nothing until the code is entered (0075)
+  await requireSecondStep(supabase);
 
   const workspaces = await getWorkspaces(supabase, userId);
   if (workspaces.length > 0 && !notice) redirect(homePath(workspaces[0].role));
