@@ -2045,4 +2045,5 @@ export const uz: Record<string, string> = {
   "Invoice voided": "Hisob-faktura bekor qilindi",
   "Online payments": "Onlayn to'lovlar",
   "Parents will pay invoices with Payme and Click from their portal and the Telegram bot. Jamy connects the payment systems for you: there is nothing to set up.": "Ota-onalar hisoblarni Payme va Click orqali kabinetidan va Telegram botdan to'lay oladi. To'lov tizimlarini Jamy o'zi ulaydi: sizdan hech narsa sozlash talab qilinmaydi.",
+  "Package": "Paket",
 };

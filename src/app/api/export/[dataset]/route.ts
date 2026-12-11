@@ -1,5 +1,5 @@
 import { getStaffContext } from "@/lib/auth/current";
-import { buildSheets, DATASETS, DATASET_TITLES, isDataset, type Dataset } from "@/lib/export/datasets";
+import { buildSheets, DATASETS, isDataset, type Dataset } from "@/lib/export/datasets";
 import { writeXlsx } from "@/lib/export/xlsx";
 
 export const maxDuration = 60;
@@ -26,7 +26,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/export/[dat
   const { data: centre } = await supabase.from("centers").select("slug, timezone").eq("id", workspace.centerId).single();
   const tz = centre?.timezone ?? "Asia/Tashkent";
   try {
-    const sheets = await buildSheets(supabase, workspace.centerId, tz, which, (d) => t(DATASET_TITLES[d]));
+    const sheets = await buildSheets(supabase, workspace.centerId, tz, which, t);
     const file = writeXlsx(sheets.map((sh) => ({ ...sh, header: sh.header.map((h) => t(h)) })));
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
     const name = `jamy-${centre?.slug ?? "centre"}-${dataset}-${day}.xlsx`;

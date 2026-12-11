@@ -2045,4 +2045,5 @@ export const ru: Record<string, string> = {
   "Invoice voided": "Счёт аннулирован",
   "Online payments": "Онлайн-оплата",
   "Parents will pay invoices with Payme and Click from their portal and the Telegram bot. Jamy connects the payment systems for you: there is nothing to set up.": "Родители смогут оплачивать счета через Payme и Click в личном кабинете и в Telegram-боте. Jamy сам подключает платёжные системы: настраивать ничего не нужно.",
+  "Package": "Пакет",
 };
