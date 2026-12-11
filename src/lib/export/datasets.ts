@@ -7,6 +7,30 @@ import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { fetchAllPages } from "@/lib/supabase/paging";
 import type { Cell, SheetData } from "./xlsx";
+import { LOST_REASONS, SOURCES, STAGE_LABEL } from "@/app/(staff)/leads/labels";
+import { CATEGORY_LABEL } from "@/app/(staff)/finance/categories";
+import { ROLE_LABEL } from "@/lib/auth/workspace";
+import { PAY_KIND_LABEL } from "@/lib/payroll";
+
+/** Status words as the pages show them (English labels are i18n keys). */
+const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " ");
+const LABELS: Record<string, Record<string, string>> = {
+  student: { lead: "Lead", active: "Active", paused: "Paused", graduated: "Graduated", left: "Left" },
+  record: { active: "Active", archived: "Archived" },
+  invoice: { pending: "Pending", partial: "Partial", overdue: "Overdue", paid: "Paid", void: "Void" },
+  kind: { monthly: "Monthly", package: "Package", course: "Course" },
+  payKind: { payment: "Payment", refund: "Refund" },
+  method: { cash: "Cash", card: "Card", bank_transfer: "Bank transfer", click: "Click", payme: "Payme", uzum: "Uzum" },
+  attendance: { present: "Present", late: "Late", absent: "Absent", excused: "Excused" },
+  category: CATEGORY_LABEL,
+  source: Object.fromEntries(SOURCES.map((x) => [x.value, x.label])),
+  stage: STAGE_LABEL,
+  lost: Object.fromEntries(LOST_REASONS.map((x) => [x.value, x.label])),
+  role: ROLE_LABEL,
+  member: { invited: "Invited", active: "Active", suspended: "Suspended" },
+  payRule: PAY_KIND_LABEL,
+};
+type Tr = (s: string) => string;
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 type Row = Record<string, unknown>;
@@ -63,8 +87,8 @@ async function lookups(db: Db, center: string) {
 }
 type Names = Awaited<ReturnType<typeof lookups>>;
 
-const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names) => Promise<Omit<SheetData, "name">>> = {
-  async students(db, center, tz, nm) {
+const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names, L: (kind: string, v: unknown) => string) => Promise<Omit<SheetData, "name">>> = {
+  async students(db, center, tz, nm, L) {
     const [students, guardians, enrolments] = await Promise.all([
       all(db, "students", "id, full_name, phone, email, date_of_birth, status, branch_id, joined_on, notes, created_at", center, "full_name"),
       all(db, "guardians", "student_id, full_name, phone, relationship, is_primary", center),
@@ -79,14 +103,14 @@ const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names) 
       rows: students.map((r) => {
         const ps = (parents.get(s(r.id)) ?? []).sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
         const [p, ...rest] = ps;
-        return [s(r.full_name), s(r.phone), s(r.email), s(r.date_of_birth), s(r.status), nm.branch.get(s(r.branch_id)) ?? "",
+        return [s(r.full_name), s(r.phone), s(r.email), s(r.date_of_birth), L("student", r.status), nm.branch.get(s(r.branch_id)) ?? "",
           (groups.get(s(r.id)) ?? []).join(", "), s(r.joined_on), s(p?.full_name), s(p?.phone), s(p?.relationship),
           rest.map((x) => `${s(x.full_name)} ${s(x.phone)}`.trim()).join("; "), s(r.notes), when(r.created_at, tz)];
       }),
     };
   },
 
-  async groups(db, center, _tz, nm) {
+  async groups(db, center, _tz, nm, L) {
     const groups = await all(db, "groups", "id, name, course_id, branch_id, mentor_id, room_id, capacity, status, start_date, end_date", center, "name");
     const enrolments = await all(db, "enrollments", "group_id, status", center);
     const size = new Map<string, number>();
@@ -94,11 +118,11 @@ const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names) 
     return {
       header: ["Group", "Course", "Branch", "Mentor", "Room", "Active students", "Capacity", "Status", "Start", "End"],
       rows: groups.map((r) => [s(r.name), nm.course.get(s(r.course_id)) ?? "", nm.branch.get(s(r.branch_id)) ?? "", nm.member.get(s(r.mentor_id)) ?? "",
-        nm.room.get(s(r.room_id)) ?? "", size.get(s(r.id)) ?? 0, n(r.capacity), s(r.status), s(r.start_date), s(r.end_date)]),
+        nm.room.get(s(r.room_id)) ?? "", size.get(s(r.id)) ?? 0, n(r.capacity), L("record", r.status), s(r.start_date), s(r.end_date)]),
     };
   },
 
-  async invoices(db, center, _tz, nm) {
+  async invoices(db, center, _tz, nm, L) {
     const [rows, enrolments] = await Promise.all([
       all(db, "invoice_balances", "id, student_id, enrollment_id, period, due_date, amount, paid, credited, balance, payment_status, kind, seq, of_n, lessons", center, "due_date"),
       all(db, "enrollments", "id, group_id", center),
@@ -107,11 +131,11 @@ const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names) 
     return {
       header: ["Student", "Group", "Period", "Due date", "Amount (UZS)", "Paid (UZS)", "Credited (UZS)", "Balance (UZS)", "Status", "Kind", "Part"],
       rows: rows.map((r) => [nm.student.get(s(r.student_id)) ?? "", groupOf.get(s(r.enrollment_id)) ?? "", s(r.period), s(r.due_date),
-        n(r.amount), n(r.paid), n(r.credited), n(r.balance), s(r.payment_status), s(r.kind), r.of_n ? `${s(r.seq)}/${s(r.of_n)}` : ""]),
+        n(r.amount), n(r.paid), n(r.credited), n(r.balance), L("invoice", r.payment_status), L("kind", r.kind), r.of_n ? `${s(r.seq)}/${s(r.of_n)}` : ""]),
     };
   },
 
-  async payments(db, center, tz, nm) {
+  async payments(db, center, tz, nm, L) {
     const [rows, invoices] = await Promise.all([
       all(db, "payments", "id, receipt_no, paid_at, student_id, invoice_id, kind, amount, method, provider_txn_id, received_by, note", center, "paid_at"),
       all(db, "invoices", "id, period", center),
@@ -119,12 +143,12 @@ const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names) 
     const period = new Map(invoices.map((i) => [s(i.id), s(i.period)]));
     return {
       header: ["Receipt", "Paid at", "Student", "Invoice period", "Kind", "Amount (UZS)", "Method", "Provider transaction", "Received by", "Note"],
-      rows: rows.map((r) => [s(r.receipt_no), when(r.paid_at, tz), nm.student.get(s(r.student_id)) ?? "", period.get(s(r.invoice_id)) ?? "", s(r.kind),
-        r.kind === "refund" ? -Math.abs(Number(r.amount)) : n(r.amount), s(r.method), s(r.provider_txn_id), nm.member.get(s(r.received_by)) ?? "", s(r.note)]),
+      rows: rows.map((r) => [s(r.receipt_no), when(r.paid_at, tz), nm.student.get(s(r.student_id)) ?? "", period.get(s(r.invoice_id)) ?? "", L("payKind", r.kind),
+        r.kind === "refund" ? -Math.abs(Number(r.amount)) : n(r.amount), L("method", r.method), s(r.provider_txn_id), nm.member.get(s(r.received_by)) ?? "", s(r.note)]),
     };
   },
 
-  async attendance(db, center, tz, nm) {
+  async attendance(db, center, tz, nm, L) {
     const [records, lessons] = await Promise.all([
       all(db, "attendance_records", "id, lesson_id, student_id, status, note, marked_by, marked_at", center),
       all(db, "lessons", "id, group_id, starts_at", center),
@@ -134,21 +158,21 @@ const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names) 
       .sort((a, b) => s(a.l?.starts_at).localeCompare(s(b.l?.starts_at)));
     return {
       header: ["Lesson", "Group", "Student", "Status", "Note", "Marked by", "Marked at"],
-      rows: rows.map(({ r, l }) => [when(l?.starts_at, tz), nm.group.get(s(l?.group_id)) ?? "", nm.student.get(s(r.student_id)) ?? "", s(r.status), s(r.note),
+      rows: rows.map(({ r, l }) => [when(l?.starts_at, tz), nm.group.get(s(l?.group_id)) ?? "", nm.student.get(s(r.student_id)) ?? "", L("attendance", r.status), s(r.note),
         nm.member.get(s(r.marked_by)) ?? "", when(r.marked_at, tz)]),
     };
   },
 
-  async expenses(db, center, tz, nm) {
+  async expenses(db, center, tz, nm, L) {
     const rows = await all(db, "expenses", "id, spent_on, category, amount, description, created_by, created_at, voided_at, void_reason", center, "spent_on");
     return {
       header: ["Date", "Category", "Amount (UZS)", "Description", "Added by", "Added at", "Voided", "Void reason"],
-      rows: rows.map((r) => [s(r.spent_on), s(r.category), n(r.amount), s(r.description), nm.member.get(s(r.created_by)) ?? "", when(r.created_at, tz),
+      rows: rows.map((r) => [s(r.spent_on), L("category", r.category), n(r.amount), s(r.description), nm.member.get(s(r.created_by)) ?? "", when(r.created_at, tz),
         r.voided_at ? when(r.voided_at, tz) : "", s(r.void_reason)]),
     };
   },
 
-  async payroll(db, center, tz) {
+  async payroll(db, center, tz, _nm, L) {
     const [slips, months] = await Promise.all([
       all(db, "payslips", "id, month, full_name, rule, lessons_held, student_units, fee_base, rule_amount, adjustments, amount", center, "month"),
       all(db, "payroll_months", "month, approved_at", center, "month", "month"),
@@ -156,33 +180,34 @@ const builders: Record<Dataset, (db: Db, center: string, tz: string, nm: Names) 
     const approved = new Map(months.map((m) => [s(m.month), when(m.approved_at, tz)]));
     return {
       header: ["Month", "Person", "Pay rule", "Lessons held", "Student units", "Fee base (UZS)", "By rule (UZS)", "Adjustments (UZS)", "Total (UZS)", "Approved at"],
-      rows: slips.map((r) => [s(r.month).slice(0, 7), s(r.full_name), typeof r.rule === "object" ? JSON.stringify(r.rule) : s(r.rule), n(r.lessons_held), n(r.student_units),
+      rows: slips.map((r) => [s(r.month).slice(0, 7), s(r.full_name), L("payRule", r.rule && typeof r.rule === "object" ? (r.rule as Row).kind : r.rule), n(r.lessons_held), n(r.student_units),
         n(r.fee_base), n(r.rule_amount), n(r.adjustments), n(r.amount), approved.get(s(r.month)) ?? ""]),
     };
   },
 
-  async leads(db, center, tz, nm) {
+  async leads(db, center, tz, nm, L) {
     const rows = await all(db, "leads", "id, full_name, phone, contact_name, source, source_note, stage, lost_reason, lost_note, course_id, level, branch_id, next_follow_up_on, assigned_to, created_at", center, "created_at");
     return {
       header: ["Name", "Phone", "Contact person", "Source", "Source note", "Stage", "Lost reason", "Lost note", "Course", "Level", "Branch", "Next follow-up", "Assigned to", "Added"],
-      rows: rows.map((r) => [s(r.full_name), s(r.phone), s(r.contact_name), s(r.source), s(r.source_note), s(r.stage), s(r.lost_reason), s(r.lost_note),
+      rows: rows.map((r) => [s(r.full_name), s(r.phone), s(r.contact_name), L("source", r.source), s(r.source_note), L("stage", r.stage), L("lost", r.lost_reason), s(r.lost_note),
         nm.course.get(s(r.course_id)) ?? "", s(r.level), nm.branch.get(s(r.branch_id)) ?? "", s(r.next_follow_up_on), nm.member.get(s(r.assigned_to)) ?? "", when(r.created_at, tz)]),
     };
   },
 
-  async staff(db, center, tz, nm) {
+  async staff(db, center, tz, nm, L) {
     const rows = await all(db, "memberships", "id, full_name, email, phone, role, status, branch_id, created_at", center, "role");
     return {
       header: ["Name", "Role", "Email", "Phone", "Status", "Branch", "Added"],
       rows: rows.filter((r) => r.role !== "student" && r.role !== "parent")
-        .map((r) => [s(r.full_name), s(r.role), s(r.email), s(r.phone), s(r.status), nm.branch.get(s(r.branch_id)) ?? "", when(r.created_at, tz)]),
+        .map((r) => [s(r.full_name), L("role", r.role), s(r.email), s(r.phone), L("member", r.status), nm.branch.get(s(r.branch_id)) ?? "", when(r.created_at, tz)]),
     };
   },
 };
 
-export async function buildSheets(db: Db, center: string, tz: string, which: Dataset[], title: (d: Dataset) => string): Promise<SheetData[]> {
+export async function buildSheets(db: Db, center: string, tz: string, which: Dataset[], t: Tr): Promise<SheetData[]> {
   const nm = await lookups(db, center);
+  const L = (kind: string, v: unknown) => (v == null || v === "" ? "" : t(LABELS[kind]?.[String(v)] ?? cap(String(v))));
   const out: SheetData[] = [];
-  for (const d of which) out.push({ name: title(d), ...(await builders[d](db, center, tz, nm)) });
+  for (const d of which) out.push({ name: t(DATASET_TITLES[d]), ...(await builders[d](db, center, tz, nm, L)) });
   return out;
 }

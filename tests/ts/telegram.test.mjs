@@ -193,23 +193,13 @@ test("invoice labels say what the invoice is for", () => {
     open: [{ kind: "package", seq: 3, lessons: 8, balance: 800000, status: "pending", due: "2026-12-15", period: "2026-12-01" }] }), /3-paket \(8 dars\): 800 000 so‘m/);
 });
 
-test("pay: Payme link per open invoice only when the centre has Payme on", () => {
+test("pay: no online payment link, even if the data still carries Payme (0073)", () => {
   const inv = { id: "11111111-2222-4333-8444-555555555555", period: "2026-12-01", balance: 600000, status: "pending", due: "2026-12-05", kind: "monthly" };
-  const off = renderSection("pay", "Aziz", { due_total: 600000, overdue_total: 0, recent: [], open: [inv] });
-  assert.doesNotMatch(off, /Payme/);
-  assert.match(off, /markazda qabul qilinadi/);
-  const on = renderSection("pay", "Aziz", { due_total: 600000, overdue_total: 0, recent: [], open: [inv],
-    payme: { merchant_id: "0123456789abcdef01234567", test_mode: true } }, { botName: "linguabc_bot" });
-  const href = on.match(/<a href="([^"]+)">Payme orqali to‘lash<\/a>/);
-  assert.ok(href, "link present");
-  assert.ok(href[1].startsWith("https://test.paycom.uz/"));
-  const params = Buffer.from(href[1].slice("https://test.paycom.uz/".length), "base64").toString("utf8");
-  assert.equal(params, `m=0123456789abcdef01234567;ac.invoice_id=${inv.id};a=60000000;l=uz;c=https://t.me/linguabc_bot`);
-  assert.match(on, /Payme orqali yoki markazda/);
-  const pending = renderSection("pay", "Aziz", { due_total: 600000, overdue_total: 0, recent: [], open: [{ ...inv, pay_pending: true }],
-    payme: { merchant_id: "0123456789abcdef01234567", test_mode: false } });
-  assert.doesNotMatch(pending, /<a href/);
-  assert.match(pending, /to‘lov boshlangan/);
+  for (const extra of [{}, { payme: { merchant_id: "0123456789abcdef01234567", test_mode: true } }]) {
+    const text = renderSection("pay", "Aziz", { due_total: 600000, overdue_total: 0, recent: [], open: [inv], ...extra });
+    assert.doesNotMatch(text, /Payme|<a href/);
+    assert.match(text, /To‘lov markazda qabul qilinadi/);
+  }
 });
 
 // ---- Russian (0072) ----

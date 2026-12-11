@@ -3222,86 +3222,25 @@ select group_economics(:'center_a', '2025-03-01', '2025-03-31') as ge3 \gset
 select tests.assert(not (:'ge3'::jsonb->'estimated_months' @> '["2025-03-01"]'::jsonb), 'approved March 2025 uses payslips');
 select tests.assert((select coalesce(sum((g->>'teacher_pay')::bigint), 0) from jsonb_array_elements(:'ge3'::jsonb->'groups') g)
                     + (:'ge3'::jsonb->>'unassigned_pay')::bigint = :'ge_mar'::bigint, 'approved pay adds up to the payslips');
-\echo '67. Payme'
-\set as_payme 'reset role; select set_config(''request.jwt.claims'', ''{"role":"service_role"}'', false); set role service_role;'
-:as_superuser
-insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'st1', :'e1', '2023-06-01', 300000, '2023-06-05') returning id as pmi \gset
-insert into invoices (center_id, student_id, enrollment_id, period, amount, due_date) values (:'center_a', :'st1', :'e1', '2023-07-01', 300000, '2023-07-05') returning id as pmi2 \gset
--- settings: owner only, key write-only, live needs fiscal codes
-:as_admin
-select tests.expect_fail(format($$select set_payme_settings(%L, '0123456789abcdef01234567', 'v1:aa:bb:cc', true)$$, :'center_a'), 'forbidden');
+\echo '67. online payments are off (0073)'
 :as_ownerA
-select tests.expect_fail(format($$select set_payme_settings(%L, 'not-an-id', 'v1:aa:bb:cc', true)$$, :'center_a'), '24 letters');
-select tests.expect_fail(format($$select set_payme_settings(%L, '0123456789abcdef01234567', null, true)$$, :'center_a'), 'enter the Payme key');
-select set_payme_settings(:'center_a', '0123456789abcdef01234567', 'v1:aa:bb:cc', false);
-select tests.assert(not (payme_settings(:'center_a') ? 'key_cipher'), 'the key is never read back');
-select tests.expect_fail(format($$select set_payme_enabled(%L, true)$$, :'center_a'), 'IKPU');
-select set_payme_settings(:'center_a', '0123456789abcdef01234567', null, false, '10305008002000000', '1501146', 0::smallint);
-select set_payme_enabled(:'center_a', true);
-select tests.assert((payme_settings(:'center_a')->>'enabled')::boolean, 'live with fiscal codes');
--- only Payme's route may call the Merchant API functions
-select tests.expect_fail(format($$select payme_rpc(%L, 'CheckTransaction', '{"id":"x"}')$$, :'center_a'), 'permission denied');
-:as_service
-select tests.expect_fail(format($$select payme_rpc(%L, 'CheckTransaction', '{"id":"x"}')$$, :'center_a'), 'permission denied');
-:as_payme
-select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 100, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31001', 'wrong amount');
-select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', gen_random_uuid())))->'error'->>'code' = '-31050', 'unknown invoice');
-select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', '{"amount": 30000000, "account": {"invoice_id": "nope"}}')->'error'->>'code' = '-31050', 'not a uuid');
-select payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi'))) as pc \gset
-select tests.assert((:'pc'::jsonb->'result'->>'allow')::boolean and :'pc'::jsonb->'result'->'detail'->'items'->0->>'code' = '10305008002000000', 'allowed, with fiscal item');
-select tests.assert(payme_rpc(:'center_b', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-32504', 'another centre without Payme');
--- create, repeat, a second payment while one is pending
-select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-1', 'time', 1700000000000, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi'))) as c1 \gset
-select tests.assert((:'c1'::jsonb->'result'->>'state')::int = 1, 'created');
-select tests.assert(payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-1', 'time', 1700000000000, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'result' = :'c1'::jsonb->'result', 'repeat gives the same answer');
-select tests.assert(payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-2', 'time', 1700000000001, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31008', 'one pending per invoice');
-select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31053', 'check sees the pending one');
--- perform: the payment goes through record_payment
-select payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-1"}') as p1 \gset
-select tests.assert((:'p1'::jsonb->'result'->>'state')::int = 2, 'performed');
-select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-1"}')->'result' = :'p1'::jsonb->'result', 'perform repeat: same answer');
+select tests.expect_fail(format($$select set_payme_settings(%L, '0123456789abcdef01234567', 'v1:aa:bb:cc', true)$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$select set_payme_enabled(%L, true)$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$select payme_settings(%L)$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$select payme_enabled(%L)$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$select payme_invoice_link(%L)$$, gen_random_uuid()), 'permission denied');
+:as_service_role
+select tests.expect_fail(format($$select payme_rpc(%L, 'CheckPerformTransaction', '{}')$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$select payme_route_config(%L)$$, :'center_a'), 'permission denied');
+select tests.assert(not (tg_child_payments(111, :'st1') ? 'payme') or tg_child_payments(111, :'st1')->>'payme' is null, 'the bot offers no Payme link');
 :as_superuser
-select tests.assert((select count(*) = 1 from payments where invoice_id = :'pmi' and method = 'payme' and provider_txn_id = 'pm-1' and kind = 'payment' and amount = 300000), 'one payment row');
-select tests.assert((select payment_status = 'paid' from invoice_balances where id = :'pmi'), 'invoice paid');
-:as_payme
-select tests.assert((payme_rpc(:'center_a', 'CheckTransaction', '{"id": "pm-1"}')->'result'->>'state')::int = 2, 'check transaction');
-select tests.assert(payme_rpc(:'center_a', 'CheckPerformTransaction', jsonb_build_object('amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')))->'error'->>'code' = '-31052', 'already paid');
-select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "nope"}')->'error'->>'code' = '-31003', 'unknown transaction');
--- cancel after payment: a refund row
-select payme_rpc(:'center_a', 'CancelTransaction', '{"id": "pm-1", "reason": 5}') as x1 \gset
-select tests.assert((:'x1'::jsonb->'result'->>'state')::int = -2, 'cancelled after payment');
-select tests.assert(payme_rpc(:'center_a', 'CancelTransaction', '{"id": "pm-1", "reason": 5}')->'result' = :'x1'::jsonb->'result', 'cancel repeat: same answer');
-:as_superuser
-select tests.assert((select count(*) = 1 from payments where invoice_id = :'pmi' and kind = 'refund' and amount = 300000), 'one refund row');
-select tests.assert((select balance = 300000 from invoice_balances where id = :'pmi'), 'owed again');
--- a pending payment times out after 12 hours
-:as_payme
-select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-3', 'time', 1700000000002, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi')));
-:as_superuser
-update payme_transactions set create_time = create_time - 43300000 where payme_id = 'pm-3';
-:as_payme
-select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-3"}')->'error'->>'code' = '-31008', 'timed out');
-select tests.assert((select state = -1 and reason = 4 from payme_transactions where payme_id = 'pm-3'), 'cancelled with reason 4');
--- paid at the desk meanwhile: Payme gets -31008 and returns the money
-select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-4', 'time', 1700000000003, 'amount', 30000000, 'account', jsonb_build_object('invoice_id', :'pmi2')));
+select tests.assert(not exists (select 1 from payme_accounts where enabled), 'no centre has Payme switched on');
+-- recording a payment by hand with method 'payme' still works
 :as_admin
-select record_payment(:'pmi2', 300000, 'cash', null, null);
-:as_payme
-select tests.assert(payme_rpc(:'center_a', 'PerformTransaction', '{"id": "pm-4"}')->'error'->>'code' = '-31008', 'desk was faster');
-select tests.assert((select state = 1 from payme_transactions where payme_id = 'pm-4'), 'still pending until Payme cancels');
-select tests.assert(jsonb_array_length(payme_rpc(:'center_a', 'GetStatement', '{"from": 1600000000000, "to": 1800000000000}')->'result'->'transactions') = 3, 'statement');
-select tests.assert(payme_rpc(:'center_a', 'ChangeEverything', '{}')->'error'->>'code' = '-32601', 'unknown method');
--- the Pay button
-:as_parent
-select tests.assert((payme_invoice_link(:'pmi')->>'amount')::bigint = 300000 and payme_invoice_link(:'pmi')->>'merchant_id' = '0123456789abcdef01234567', 'parent gets the link data');
-select tests.assert(payme_invoice_link(:'pmi2') is null or (payme_invoice_link(:'pmi2') ? 'pending'), 'nothing to pay or pending: no link');
-:as_mentor
-select tests.expect_fail(format($$select payme_invoice_link(%L)$$, :'pmi'), 'forbidden');
-select tests.expect_count('select * from payme_transactions', 0);
-:as_admin
-select tests.assert((select count(*) from payme_transactions) = 3, 'admin sees the transactions');
-select tests.expect_fail($$insert into payme_transactions (center_id, payme_id, invoice_id, student_id, amount, payme_time, create_time, test) values (gen_random_uuid(), 'x', gen_random_uuid(), gen_random_uuid(), 1, 1, 1, true)$$, '');
-select tests.expect_fail($$select key_cipher from payme_accounts$$, 'permission denied');
+select payment_id as pm_manual from record_payment((select id from invoice_balances where center_id = :'center_a' and balance >= 1000 and payment_status <> 'void' order by due_date limit 1), 1000, 'payme') \gset
+:as_superuser
+select tests.assert((select method = 'payme' from payments where id = :'pm_manual'), 'a hand-recorded Payme payment is fine');
+
 \echo '45. Telegram delivery health (no sensitive data)'
 :as_superuser
 insert into telegram_outbox (center_id, notification_id, link_id, status, last_error, attempts)
@@ -3600,29 +3539,6 @@ select tests.expect_fail(format($$select update_center_settings(%L, 'Hacked', nu
 :as_superuser
 select tests.assert((select name from centers where id = :'center_a') = 'Alpha English', 'nobody else changed it');
 
-\echo '68. bot payments offer a Payme link only when it makes sense'
-:as_superuser
-update payme_accounts set enabled = true where center_id = :'center_a';
-:as_service_role
-select tests.assert(tg_child_payments(111, :'st1')->'payme'->>'merchant_id' = '0123456789abcdef01234567', 'Payme on: the bot gets the cashier id');
-select tests.assert(not (tg_child_payments(111, :'st1')->'payme' ? 'key_cipher'), 'never the key');
-select (tg_child_payments(111, :'st1')->'open'->0->>'id') as bp_inv, (tg_child_payments(111, :'st1')->'open'->0->>'balance')::bigint as bp_bal \gset
-select tests.assert((select bool_and(not (i->>'pay_pending')::boolean) from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i
-                     where i->>'id' = :'bp_inv'), 'nothing in progress yet');
-:as_payme
-select payme_rpc(:'center_a', 'CreateTransaction', jsonb_build_object('id', 'pm-bot', 'time', (extract(epoch from now()) * 1000)::bigint,
-       'amount', :bp_bal * 100, 'account', jsonb_build_object('invoice_id', :'bp_inv')))->'result'->>'state' as bp_state \gset
-select tests.assert(:'bp_state' = '1', 'a Payme payment is started');
-:as_service_role
-select tests.assert((select (i->>'pay_pending')::boolean from jsonb_array_elements(tg_child_payments(111, :'st1')->'open') i
-                     where i->>'id' = :'bp_inv'), 'in progress: the bot shows no second link');
-select tests.expect_fail('select tg_child_payments(999999, ''' || :'st1' || ''')', 'forbidden');
-:as_superuser
-update payme_transactions set state = -1, reason = 3, cancel_time = app.payme_ms() where payme_id = 'pm-bot';
-update payme_accounts set enabled = false where center_id = :'center_a';
-:as_service_role
-select tests.assert(tg_child_payments(111, :'st1')->'payme' = 'null'::jsonb or not (tg_child_payments(111, :'st1') ? 'payme')
-                    or tg_child_payments(111, :'st1')->>'payme' is null, 'Payme off: no cashier, no links');
 \echo '69. moving a student on a package or course plan is refused'
 :as_superuser
 select e.id as tp_en, e.group_id as tp_from from enrollments e where e.center_id = :'center_a' and e.status = 'active' and e.billing_mode = 'monthly' limit 1 \gset
@@ -3747,5 +3663,16 @@ begin
     raise exception 'authenticated lost select';
   end if;
 end $$;
+
+\echo '73. uptime check (0074): quiet without settings, closed to users'
+:as_superuser
+select tests.assert(app.ops_uptime_tick() in ('no vault', 'not configured'), 'without Vault settings the check does nothing');
+select tests.assert((select request_id is null and fails = 0 and not alerted from ops_uptime_state), 'state untouched');
+:as_ownerA
+select tests.expect_fail('select app.ops_uptime_tick()', 'permission denied');
+select tests.expect_fail('select * from ops_uptime_state', 'permission denied');
+:as_anon
+select tests.expect_fail('select * from ops_uptime_state', 'permission denied');
+:as_superuser
 
 \echo 'ALL TESTS PASSED'

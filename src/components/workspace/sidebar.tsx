@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  LifeBuoy,
   TrendingUp,
   Users,
   Wallet,
@@ -180,6 +181,10 @@ export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false, payrol
       </nav>
 
       <div className="border-t border-[#FCF8F4]/[0.1] pt-3">
+        <Link href="/help" className={cn("flex h-10 items-center gap-3 rounded-[11px] px-3 text-[13.5px]",
+          isActive(pathname, "/help") ? "bg-[#FCF8F4] font-medium text-[#12392B]" : "text-[#C9DACF] hover:bg-[#FCF8F4]/[0.07]")}>
+          <LifeBuoy className="h-[17px] w-[17px]" strokeWidth={1.7} /> {t("Help")}
+        </Link>
         {role !== "mentor" && (SOON.has("/settings") ? (
           <span className="flex h-10 cursor-default items-center gap-3 rounded-[11px] px-3 text-[13.5px] text-[#C9DACF] opacity-60">
             <Settings className="h-[17px] w-[17px]" strokeWidth={1.7} /> {t("Settings")}
@@ -208,7 +213,7 @@ export function MobileNav({ role, isPlatformAdmin = false, payroll = false }: { 
   const pathname = usePathname();
   const t = useT();
   const { mobile } = menuFor(role, isPlatformAdmin, payroll);
-  const items = [...mobile, ...(isPlatformAdmin ? PLATFORM.items : [])].filter((i) => !SOON.has(i.href));
+  const items = [...mobile, ...(isPlatformAdmin ? PLATFORM.items : []), { href: "/help", label: "Help" }].filter((i) => !SOON.has(i.href));
   return (
     <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:hidden">
       {items.map((i) => (

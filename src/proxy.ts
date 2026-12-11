@@ -3,8 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/lib/supabase/config";
 
 // The voice-worker webhook has no session: it is signed (HMAC) and checked per job (see its route).
-// Payme has no session either: it sends the centre's key (Basic auth), checked in its route (0066).
-const PUBLIC_PATHS = ["/login", "/register", "/join", "/forgot-password", "/auth", "/api/audio-jobs/callback", "/api/telegram/webhook", "/api/telegram/dispatch", "/api/payme"];
+const PUBLIC_PATHS = ["/login", "/register", "/join", "/forgot-password", "/auth", "/api/audio-jobs/callback", "/api/telegram/webhook", "/api/telegram/dispatch", "/manifest.webmanifest", "/api/health"];
 
 /**
  * Refreshes the Supabase session cookie on every request and sends
