@@ -1313,6 +1313,19 @@ select tests.assert((tg_redeem_link(:'tg1', 111, 111, 'karim')->>'repeat')::bool
 select tests.expect_count(format('select * from telegram_links where membership_id = %L and revoked_at is null', :'m_par'), 1);
 select tests.expect_count('select * from tg_children(111)', 1);
 select tests.expect_count('select * from tg_children(999)', 0);
+-- bot language (0072): Uzbek by default, Russian on request, nothing else
+select tests.assert(tg_locale(111) = 'uz', 'bot language defaults to Uzbek');
+select tests.assert(tg_locale(999) is null, 'no language for an unlinked Telegram user');
+select tests.assert(tg_set_locale(111, 'ru') = 1, 'parent switches the bot to Russian');
+select tests.assert(tg_locale(111) = 'ru', 'Russian is stored on the link');
+select tests.expect_fail($$select tg_set_locale(111, 'en')$$, 'uz or ru');
+select tests.assert(tg_set_locale(999, 'ru') = 0, 'an unlinked user changes nothing');
+select tests.assert(tg_set_locale(111, 'uz') = 1, 'and back to Uzbek');
+:as_parent
+select tests.expect_fail($$select tg_locale(111)$$, 'permission denied');
+select tests.expect_fail($$select tg_set_locale(111, 'ru')$$, 'permission denied');
+:as_anon
+select tests.expect_fail($$select tg_set_locale(111, 'ru')$$, 'permission denied');
 :as_superuser
 select tests.assert(app.tg_can_see_student(111, :'st1'), 'parent sees own child');
 select tests.assert(not app.tg_can_see_student(111, :'st2'), 'not another child');

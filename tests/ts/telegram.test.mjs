@@ -18,6 +18,7 @@ function world({ kids = { [PARENT]: [KID1, KID2] }, tokens = { "good-token-good-
   const sent = [];
   const calls = [];
   const blocked = new Map();
+  const locales = new Map();
   const names = { [KID1]: "Aziz", [KID2]: "Dilnoza", [STRANGER_KID]: "Other" };
   const rpc = async (fn, args) => {
     calls.push([fn, args]);
@@ -31,6 +32,8 @@ function world({ kids = { [PARENT]: [KID1, KID2] }, tokens = { "good-token-good-
         return { data: ok ? { ok: true, center: "Alpha", children: mine.length } : { ok: false }, error: null };
       }
       case "tg_unlink": kids[args.p_tg_user] = []; return { data: 1, error: null };
+      case "tg_locale": return { data: mine.length ? locales.get(args.p_tg_user) ?? "uz" : null, error: null };
+      case "tg_set_locale": if (mine.length) locales.set(args.p_tg_user, args.p_locale); return { data: mine.length ? 1 : 0, error: null };
       default:
         if (fn.startsWith("tg_child_") || fn === "tg_center_contact") {
           if (!mine.includes(args.p_student)) return { data: null, error: { message: "forbidden" } };
@@ -40,7 +43,7 @@ function world({ kids = { [PARENT]: [KID1, KID2] }, tokens = { "good-token-good-
     }
   };
   const send = async (method, body) => { sent.push([method, body]); return { ok: true, status: 200 }; };
-  return { rpc, send, sent, calls, blocked };
+  return { rpc, send, sent, calls, blocked, locales };
 }
 const msg = (text, { from = PARENT, chat = PARENT, type = "private" } = {}) =>
   ({ update_id: 1, message: { message_id: 9, from: { id: from }, chat: { id: chat, type }, text } });
@@ -135,6 +138,7 @@ test("dispatch: sent, blocked (403), and 429 retry_after stops the run", async (
   const rpc = async (fn, a) => {
     if (fn === "tg_outbox_claim") return { data: rows, error: null };
     if (fn === "tg_outbox_done") { done.push(a); return { data: null, error: null }; }
+    if (fn === "tg_locale") return { data: "uz", error: null };
     throw new Error(fn);
   };
   const send = async (_m, body) => body.chat_id === 1 ? { ok: true, status: 200 }
@@ -206,4 +210,74 @@ test("pay: Payme link per open invoice only when the centre has Payme on", () =>
     payme: { merchant_id: "0123456789abcdef01234567", test_mode: false } });
   assert.doesNotMatch(pending, /<a href/);
   assert.match(pending, /to‘lov boshlangan/);
+});
+
+// ---- Russian (0072) ----
+test("Russian notices and sections; Uzbek stays the default", () => {
+  assert.equal(renderNotification("payment", { student: "Aziz", amount: 500000, receipt: "R-7" }, "Asia/Tashkent", "ru"),
+    "✅ Оплата получена: <b>Aziz</b> — 500 000 сум, чек R-7. Спасибо!");
+  assert.match(renderNotification("attendance", { status: "absent", student: "Aziz", group: "B2", at: "2026-12-01T09:00:00Z" }, "Asia/Tashkent", "ru"),
+    /^❌ Пропуск урока: <b>Aziz<\/b>\.\n👥 B2 · Вторник, 1 декабря, 14:00$/);
+  assert.match(renderNotification("payment", { student: "Aziz", amount: 500000 }), /To‘lov qabul qilindi.*so‘m/);
+  const pay = renderSection("pay", "Aziz", { due_total: 600000, open: [{ id: "i1", period: "2026-12-01", balance: 600000, status: "overdue", due: "2026-12-05" }], recent: [] }, { lang: "ru" });
+  assert.match(pay, /К оплате: 600 000 сум/);
+  assert.match(pay, /декабрь 2026: 600 000 сум \(просрочен, срок 5 декабря\)/);
+  assert.doesNotMatch(pay, /so‘m|to‘la/);
+  assert.equal(invoiceLabel({ kind: "course", seq: 2, of_n: 3 }, "ru"), "Оплата курса 2/3");
+});
+
+test("parent switches the bot to Russian from the menu, and back", async () => {
+  const w = world({ kids: { [PARENT]: [KID1] } });
+  await handleUpdate(cb(`l:ru:${KID1}`), w);
+  assert.equal(w.locales.get(PARENT), "ru");
+  const [, body] = w.sent.at(-1);
+  assert.match(body.text, /Выберите раздел:/);
+  const labels = body.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  assert.ok(labels.includes("📅 Расписание") && labels.includes("🌐 O‘zbekcha") && labels.includes("🔌 Отключить бот"), labels.join(" | "));
+  await handleUpdate(cb(`v:pay:${KID1}`), w);
+  assert.match(w.sent.at(-1)[1].text, /К оплате/);
+  await handleUpdate(cb(`l:uz:${KID1}`), w);
+  assert.equal(w.locales.get(PARENT), "uz");
+  assert.match(w.sent.at(-1)[1].text, /Bo‘limni tanlang:/);
+});
+
+test("before linking, the reply follows the Telegram app language", async () => {
+  const w = world({ kids: {} });
+  const u = msg("salom", { from: 42, chat: 42 });
+  u.message.from.language_code = "ru";
+  await handleUpdate(u, w);
+  assert.match(w.sent.at(-1)[1].text, /^👋 Здравствуйте! Это бот Jamy/);
+  const u2 = msg("salom", { from: 43, chat: 43 });
+  await handleUpdate(u2, w);
+  assert.equal(w.sent.at(-1)[1].text, TEXT.notLinked);
+});
+
+test("a parent whose Telegram is in Russian is linked in Russian", async () => {
+  const w = world({ kids: { [PARENT]: [KID1] } });
+  const u = msg("/start good-token-good-token-good-tok");
+  u.message.from.language_code = "ru-RU";
+  await handleUpdate(u, w);
+  assert.equal(w.locales.get(PARENT), "ru");
+  assert.match(w.sent[0][1].text, /^✅ Аккаунт подключён: <b>Alpha<\/b>/);
+});
+
+test("queued notices use each parent's language", async () => {
+  const rows = [
+    { id: "a", claim: "c1", chat_id: 1, kind: "payment", data: { student: "Aziz", amount: 500000, receipt: "R-7" }, attempts: 1 },
+    { id: "b", claim: "c2", chat_id: 2, kind: "payment", data: { student: "Aziz", amount: 500000, receipt: "R-7" }, attempts: 1 },
+    { id: "c", claim: "c3", chat_id: 2, kind: "lesson_cancelled", data: { group: "B2", at: "2026-12-01T09:00:00Z" }, attempts: 1 },
+  ];
+  const lookups = [];
+  const rpc = async (fn, a) => {
+    if (fn === "tg_outbox_claim") return { data: rows, error: null };
+    if (fn === "tg_outbox_done") return { data: null, error: null };
+    if (fn === "tg_locale") { lookups.push(a.p_tg_user); return { data: a.p_tg_user === 2 ? "ru" : null, error: null }; }
+    throw new Error(fn);
+  };
+  const texts = [];
+  await dispatchOutbox({ rpc, send: async (_m, b) => { texts.push([b.chat_id, b.text]); return { ok: true, status: 200 }; } }, { gapMs: 0 });
+  assert.match(texts[0][1], /To‘lov qabul qilindi/);
+  assert.match(texts[1][1], /Оплата получена/);
+  assert.match(texts[2][1], /^🚫 Урок отменён: B2/);
+  assert.deepEqual(lookups, [1, 2], "one lookup per chat");
 });
