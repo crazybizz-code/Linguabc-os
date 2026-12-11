@@ -6,10 +6,7 @@ import { Card, PageHeader } from "@/components/ui/primitives";
 import { CentreSettings } from "./centre-name";
 import { DiscountRuleForm } from "./discount-rules";
 import { WeeklyReportSwitch } from "./weekly-report";
-import { PaymeSettings } from "./payme";
 import { YourData } from "./your-data";
-import { paymentKeysConfigured } from "@/lib/payments/secret-box";
-import { siteUrl } from "@/lib/supabase/config";
 
 export const metadata = { title: "Settings" };
 
@@ -36,7 +33,6 @@ export default async function SettingsPage() {
     ? await supabase.from("discount_rules").select("id, name, percent, reason, active").eq("center_id", workspace.centerId).order("name")
     : { data: null };
 
-  const payme = owner ? (await supabase.rpc("payme_settings", { p_center: workspace.centerId })).data : null;
 
   return (
     <div className="space-y-6">
@@ -123,11 +119,13 @@ export default async function SettingsPage() {
           )}
         </Card>
       )}
-      {owner && (
+      {isAdmin && (
         <Card className="p-5">
-          <h2 className="text-[15px] font-semibold">{t("Online payments: Payme")}</h2>
-          <p className="text-[12px] text-muted-foreground">{t("Parents pay an invoice from their portal. The money goes straight to your own Payme account; Jamy never holds it.")}</p>
-          <PaymeSettings settings={payme as never} endpoint={`${siteUrl()}/api/payme/${workspace.centerId}`} serverReady={paymentKeysConfigured()} />
+          <div className="flex items-center gap-2">
+            <h2 className="text-[15px] font-semibold">{t("Online payments")}</h2>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{t("Coming soon")}</span>
+          </div>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">{t("Parents will pay invoices with Payme and Click from their portal and the Telegram bot. Jamy connects the payment systems for you: there is nothing to set up.")}</p>
         </Card>
       )}
       {isAdmin && <YourData owner={owner} t={t} />}

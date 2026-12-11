@@ -2032,7 +2032,7 @@ export const uz: Record<string, string> = {
   "Where it is stored": "Qayerda saqlanadi",
   "In a Supabase database in Frankfurt, Germany (EU). The app runs on Vercel, also in Frankfurt.": "Frankfurtdagi (Germaniya, YeI) Supabase ma'lumotlar bazasida. Ilova ham Frankfurtda, Vercel serverlarida ishlaydi.",
   "How it is protected": "Qanday himoyalangan",
-  "Every connection is encrypted (HTTPS) and the database is encrypted on disk. Each centre's data is separated inside the database, and each role sees only what the table above shows. Payme keys are stored encrypted.": "Har bir ulanish shifrlangan (HTTPS), ma'lumotlar bazasi diskda ham shifrlangan. Har bir markazning ma'lumotlari baza ichida ajratilgan, har bir rol faqat yuqoridagi jadvalda ko'rsatilganini ko'radi. Payme kalitlari shifrlangan holda saqlanadi.",
+  "Every connection is encrypted (HTTPS) and the database is encrypted on disk. Each centre's data is separated inside the database, and each role sees only what the table above shows.": "Har bir ulanish shifrlangan (HTTPS), ma'lumotlar bazasi diskda ham shifrlangan. Har bir markazning ma'lumotlari baza ichida ajratilgan, har bir rol faqat yuqoridagi jadvalda ko'rsatilganini ko'radi.",
   "Who owns it": "Kimga tegishli",
   "Your centre does. You can download it at any time, as often as you like.": "Markazingizga. Ularni istalgan vaqtda, xohlagancha yuklab olishingiz mumkin.",
   "If you leave": "Agar ketsangiz",
@@ -2043,4 +2043,6 @@ export const uz: Record<string, string> = {
   "Moved to another group": "Boshqa guruhga o'tkazildi",
   "Credit applied": "Kredit hisobga olindi",
   "Invoice voided": "Hisob-faktura bekor qilindi",
+  "Online payments": "Onlayn to'lovlar",
+  "Parents will pay invoices with Payme and Click from their portal and the Telegram bot. Jamy connects the payment systems for you: there is nothing to set up.": "Ota-onalar hisoblarni Payme va Click orqali kabinetidan va Telegram botdan to'lay oladi. To'lov tizimlarini Jamy o'zi ulaydi: sizdan hech narsa sozlash talab qilinmaydi.",
 };
