@@ -7,7 +7,7 @@
 // run stops after `maxMs` so it fits the serverless time limit.
 
 import type { TgSend } from "./api.ts";
-import { DEFAULT_TZ, renderNotification, type Json } from "./format.ts";
+import { DEFAULT_TZ, isLang, renderNotification, type Json, type Lang } from "./format.ts";
 import type { Rpc } from "./bot.ts";
 
 type Claimed = { id: string; claim: string; chat_id: number; kind: string; data: Json; attempts: number };
@@ -20,10 +20,19 @@ export async function dispatchOutbox(deps: { rpc: Rpc; send: TgSend }, opts: { l
   if (error) throw new Error(`claim: ${error.message}`);
   const rows = (data ?? []) as Claimed[];
   out.claimed = rows.length;
+  // Each parent's bot language (0072), looked up once per chat; Uzbek if unknown.
+  const langs = new Map<number, Lang>();
+  const langFor = async (chat: number): Promise<Lang> => {
+    if (!langs.has(chat)) {
+      const { data, error } = await deps.rpc("tg_locale", { p_tg_user: chat });
+      langs.set(chat, !error && isLang(data) ? data : "uz");
+    }
+    return langs.get(chat)!;
+  };
   for (const r of rows) {
     // Out of time: leave the rest; their lease expires and the next run takes them.
     if (Date.now() - started > (opts.maxMs ?? 20_000)) break;
-    const text = renderNotification(r.kind, r.data ?? {}, opts.tz ?? DEFAULT_TZ);
+    const text = renderNotification(r.kind, r.data ?? {}, opts.tz ?? DEFAULT_TZ, await langFor(r.chat_id));
     if (!text) {
       await done(deps, r, { p_ok: true });   // nothing to say for this kind: close it
       out.skipped++;
