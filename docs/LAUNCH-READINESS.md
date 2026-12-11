@@ -15,7 +15,7 @@ Each item says who does it, what "done" means, and roughly how long it takes. It
 | 5 | Two-step sign-in enforced by the database | Claude | half a day | done (branch), needs Firdavs OK to go live |
 | 6 | Help and support inside the app | Claude + Firdavs (support contact) | 1 day | done (branch); support account to choose |
 | 7 | Terms of Service and Privacy Policy | Claude drafts, lawyer approves | draft 3 h | drafts in docs/legal, waiting for lawyer |
-| 8 | Importing from other systems (.xls, ModMe) | Claude + a real ModMe export | 3-5 h | to do |
+| 8 | Importing from other systems (.xls, ModMe) | Claude + a real ModMe export | 3-5 h | waiting for a ModMe export; .xls keeps the "save as .xlsx" message |
 | 9 | Account emails (custom email sender) | Yodgor + domain DNS | 1 h | check first |
 | 10 | Test copy of the database (staging) | Firdavs/Yodgor account, then Claude | 2-3 h | decision |
 | 11 | Paid plans: Supabase Pro, Vercel Pro | Yodgor | 15 min | check first |
