@@ -1,6 +1,8 @@
 # Release V1: from `claude/release-v1` to production
 
-_Written 9 Dec 2026. Nothing below has been done yet. Every step changes the live site or database and needs the owner's go-ahead._
+_Written 9 Dec 2026._
+
+**Status, 11 Dec 2026:** released on 10 Dec. Backup taken first; 0031, 0032 and 0034–0071 applied to production one file per transaction (recorded in `supabase_migrations.schema_migrations`); 0029/0030 not applied; #44 (V1 + Jamy rename), #45 (0071) and #46 (Excel exports) merged and deployed. Post-release checks passed: Supabase advisors (no real findings), page and API status codes, grants compared with a local production-shape build, every scheduled job dry-run as owner with rollback, and an end-to-end role test in a throwaway `qa-smoke-*` centre inside a rolled-back transaction. Still open: section 6 (Telegram go-live, 0033).
 
 `claude/release-v1` holds everything: `main` plus PRs #36 (Telegram bot), #37 (expenses), #38 (admin operations), #39 (mentor KPIs), #40 (mentor mocks), #42 (centre settings), #43 (study suggestions) and the stacked branches up to `claude/payme` (0040–0066), plus 0067–0068 made on this branch. Checked on 9 Dec: full SQL suite and `PROD_SHAPE=1` pass, bot e2e 5/5, `test:ts` 81/81, `tsc`, `eslint`, `next build` clean, and every page opens without an error as owner, admin, mentor, student and parent on a local copy.
 
