@@ -11,7 +11,8 @@
 --      treat such a session as signed out. A test keeps it that way.
 --   3. Every table with RLS gets one restrictive policy, aal_required, which
 --      Postgres ANDs with the existing policies (this covers policies that
---      read auth.uid() directly).
+--      read auth.uid() directly). Wrapped in (select ...) so Postgres
+--      evaluates it once per query, not once per row.
 
 create function app.aal_ok() returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -45,7 +46,7 @@ begin
     where c.relkind = 'r' and c.relrowsecurity
       and (n2.nspname = 'public' or (n2.nspname = 'storage' and c.relname = 'objects'))
   loop
-    execute format('create policy aal_required on %I.%I as restrictive for all to authenticated using (app.aal_ok()) with check (app.aal_ok())',
+    execute format('create policy aal_required on %I.%I as restrictive for all to authenticated using ((select app.aal_ok())) with check ((select app.aal_ok()))',
                    r.nspname, r.relname);
   end loop;
 end $$;
