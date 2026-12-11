@@ -4,8 +4,6 @@
 // value from the database goes through esc(). The language is the parent's
 // choice, stored on their Telegram link (migration 0072).
 
-import { paymeCheckoutUrl } from "../payments/payme.ts";
-
 export type Json = Record<string, unknown>;
 export type Lang = "uz" | "ru";
 export const DEFAULT_TZ = "Asia/Tashkent";
@@ -93,15 +91,12 @@ const W = {
   toPay: ["To‘lanishi kerak", "К оплате"],
   overdue: ["Muddati o‘tgan", "Просрочено"],
   nextDue: ["Keyingi muddat", "Следующий срок"],
-  paymePending: ["Payme orqali to‘lov boshlangan", "Оплата через Payme начата"],
-  payWithPayme: ["Payme orqali to‘lash", "Оплатить через Payme"],
   openInvoices: ["Ochiq hisoblar", "Открытые счета"],
   due: ["muddat", "срок"],
   recentPayments: ["Oxirgi to‘lovlar", "Последние оплаты"],
   refunded: ["qaytarildi", "возврат"],
   receipt: ["chek", "чек"],
   noPayments: ["Hali to‘lov qayd etilmagan.", "Оплат пока нет."],
-  payFooterPayme: ["Payme orqali yoki markazda to‘lashingiz mumkin. To‘lov bir necha daqiqada shu yerda ko‘rinadi.", "Можно оплатить через Payme или в центре. Оплата появится здесь через несколько минут."],
   payFooterCentre: ["To‘lov markazda qabul qilinadi.", "Оплата принимается в центре."],
   noHomework: ["Oxirgi 30 kunda uy vazifasi yo‘q.", "За последние 30 дней домашних заданий нет."],
   homework: ["Uy vazifalari", "Домашние задания"],
@@ -166,7 +161,6 @@ const isoWeekday = (n: unknown, lang: Lang) => {
   return i >= 1 && i <= 7 ? WEEKDAYS[lang][i % 7] : "—";
 };
 
-/** opts.botName: where Payme sends the parent back after paying. */
 export function renderSection(section: Section, child: string, d: Json, opts: { botName?: string; lang?: Lang } = {}): string {
   const lang = opts.lang ?? "uz";
   const tz = String(d.timezone ?? DEFAULT_TZ);
@@ -214,19 +208,9 @@ export function renderSection(section: Section, child: string, d: Json, opts: { 
       const lines = [`💳 <b>${w("toPay", lang)}: ${som(d.due_total, lang)}</b>`];
       if (Number(d.overdue_total ?? 0) > 0) lines.push(`⚠️ ${w("overdue", lang)}: ${som(d.overdue_total, lang)}`);
       if (d.next_due) lines.push(`📆 ${w("nextDue", lang)}: ${D(d.next_due)}`);
-      const payme = d.payme && typeof d.payme === "object" ? (d.payme as Json) : null;
-      const payLink = (i: Json) => {
-        if (!payme || !i.id || Number(i.balance ?? 0) <= 0) return "";
-        if (i.pay_pending) return `\n   ⏳ ${w("paymePending", lang)}`;
-        const url = paymeCheckoutUrl({
-          merchantId: String(payme.merchant_id), invoiceId: String(i.id), amountUzs: Number(i.balance),
-          testMode: Boolean(payme.test_mode), lang, returnUrl: opts.botName ? `https://t.me/${opts.botName}` : "https://t.me",
-        });
-        return `\n   👉 <a href="${esc(url)}">${w("payWithPayme", lang)}</a>`;
-      };
-      if (open.length) lines.push(`\n${w("openInvoices", lang)}:\n` + open.map((i) => `• ${invoiceLabel(i, lang)}: ${som(i.balance, lang)} (${PS[String(i.status)] ?? esc(i.status)}, ${w("due", lang)} ${D(i.due)})${payLink(i)}`).join("\n"));
+      if (open.length) lines.push(`\n${w("openInvoices", lang)}:\n` + open.map((i) => `• ${invoiceLabel(i, lang)}: ${som(i.balance, lang)} (${PS[String(i.status)] ?? esc(i.status)}, ${w("due", lang)} ${D(i.due)})`).join("\n"));
       lines.push(recent.length ? `\n${w("recentPayments", lang)}:\n` + recent.map((p) => `• ${D(p.at)}: ${p.kind === "refund" ? `${w("refunded", lang)} ` : ""}${som(p.amount, lang)} — ${M[String(p.method)] ?? esc(p.method)}, ${w("receipt", lang)} ${esc(p.receipt)}`).join("\n") : `\n${w("noPayments", lang)}`);
-      lines.push(payme && open.length ? `\n<i>${w("payFooterPayme", lang)}</i>` : `\n<i>${w("payFooterCentre", lang)}</i>`);
+      lines.push(`\n<i>${w("payFooterCentre", lang)}</i>`);
       return head + lines.join("\n");
     }
     case "hw": {
