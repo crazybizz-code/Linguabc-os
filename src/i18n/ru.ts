@@ -2032,7 +2032,7 @@ export const ru: Record<string, string> = {
   "Where it is stored": "Где хранятся",
   "In a Supabase database in Frankfurt, Germany (EU). The app runs on Vercel, also in Frankfurt.": "В базе данных Supabase во Франкфурте (Германия, ЕС). Приложение тоже работает во Франкфурте, на серверах Vercel.",
   "How it is protected": "Как защищены",
-  "Every connection is encrypted (HTTPS) and the database is encrypted on disk. Each centre's data is separated inside the database, and each role sees only what the table above shows. Payme keys are stored encrypted.": "Каждое соединение зашифровано (HTTPS), база данных зашифрована и на диске. Данные каждого центра разделены внутри базы, и каждая роль видит только то, что указано в таблице выше. Ключи Payme хранятся в зашифрованном виде.",
+  "Every connection is encrypted (HTTPS) and the database is encrypted on disk. Each centre's data is separated inside the database, and each role sees only what the table above shows.": "Каждое соединение зашифровано (HTTPS), база данных зашифрована и на диске. Данные каждого центра разделены внутри базы, и каждая роль видит только то, что указано в таблице выше.",
   "Who owns it": "Кому принадлежат",
   "Your centre does. You can download it at any time, as often as you like.": "Вашему центру. Вы можете скачать их в любое время и сколько угодно раз.",
   "If you leave": "Если вы уйдёте",
@@ -2043,4 +2043,6 @@ export const ru: Record<string, string> = {
   "Moved to another group": "Переведён в другую группу",
   "Credit applied": "Зачтён кредит",
   "Invoice voided": "Счёт аннулирован",
+  "Online payments": "Онлайн-оплата",
+  "Parents will pay invoices with Payme and Click from their portal and the Telegram bot. Jamy connects the payment systems for you: there is nothing to set up.": "Родители смогут оплачивать счета через Payme и Click в личном кабинете и в Telegram-боте. Jamy сам подключает платёжные системы: настраивать ничего не нужно.",
 };
