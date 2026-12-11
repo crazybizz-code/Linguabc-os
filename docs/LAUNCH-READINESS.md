@@ -1,6 +1,6 @@
 # Launch readiness plan
 
-_Written 11 Dec 2026 after V1 went live. Decided by Firdavs: no online payments inside Jamy (cash and card are recorded by hand, as now)._
+_Written 11 Dec 2026 after V1 went live; statuses updated the same evening. Decided by Firdavs: no online payments inside Jamy (cash and card are recorded by hand, as now)._
 
 Each item says who does it, what "done" means, and roughly how long it takes. Items marked **Firdavs/Yodgor** need an account, a dashboard or a decision; Claude cannot do them. Everything else Claude builds on a branch, tests on the local stack, and merges after Firdavs says yes.
 
@@ -8,12 +8,12 @@ Each item says who does it, what "done" means, and roughly how long it takes. It
 
 | # | Item | Who | Effort | Status |
 |---|---|---|---|---|
-| 1 | Excel exports: status words in Uzbek/Russian | Claude | 1 h | done (branch) |
-| 2 | Remove the Payme leftovers | Claude | 2 h | done (branch) |
-| 3 | Install on the phone (home-screen app) | Claude | half a day | done (branch) |
-| 4 | Error alerts and uptime check, to Telegram | Claude + Yodgor (ALERT_CHAT_ID) | half a day | done (branch) |
-| 5 | Two-step sign-in enforced by the database | Claude | half a day | done (branch), needs Firdavs OK to go live |
-| 6 | Help and support inside the app | Claude + Firdavs (support contact) | 1 day | done (branch); support account to choose |
+| 1 | Excel exports: status words in Uzbek/Russian | Claude | 1 h | live 11 Dec (#52) |
+| 2 | Remove the Payme leftovers | Claude | 2 h | live 11 Dec (#52, 0073) |
+| 3 | Install on the phone (home-screen app) | Claude | half a day | live 11 Dec (#52) |
+| 4 | Error alerts and uptime check, to Telegram | Claude + Yodgor (ALERT_CHAT_ID) | half a day | live 11 Dec (#52, 0074); error alerts start when ALERT_CHAT_ID is set in Vercel |
+| 5 | Two-step sign-in enforced by the database | Claude | half a day | live 11 Dec (#53, 0075) |
+| 6 | Help and support inside the app | Claude + Firdavs (support contact) | 1 day | live 11 Dec (#52); support account to choose (SUPPORT_TELEGRAM) |
 | 7 | Terms of Service and Privacy Policy | Claude drafts, lawyer approves | draft 3 h | drafts in docs/legal, waiting for lawyer |
 | 8 | Importing from other systems (.xls, ModMe) | Claude + a real ModMe export | 3-5 h | waiting for a ModMe export; .xls keeps the "save as .xlsx" message |
 | 9 | Account emails (custom email sender) | Yodgor + domain DNS | 1 h | check first |
