@@ -3664,4 +3664,15 @@ begin
   end if;
 end $$;
 
+\echo '73. uptime check (0074): quiet without settings, closed to users'
+:as_superuser
+select tests.assert(app.ops_uptime_tick() in ('no vault', 'not configured'), 'without Vault settings the check does nothing');
+select tests.assert((select request_id is null and fails = 0 and not alerted from ops_uptime_state), 'state untouched');
+:as_ownerA
+select tests.expect_fail('select app.ops_uptime_tick()', 'permission denied');
+select tests.expect_fail('select * from ops_uptime_state', 'permission denied');
+:as_anon
+select tests.expect_fail('select * from ops_uptime_state', 'permission denied');
+:as_superuser
+
 \echo 'ALL TESTS PASSED'
