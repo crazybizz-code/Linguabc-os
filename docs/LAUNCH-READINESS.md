@@ -13,7 +13,7 @@ Each item says who does it, what "done" means, and roughly how long it takes. It
 | 3 | Install on the phone (home-screen app) | Claude | half a day | done (branch) |
 | 4 | Error alerts and uptime check, to Telegram | Claude + Yodgor (ALERT_CHAT_ID) | half a day | done (branch) |
 | 5 | Two-step sign-in enforced by the database | Claude | half a day | done (branch), needs Firdavs OK to go live |
-| 6 | Help and support inside the app | Claude + Firdavs (support contact) | 1 day | to do |
+| 6 | Help and support inside the app | Claude + Firdavs (support contact) | 1 day | done (branch); support account to choose |
 | 7 | Terms of Service and Privacy Policy | Claude drafts, lawyer approves | draft 3 h | drafts in docs/legal, waiting for lawyer |
 | 8 | Importing from other systems (.xls, ModMe) | Claude + a real ModMe export | 3-5 h | to do |
 | 9 | Account emails (custom email sender) | Yodgor + domain DNS | 1 h | check first |
