@@ -2040,4 +2040,7 @@ export const ru: Record<string, string> = {
   "Your data": "Ваши данные",
   "Download as Excel": "Скачать в Excel",
   "Download everything (one Excel file)": "Скачать всё (один файл Excel)",
+  "Moved to another group": "Переведён в другую группу",
+  "Credit applied": "Зачтён кредит",
+  "Invoice voided": "Счёт аннулирован",
 };
