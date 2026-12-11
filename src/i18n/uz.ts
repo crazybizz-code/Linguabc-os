@@ -2040,4 +2040,7 @@ export const uz: Record<string, string> = {
   "Your data": "Ma'lumotlaringiz",
   "Download as Excel": "Excel'da yuklab olish",
   "Download everything (one Excel file)": "Hammasini yuklab olish (bitta Excel fayl)",
+  "Moved to another group": "Boshqa guruhga o'tkazildi",
+  "Credit applied": "Kredit hisobga olindi",
+  "Invoice voided": "Hisob-faktura bekor qilindi",
 };

@@ -2,11 +2,16 @@
 // (supabase/local/up.sh + `next dev -p 3100` with .env.qa). Synthetic users
 // qa.*@linguabc.test. Never point BASE at production.
 //   node tests/e2e/pilot-qa.mjs            (desktop + phone screenshots in /tmp/lg-qa)
-import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+// PW_MODULE: path to playwright (or playwright-core) index; PW_CHANNEL=chrome uses an installed Chrome.
+const pw = await import(process.env.PW_MODULE ?? "/opt/node22/lib/node_modules/playwright/index.mjs");
+const { chromium } = pw.chromium ? pw : pw.default;
 import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 // read-only check against the LOCAL QA database (never production)
-const localSql = (q) => execFileSync("su", ["postgres", "-c", `psql -qtA -d linguabc_local -c "${q}"`], { encoding: "utf8" }).trim();
+// PSQL=psql runs as the current user (macOS Homebrew); otherwise as the postgres user (Linux).
+const localSql = (q) => (process.env.PSQL
+  ? execFileSync(process.env.PSQL, ["-qtA", "-d", "linguabc_local", "-c", q], { encoding: "utf8" })
+  : execFileSync("su", ["postgres", "-c", `psql -qtA -d linguabc_local -c "${q}"`], { encoding: "utf8" })).trim();
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
 
@@ -39,7 +44,7 @@ async function submitDialog(page, label) {
   await dialog(page).getByRole("button", { name: T(label) }).click();
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
 const ctx = async (mobile = false) => browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1360, height: 900 } });
 
 // ------------------------------------------------------------------ owner
@@ -233,7 +238,7 @@ if (process.env.QA_PARENTS) {
       await admin.goto(`${BASE}/parents`);
       const row = admin.locator("li").filter({ hasText: "Aziz QA" }).filter({ hasText: "Karim QA" }).first();
       await row.getByRole("button", { name: T("Telegram link") }).click();
-      await expectText(dialog(admin), /t\.me\/linguabc_qa_bot\?start=[A-Za-z0-9_-]{32}/, 10000);
+      await expectText(dialog(admin), /t\.me\/[A-Za-z0-9_]+\?start=[A-Za-z0-9_-]{32}/, 10000);
       await dialog(admin).getByRole("button", { name: "Close" }).click();
     });
     await step(admin, "admin", "adding the other child needs an explicit choice and confirmation", async () => {
@@ -242,7 +247,7 @@ if (process.env.QA_PARENTS) {
       await row.getByRole("button", { name: T("Add another child") }).click();
       const d = dialog(admin);
       const opt = await d.locator('select[name="guardian_id"] option').allInnerTexts();
-      if (!opt.some((o) => /Dilnoza QA — Karim QA .*same phone/.test(o))) throw new Error(`candidate not offered/marked: ${opt.join(" | ")}`);
+      if (!opt.some((o) => /Dilnoza QA — Karim QA /.test(o) && Tin("same phone").test(o))) throw new Error(`candidate not offered/marked: ${opt.join(" | ")}`);
       await d.locator('select[name="guardian_id"]').selectOption({ index: 1 });
       // without the confirmation the browser refuses (required) and nothing changes
       await d.getByRole("button", { name: T("Add child") }).click();
@@ -337,7 +342,7 @@ await step(mentor, "mentor", "sees the submission and its score", async () => {
 if (process.env.QA_ADMIN_OPS) {
   await step(admin, "admin", "students list shows Partial for a partly paid invoice", async () => {
     await admin.goto(`${BASE}/students`);
-    await admin.locator("td").filter({ hasText: /^\s*Partial\s*$/ }).first().waitFor({ timeout: 8000 });
+    await admin.locator("td").filter({ hasText: T("Partial") }).first().waitFor({ timeout: 8000 });
   });
   await step(admin, "admin", "edits the student's details", async () => {
     await admin.goto(`${BASE}/students`);
@@ -373,7 +378,7 @@ if (process.env.QA_ADMIN_OPS) {
     const o = await sel.locator("option").allInnerTexts(); await sel.selectOption({ index: o.findIndex((x) => /QA B1 Evening/.test(x)) });
     await m.getByRole("button", { name: T("Move") }).click();
     await expectText(admin, /QA B1 Evening/, 10000);
-    await expectText(admin, /Moved to another group/, 10000);
+    await expectText(admin, Tin("Moved to another group"), 10000);
   });
   await step(admin, "admin", "changes the timetable and cancels a lesson", async () => {
     await admin.goto(`${BASE}/groups`);
@@ -456,10 +461,10 @@ if (process.env.QA_MOCK) {
       await mentor.getByLabel(new RegExp(`Aziz QA ${m}`)).selectOption({ label: v });
     }
     await mentor.getByRole("button", { name: T("Save results") }).click();
-    await expectText(mentor, /^\s*Saved\s*$/, 10000);
+    await expectText(mentor, T("Saved"), 10000);
     await mentor.reload();
     await mentor.getByRole("button", { name: Tin("Send results") }).click();
-    await expectText(mentor, /Sent to family/, 10000);
+    await expectText(mentor, Tin("Sent to family"), 10000);
   });
   await step(student, "student", "sees the released mock result", async () => {
     await student.goto(`${BASE}/student/progress`);
@@ -543,7 +548,7 @@ if (process.env.QA_ONLINE_MOCK) {
     let saved = 0;
     for (let i = 0; i < 20 && saved < 13; i++) {
       await student.waitForTimeout(500);
-      saved = Number(localSql("select coalesce(max((select count(*) from jsonb_object_keys(answers))), 0) from mock_attempts where submitted_at is null"));
+      saved = Number(localSql("select coalesce(max((select count(*) from jsonb_object_keys(answers))), 0) from mock_attempts where submitted_at is null and mock_session_id = (select id from mock_sessions where name = 'QA Online Mock' order by created_at desc limit 1)"));
     }
     if (saved < 13) throw new Error(`only ${saved} answers autosaved`);
   });
@@ -567,18 +572,19 @@ if (process.env.QA_ONLINE_MOCK) {
     await admin.getByRole("button", { name: Tin("Send results") }).click();
     await admin.waitForTimeout(2000);
     // (the sheet shows "Sent to family" without a reload only with PR #40)
-    if (localSql("select count(*) from mock_results r join mock_sessions s on s.id = r.mock_session_id where s.name = 'QA Online Mock' and r.released_at is not null") !== "1") throw new Error("not released");
-    if (localSql("select reading_band from mock_results r join mock_sessions s on s.id = r.mock_session_id where s.name = 'QA Online Mock'") !== "4.5") throw new Error("reading band is not the auto-marked 4.5 (13/40)");
+    if (localSql("select count(*) from mock_results r join mock_sessions s on s.id = r.mock_session_id where s.id = (select id from mock_sessions where name = 'QA Online Mock' order by created_at desc limit 1) and r.released_at is not null") !== "1") throw new Error("not released");
+    if (localSql("select reading_band from mock_results r join mock_sessions s on s.id = r.mock_session_id where s.id = (select id from mock_sessions where name = 'QA Online Mock' order by created_at desc limit 1)") !== "4.5") throw new Error("reading band is not the auto-marked 4.5 (13/40)");
   });
   await step(student, "student", "sees the released result; cannot take the test again", async () => {
     await student.goto(`${BASE}/student/progress`);
-    await expectText(student, /QA Online Mock/, 10000);
+    // the chart's folded "Show as table" also holds the name, hidden; check the visible results table
+    await student.getByRole("cell", { name: /QA Online Mock/ }).first().waitFor({ timeout: 10000 });
     await student.goto(examUrl);
     if (await student.getByRole("button", { name: /start the test/ }).count()) {
       await student.getByRole("button", { name: /start the test/ }).click();
       await student.getByText(/already|submitted|finished|closed/i).first().waitFor({ timeout: 10000 });
     }
-    if (localSql("select count(*) from mock_attempts a join mock_sessions s on s.id = a.mock_session_id where s.name = 'QA Online Mock'") !== "1") throw new Error("a second attempt was created");
+    if (localSql("select count(*) from mock_attempts a join mock_sessions s on s.id = a.mock_session_id where s.id = (select id from mock_sessions where name = 'QA Online Mock' order by created_at desc limit 1)") !== "1") throw new Error("a second attempt was created");
   });
   await step(owner, "visitor", "a signed-out visitor cannot open the exam", async () => {
     const other = await (await ctx()).newPage();
