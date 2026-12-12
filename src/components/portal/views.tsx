@@ -6,6 +6,7 @@ import { intlLocale } from "@/i18n";
 import type { PortalContext } from "@/lib/portal/context";
 import type { Summary } from "@/lib/portal/summary";
 import { PortalCard, Stat } from "./cards";
+import { InstallApp } from "@/components/install-app";
 
 const TZ = "Asia/Tashkent";
 const PAY_TONE: Record<string, Tone> = { paid: "green", partial: "amber", pending: "amber", overdue: "red", void: "neutral" };
@@ -71,6 +72,7 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
   return (
     <>
       <ChildSwitcher ctx={ctx} current={child.id} base={base} />
+      <InstallApp texts={{ title: t("Install Jamy on your phone"), text: t("Opens in one tap, like any other app."), button: t("Install the app"), iosStep1: t("Tap Share at the bottom of the screen"), iosStep2: t("Choose Add to Home Screen"), iosSafari: t("To install on iPhone, open this page in Safari."), hide: t("Hide") }} />
 
       <PortalCard icon={BookOpen} title={kind === "parent" ? t("My child") : t("My learning")}>
         <p className="text-[18px] font-semibold tracking-[-0.02em]">{kind === "parent" ? child.full_name : t("Hi, {name}", { name: firstName })}</p>

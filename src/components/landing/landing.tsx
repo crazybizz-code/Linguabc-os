@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { InstallApp, type InstallTexts } from "@/components/install-app";
 import {
   ArrowRight, BarChart3, BookOpen, Briefcase, CalendarClock, Check, ClipboardList, Inbox, MessageCircle, ShieldCheck, Sparkles,
 } from "lucide-react";
@@ -33,6 +34,7 @@ type Copy = {
   finalText: string;
   support: string;
   alt: { dashboard: string; payments: string; students: string; phone: string };
+  install: InstallTexts;
 };
 
 const COPY: Record<LandingLang, Copy> = {
@@ -88,6 +90,7 @@ const COPY: Record<LandingLang, Copy> = {
     finalText: "Savollaringiz bo‘lsa, Telegramda yozing.",
     support: "Qo‘llab-quvvatlash",
     alt: { dashboard: "Jamy: markaz egasining bosh sahifasi", payments: "Jamy: to‘lovlar sahifasi", students: "Jamy: o‘quvchilar ro‘yxati", phone: "Jamy: ota-ona telefonda" },
+    install: {"title": "Jamy’ni telefoningizga o‘rnating", "text": "Oddiy ilovadek bir bosishda ochiladi.", "button": "Ilovani o‘rnatish", "iosStep1": "Ekran pastidagi «Ulashish» tugmasini bosing", "iosStep2": "«Bosh ekranga qo‘shish» ni tanlang", "iosSafari": "iPhone’ga o‘rnatish uchun bu sahifani Safari’da oching.", "hide": "Yopish"},
   },
   ru: {
     nav: { login: "Войти", start: "Начать бесплатно" },
@@ -141,6 +144,7 @@ const COPY: Record<LandingLang, Copy> = {
     finalText: "Есть вопросы? Напишите в Telegram.",
     support: "Поддержка",
     alt: { dashboard: "Jamy: главная страница владельца", payments: "Jamy: страница оплат", students: "Jamy: список учеников", phone: "Jamy: кабинет родителя на телефоне" },
+    install: {"title": "Установите Jamy на телефон", "text": "Открывается в одно касание, как обычное приложение.", "button": "Установить приложение", "iosStep1": "Нажмите «Поделиться» внизу экрана", "iosStep2": "Выберите «На экран Домой»", "iosSafari": "Чтобы установить на iPhone, откройте эту страницу в Safari.", "hide": "Скрыть"},
   },
   en: {
     nav: { login: "Log in", start: "Start free" },
@@ -194,6 +198,7 @@ const COPY: Record<LandingLang, Copy> = {
     finalText: "Questions? Write to us on Telegram.",
     support: "Support",
     alt: { dashboard: "Jamy: the owner's dashboard", payments: "Jamy: the payments page", students: "Jamy: the student list", phone: "Jamy: the parent's view on a phone" },
+    install: {"title": "Install Jamy on your phone", "text": "Opens in one tap, like any other app.", "button": "Install the app", "iosStep1": "Tap Share at the bottom of the screen", "iosStep2": "Choose Add to Home Screen", "iosSafari": "To install on iPhone, open this page in Safari.", "hide": "Hide"},
   },
 };
 
@@ -281,6 +286,7 @@ export function Landing({ lang }: { lang: LandingLang }) {
                 <MessageCircle className="h-4 w-4" /> {c.hero.ask}
               </a>
             </div>
+            <div className="mt-3"><InstallApp texts={c.install} variant="button" dismissible={false} /></div>
             <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] text-[#B9CEC2]">
               {c.facts.map((f) => <li key={f} className="flex items-center gap-1.5"><Check className="h-4 w-4 text-[#E9B872]" /> {f}</li>)}
             </ul>
