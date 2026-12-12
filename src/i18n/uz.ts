@@ -2080,4 +2080,10 @@ export const uz: Record<string, string> = {
   "Can I use Jamy on my phone?": "Jamy’dan telefonda foydalansa bo‘ladimi?",
   "Yes. Open Jamy in Chrome or Safari and choose \"Install app\" or \"Add to Home Screen\".": "Ha. Jamy’ni Chrome yoki Safari’da oching va \"Ilovani o‘rnatish\" yoki \"Bosh ekranga qo‘shish\" ni tanlang.",
   "Amount": "Summa",
+  "Install Jamy on your phone": "Jamy’ni telefoningizga o‘rnating",
+  "Opens in one tap, like any other app.": "Oddiy ilovadek bir bosishda ochiladi.",
+  "Install the app": "Ilovani o‘rnatish",
+  "Tap Share at the bottom of the screen": "Ekran pastidagi «Ulashish» tugmasini bosing",
+  "Choose Add to Home Screen": "«Bosh ekranga qo‘shish» ni tanlang",
+  "To install on iPhone, open this page in Safari.": "iPhone’ga o‘rnatish uchun bu sahifani Safari’da oching.",
 };

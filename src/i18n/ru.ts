@@ -2080,4 +2080,10 @@ export const ru: Record<string, string> = {
   "Can I use Jamy on my phone?": "Можно ли пользоваться Jamy на телефоне?",
   "Yes. Open Jamy in Chrome or Safari and choose \"Install app\" or \"Add to Home Screen\".": "Да. Откройте Jamy в Chrome или Safari и выберите «Установить приложение» или «На экран Домой».",
   "Amount": "Сумма",
+  "Install Jamy on your phone": "Установите Jamy на телефон",
+  "Opens in one tap, like any other app.": "Открывается в одно касание, как обычное приложение.",
+  "Install the app": "Установить приложение",
+  "Tap Share at the bottom of the screen": "Нажмите «Поделиться» внизу экрана",
+  "Choose Add to Home Screen": "Выберите «На экран Домой»",
+  "To install on iPhone, open this page in Safari.": "Чтобы установить на iPhone, откройте эту страницу в Safari.",
 };

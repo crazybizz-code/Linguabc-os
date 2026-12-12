@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 import { getStaffContext } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
+import { InstallApp } from "@/components/install-app";
 
 export const metadata = { title: "Help" };
 
@@ -36,6 +37,7 @@ export default async function HelpPage() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow={t("Help")} title={t("Help and support")} description={t("How to get started, and answers to common questions.")} />
+      <InstallApp dismissible={false} texts={{ title: t("Install Jamy on your phone"), text: t("Opens in one tap, like any other app."), button: t("Install the app"), iosStep1: t("Tap Share at the bottom of the screen"), iosStep2: t("Choose Add to Home Screen"), iosSafari: t("To install on iPhone, open this page in Safari."), hide: t("Hide") }} />
       {support && /^[A-Za-z0-9_]{5,32}$/.test(support) && (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
           <div>
