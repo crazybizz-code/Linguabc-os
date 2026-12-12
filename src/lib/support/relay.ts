@@ -20,7 +20,7 @@ export type SupportStore = {
   link: (groupMessageId: number, userChatId: number) => Promise<void>;
   /** The person a group message belongs to, or null. */
   owner: (groupMessageId: number) => Promise<number | null>;
-  /** True when the person should get the "we got your message" note (at most every 6 hours). */
+  /** True when the person should get the "we got your message" note (at most every 10 minutes, 0077). */
   takeAck: (userChatId: number, name: string, username: string | null) => Promise<boolean>;
 };
 export type SupportDeps = { send: TgSend; store: SupportStore; groupId: number };

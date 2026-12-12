@@ -3721,11 +3721,11 @@ select support_link(500, 777001);
 select tests.assert(support_owner(500) = 777001, 'group message belongs to the person');
 select tests.assert(support_owner(501) is null, 'unknown message');
 select tests.assert(support_take_ack(777001, 'Ali', 'ali'), 'first message gets the note');
-select tests.assert(not support_take_ack(777001, 'Ali', 'ali'), 'not again within 6 hours');
+select tests.assert(not support_take_ack(777001, 'Ali', 'ali'), 'not again within 10 minutes (0077)');
 :as_superuser
-update support_contacts set last_ack_at = now() - interval '7 hours' where user_chat_id = 777001;
+update support_contacts set last_ack_at = now() - interval '11 minutes' where user_chat_id = 777001;
 :as_service_role
-select tests.assert(support_take_ack(777001, 'Ali', 'ali'), 'after 6 hours the note is due again');
+select tests.assert(support_take_ack(777001, 'Ali', 'ali'), 'after 10 minutes the note is due again (0077)');
 :as_ownerA
 select tests.expect_fail('select support_owner(500)', 'permission denied');
 select tests.expect_fail('select support_config()', 'permission denied');
