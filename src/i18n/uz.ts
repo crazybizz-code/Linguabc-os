@@ -2079,4 +2079,5 @@ export const uz: Record<string, string> = {
   "Settings → Your data: each area as an Excel file, or everything in one file (owner only).": "Sozlamalar → Ma’lumotlaringiz: har bir bo‘lim alohida Excel fayl yoki hammasi bitta faylda (faqat egasi).",
   "Can I use Jamy on my phone?": "Jamy’dan telefonda foydalansa bo‘ladimi?",
   "Yes. Open Jamy in Chrome or Safari and choose \"Install app\" or \"Add to Home Screen\".": "Ha. Jamy’ni Chrome yoki Safari’da oching va \"Ilovani o‘rnatish\" yoki \"Bosh ekranga qo‘shish\" ni tanlang.",
+  "Amount": "Summa",
 };

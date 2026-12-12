@@ -2079,4 +2079,5 @@ export const ru: Record<string, string> = {
   "Settings → Your data: each area as an Excel file, or everything in one file (owner only).": "Настройки → Ваши данные: каждый раздел отдельным файлом Excel или всё в одном файле (только владелец).",
   "Can I use Jamy on my phone?": "Можно ли пользоваться Jamy на телефоне?",
   "Yes. Open Jamy in Chrome or Safari and choose \"Install app\" or \"Add to Home Screen\".": "Да. Откройте Jamy в Chrome или Safari и выберите «Установить приложение» или «На экран Домой».",
+  "Amount": "Сумма",
 };
