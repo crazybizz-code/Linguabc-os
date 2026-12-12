@@ -3710,4 +3710,29 @@ select tests.expect_count('select * from students', :mfa_students);
 :as_superuser
 delete from auth.mfa_factors where user_id = '00000000-0000-0000-0000-0000000000a1';
 
+\echo '75. support bot (0076): service role only; claims, links and acknowledgements'
+:as_service_role
+select tests.assert(support_config() = '{}'::jsonb, 'no Vault here: empty settings');
+select tests.assert(support_claim(9001), 'first sight of an update');
+select tests.assert(not support_claim(9001), 'a repeat is not handled twice');
+select support_release(9001);
+select tests.assert(support_claim(9001), 'released: the retry is handled');
+select support_link(500, 777001);
+select tests.assert(support_owner(500) = 777001, 'group message belongs to the person');
+select tests.assert(support_owner(501) is null, 'unknown message');
+select tests.assert(support_take_ack(777001, 'Ali', 'ali'), 'first message gets the note');
+select tests.assert(not support_take_ack(777001, 'Ali', 'ali'), 'not again within 6 hours');
+:as_superuser
+update support_contacts set last_ack_at = now() - interval '7 hours' where user_chat_id = 777001;
+:as_service_role
+select tests.assert(support_take_ack(777001, 'Ali', 'ali'), 'after 6 hours the note is due again');
+:as_ownerA
+select tests.expect_fail('select support_owner(500)', 'permission denied');
+select tests.expect_fail('select support_config()', 'permission denied');
+select tests.expect_fail('select * from support_messages', 'permission denied');
+select tests.expect_fail('select * from support_contacts', 'permission denied');
+:as_anon
+select tests.expect_fail('select support_claim(1)', 'permission denied');
+:as_superuser
+
 \echo 'ALL TESTS PASSED'
