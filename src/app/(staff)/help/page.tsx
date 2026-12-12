@@ -28,10 +28,10 @@ const QUESTIONS: { q: string; a: string }[] = [
   { q: "Can I use Jamy on my phone?", a: "Yes. Open Jamy in Chrome or Safari and choose \"Install app\" or \"Add to Home Screen\"." },
 ];
 
-/** Getting started and common questions, plus the support contact when one is set (SUPPORT_TELEGRAM). */
+/** Getting started and common questions, plus the support bot (@JamySupportBot unless SUPPORT_TELEGRAM says otherwise). */
 export default async function HelpPage() {
   const { workspace, t } = await getStaffContext();
-  const support = process.env.SUPPORT_TELEGRAM?.replace(/^@/, "");
+  const support = (process.env.SUPPORT_TELEGRAM || "JamySupportBot").replace(/^@/, "");
   const steps = START.filter((s) => !s.roles || s.roles.includes(workspace.role));
   return (
     <div className="space-y-6">
