@@ -5,14 +5,20 @@ import { createClient } from "@/lib/supabase/server";
 import { getWorkspaces, homePath } from "@/lib/auth/workspace";
 import { requireSecondStep } from "@/lib/auth/current";
 import { signOut } from "./(auth)/actions";
+import { Landing, isLandingLang } from "@/components/landing/landing";
 
-/** Sends each person to the workspace their role belongs to. */
+export const metadata = {
+  title: { absolute: "Jamy · O‘quv markazi uchun tizim" },
+  description: "O‘quvchilar, guruhlar, davomat, uy vazifalari, mock imtihonlar, to‘lovlar va oylik bitta tizimda. Ota-onalar uchun Telegram bot.",
+};
+
+/** Visitors see the landing page; signed-in people go to the workspace their role belongs to. */
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const { notice } = await searchParams;
+  const { notice, lang } = await searchParams;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
-  if (!userId) redirect("/login");
+  if (!userId) return <Landing lang={isLandingLang(lang) ? lang : "uz"} />;
   // before any data: with two-step sign-in on, the database shows nothing until the code is entered (0075)
   await requireSecondStep(supabase);
 
