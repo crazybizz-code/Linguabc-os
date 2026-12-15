@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { runAssessments } from "@/lib/assessment/worker";
 import { getPortalContext } from "@/lib/portal/context";
 import type { Answers } from "@/lib/questions";
 
@@ -24,6 +26,9 @@ export async function saveHomework(homeworkId: string, answers: Answers, submit:
   if (error) return { error: /already submitted/i.test(error.message) ? "This homework was already submitted." : /too long/i.test(error.message) ? "Your answers are too long."
     : /recording is missing/i.test(error.message) ? "A recording is missing. Record your answer again." : "Could not save. Please try again." };
   revalidatePath("/student", "layout");
+  // A head start for the queued AI assessment. The dispatcher (pg_cron) is
+  // what guarantees it runs; this only saves up to a minute.
+  if (submit) after(() => runAssessments({ budgetMs: 1, maxJobs: 1 }).catch(() => undefined));
   return { ok: true };
 }
 

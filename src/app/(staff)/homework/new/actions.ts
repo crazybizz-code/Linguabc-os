@@ -1,6 +1,7 @@
 "use server";
 
 import mammoth from "mammoth";
+import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { revalidatePath } from "next/cache";
 import { getStaffContext } from "@/lib/auth/current";
 import { aiConfigured, AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
@@ -27,10 +28,10 @@ async function withAi(kind: "generate" | "extract", run: () => Promise<{ draft: 
   if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
   try {
     const { draft, usage } = await run();
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: usage.model, p_prompt: usage.prompt, p_completion: usage.completion, p_cost: usage.cost ?? 0, p_ok: true });
+    await recordAiUsage(id, usage, true);
     return { draft };
   } catch (e) {
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: "", p_prompt: 0, p_completion: 0, p_cost: 0, p_ok: false });
+    await recordAiUsage(id, usageOf(e), false);
     return { error: aiError(e) };
   }
 }
@@ -113,13 +114,13 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
       throw new AiUnavailable("The audio could not be saved. Try again.");
     }
     // Billed UTF-8 bytes (turns reused from the segment cache excluded) go in the prompt column.
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: speech.model, p_prompt: speech.bytes, p_completion: 0, p_cost: 0, p_ok: true });
+    await recordAiUsage(id, { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null }, true);
     if (previous && AUDIO_PATH.test(previous) && previous.startsWith(`${workspace.centerId}/`)) {
       await supabase.storage.from(AUDIO_BUCKET).remove([previous]);
     }
     return { path, url: (await audioUrl(supabase, path)) ?? undefined };
   } catch (e) {
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: "", p_prompt: 0, p_completion: 0, p_cost: 0, p_ok: false });
+    await recordAiUsage(id, usageOf(e), false);
     return { error: aiError(e) };
   }
 }

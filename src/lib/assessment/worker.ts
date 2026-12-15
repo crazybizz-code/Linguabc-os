@@ -1,0 +1,42 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { aiConfigured, aiModel, generateJson } from "@/lib/ai/gemini";
+import { SPEAKING_BUCKET } from "@/lib/speaking";
+import { purgeSpeakingAudio as purge, runAssessments as run, type EngineDeps, type RunSummary } from "./engine";
+
+/**
+ * The assessment worker, wired to the service-role client and the
+ * configured AI (logic: ./engine.ts). Service-role use is limited to the
+ * worker functions listed there and the speaking-answers bucket. The key
+ * stays in the server environment; browsers reach this only through
+ * /api/assessments/dispatch (shared secret) or a student's own submit.
+ */
+function deps(): EngineDeps | null {
+  const admin = createAdminClient();
+  if (!admin) return null;
+  const bucket = () => admin.storage.from(SPEAKING_BUCKET);
+  return {
+    // the database types do not narrow a dynamic name; the engine calls only the worker functions
+    rpc: async (fn, args) => {
+      const { data, error } = await (admin.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>)(fn, args);
+      return { data, error };
+    },
+    download: async (path) => {
+      const { data, error } = await bucket().download(path);
+      return error || !data ? null : new Uint8Array(await data.arrayBuffer());
+    },
+    remove: async (paths) => !(await bucket().remove(paths)).error,
+    ai: { configured: aiConfigured, model: aiModel, generateJson: (p, s, o) => generateJson<unknown>(p, s, o) },
+    log: (m) => console.error(m),
+  };
+}
+
+export async function runAssessments(opts: { budgetMs: number; maxJobs?: number }): Promise<RunSummary> {
+  const d = deps();
+  return d ? run(d, opts) : { claimed: 0, completed: 0, released: 0, retried: 0, failed: 0, stale: 0, reason: "no_service_key" };
+}
+
+export async function purgeSpeakingAudio(limit = 50) {
+  const d = deps();
+  return d ? purge(d, limit) : { submissions: 0, files: 0, reason: "no_service_key" };
+}

@@ -34,7 +34,7 @@ export async function draftSection(skill: TestSkill, part: number, lvl: string, 
   if (!SPECS[skillOf(skill)][part]) return { error: "Unknown section." };
   const r = await withAdminAi("test", async () => {
     const { section, usage } = await generateSection({ skill: skillOf(skill), part, level: level(lvl), topic: String(topic ?? "").slice(0, 200) });
-    return { value: section, model: usage.model, prompt: usage.prompt, completion: usage.completion, cost: usage.cost ?? 0 };
+    return { value: section, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost };
   });
   return { section: r.value, error: r.error };
 }
@@ -52,7 +52,7 @@ export async function recordSection(testId: string, script: string, previous?: s
     const path = `tests/${testId}/${crypto.randomUUID()}.mp3`;
     const { error } = await supabase.storage.from(LIBRARY_AUDIO).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });
     if (error) { console.error("Library audio upload failed", error.message); throw new AiUnavailable("The audio could not be saved. Try again."); }
-    return { value: path, model: speech.model, prompt: speech.bytes, completion: 0, cost: 0 };
+    return { value: path, model: speech.model, prompt: speech.bytes, completion: 0, cost: null };
   });
   if (!r.value) return { error: r.error };
   if (previous && previous.startsWith(`tests/${testId}/`)) await supabase.storage.from(LIBRARY_AUDIO).remove([previous]);

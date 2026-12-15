@@ -48,3 +48,7 @@ __pycache__/
 .segment-cache/
 .venv/
 workers/tts/pilot/out/
+
+# assessment calibration data (real student work, anonymised) and reports
+calibration-report.json
+**/calibration-refs/

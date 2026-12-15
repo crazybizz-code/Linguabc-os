@@ -14,6 +14,306 @@ export type Database = {
   }
   public: {
     Tables: {
+      assessment_jobs: {
+        Row: {
+          id: string
+          center_id: string
+          submission_id: string
+          status: Database["public"]["Enums"]["assessment_job_status"]
+          attempts: number
+          max_attempts: number
+          run_after: string
+          lease_token: string | null
+          lease_until: string | null
+          input_hash: string
+          hold_reason: string | null
+          last_error: string | null
+          requested_by: string | null
+          created_at: string
+          first_claimed_at: string | null
+          started_at: string | null
+          finished_at: string | null
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          submission_id: string
+          status?: Database["public"]["Enums"]["assessment_job_status"]
+          attempts?: number
+          max_attempts?: number
+          run_after?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          input_hash: string
+          hold_reason?: string | null
+          last_error?: string | null
+          requested_by?: string | null
+          created_at?: string
+          first_claimed_at?: string | null
+          started_at?: string | null
+          finished_at?: string | null
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          submission_id?: string
+          status?: Database["public"]["Enums"]["assessment_job_status"]
+          attempts?: number
+          max_attempts?: number
+          run_after?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          input_hash?: string
+          hold_reason?: string | null
+          last_error?: string | null
+          requested_by?: string | null
+          created_at?: string
+          first_claimed_at?: string | null
+          started_at?: string | null
+          finished_at?: string | null
+        }
+        Relationships: []
+      }
+      submission_assessments: {
+        Row: {
+          id: string
+          center_id: string
+          submission_id: string
+          version: number
+          source: string
+          job_id: string | null
+          based_on: string | null
+          answers_hash: string
+          items: Json
+          feedback: string | null
+          band: number | null
+          objective_earned: number | null
+          objective_total: number | null
+          subjective_earned: number | null
+          subjective_total: number | null
+          objective_weight: number | null
+          final_score: number | null
+          flags: string[]
+          model: string | null
+          prompt_version: string | null
+          ai_request_ids: number[]
+          created_by: string | null
+          created_at: string
+          redacted_at: string | null
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          submission_id: string
+          version: number
+          source: string
+          job_id?: string | null
+          based_on?: string | null
+          answers_hash: string
+          items?: Json
+          feedback?: string | null
+          band?: number | null
+          objective_earned?: number | null
+          objective_total?: number | null
+          subjective_earned?: number | null
+          subjective_total?: number | null
+          objective_weight?: number | null
+          final_score?: number | null
+          flags?: string[]
+          model?: string | null
+          prompt_version?: string | null
+          ai_request_ids?: number[]
+          created_by?: string | null
+          created_at?: string
+          redacted_at?: string | null
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          submission_id?: string
+          version?: number
+          source?: string
+          job_id?: string | null
+          based_on?: string | null
+          answers_hash?: string
+          items?: Json
+          feedback?: string | null
+          band?: number | null
+          objective_earned?: number | null
+          objective_total?: number | null
+          subjective_earned?: number | null
+          subjective_total?: number | null
+          objective_weight?: number | null
+          final_score?: number | null
+          flags?: string[]
+          model?: string | null
+          prompt_version?: string | null
+          ai_request_ids?: number[]
+          created_by?: string | null
+          created_at?: string
+          redacted_at?: string | null
+        }
+        Relationships: []
+      }
+      assessment_releases: {
+        Row: {
+          id: string
+          center_id: string
+          submission_id: string
+          assessment_id: string
+          kind: Database["public"]["Enums"]["assessment_release_kind"]
+          score: number
+          band: number | null
+          feedback: string | null
+          released_by: string | null
+          supersedes: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          submission_id: string
+          assessment_id: string
+          kind: Database["public"]["Enums"]["assessment_release_kind"]
+          score: number
+          band?: number | null
+          feedback?: string | null
+          released_by?: string | null
+          supersedes?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          submission_id?: string
+          assessment_id?: string
+          kind?: Database["public"]["Enums"]["assessment_release_kind"]
+          score?: number
+          band?: number | null
+          feedback?: string | null
+          released_by?: string | null
+          supersedes?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      assignment_weights: {
+        Row: {
+          assignment_id: string
+          center_id: string
+          objective_weight: number | null
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          assignment_id: string
+          center_id: string
+          objective_weight?: number | null
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          assignment_id?: string
+          center_id?: string
+          objective_weight?: number | null
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ai_model_prices: {
+        Row: {
+          model: string
+          effective_from: string
+          input_usd_per_mtok: number
+          output_usd_per_mtok: number
+          reasoning_usd_per_mtok: number | null
+          audio_usd_per_mtok: number | null
+          source: string | null
+          created_at: string
+          created_by: string | null
+        }
+        Insert: {
+          model: string
+          effective_from?: string
+          input_usd_per_mtok: number
+          output_usd_per_mtok: number
+          reasoning_usd_per_mtok?: number | null
+          audio_usd_per_mtok?: number | null
+          source?: string | null
+          created_at?: string
+          created_by?: string | null
+        }
+        Update: {
+          model?: string
+          effective_from?: string
+          input_usd_per_mtok?: number
+          output_usd_per_mtok?: number
+          reasoning_usd_per_mtok?: number | null
+          audio_usd_per_mtok?: number | null
+          source?: string | null
+          created_at?: string
+          created_by?: string | null
+        }
+        Relationships: []
+      }
+      center_ai_limits: {
+        Row: {
+          center_id: string
+          plan_code: string | null
+          assessments_per_day: number | null
+          assessments_per_month: number | null
+          monthly_budget_usd: number | null
+          no_budget_cap: boolean
+          auto_release_allowed: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          center_id: string
+          plan_code?: string | null
+          assessments_per_day?: number | null
+          assessments_per_month?: number | null
+          monthly_budget_usd?: number | null
+          no_budget_cap?: boolean
+          auto_release_allowed?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          center_id?: string
+          plan_code?: string | null
+          assessments_per_day?: number | null
+          assessments_per_month?: number | null
+          monthly_budget_usd?: number | null
+          no_budget_cap?: boolean
+          auto_release_allowed?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      speaking_audio_purges: {
+        Row: {
+          submission_id: string
+          center_id: string
+          paths: string[]
+          purged_at: string
+        }
+        Insert: {
+          submission_id: string
+          center_id: string
+          paths: string[]
+          purged_at?: string
+        }
+        Update: {
+          submission_id?: string
+          center_id?: string
+          paths?: string[]
+          purged_at?: string
+        }
+        Relationships: []
+      }
       discount_rules: {
         Row: { id: string; center_id: string; name: string; percent: number; reason: "sibling" | "scholarship" | "loyalty" | "price_change" | "correction" | "other"; active: boolean; created_at: string }
         Insert: { id?: string }
@@ -302,6 +602,11 @@ export type Database = {
       }
       ai_requests: {
         Row: {
+          reasoning_tokens: number | null
+          audio_tokens: number | null
+          cost_status: string | null
+          job_id: string | null
+          finished_at: string | null
           center_id: string
           completion_tokens: number | null
           cost_usd: number | null
@@ -311,9 +616,14 @@ export type Database = {
           model: string | null
           ok: boolean | null
           prompt_tokens: number | null
-          user_id: string
+          user_id: string | null
         }
         Insert: {
+          reasoning_tokens?: number | null
+          audio_tokens?: number | null
+          cost_status?: string | null
+          job_id?: string | null
+          finished_at?: string | null
           center_id: string
           completion_tokens?: number | null
           cost_usd?: number | null
@@ -323,9 +633,14 @@ export type Database = {
           model?: string | null
           ok?: boolean | null
           prompt_tokens?: number | null
-          user_id: string
+          user_id: string | null
         }
         Update: {
+          reasoning_tokens?: number | null
+          audio_tokens?: number | null
+          cost_status?: string | null
+          job_id?: string | null
+          finished_at?: string | null
           center_id?: string
           completion_tokens?: number | null
           cost_usd?: number | null
@@ -506,6 +821,8 @@ export type Database = {
       }
       centers: {
         Row: {
+          assessment_enabled: boolean
+          assessment_policy: Database["public"]["Enums"]["assessment_policy"]
           auto_billing: boolean
           package_counting: "held" | "held_except_excused" | "attended"
           package_notice: number
@@ -524,6 +841,8 @@ export type Database = {
           address: string | null
         }
         Insert: {
+          assessment_enabled?: boolean
+          assessment_policy?: Database["public"]["Enums"]["assessment_policy"]
           auto_billing?: boolean
           package_counting?: "held" | "held_except_excused" | "attended"
           package_notice?: number
@@ -542,6 +861,8 @@ export type Database = {
           address?: string | null
         }
         Update: {
+          assessment_enabled?: boolean
+          assessment_policy?: Database["public"]["Enums"]["assessment_policy"]
           auto_billing?: boolean
           package_counting?: "held" | "held_except_excused" | "attended"
           package_notice?: number
@@ -1988,6 +2309,7 @@ export type Database = {
       }
       submissions: {
         Row: {
+          reviewed_via: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers: Json
           center_id: string
           feedback: string | null
@@ -2003,6 +2325,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          reviewed_via?: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers?: Json
           center_id: string
           feedback?: string | null
@@ -2018,6 +2341,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          reviewed_via?: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers?: Json
           center_id?: string
           feedback?: string | null
@@ -2354,6 +2678,78 @@ export type Database = {
       }
     }
     Functions: {
+      finish_ai_usage: {
+        Args: { p_id: number; p_model: string; p_prompt: number; p_completion: number; p_reasoning: number; p_audio: number; p_provider_cost: number | null; p_ok: boolean }
+        Returns: undefined
+      }
+      assessment_claim: {
+        Args: { p_model: string; p_cost_reported?: boolean; p_limit?: number; p_lease_seconds?: number }
+        Returns: { job: string; token: string; attempt: number }[]
+      }
+      assessment_renew: {
+        Args: { p_job: string; p_token: string; p_lease_seconds?: number }
+        Returns: boolean
+      }
+      assessment_input: {
+        Args: { p_job: string; p_token: string }
+        Returns: Json
+      }
+      assessment_complete: {
+        Args: { p_job: string; p_token: string; p_result: Json; p_usage?: Json }
+        Returns: Json
+      }
+      assessment_fail: {
+        Args: { p_job: string; p_token: string; p_code: string; p_retryable: boolean; p_usage?: Json }
+        Returns: Json
+      }
+      retry_assessment: {
+        Args: { p_submission: string }
+        Returns: string
+      }
+      release_assessment: {
+        Args: { p_submission: string; p_assessment: string; p_score?: number | null; p_feedback?: string | null; p_expected_release?: string | null; p_band?: number | null }
+        Returns: string
+      }
+      set_assessment_settings: {
+        Args: { p_center: string; p_enabled: boolean | null; p_policy: Database["public"]["Enums"]["assessment_policy"] | null }
+        Returns: undefined
+      }
+      assessment_settings: {
+        Args: { p_center: string }
+        Returns: Json
+      }
+      set_center_ai_limits: {
+        Args: { p_center: string; p_plan: string | null; p_per_day: number | null; p_per_month: number | null; p_budget_usd: number | null; p_no_budget_cap: boolean; p_auto_release_allowed: boolean }
+        Returns: undefined
+      }
+      set_ai_limit_defaults: {
+        Args: { p_per_day: number; p_per_month: number; p_budget_usd: number | null; p_max_attempts: number; p_audio_days: number | null; p_text_days: number | null; p_written_minutes: number; p_spoken_minutes: number }
+        Returns: undefined
+      }
+      set_ai_model_price: {
+        Args: { p_model: string; p_effective_from: string | null; p_input: number; p_output: number; p_reasoning: number | null; p_audio: number | null; p_source: string | null }
+        Returns: undefined
+      }
+      set_assignment_weight: {
+        Args: { p_assignment: string; p_objective_weight: number | null }
+        Returns: undefined
+      }
+      assessment_stats: {
+        Args: { p_center: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      platform_ai_usage: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      speaking_audio_due: {
+        Args: { p_limit?: number }
+        Returns: { submission_id: string; paths: string[] }[]
+      }
+      speaking_audio_purged: {
+        Args: { p_submission: string; p_paths: string[] }
+        Returns: undefined
+      }
       accept_invite: { Args: { p_code: string }; Returns: string }
       record_expense: { Args: { p_center: string; p_spent_on: string; p_category: string; p_amount: number; p_description: string; p_corrects?: string }; Returns: string }
       void_expense: { Args: { p_expense: string; p_reason: string }; Returns: undefined }
@@ -2748,6 +3144,9 @@ export type Database = {
         | { Args: { p_invoice: string; p_reason: string }; Returns: undefined }
     }
     Enums: {
+      assessment_job_status: "pending" | "processing" | "completed" | "failed" | "cancelled"
+      assessment_policy: "mentor_approval" | "auto_release"
+      assessment_release_kind: "auto" | "approved" | "override" | "manual"
       activity_type:
         | "enrollment"
         | "attendance"
@@ -2928,6 +3327,9 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      assessment_job_status: ["pending", "processing", "completed", "failed", "cancelled"],
+      assessment_policy: ["mentor_approval", "auto_release"],
+      assessment_release_kind: ["auto", "approved", "override", "manual"],
       activity_type: [
         "enrollment",
         "attendance",

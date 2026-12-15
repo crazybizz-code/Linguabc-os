@@ -52,7 +52,7 @@ export async function startStudioJob(engine: string, script: string, cast: Cast,
   // Counted as admin voice usage (no Fish bytes); the job itself runs on the worker.
   const r = await withAdminAi("audio", async () => {
     const started = await startAudioJob(supabase, { engine, script: text, cast: cast && typeof cast === "object" ? cast : {}, target: jobTarget, draftKey, answers: checks });
-    return { value: started, model: `${engine}/job`, prompt: 0, completion: 0, cost: 0 };
+    return { value: started, model: `${engine}/job`, prompt: 0, completion: 0, cost: null };
   });
   return r.value ?? { error: r.error };
 }
