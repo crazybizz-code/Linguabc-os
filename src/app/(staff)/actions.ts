@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { kickTelegramDispatch, telegramReadiness } from "@/lib/telegram/server";
 import { z } from "zod";
-import { getStaffContext } from "@/lib/auth/current";
+import { getStaffContext, ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
 
@@ -448,7 +448,9 @@ const MODULES = ["reading", "listening", "writing", "speaking"] as const;
 type Module = (typeof MODULES)[number];
 
 export async function createMockSession(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("schedule_mocks");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const date = str(form.get("date"));
   const time = str(form.get("time")) || "09:00";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a date and time." };
@@ -482,7 +484,9 @@ export async function createMockSession(_: ActionState, form: FormData): Promise
 export type MockRow = { student_id: string; absent: boolean } & Partial<Record<Module, number | null>>;
 
 export async function saveMockResults(sessionId: string, rows: MockRow[], exam: "ielts" | "multilevel" = "ielts"): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const ok = exam === "multilevel"
     ? (v: unknown) => v == null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 75)
     : (v: unknown) => v == null || (typeof v === "number" && v >= 0 && v <= 9 && Number.isInteger(v * 2));
@@ -500,7 +504,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Choose the library tests students take online in this session. */
 export async function setMockTests(sessionId: string, reading: string | null, listening: string | null): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("schedule_mocks");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const id = (v: string | null) => (v && UUID.test(v) ? v : null);
   const { error } = await supabase.rpc("set_mock_tests", { p_session: sessionId, p_reading: id(reading), p_listening: id(listening) });
   if (error) return { error: friendly(error.message) };
@@ -510,7 +516,9 @@ export async function setMockTests(sessionId: string, reading: string | null, li
 
 /** Send finished results to students and parents. */
 export async function releaseMockResults(sessionId: string): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const { data, error } = await supabase.rpc("release_mock_results", { p_session: sessionId });
   if (error) return { error: friendly(error.message) };
   after(kickTelegramDispatch);   // committed: tell linked parents on Telegram now
@@ -521,7 +529,9 @@ export async function releaseMockResults(sessionId: string): Promise<ActionState
 
 // ---------------------------------------------------------------- homework
 export async function assignLibraryItem(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const date = str(form.get("due_date"));
   const time = str(form.get("due_time")) || "23:59";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a due date." };
@@ -540,7 +550,9 @@ export async function assignLibraryItem(_: ActionState, form: FormData): Promise
 }
 
 export async function reviewSubmission(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const score = Number(str(form.get("score")));
   if (!Number.isFinite(score) || score < 0 || score > 100) return { error: "Enter a score from 0 to 100." };
   const feedback = str(form.get("feedback"));
@@ -569,7 +581,9 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
 }
 
 export async function assignAssignment(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const date = str(form.get("due_date"));
   const time = str(form.get("due_time")) || "23:59";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a due date." };
@@ -589,7 +603,9 @@ export async function assignAssignment(_: ActionState, form: FormData): Promise<
 }
 
 export async function approveAssignment(id: string): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("approve");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const { error } = await supabase.rpc("approve_assignment", { p_assignment: id });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/homework", "layout");

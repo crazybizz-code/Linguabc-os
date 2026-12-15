@@ -95,7 +95,7 @@ Other rules the database enforces:
 - **Full IELTS Academic tests** for every centre: reading (3 passages: 13 + 13 + 14 questions) and listening (4 recorded parts, 10 questions each). All are numbered q1..q40 across sections.
 - **Written by Jamy** with AI drafts (`src/lib/ai/test-draft.ts`, one section per call in the official shape) and Fish Audio recordings. The content is original, so there is no third-party licence.
 - **Who can do what:**
-  - Platform admins (`platform_admins`; there's no UI or grant to change it) use `/admin/tests` to create, edit, record, publish and hide tests.
+  - Platform admins (`platform_admins`; there's no UI or grant to change it) use `/platform/tests` to create, edit, record, publish and hide tests.
   - Publishing checks the shape: 40 questions, 4 recorded parts or 3 passages.
   - A published test is locked and must be unpublished to edit.
 - **Who sees what:**

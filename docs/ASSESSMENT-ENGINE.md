@@ -84,7 +84,7 @@ All of these functions are granted to `service_role` only (`revoke … from publ
 **The cost-accounting hole is closed.** Before 0078, any staff user could call `finish_ai_request` with any cost. It is now revoked from `authenticated`. Usage is written by the server through `finish_ai_usage`. An unknown cost is stored as `NULL` with `cost_status = 'unknown'`, never as 0.
 
 ## Plans, limits and budget reservation
-- **No universal default.** `ai_plans` (Jamy admins, `/admin/ai`) holds named plans: assessments a day, a month, and a monthly budget in USD or "no budget cap". No plans are created by the migration: Jamy chooses the tiers together with the subscription work.
+- **No universal default.** `ai_plans` (Jamy admins, `/platform/ai`) holds named plans: assessments a day, a month, and a monthly budget in USD or "no budget cap". No plans are created by the migration: Jamy chooses the tiers together with the subscription work.
 - A centre's limits are its `center_ai_limits` overrides, then its plan (`plan_code`), then the platform's default plan (`ai_limit_defaults.default_plan_code`). **A centre with no plan and no default plan gets no AI marking** (`no_plan` hold, rechecked hourly); Settings say "None yet… Ask Jamy to choose a plan."
 - `ai_limit_defaults` keeps the default plan, the per-answer reserve for unpriced models ($0.05), attempts (3), retention (365 / 730 days) and the minutes-saved estimate.
 - Limits are counted from a job's first claim (a retry is not a new assessment), in the centre's time zone. A held job waits with `hold_reason`: `no_plan`, `limit_day`, `limit_month`, `budget`, `budget_reserved`, `price_unknown`.
@@ -112,7 +112,7 @@ The formula is per call, as `app.ai_cost` computes it: tokens × the price per m
 - **Essay** (250–350 words): about 2–3k input tokens, and up to about 2k output tokens (reasoning capped at 1,024).
 - **Spoken answer** (2 minutes): about 4k audio tokens (about 32 tokens a second on Gemini) plus 1k text, and up to about 2.5k output tokens.
 
-Worked example. The prices are **illustrative, not confirmed**: they are a Gemini Flash-class list price ($0.30/M text in, $1.00/M audio in, $2.50/M out). Enter the real current price in `/admin/ai` before trusting any figure.
+Worked example. The prices are **illustrative, not confirmed**: they are a Gemini Flash-class list price ($0.30/M text in, $1.00/M audio in, $2.50/M out). Enter the real current price in `/platform/ai` before trusting any figure.
 
 | | per answer | 200 a day for a month |
 |---|---|---|
@@ -130,7 +130,7 @@ The full plan, prerequisites, staging steps, recovery drills, monitoring and fou
 - **As the mentor:** approve. The student sees the score, band and corrections; one notification; coins once.
 - **Override after release:** the student sees the new mark; no second notification.
 - **Stale view:** override from two sessions at once, and the second is told to reload.
-- **Daily limit:** set the centre's daily limit to 0 in `/admin/ai` and submit again. The job is held (`limit_day`), and the Settings page shows "Waiting for a limit".
+- **Daily limit:** set the centre's daily limit to 0 in `/platform/ai` and submit again. The job is held (`limit_day`), and the Settings page shows "Waiting for a limit".
 - **No cost hole:** `select finish_ai_request(…)` as a mentor is refused.
 - **Clean up:** delete the QA centre (procedure in `docs/SECURITY.md`) and fingerprint the other centres before and after.
 
@@ -148,7 +148,7 @@ Submissions keep their scores and feedback. Revert the app to the previous deplo
   - `src/app/(staff)/homework/[id]/` (review dialog, `assessment-actions.ts`)
   - `src/components/assessment/homework-result.tsx` (student)
   - `src/app/(staff)/settings/ai-*.ts*`
-  - `src/app/(staff)/admin/ai/`
+  - `src/app/(staff)/platform/ai/`
   - `src/app/(staff)/homework/assignments/[id]/weight*`
 - **Tests:**
   - `supabase/tests/10_access_and_flows.sql` §76

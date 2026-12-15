@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { getStaffContext } from "@/lib/auth/current";
+import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { headStart } from "@/lib/assessment/worker";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -22,7 +22,9 @@ function friendly(message: string) {
  */
 export async function approveAssessment(submissionId: string, assessmentId: string, expectedRelease: string | null): Promise<Result> {
   if (!UUID.test(submissionId) || !UUID.test(assessmentId) || (expectedRelease && !UUID.test(expectedRelease))) return { error: "Could not save. Please try again." };
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const { error } = await supabase.rpc("release_assessment", {
     p_submission: submissionId, p_assessment: assessmentId, p_expected_release: expectedRelease ?? undefined,
   });
@@ -35,7 +37,9 @@ export async function approveAssessment(submissionId: string, assessmentId: stri
 /** Asks for a fresh AI assessment (after a failure, or for a second opinion). */
 export async function retryAssessment(submissionId: string): Promise<Result> {
   if (!UUID.test(submissionId)) return { error: "Could not save. Please try again." };
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const { error } = await supabase.rpc("retry_assessment", { p_submission: submissionId });
   if (error) return { error: friendly(error.message) };
   after(() => headStart());

@@ -3,7 +3,7 @@
 import mammoth from "mammoth";
 import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { revalidatePath } from "next/cache";
-import { getStaffContext } from "@/lib/auth/current";
+import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured, AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
 import { extractDraft, generateDraft, LEVELS, SKILLS, type Draft, type Level, type Skill } from "@/lib/ai/assignment-draft";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
@@ -23,7 +23,9 @@ const MAX_TEXT_CHARS = 30000;
 /** Checks permission and limits, then runs the AI call and records its tokens and cost. */
 async function withAi(kind: "generate" | "extract", run: () => Promise<{ draft: Draft; usage: Usage }>): Promise<DraftResult> {
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: id, error } = await supabase.rpc("claim_ai_request", { p_center: workspace.centerId, p_kind: kind });
   if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
   try {
@@ -101,7 +103,9 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };
 
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: id, error } = await supabase.rpc("claim_ai_request", { p_center: workspace.centerId, p_kind: "audio" });
   if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
 
@@ -127,7 +131,9 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
 
 /** Save an edited draft: questions go to the assignment, answers to the key. */
 export async function saveDraft(draft: Draft, source: "upload" | "ai"): Promise<{ id?: string; error?: string }> {
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   if (!["upload", "ai"].includes(source)) return { error: "Unsupported source." };
 
   const questions = storedQuestions(draft.questions);

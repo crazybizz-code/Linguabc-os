@@ -1,6 +1,6 @@
 "use server";
 
-import { getStaffContext } from "@/lib/auth/current";
+import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { aiConfigured, AiUnavailable } from "@/lib/ai/gemini";
 import { draftAsText, draftWritingFeedback, wordCount, type WritingDraft } from "@/lib/ai/writing-feedback";
@@ -18,7 +18,9 @@ export type FeedbackDraft = { draft?: WritingDraft & { text: string; transcripts
 export async function draftFeedback(submissionId: string): Promise<FeedbackDraft> {
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return { error: "Could not save. Please try again." };
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: sub } = await supabase.from("submissions")
     .select("id, answers, homework(assignments(level, content))").eq("id", submissionId).maybeSingle();
   if (!sub) return { error: "You don't have permission to do that." };
@@ -55,7 +57,9 @@ const MAX_BYTES = 15 * 1024 * 1024;
 export async function draftSpeakingFeedbackFor(submissionId: string): Promise<FeedbackDraft> {
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return { error: "Could not save. Please try again." };
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: sub } = await supabase.from("submissions")
     .select("id, answers, homework(assignments(level, content))").eq("id", submissionId).maybeSingle();
   if (!sub) return { error: "You don't have permission to do that." };

@@ -174,7 +174,7 @@ await step(owner, "jamy", "a centre with no plan: settings say so", async () => 
   await expectText(owner, Tin("None yet: written and spoken work goes to teachers. Ask Jamy to choose a plan."));
 });
 await step(owner, "jamy", "create an AI plan", async () => {
-  await owner.goto(`${BASE}/admin/ai`);
+  await owner.goto(`${BASE}/platform/ai`);
   await owner.getByRole("button", { name: Tin("Add plan") }).first().click();
   const d = dialog(owner);
   await d.locator('input[name="code"]').fill("qa-pilot");
@@ -186,7 +186,7 @@ await step(owner, "jamy", "create an AI plan", async () => {
   await owner.locator("td").filter({ hasText: /^qa-pilot/ }).first().waitFor({ timeout: 10000 });
 });
 await step(owner, "jamy", "assign the plan to the centre", async () => {
-  await owner.goto(`${BASE}/admin/ai`);
+  await owner.goto(`${BASE}/platform/ai`);
   const row = owner.locator("tr").filter({ hasText: "QA Assess Centre" });
   await row.getByRole("button", { name: Tin("Limits") }).click();
   await dialog(owner).locator('select[name="plan_code"]').selectOption("qa-pilot");

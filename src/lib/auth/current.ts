@@ -77,3 +77,17 @@ export async function requireAccess(route: string) {
 }
 
 export type StaffContext = Awaited<ReturnType<typeof getStaffContext>>;
+
+/** Shown when the active role may not do an action (switch roles at the top of the page). */
+export const ROLE_CANNOT = "Your current role can't do this. Switch role at the top of the page if you have another one.";
+
+/**
+ * Server actions call this before academic writes: the staff context, or null
+ * when the active workspace's role lacks the capability. The database still
+ * re-checks access; this keeps the separation the founder asked for (P1)
+ * until the P2 database changes land.
+ */
+export async function staffWith(capability: Capability): Promise<StaffContext | null> {
+  const ctx = await getStaffContext();
+  return ctx.can(capability) ? ctx : null;
+}
