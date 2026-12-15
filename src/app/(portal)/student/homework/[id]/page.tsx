@@ -13,6 +13,7 @@ import { content, type AnswerKey, type Answers, type Marks } from "@/lib/questio
 import { intlLocale } from "@/i18n";
 import { audioUrl } from "@/lib/audio";
 import { Quiz } from "./quiz";
+import type { AssessmentItem } from "@/lib/assessment/view";
 
 export const metadata = { title: "Homework" };
 
@@ -32,7 +33,10 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   ]);
   const body = content(h.assignments?.content);
   const questions = body.questions ?? [];
-  const res = result as { status: string; score: number | null; feedback: string | null; answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string } | null;
+  const res = result as {
+    status: string; score: number | null; feedback: string | null; answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string;
+    assessment_state?: "checking" | "teacher"; assessment?: { band?: number; by_teacher?: boolean; items?: Record<string, AssessmentItem> };
+  } | null;
   const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
   const vocab = (Array.isArray(item?.vocabulary) ? item.vocabulary : []) as VocabWord[];
@@ -56,9 +60,26 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
           {res.score != null
             ? <p className="text-[30px] font-semibold tracking-[-0.03em]">{Math.round(Number(res.score))}%</p>
             : res.status === "submitted"
-              ? <p className="text-[15px] font-medium text-[#9A5B1E]">{t("Waiting for review")}<span className="mt-1 block text-[12.5px] font-normal text-muted-foreground">{t("Your teacher will mark the written or spoken part and set the score.")}</span></p>
+              ? res.assessment_state === "checking"
+                ? <p className="text-[15px] font-medium text-[#3E6378]">{t("Being checked")}<span className="mt-1 block text-[12.5px] font-normal text-muted-foreground">{t("Your written or spoken answers are being checked. Your result will appear here, usually within a few minutes; your teacher may look at it first.")}</span></p>
+                : <p className="text-[15px] font-medium text-[#9A5B1E]">{t("Waiting for review")}<span className="mt-1 block text-[12.5px] font-normal text-muted-foreground">{t("Your teacher will mark the written or spoken part and set the score.")}</span></p>
               : <p className="text-[30px] font-semibold tracking-[-0.03em]">—</p>}
-          {res.feedback && <p className="mt-2 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]"><span className="font-medium">{t("Mentor feedback:")}</span> {res.feedback}</p>}
+          {res.assessment?.band != null && <p className="mt-1 text-[13px] font-medium">{t("Estimated IELTS band {band}", { band: res.assessment.band.toFixed(1) })}</p>}
+          {res.feedback && <p className="mt-2 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]"><span className="font-medium">{t(res.assessment && !res.assessment.by_teacher ? "Feedback:" : "Mentor feedback:")}</span> {res.feedback}</p>}
+          {res.assessment && !res.assessment.by_teacher && <p className="mt-2 text-[11.5px] text-muted-foreground">{t("Checked automatically. Your teacher can change this result.")}</p>}
+          {Object.entries(res.assessment?.items ?? {}).map(([qid, it]) => (
+            <details key={qid} className="mt-3 rounded-[11px] border border-border/60 px-3 py-2 text-[13px]">
+              <summary className="cursor-pointer font-medium">{(questions.find((q) => q.id === qid)?.prompt ?? "").slice(0, 70)} · {t("band {band}", { band: it.band?.toFixed(1) ?? "—" })}</summary>
+              <ul className="mt-1.5 space-y-0.5">
+                {(it.criteria ?? []).map((c) => <li key={c.name}><span className="font-medium">{t(c.name)} {c.band.toFixed(1)}</span>{c.comment ? ` · ${c.comment}` : ""}</li>)}
+              </ul>
+              {(it.corrections ?? []).length > 0 && <>
+                <p className="mt-2 font-medium">{t("Try this")}</p>
+                <ul className="space-y-0.5">{it.corrections!.map((c, i) => <li key={i}><s className="text-[#B4483D]">{c.original}</s> → <span className="text-[#3F6B4A]">{c.better}</span>{c.why ? <span className="text-muted-foreground"> · {c.why}</span> : null}</li>)}</ul>
+              </>}
+              {it.feedback && <p className="mt-2 text-muted-foreground">{it.feedback}</p>}
+            </details>
+          ))}
         </PortalCard>
       )}
 

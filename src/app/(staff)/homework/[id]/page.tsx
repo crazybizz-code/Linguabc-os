@@ -8,6 +8,7 @@ import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { ReviewDialog } from "./review";
 import { aiConfigured } from "@/lib/ai/gemini";
+import { assessmentBadge, buildViews } from "@/lib/assessment/view";
 
 export const metadata = { title: "Homework" };
 const TZ = "Asia/Tashkent";
@@ -22,9 +23,17 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
     .select("id, due_at, assigned_at, note, group_id, assignment_id, groups(name), assignments(title, skill, level, library_item_id, content)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const [{ data: subs }, { data: keyRow }] = await Promise.all([
-    supabase.from("submissions").select("id, status, score, feedback, answers, submitted_at, students(full_name)").eq("homework_id", id),
+    supabase.from("submissions").select("id, status, score, feedback, answers, submitted_at, reviewed_via, students(full_name)").eq("homework_id", id),
     supabase.from("homework").select("assignments(assignment_keys(answers))").eq("id", id).maybeSingle(),
   ]);
+  const subIds = (subs ?? []).map((r) => r.id);
+  // automatic assessment: what RLS lets this mentor see for these submissions
+  const [{ data: jobs }, { data: versions }, { data: releases }] = subIds.length ? await Promise.all([
+    supabase.from("assessment_jobs").select("submission_id, status, hold_reason, last_error, requested_by, created_at").in("submission_id", subIds),
+    supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at").in("submission_id", subIds),
+    supabase.from("assessment_releases").select("id, submission_id, kind, assessment_id, supersedes, created_at").in("submission_id", subIds),
+  ]) : [{ data: [] }, { data: [] }, { data: [] }];
+  const views = buildViews(jobs ?? [], versions ?? [], releases ?? []);
   const body = parseContent(h.assignments?.content);
   const aiOn = aiConfigured();
   const questions = body.questions ?? [];
@@ -70,11 +79,13 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                   <span className="flex-1 text-[13.5px] font-medium">{r.students?.full_name}</span>
                   {r.submitted_at && <span className="hidden text-[11.5px] text-muted-foreground sm:block">{fmt(r.submitted_at)}</span>}
                   {r.score != null && <span className="w-12 text-right text-[13px] font-semibold tabular-nums">{Math.round(Number(r.score))}%</span>}
+                  {(() => { const b = assessmentBadge(r.status, views.get(r.id)); return b && <Badge tone={b.tone}>{t(b.label)}</Badge>; })()}
                   <Badge tone={r.status === "not_started" && overdue ? "red" : TONE[r.status]}>{t(r.status === "not_started" && overdue ? "Missed" : LABEL[r.status])}</Badge>
                   {(r.status === "submitted" || r.status === "reviewed") && (
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={questions} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
-                      score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)} />
+                      score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}
+                      assessment={views.get(r.id)} />
                   )}
                 </li>
               ))}

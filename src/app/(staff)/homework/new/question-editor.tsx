@@ -187,6 +187,16 @@ export function QuestionEditor({
         </div>
       )}
 
+      {(q.type === "open" || q.type === "speak") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-[12px] text-muted-foreground" htmlFor={`marks-${q.id}`}>{t("Marks")}</label>
+          <input id={`marks-${q.id}`} type="number" min={1} max={100} step={1} value={q.marks ?? 10}
+            onChange={(e) => onChange({ marks: Math.min(Math.max(Number(e.target.value) || 10, 1), 100) })}
+            className="h-8 w-20 rounded-[8px] border border-border/80 bg-[#FCF8F4] px-2 text-[12px]" />
+          <p className="w-full text-[11px] text-muted-foreground">{t("How much this answer counts in the score, compared with the other questions (each multiple-choice question usually counts 1).")}</p>
+        </div>
+      )}
+
       {q.type === "speak" && (
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[12px] text-muted-foreground" htmlFor={`secs-${q.id}`}>{t("Recording limit")}</label>
@@ -194,7 +204,7 @@ export function QuestionEditor({
             className="h-8 rounded-[8px] border border-border/80 bg-[#FCF8F4] px-2 text-[12px]">
             {[30, 60, 120, 180, 240, 300].map((v) => <option key={v} value={v}>{v < 60 ? t("{n} seconds", { n: v }) : t("{n} min", { n: v / 60 })}</option>)}
           </select>
-          <p className="w-full text-[11px] text-muted-foreground">{t("Students record their answer in the browser. You score it when you review the work.")}</p>
+          <p className="w-full text-[11px] text-muted-foreground">{t("Students record their answer in the browser. With AI checking on, it is checked when they submit; you can always change the score.")}</p>
         </div>
       )}
 

@@ -27,6 +27,8 @@ export type DraftQuestion = {
   max_words: number;
   /** speak: recording limit in seconds. */
   max_seconds: number;
+  /** open and speak: maximum marks (1 to 100); unset means the default, 10. */
+  marks?: number;
   group?: string;
   explanation: string;
 };

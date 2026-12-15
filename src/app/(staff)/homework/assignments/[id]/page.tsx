@@ -10,6 +10,8 @@ import { audioUrl } from "@/lib/audio";
 import { AssignDialog } from "../../library/[id]/assign";
 import { assignAssignment } from "../../../actions";
 import { ApproveButton } from "./approve";
+import { WeightControl } from "./weight";
+import { subjectiveMarks } from "@/lib/assessment/score";
 
 export const metadata = { title: "Assignment" };
 const TONE: Record<string, Tone> = { draft: "neutral", pending_approval: "amber", approved: "green", archived: "neutral" };
@@ -20,16 +22,22 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export default async function AssignmentPage({ params }: PageProps<"/homework/assignments/[id]">) {
   const { id } = await params;
   const { supabase, workspace, isStaff, t } = await getStaffContext();
-  const [{ data: a }, { data: key }, { data: groups }] = await Promise.all([
+  const [{ data: a }, { data: key }, { data: groups }, { data: weightRow }] = await Promise.all([
     supabase.from("assignments").select("id, title, skill, level, source, status, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
     supabase.from("assignment_keys").select("answers, transcript").eq("assignment_id", id).maybeSingle(),
     supabase.from("groups").select("id, name").eq("center_id", workspace.centerId).eq("status", "active").order("name"),
+    supabase.from("assignment_weights").select("objective_weight").eq("assignment_id", id).maybeSingle(),
   ]);
   if (!a) notFound();
   const body = parseContent(a.content);
   const answers = (key?.answers ?? {}) as AnswerKey;
   const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const text = body.passage ?? key?.transcript;
+  const qs = body.questions ?? [];
+  const subjective = qs.filter((q) => q.type === "open" || q.type === "speak").reduce((n, q) => n + subjectiveMarks(q.marks), 0);
+  // auto-marked questions usually count 1 each (multi: one per correct option); an estimate for the label only
+  const objective = qs.filter((q) => q.type !== "open" && q.type !== "speak")
+    .reduce((n, q) => n + (q.type === "multi" ? Math.max(2, q.select ?? 2) : 1), 0);
   const due = new Date(`${todayISO()}T12:00:00Z`);
   due.setUTCDate(due.getUTCDate() + 3);
 
@@ -62,6 +70,12 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
           <h2 className="text-[15px] font-semibold">{t("Questions")}</h2>
           <p className="mb-3 text-[12px] text-muted-foreground">{t("Correct answers are shown to staff only.")}</p>
           <QuestionList questions={body.questions ?? []} groups={body.groups} answerKey={answers} t={t} />
+          {subjective > 0 && objective > 0 && (
+            <div className="mt-4 border-t border-border/60 pt-4">
+              <h3 className="mb-2 text-[13px] font-semibold">{t("How the score is made")}</h3>
+              <WeightControl assignmentId={a.id} weight={weightRow?.objective_weight ?? null} objectiveMarks={objective} subjectiveMarks={subjective} />
+            </div>
+          )}
         </Card>
       </div>
     </div>

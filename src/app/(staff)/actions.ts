@@ -545,7 +545,23 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
   if (!Number.isFinite(score) || score < 0 || score > 100) return { error: "Enter a score from 0 to 100." };
   const feedback = str(form.get("feedback"));
   if (feedback.length > 2000) return { error: "Keep the note under 2000 characters." };
-  const { error } = await supabase.rpc("review_submission", { p_submission: str(form.get("submission_id")), p_score: score, p_feedback: feedback });
+  const assessment = str(form.get("assessment_id"));
+  let error;
+  if (assessment) {
+    // An AI result exists: the mark is recorded as an override of it, and
+    // refused if someone else released a result since this dialog opened.
+    const bandText = str(form.get("band"));
+    const band = bandText === "" ? undefined : Number(bandText);
+    if (band !== undefined && !(Number.isFinite(band) && band >= 0 && band <= 9 && band * 2 === Math.floor(band * 2))) {
+      return { error: "A band is 0 to 9 in steps of 0.5." };
+    }
+    ({ error } = await supabase.rpc("release_assessment", {
+      p_submission: str(form.get("submission_id")), p_assessment: assessment, p_score: score, p_feedback: feedback,
+      p_expected_release: str(form.get("expected_release")) || undefined, p_band: band,
+    }));
+  } else {
+    ({ error } = await supabase.rpc("review_submission", { p_submission: str(form.get("submission_id")), p_score: score, p_feedback: feedback }));
+  }
   if (error) return { error: friendly(error.message) };
   revalidatePath("/homework", "layout");
   revalidatePath("/students", "layout");

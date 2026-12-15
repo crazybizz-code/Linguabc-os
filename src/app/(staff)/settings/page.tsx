@@ -7,6 +7,8 @@ import { CentreSettings } from "./centre-name";
 import { DiscountRuleForm } from "./discount-rules";
 import { WeeklyReportSwitch } from "./weekly-report";
 import { YourData } from "./your-data";
+import { AssessmentSwitch } from "./ai-assessment";
+import { todayISO } from "@/lib/dates";
 
 export const metadata = { title: "Settings" };
 
@@ -29,6 +31,17 @@ export default async function SettingsPage() {
   if (!isStaff) redirect("/dashboard");
   const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at, weekly_report, phone, address").eq("id", workspace.centerId).single();
   const owner = workspace.role === "owner";
+  const adminish = workspace.role === "owner" || workspace.role === "admin";
+  const today = todayISO();
+  const since = new Date(`${today}T12:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - 29);
+  const [{ data: aiSettings }, { data: aiStats }] = await Promise.all([
+    supabase.rpc("assessment_settings", { p_center: workspace.centerId }),
+    supabase.rpc("assessment_stats", { p_center: workspace.centerId, p_from: since.toISOString().slice(0, 10), p_to: today }),
+  ]);
+  const ai = (aiSettings ?? {}) as { enabled?: boolean; policy?: "mentor_approval" | "auto_release"; auto_release_allowed?: boolean; per_day?: number; per_month?: number;
+    budget_usd?: number | null; used_today?: number; used_month?: number; spent_month_usd?: number; unknown_cost_month?: number; held?: number };
+  const st = (aiStats ?? {}) as Record<string, number | null>;
   const { data: discounts } = workspace.role === "owner" || workspace.role === "admin"
     ? await supabase.from("discount_rules").select("id, name, percent, reason, active").eq("center_id", workspace.centerId).order("name")
     : { data: null };
@@ -65,6 +78,34 @@ export default async function SettingsPage() {
           </ul>
         </Card>
       </div>
+
+      <Card className="p-5">
+        <h2 className="text-[15px] font-semibold">{t("AI homework checking")}</h2>
+        <p className="mb-3 text-[12px] text-muted-foreground">{t("Written and spoken answers are marked with IELTS-style bands, criteria and corrections. Multiple-choice answers are always marked by the answer key.")}</p>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <AssessmentSwitch enabled={!!ai.enabled} policy={ai.policy ?? "mentor_approval"} autoAllowed={!!ai.auto_release_allowed} canChange={adminish} />
+          <dl className="divide-y divide-border/60 text-[12.5px]">
+            {([
+              [t("Checked by AI (30 days)"), st.ai_assessed ?? 0],
+              [t("Released automatically"), st.released_auto ?? 0],
+              [t("Approved by a mentor"), st.released_approved ?? 0],
+              [t("Changed by a mentor"), Number(st.released_override ?? 0) + Number(st.overrides_after_release ?? 0)],
+              [t("Marked by hand"), st.released_manual ?? 0],
+              [t("Sent to a mentor with a warning"), st.ai_flagged ?? 0],
+              [t("Average time to a result"), st.processing_seconds_avg != null ? t("{n} min", { n: Math.max(1, Math.round(Number(st.processing_seconds_avg) / 60)) }) : "—"],
+              [t("Mentor time saved (estimate)"), t("{n} h", { n: Math.round(Number(st.minutes_saved_estimate ?? 0) / 6) / 10 })],
+              ...(adminish ? [
+                [t("Used today / daily limit"), `${ai.used_today ?? 0} / ${ai.per_day ?? "—"}`],
+                [t("Used this month / monthly limit"), `${ai.used_month ?? 0} / ${ai.per_month ?? "—"}`],
+                [t("AI spend this month"), `$${Number(ai.spent_month_usd ?? 0).toFixed(2)}${ai.budget_usd != null ? ` / $${Number(ai.budget_usd).toFixed(2)}` : ""}${ai.unknown_cost_month ? ` · ${t("{n} with unknown cost", { n: ai.unknown_cost_month })}` : ""}`],
+                [t("Waiting for a limit"), ai.held ?? 0],
+              ] : []),
+            ] as [string, string | number][]).map(([k, v]) => (
+              <div key={k} className="flex justify-between py-2"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium tabular-nums">{v}</dd></div>
+            ))}
+          </dl>
+        </div>
+      </Card>
 
       <Card className="overflow-hidden">
         <div className="border-b border-border/60 px-5 py-4">
