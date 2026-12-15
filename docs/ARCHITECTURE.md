@@ -152,6 +152,9 @@ Other rules the database enforces:
   - **Release:** writing and speaking are entered by hand. Families and students see a result only after `release_mock_results`, which also writes the timeline entry. Released results can't be edited.
 - **Vocabulary cue cards:** `library_items.vocabulary` is shown as a flip deck on the student homework page, after submission, for library-based homework.
 
+## Automatic assessment (0078, branch, not applied)
+Submitting homework with written or spoken answers queues an `assessment_jobs` row. pg_cron (through pg_net) calls `/api/assessments/dispatch`. The worker leases a job, asks the AI for IELTS-style bands, and hands the result to `assessment_complete`, which validates it, flags it and computes the score in Postgres. Each result is an immutable version in `submission_assessments`. Releases to the student are append-only rows in `assessment_releases`: a mentor approves or overrides, or the result is released automatically where Jamy allowed it. Limits, budgets and model prices are per centre (`center_ai_limits`, `ai_model_prices`). Full design, deployment, verification and rollback: `docs/ASSESSMENT-ENGINE.md`.
+
 ## Integrations
 | Integration | Status | Config |
 |---|---|---|

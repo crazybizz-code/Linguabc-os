@@ -96,7 +96,12 @@ A few specific rules:
 - Server only: `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`.
   - Never prefix them with `NEXT_PUBLIC_`.
   - Never commit them. `.env*` is gitignored, and only `.env.example` is committed.
-- The service-role client (`src/lib/supabase/admin.ts`) is used only in `app/(auth)/actions.ts`, to resolve phone → email and check a phone at registration. Don't widen its use. It bypasses RLS.
+- The service-role client (`src/lib/supabase/admin.ts`) bypasses RLS. Its uses are listed here; don't add one without a reason written next to it:
+  - `app/(auth)/actions.ts`: phone → email at sign-in and the phone check at registration.
+  - Existing before 0078: the Telegram bot, support bot, audio-job callback and health check (see each route for its own checks).
+  - **Assessment worker** (`src/lib/assessment/worker.ts`, branch with 0078): only the worker functions granted to `service_role` alone (`assessment_claim`, `_renew`, `_input`, `_complete`, `_fail`, `speaking_audio_due`, `_purged`) and the `speaking-answers` bucket. `assessment_input` never returns answer keys. Details: `docs/ASSESSMENT-ENGINE.md`.
+  - **AI usage** (`src/lib/ai/usage.ts`): `finish_ai_usage`, so cost and tokens are written by the server. Users can no longer report their own AI cost (`finish_ai_request` is revoked from `authenticated` in 0078); an unknown cost is `NULL` with `cost_status = 'unknown'`, never 0.
+- `ASSESSMENT_DISPATCH_SECRET` (Vercel) and the Vault secret `assessment_dispatch_secret` must match; `/api/assessments/dispatch` refuses anything else.
 - The Supabase URL and publishable key are public by design and committed as defaults.
 
 ## Production QA rules
