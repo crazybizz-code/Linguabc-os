@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { GraduationCap } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { academicStats, mean } from "@/lib/academic/stats";
 import { allRows } from "@/lib/supabase/paging";
@@ -19,12 +18,11 @@ type Kpi = {
 const PERIODS = { "30": "Last 30 days", "90": "Last 90 days" } as const;
 
 export default async function MentorsPage({ searchParams }: PageProps<"/mentors">) {
-  const { supabase, workspace, isStaff, t } = await getStaffContext();
+  const { supabase, workspace, t } = await requireAccess("/mentors");
   const { days: rawDays } = await searchParams;
   const days = rawDays === "90" ? "90" : "30";
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tashkent" });
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - (Number(days) - 1) * 86_400_000).toISOString().slice(0, 10);
-  if (!isStaff) redirect("/dashboard");
   const center = workspace.centerId;
   const [{ data: mentors }, stats, backlog, kpiRes] = await Promise.all([
     supabase.from("memberships").select("id, full_name, status, email, phone").eq("center_id", center).eq("role", "mentor").neq("status", "suspended").order("full_name"),

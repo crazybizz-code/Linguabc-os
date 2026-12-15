@@ -3,8 +3,9 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { translator } from "@/i18n";
-import { localeFor, requireSecondStep } from "@/lib/auth/current";
+import { localeFor, preferredMembership, requireSecondStep } from "@/lib/auth/current";
 import { getWorkspaces, homePath, type Role } from "@/lib/auth/workspace";
+import { pickWorkspace } from "@/lib/auth/access";
 
 export type PortalKind = "parent" | "student";
 
@@ -20,12 +21,13 @@ export const getPortalContext = cache(async (kind: PortalKind) => {
   if (!userId) redirect("/login");
   await requireSecondStep(supabase);
 
-  const [workspaces, profile] = await Promise.all([
+  const [workspaces, profile, preferred] = await Promise.all([
     getWorkspaces(supabase, userId),
     supabase.from("profiles").select("locale, full_name, phone").eq("id", userId).maybeSingle(),
+    preferredMembership(),
   ]);
-  const workspace = workspaces.find((w) => w.role === (kind as Role));
-  if (!workspace) redirect(workspaces[0] ? homePath(workspaces[0].role) : "/");
+  const workspace = pickWorkspace(workspaces, preferred, [kind as Role]);
+  if (!workspace) redirect(workspaces[0] ? homePath(pickWorkspace(workspaces, preferred)!.role) : "/");
 
   const { data: children } = await supabase
     .from("students")
@@ -38,6 +40,7 @@ export const getPortalContext = cache(async (kind: PortalKind) => {
     supabase,
     userId,
     workspace,
+    workspaces,
     children: children ?? [],
     locale,
     t: translator(locale),

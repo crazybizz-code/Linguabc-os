@@ -22,12 +22,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   parent: "Parent",
 };
 
-/** Where each role lands after signing in. */
-export function homePath(role: Role): string {
-  if (role === "student") return "/student";
-  if (role === "parent") return "/parent";
-  return "/dashboard";
-}
+export { homePath } from "./access";
 
 const ROLE_ORDER: Role[] = ["owner", "admin", "academic_manager", "mentor", "student", "parent"];
 

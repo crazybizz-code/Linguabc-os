@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ClipboardCheck, BookOpen, ClipboardList } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, buttonSecondary, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { EditGroup, EditTimetable, LessonActions } from "./manage";
@@ -13,7 +13,7 @@ const WEEKDAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** One group: who is in it, how they are doing, and what is coming up. RLS keeps mentors to their own groups. */
 export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
   const { id } = await params;
-  const { supabase, workspace, isStaff, t, locale } = await getStaffContext();
+  const { supabase, workspace, isStaff, t, locale } = await requireAccess("/groups/[id]");
   const L = intlLocale(locale);
   const center = workspace.centerId;
   const { data: g } = await supabase.from("group_overview").select("*").eq("id", id).eq("center_id", center).maybeSingle();

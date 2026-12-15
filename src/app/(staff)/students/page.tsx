@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, PageHeader, buttonSecondary } from "@/components/ui/primitives";
 import { AddStudent, type GroupOption } from "./add-student";
 import { StudentsTable, type StudentRow } from "./students-table";
@@ -8,7 +8,7 @@ import { allRows } from "@/lib/supabase/paging";
 export const metadata = { title: "Students" };
 
 export default async function StudentsPage() {
-  const { supabase, workspace, isAdmin, t } = await getStaffContext();
+  const { supabase, workspace, isAdmin, t } = await requireAccess("/students");
   const center = workspace.centerId;
 
   const [students, enrollments, groups, courses, branches, mentors, invoices] = await Promise.all([

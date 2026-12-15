@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card } from "@/components/ui/primitives";
 import { levelRange } from "@/lib/library/render";
 import { QuestionList } from "@/components/questions/question-list";
@@ -14,7 +14,7 @@ export const metadata = { title: "Library item" };
 
 export default async function LibraryItemPage({ params }: PageProps<"/homework/library/[id]">) {
   const { id } = await params;
-  const { supabase, workspace, t } = await getStaffContext();
+  const { supabase, workspace, can, t } = await requireAccess("/homework/library/[id]");
   const [{ data: item }, { data: key }, { data: groups }] = await Promise.all([
     supabase.from("library_items").select("*").eq("id", id).eq("status", "published").maybeSingle(),
     supabase.from("library_answer_keys").select("answers").eq("item_id", id).maybeSingle(),
@@ -38,7 +38,7 @@ export default async function LibraryItemPage({ params }: PageProps<"/homework/l
           <h1 className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.03em]">{item.title}</h1>
           {item.summary && <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">{item.summary}</p>}
         </div>
-        <AssignDialog itemId={item.id} groups={groups ?? []} defaultDue={due.toISOString().slice(0, 10)} />
+        {can("author") && <AssignDialog itemId={item.id} groups={groups ?? []} defaultDue={due.toISOString().slice(0, 10)} />}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">

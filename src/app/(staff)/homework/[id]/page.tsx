@@ -2,7 +2,7 @@ import Link from "next/link";
 import { recordingLinks } from "@/lib/speaking";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
@@ -17,7 +17,7 @@ const LABEL: Record<string, string> = { not_started: "Not started", in_progress:
 
 export default async function HomeworkDetailPage({ params }: PageProps<"/homework/[id]">) {
   const { id } = await params;
-  const { supabase, t, locale } = await getStaffContext();
+  const { supabase, can, t, locale } = await requireAccess("/homework/[id]");
   const L = intlLocale(locale);
   const { data: h } = await supabase.from("homework")
     .select("id, due_at, assigned_at, note, group_id, assignment_id, groups(name), assignments(title, skill, level, library_item_id, content)").eq("id", id).maybeSingle();
@@ -81,7 +81,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                   {r.score != null && <span className="w-12 text-right text-[13px] font-semibold tabular-nums">{Math.round(Number(r.score))}%</span>}
                   {(() => { const b = assessmentBadge(r.status, views.get(r.id)); return b && <Badge tone={b.tone}>{t(b.label)}</Badge>; })()}
                   <Badge tone={r.status === "not_started" && overdue ? "red" : TONE[r.status]}>{t(r.status === "not_started" && overdue ? "Missed" : LABEL[r.status])}</Badge>
-                  {(r.status === "submitted" || r.status === "reviewed") && (
+                  {(r.status === "submitted" || r.status === "reviewed") && can("grade") && (
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={questions} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}

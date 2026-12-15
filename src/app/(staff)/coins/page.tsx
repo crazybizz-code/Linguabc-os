@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Coins, Gift, Trophy } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { KIND_LABEL, readRules, type CoinKind } from "@/lib/coins";
@@ -14,7 +14,7 @@ export const metadata = { title: "Coins" };
  * switches coins on and sets the amounts. The database checks every role.
  */
 export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
-  const { supabase, workspace, isAdmin, isStaff, t, locale } = await getStaffContext();
+  const { supabase, workspace, isAdmin, isStaff, t, locale } = await requireAccess("/coins");
   const L = intlLocale(locale);
   const owner = workspace.role === "owner";
   const sp = await searchParams;

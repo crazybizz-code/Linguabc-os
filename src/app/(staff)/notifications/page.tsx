@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Bell, UserX, Wallet, UserPlus } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, EmptyState, formatUZS, PageHeader } from "@/components/ui/primitives";
 import { describe, type Note } from "@/components/notifications/describe";
 import { intlLocale } from "@/i18n";
@@ -17,7 +17,7 @@ const localDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
  * absences, new students) and the signed-in person's own notifications.
  */
 export default async function NotificationsPage() {
-  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
+  const { supabase, workspace, isAdmin, t, locale } = await requireAccess("/notifications");
   const center = workspace.centerId;
   const L = intlLocale(locale);
   const now = new Date();

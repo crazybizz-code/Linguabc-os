@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CalendarCheck, ChevronRight } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { attendanceWindow, todayISO } from "@/lib/dates";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
@@ -12,7 +12,7 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { tim
 const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(iso));
 
 export default async function AttendancePage() {
-  const { supabase, workspace, t, locale } = await getStaffContext();
+  const { supabase, workspace, t, locale } = await requireAccess("/attendance");
   const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(locale), { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
   const today = todayISO();
   const { now, from, to } = attendanceWindow();

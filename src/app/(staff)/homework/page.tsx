@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BookOpen, ChevronRight, Layers, Plus, Sparkles, Upload } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, buttonPrimary, Card, cn, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 
@@ -12,7 +12,7 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
   const { tab } = await searchParams;
   const past = tab === "completed";
   const mine = tab === "assignments";
-  const { supabase, workspace, t, locale } = await getStaffContext();
+  const { supabase, workspace, can, t, locale } = await requireAccess("/homework");
   const L = intlLocale(locale);
   const nowIso = new Date().toISOString();
 
@@ -54,13 +54,13 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
         eyebrow={t("Academic operations")}
         title={t("Homework")}
         description={t("Assign, track and review work. Every submission updates the student's academic record.")}
-        actions={<>{tabs}<Link href="/homework/new" className={buttonPrimary}><Plus className="h-4 w-4" /> {t("Create assignment")}</Link></>}
+        actions={<>{tabs}{can("author") && <Link href="/homework/new" className={buttonPrimary}><Plus className="h-4 w-4" /> {t("Create assignment")}</Link>}</>}
       />
       {mine ? (
         <Card className="overflow-hidden">
           {!own?.length ? (
             <EmptyState icon={BookOpen} title={t("No assignments of your own yet")} description={t("Upload a worksheet or create one with AI — it will be kept here to reuse.")}
-              action={<Link href="/homework/new" className={buttonPrimary}>{t("Create assignment")}</Link>} />
+              action={can("author") ? <Link href="/homework/new" className={buttonPrimary}>{t("Create assignment")}</Link> : undefined} />
           ) : (
             <ul className="divide-y divide-border/60">
               {own.map((a) => (
@@ -119,7 +119,7 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
         )}
       </Card>
       )}
-      <div className="grid gap-3 md:grid-cols-3">
+      {can("author") && <div className="grid gap-3 md:grid-cols-3">
         {[
           [Upload, "Upload your material", "PDF, DOCX or an existing worksheet.", "/homework/new/upload"],
           [Layers, "Jamy library", "Curated articles and podcasts with ready questions.", "/homework/library"],
@@ -133,7 +133,7 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
             </Link>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }

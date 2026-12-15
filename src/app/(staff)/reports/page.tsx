@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, PageHeader, cn, formatUZS } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { LEAVE_REASON_LABEL } from "@/lib/leaving";
@@ -38,8 +37,7 @@ function range(p: keyof typeof PERIODS) {
 
 /** The centre in numbers: collections, attendance, capacity and academic output over one period. Owner and admin. */
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
-  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
-  if (!isAdmin) redirect("/dashboard");
+  const { supabase, workspace, t, locale } = await requireAccess("/reports");
   const L = intlLocale(locale);
   const { period: raw } = await searchParams;
   const period = (typeof raw === "string" && raw in PERIODS ? raw : "month") as keyof typeof PERIODS;

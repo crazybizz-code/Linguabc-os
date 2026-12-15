@@ -1,0 +1,102 @@
+// Role separation P1: route access, menus, page guards and the role switcher's choice.
+// The UI layer only; the database is the security boundary (docs/ROLE-SEPARATION.md, P2).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { ROUTE_ACCESS, STAFF, canOpen, can, homePath, pickWorkspace, routeRule } from "../../src/lib/auth/access.ts";
+import { NAV, PLATFORM_NAV, menuFor } from "../../src/lib/auth/nav.ts";
+
+const STAFF_DIR = join(import.meta.dirname, "../../src/app/(staff)");
+function pages(dir = STAFF_DIR) {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return pages(p);
+    return name === "page.tsx" ? [p] : [];
+  });
+}
+const routeOf = (file) => "/" + relative(STAFF_DIR, file).split(sep).slice(0, -1).join("/");
+
+test("every staff page is guarded with its own route", () => {
+  const files = pages();
+  assert.ok(files.length > 40, "found the staff pages");
+  for (const f of files) {
+    const src = readFileSync(f, "utf8");
+    const route = routeOf(f);
+    if (route.startsWith("/admin")) {
+      assert.match(src, /getPlatformContext\(\)/, `${route} uses the platform admin check`);
+      continue;
+    }
+    assert.ok(src.includes(`requireAccess("${route}")`), `${route} calls requireAccess("${route}")`);
+    assert.ok(!/getStaffContext\(\)/.test(src), `${route} does not bypass the guard with getStaffContext()`);
+    assert.ok(routeRule(route), `${route} has a ROUTE_ACCESS rule`);
+  }
+});
+
+test("every menu link opens for its role, and no menu repeats a destination", () => {
+  for (const [role, nav] of Object.entries(NAV)) {
+    const hrefs = nav.sections.flatMap((s) => s.items.map((i) => i.href));
+    assert.equal(new Set(hrefs).size, hrefs.length, `${role}: no duplicate entries (${hrefs.join(", ")})`);
+    for (const href of [...hrefs, ...nav.mobile.map((i) => i.href)]) assert.ok(canOpen(role, href), `${role} may open ${href}`);
+    assert.ok(nav.mobile.every((m) => hrefs.includes(m.href)), `${role}: mobile items are in the menu`);
+    assert.ok(canOpen(role, homePath(role)), `${role} may open their home ${homePath(role)}`);
+  }
+  for (const i of PLATFORM_NAV.items) for (const role of STAFF) assert.ok(canOpen(role, i.href));
+});
+
+test("owner: business, academic overview and AI budget; not the mentor's day", () => {
+  for (const p of ["/dashboard", "/finance", "/ai-usage", "/academic", "/payments", "/reports", "/leads"]) assert.ok(canOpen("owner", p), p);
+  assert.ok(!canOpen("owner", "/today"));
+  const hrefs = NAV.owner.sections.flatMap((s) => s.items.map((i) => i.href));
+  for (const p of ["/academic", "/ai-usage", "/finance"]) assert.ok(hrefs.includes(p), `owner menu has ${p}`);
+  for (const p of ["/attendance", "/homework", "/mocks", "/today"]) assert.ok(!hrefs.includes(p), `owner menu leaves ${p} to teaching roles`);
+});
+
+test("admin: operations and money, academic results read-only", () => {
+  for (const p of ["/leads", "/payments", "/attendance", "/attendance/abc", "/students/import", "/progress", "/analytics", "/homework/abc", "/mocks/abc"]) assert.ok(canOpen("admin", p), p);
+  for (const p of ["/finance", "/ai-usage", "/academic", "/today", "/homework/new", "/homework/new/ai", "/homework/new/upload"]) assert.ok(!canOpen("admin", p), p);
+  for (const c of ["author", "approve", "grade"]) assert.equal(can("admin", c), false, `admin cannot ${c}`);
+});
+
+test("academic manager: academic work, no money", () => {
+  for (const p of ["/dashboard", "/homework/new", "/analytics", "/mentors", "/mocks/x"]) assert.ok(canOpen("academic_manager", p), p);
+  for (const p of ["/payments", "/finance", "/reports", "/leads", "/parents", "/ai-usage", "/academic", "/students/import"]) assert.ok(!canOpen("academic_manager", p), p);
+  for (const c of ["author", "approve", "grade"]) assert.ok(can("academic_manager", c));
+});
+
+test("mentor: Today and own teaching only", () => {
+  assert.equal(homePath("mentor"), "/today");
+  for (const p of ["/today", "/groups", "/students/x", "/attendance/x", "/homework/new/ai", "/mocks", "/payroll"]) assert.ok(canOpen("mentor", p), p);
+  for (const p of ["/dashboard", "/payments", "/payments/receipt/x", "/finance", "/settings", "/branches", "/branches/x", "/staff", "/mentors", "/analytics", "/academic", "/ai-usage", "/leads"]) assert.ok(!canOpen("mentor", p), p);
+  assert.ok(can("mentor", "author") && can("mentor", "grade") && !can("mentor", "approve"));
+});
+
+test("families and unknown pages never open staff pages", () => {
+  for (const role of ["student", "parent"]) for (const p of Object.keys(ROUTE_ACCESS)) assert.ok(!canOpen(role, p), `${role} ${p}`);
+  assert.ok(!canOpen("owner", "/no-such-page"));
+  assert.ok(!canOpen("owner", "/financeX"), "a prefix must end at a path segment");
+  assert.equal(routeRule("/homework/new/ai?x=1"), "/homework/new");
+  assert.equal(routeRule("/homework/abc"), "/homework");
+});
+
+test("the role switcher's choice is honoured only among the user's own memberships", () => {
+  const ws = [
+    { membershipId: "m-mentor", role: "mentor" },
+    { membershipId: "m-owner", role: "owner" },
+    { membershipId: "m-parent", role: "parent" },
+  ];
+  assert.equal(pickWorkspace(ws, null).membershipId, "m-owner", "most privileged by default");
+  assert.equal(pickWorkspace(ws, "m-mentor").membershipId, "m-mentor");
+  assert.equal(pickWorkspace(ws, "forged-id").membershipId, "m-owner", "an unknown id selects nothing");
+  assert.equal(pickWorkspace(ws, "m-parent", ["owner", "admin", "academic_manager", "mentor"]).membershipId, "m-owner", "staff pages ignore a family membership");
+  assert.equal(pickWorkspace(ws, "m-owner", ["parent"]).membershipId, "m-parent");
+  assert.equal(pickWorkspace(ws, null, ["student"]), undefined);
+});
+
+test("menuFor keeps payroll for the owner and hides it elsewhere when off", () => {
+  const has = (m) => m.sections.some((s) => s.items.some((i) => i.href === "/payroll"));
+  assert.ok(has(menuFor("owner", false, false)));
+  assert.ok(!has(menuFor("mentor", false, false)));
+  assert.ok(has(menuFor("mentor", false, true)));
+  assert.ok(menuFor("admin", true, false).sections.some((s) => s.title === "Jamy"));
+});

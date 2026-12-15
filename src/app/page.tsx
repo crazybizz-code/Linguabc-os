@@ -3,7 +3,8 @@ import { LogOut, Ticket } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaces, homePath } from "@/lib/auth/workspace";
-import { requireSecondStep } from "@/lib/auth/current";
+import { preferredMembership, requireSecondStep } from "@/lib/auth/current";
+import { pickWorkspace } from "@/lib/auth/access";
 import { signOut } from "./(auth)/actions";
 import { Landing, isLandingLang } from "@/components/landing/landing";
 
@@ -23,7 +24,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   await requireSecondStep(supabase);
 
   const workspaces = await getWorkspaces(supabase, userId);
-  if (workspaces.length > 0 && !notice) redirect(homePath(workspaces[0].role));
+  const chosen = pickWorkspace(workspaces, await preferredMembership());
+  if (chosen && !notice) redirect(homePath(chosen.role));
 
   return (
     <AuthShell
@@ -43,10 +45,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     >
       {workspaces.length ? (
         <a
-          href={homePath(workspaces[0].role)}
+          href={homePath(chosen!.role)}
           className="flex h-11 w-full items-center justify-center rounded-[11px] bg-[#12392B] text-[13px] font-medium text-[#FAF5EF] hover:bg-[#0D3024]"
         >
-          Continue to {workspaces[0].centerName}
+          Continue to {chosen!.centerName}
         </a>
       ) : (
         <div className="flex items-start gap-3 rounded-[12px] border border-border/70 bg-[#F5ECE8]/60 p-3.5 text-[12px] leading-relaxed text-muted-foreground">

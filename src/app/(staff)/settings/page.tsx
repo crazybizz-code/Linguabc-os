@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Building2, BookOpen, ShieldCheck, ChevronRight, Check, Minus } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
 import { CentreSettings } from "./centre-name";
 import { DiscountRuleForm } from "./discount-rules";
@@ -27,8 +26,7 @@ const ACCESS: [string, boolean[]][] = [
 
 /** Centre identity, roles and the defaults every module inherits. */
 export default async function SettingsPage() {
-  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
-  if (!isStaff) redirect("/dashboard");
+  const { supabase, workspace, isAdmin, t } = await requireAccess("/settings");
   const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at, weekly_report, phone, address").eq("id", workspace.centerId).single();
   const owner = workspace.role === "owner";
   const adminish = workspace.role === "owner" || workspace.role === "admin";

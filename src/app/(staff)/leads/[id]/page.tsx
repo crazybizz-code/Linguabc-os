@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { todayISO } from "@/lib/dates";
 import { Badge, Card, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
@@ -13,8 +13,7 @@ export const metadata = { title: "Lead" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
-  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
-  if (!isAdmin) redirect("/dashboard");
+  const { supabase, workspace, t, locale } = await requireAccess("/leads/[id]");
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const center = workspace.centerId;

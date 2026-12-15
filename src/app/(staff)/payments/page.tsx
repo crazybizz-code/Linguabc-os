@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { localDateISO, monthStartISO } from "@/lib/dates";
 import { fetchAllPages, inChunks } from "@/lib/supabase/paging";
 import { Card, PageHeader, buttonSecondary, cn } from "@/components/ui/primitives";
@@ -22,10 +21,9 @@ const shift = (period: string, n: number) => {
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
 
 export default async function PaymentsPage({ searchParams }: PageProps<"/payments">) {
-  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
+  const { supabase, workspace, t, locale } = await requireAccess("/payments");
   const label = (p: string) => new Date(`${p}T00:00:00Z`).toLocaleString(intlLocale(locale), { month: "long", year: "numeric", timeZone: "UTC" });
   const monthOnly = (p: string) => new Date(`${p}T00:00:00Z`).toLocaleString(intlLocale(locale), { month: "long", timeZone: "UTC" });
-  if (!isAdmin) redirect("/dashboard");
   const { month } = await searchParams;
   const current = monthStartISO();
   const period = typeof month === "string" && /^\d{4}-\d{2}-01$/.test(month) ? month : current;

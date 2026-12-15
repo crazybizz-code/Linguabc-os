@@ -1,0 +1,103 @@
+/**
+ * The staff menu of each role (founder decision, role separation P1).
+ * Pure data, so tests/ts/access.test.mjs can check that every link is a page
+ * the role may open (ROUTE_ACCESS) and that no menu repeats a destination.
+ * Icons are named here and drawn by components/workspace/sidebar.tsx.
+ */
+import type { StaffRole } from "./access";
+
+export type NavIcon =
+  | "overview" | "today" | "branches" | "groups" | "leads" | "students" | "schedule" | "attendance" | "homework"
+  | "mocks" | "progress" | "analytics" | "academic" | "ai" | "payments" | "parents" | "announcements" | "reports"
+  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast";
+export type NavItem = { href: string; label: string; icon: NavIcon };
+export type NavSection = { title: string; items: NavItem[] };
+
+const I = {
+  overview: { href: "/dashboard", label: "Overview", icon: "overview" },
+  today: { href: "/today", label: "Today", icon: "today" },
+  branches: { href: "/branches", label: "Branches", icon: "branches" },
+  groups: { href: "/groups", label: "Groups", icon: "groups" },
+  myGroups: { href: "/groups", label: "My groups", icon: "groups" },
+  leads: { href: "/leads", label: "Leads", icon: "leads" },
+  students: { href: "/students", label: "Students", icon: "students" },
+  myStudents: { href: "/students", label: "My students", icon: "students" },
+  schedule: { href: "/schedule", label: "Schedule", icon: "schedule" },
+  attendance: { href: "/attendance", label: "Attendance", icon: "attendance" },
+  homework: { href: "/homework", label: "Homework", icon: "homework" },
+  mocks: { href: "/mocks", label: "Mocks", icon: "mocks" },
+  progress: { href: "/progress", label: "Progress", icon: "progress" },
+  analytics: { href: "/analytics", label: "Analytics", icon: "analytics" },
+  academic: { href: "/academic", label: "Academic overview", icon: "academic" },
+  ai: { href: "/ai-usage", label: "AI usage & plan", icon: "ai" },
+  payments: { href: "/payments", label: "Payments", icon: "payments" },
+  parents: { href: "/parents", label: "Parents", icon: "parents" },
+  announcements: { href: "/announcements", label: "Announcements", icon: "announcements" },
+  reports: { href: "/reports", label: "Reports", icon: "reports" },
+  finance: { href: "/finance", label: "Finance", icon: "finance" },
+  payroll: { href: "/payroll", label: "Payroll", icon: "payroll" },
+  myPay: { href: "/payroll", label: "My pay", icon: "payroll" },
+  coins: { href: "/coins", label: "Coins", icon: "coins" },
+  staff: { href: "/staff", label: "Staff", icon: "staff" },
+  mentors: { href: "/mentors", label: "Mentors", icon: "mentors" },
+  notifications: { href: "/notifications", label: "Notifications", icon: "notifications" },
+} satisfies Record<string, NavItem>;
+
+/**
+ * - Owner: business, centre-wide analytics, finance, plan and AI budget.
+ *   The day-to-day teaching pages are left to the academic manager and mentors;
+ *   an owner who teaches switches to their mentor membership.
+ * - Admin: operations, money, attendance; academic results read-only.
+ * - Academic manager: academic quality, mentors, approvals, analytics.
+ * - Mentor: their own groups, lessons, work to mark and students.
+ */
+export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] }> = {
+  owner: {
+    sections: [
+      { title: "Business", items: [I.overview, I.finance, I.payments, I.payroll, I.reports, I.ai] },
+      { title: "Centre", items: [I.branches, I.groups, I.leads, I.parents, I.announcements, I.staff] },
+      { title: "Academic", items: [I.academic, I.mentors, I.coins] },
+    ],
+    mobile: [I.overview, I.finance, I.payments, I.academic, I.reports],
+  },
+  admin: {
+    sections: [
+      { title: "Today", items: [I.overview, I.schedule, I.attendance] },
+      { title: "Manage", items: [I.leads, I.students, I.groups, I.coins, I.staff, I.parents, I.announcements] },
+      { title: "Money & inbox", items: [I.payments, I.payroll, I.notifications] },
+      { title: "Academic results", items: [I.progress, I.analytics] },
+    ],
+    mobile: [I.overview, I.leads, I.students, I.attendance, I.payments],
+  },
+  academic_manager: {
+    sections: [
+      { title: "Academic", items: [I.overview, I.groups, I.mentors, I.students] },
+      { title: "Learning", items: [I.homework, I.mocks, I.progress, I.analytics, I.coins, I.announcements, I.myPay] },
+    ],
+    mobile: [I.overview, I.groups, I.homework, I.mocks, I.analytics],
+  },
+  mentor: {
+    sections: [
+      { title: "My teaching", items: [I.today, I.myGroups, I.myStudents, I.schedule] },
+      { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress, I.coins, I.announcements, I.myPay] },
+    ],
+    mobile: [I.today, I.myGroups, I.myStudents, I.attendance, I.homework, I.myPay],
+  },
+};
+
+export const PLATFORM_NAV: NavSection = {
+  title: "Jamy",
+  items: [
+    { href: "/admin/tests", label: "Jamy tests", icon: "library" },
+    { href: "/admin/podcasts", label: "Jamy podcasts", icon: "podcast" },
+    { href: "/admin/ai", label: "Jamy AI", icon: "ai" },
+  ],
+};
+
+/** The menu for a role. Payroll is optional per centre; the owner always sees it, to switch it on. */
+export function menuFor(role: string, platform: boolean, payroll: boolean) {
+  const nav = NAV[(role in NAV ? role : "mentor") as StaffRole];
+  const keep = (i: NavItem) => i.href !== "/payroll" || payroll || role === "owner";
+  const sections = nav.sections.map((s) => ({ ...s, items: s.items.filter(keep) }));
+  return { sections: platform ? [...sections, PLATFORM_NAV] : sections, mobile: nav.mobile.filter(keep) };
+}
