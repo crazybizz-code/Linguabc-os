@@ -4,11 +4,15 @@ import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { siteUrl } from "@/lib/supabase/config";
 import { Avatar, Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { InviteLink, InviteStaff } from "./invite-staff";
+import { OwnRoles } from "./own-roles";
 
 export const metadata = { title: "Staff" };
 
 export default async function StaffPage() {
-  const { supabase, workspace, isAdmin, t } = await requireAccess("/staff");
+  const { supabase, workspace, workspaces, isAdmin, can, t } = await requireAccess("/staff");
+  const missingOwnRoles = can("teach_self")
+    ? (["mentor", "academic_manager"] as const).filter((r) => !workspaces.some((w) => w.centerId === workspace.centerId && w.role === r))
+    : [];
   const center = workspace.centerId;
   const [members, groups, branches] = await Promise.all([
     supabase.from("memberships").select("id, full_name, email, phone, role, status, invite_code, invite_expires_at, branch_id").eq("center_id", center)
@@ -28,6 +32,12 @@ export default async function StaffPage() {
         description={t("Who runs the centre, what each role can reach, and which groups they own.")}
         actions={isAdmin && <InviteStaff isOwner={workspace.role === "owner"} branches={branches.data ?? []} />}
       />
+      {missingOwnRoles.length > 0 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="max-w-[560px] text-[12.5px] text-muted-foreground">{t("Do you teach or run the academic side yourself? Add that role to your account; you then switch between Owner and it at the top of the page.")}</p>
+          <OwnRoles missing={[...missingOwnRoles]} />
+        </Card>
+      )}
       <Card className="overflow-hidden">
         {rows.length <= 1 && (
           <EmptyState icon={ShieldCheck} title={t("Only you so far")} description={t("Invite administrators, academic managers and mentors. Each gets a personal link and lands in their own workspace.")} />

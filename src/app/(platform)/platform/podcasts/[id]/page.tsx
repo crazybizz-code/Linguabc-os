@@ -17,13 +17,13 @@ export const maxDuration = 300;
 
 const EMPTY: PodcastSave = { title: "", description: "", topics: [], script: "", questions: [], vocabulary: [], levelMin: "A1", levelMax: "A1" };
 
-export default async function LibraryPodcastPage({ params }: PageProps<"/admin/podcasts/[id]">) {
+export default async function LibraryPodcastPage({ params }: PageProps<"/platform/podcasts/[id]">) {
   const { id } = await params;
   const { supabase, t } = await getPlatformContext();
   const voices = await voiceOptions();
   // Engine choice is for Jamy admins only: this page is platform-only (getPlatformContext).
   const engines = await studioEngines();
-  const back = <Link href="/admin/podcasts" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy podcasts")}</Link>;
+  const back = <Link href="/platform/podcasts" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy podcasts")}</Link>;
 
   if (id === "new") {
     return <div className="space-y-5">{back}<PodcastEditor id={null} status="draft" initial={EMPTY} voices={voices} engines={engines} /></div>;

@@ -6,14 +6,14 @@ import { Card, PageHeader, StatCard, cn } from "@/components/ui/primitives";
 
 export const metadata = { title: "AI usage & plan" };
 
-// The limits the database enforces in claim_ai_request (migrations 0014/0015).
-// Shown for reference; changing them needs a migration (see the P2 plan: per-centre AI budgets).
+// Drafting limits the database enforces in claim_ai_request (migrations 0014/0015).
+// Automatic assessment has its own plan, limits and budget (0078: ai_plans, assessment_settings).
 const PER_USER_HOUR = 20;
 const PER_CENTRE_DAY = 200;
 
 const KIND: Record<string, string> = {
   generate: "Homework drafts", extract: "Worksheet uploads", audio: "Listening audio", test: "Test drafts",
-  feedback: "Writing feedback", speaking: "Speaking feedback",
+  feedback: "Writing feedback", speaking: "Speaking feedback", assessment: "Automatic assessment",
 };
 const usd = (n: number) => `$${n.toFixed(n >= 10 ? 0 : 2)}`;
 const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: CENTER_TZ }).format(new Date(iso));
@@ -30,17 +30,23 @@ export default async function AiUsagePage() {
   const today = todayISO();
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [rows, people, centre] = await Promise.all([
-    allRows((from, to) => supabase.from("ai_requests").select("id, user_id, kind, created_at, model, cost_usd, ok")
+  const [rows, people, centre, plan] = await Promise.all([
+    allRows((from, to) => supabase.from("ai_requests").select("id, user_id, kind, created_at, model, cost_usd, cost_status, ok")
       .eq("center_id", center).gte("created_at", since).order("id").range(from, to)),
     supabase.from("memberships").select("user_id, full_name, role").eq("center_id", center).not("user_id", "is", null),
     supabase.from("centers").select("name, created_at").eq("id", center).maybeSingle(),
+    supabase.rpc("assessment_settings", { p_center: center }),
   ]);
+  const a = (plan.data ?? null) as null | {
+    enabled: boolean; policy: string; plan_name: string | null; configured: boolean; per_day: number | null; per_month: number | null;
+    budget_usd: number | null; reserved_usd: number | null; used_today: number; used_month: number; spent_month_usd: number | null; unknown_cost_month: number;
+  };
   const list = rows.data ?? [];
   const cost = (xs: typeof list) => xs.reduce((a, r) => a + Number(r.cost_usd ?? 0), 0);
   const month = list.filter((r) => dayOf(r.created_at) >= monthStart);
   const todays = list.filter((r) => dayOf(r.created_at) === today);
   const failed = list.filter((r) => r.ok === false).length;
+  const unknownCost = list.filter((r) => r.cost_status === "unknown").length;
 
   const name = new Map<string, string>();
   (people.data ?? []).forEach((p) => { if (p.user_id && !name.has(p.user_id)) name.set(p.user_id, p.full_name); });
@@ -50,7 +56,8 @@ export default async function AiUsagePage() {
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
   };
   const byKind = group((r) => r.kind);
-  const byPerson = group((r) => r.user_id);
+  // automatic assessments run as the system, without a person
+  const byPerson = group((r) => r.user_id ?? "system");
   const byModel = group((r) => r.model || "—");
 
   // last 30 days, one bar per day
@@ -83,7 +90,7 @@ export default async function AiUsagePage() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label={t("This month")} value={usd(cost(month))} hint={t("{n} requests", { n: month.length })} icon={Receipt} />
-        <StatCard label={t("Last 30 days")} value={usd(cost(list))} hint={t("{n} requests · {f} failed", { n: list.length, f: failed })} icon={Sparkles} />
+        <StatCard label={t("Last 30 days")} value={usd(cost(list))} hint={unknownCost ? t("{n} requests · {u} with unknown cost", { n: list.length, u: unknownCost }) : t("{n} requests · {f} failed", { n: list.length, f: failed })} icon={Sparkles} />
         <StatCard label={t("Today")} value={`${todays.length}/${PER_CENTRE_DAY}`} hint={t("of the centre's daily limit")} icon={Gauge} />
         <StatCard label={t("Per person")} value={`${PER_USER_HOUR}/h`} hint={t("requests per hour, each user")} icon={Cpu} />
       </div>
@@ -107,7 +114,7 @@ export default async function AiUsagePage() {
 
       <div className="grid gap-4 xl:grid-cols-3">
         {table(t("By feature"), byKind, (k) => t(KIND[k] ?? k))}
-        {table(t("By person"), byPerson, (k) => name.get(k) ?? t("Former member"))}
+        {table(t("By person"), byPerson, (k) => (k === "system" ? t("Automatic assessment") : name.get(k) ?? t("Former member")))}
         {table(t("By model"), byModel, (k) => k)}
       </div>
 
@@ -119,6 +126,10 @@ export default async function AiUsagePage() {
             [t("Subscription"), t("Not set up yet: Jamy agrees the plan with each centre directly.")],
             [t("AI limit per person"), t("{n} requests per hour", { n: PER_USER_HOUR })],
             [t("AI limit for the centre"), t("{n} requests per day", { n: PER_CENTRE_DAY })],
+            [t("AI marking plan"), a?.configured ? (a.plan_name ?? "—") : t("None yet: ask Jamy to choose a plan.")],
+            [t("AI marking limits"), a?.configured ? `${a.used_today}/${a.per_day ?? "∞"} ${t("today")} · ${a.used_month}/${a.per_month ?? "∞"} ${t("this month")}` : "—"],
+            [t("AI marking budget"), a?.configured ? `${usd(Number(a.spent_month_usd ?? 0))} / ${a.budget_usd == null ? t("no cap") : usd(Number(a.budget_usd))} · ${t("reserved")} ${usd(Number(a.reserved_usd ?? 0))}` : "—"],
+            [t("AI marking"), a ? (a.enabled ? t(a.policy === "auto_release" ? "On: released automatically" : "On: a mentor approves each result") : t("Off")) : "—"],
           ].map(([k, v]) => (
             <div key={k} className="flex flex-wrap justify-between gap-2 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
           ))}

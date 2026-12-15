@@ -23,7 +23,7 @@ export default async function LibraryTestsPage() {
       <Card className="divide-y divide-border/60">
         {(tests ?? []).length === 0 && <p className="p-6 text-[13px] text-muted-foreground">{t("No tests yet.")}</p>}
         {(tests ?? []).map((x) => (
-          <Link key={x.id} href={`/admin/tests/${x.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-white/60">
+          <Link key={x.id} href={`/platform/tests/${x.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-white/60">
             <div>
               <p className="text-[14px] font-medium">{x.title}</p>
               <p className="text-[12px] text-muted-foreground">

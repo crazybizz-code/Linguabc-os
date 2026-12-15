@@ -30,3 +30,6 @@ export function attendanceWindow() {
 export function daysAgoISO(days: number): string {
   return new Date(Date.now() - days * 86400000).toISOString();
 }
+
+/** The current time in ms (a function, so server components stay pure for the React compiler lint). */
+export const nowMs = () => Date.now();

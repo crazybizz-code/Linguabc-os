@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // The Jamy platform pages moved out of the centre workspace (role separation P1).
+  async redirects() {
+    return [{ source: "/admin/:path*", destination: "/platform/:path*", permanent: false }];
+  },
   // Worksheet uploads (PDF/DOCX/images) go through a Server Action; Vercel caps
   // request bodies at 4.5 MB, so files are limited to 4 MB in the app.
   experimental: { serverActions: { bodySizeLimit: "5mb" } },

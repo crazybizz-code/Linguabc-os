@@ -11,7 +11,7 @@ import { emptyQuestion, LEVELS, type DraftQuestion, type Level } from "@/lib/ai/
 import { FORMATS, PODCAST_TYPES, type PodcastDraft, type VocabWord } from "@/lib/ai/podcast";
 import { MAX_SCRIPT_CHARS, type Voice } from "@/lib/ai/script";
 import type { QuestionType } from "@/lib/questions";
-import { QuestionEditor, questionProblem, typeLabel } from "../../homework/new/question-editor";
+import { QuestionEditor, questionProblem, typeLabel } from "@/app/(staff)/homework/new/question-editor";
 import { deletePodcast, draftPodcast, recordPodcast, savePodcast, setPodcastStatus, type PodcastSave } from "./actions";
 import {
   attachStudioJob, dismissStudioJob, recoverStudioJob, retryStudioJob, reviewStudioJob, startStudioJob, studioJobResult,
@@ -97,7 +97,7 @@ export function PodcastEditor({ id, status, initial, voices, audioUrl, engines }
               )}
               {status === "draft" && (
                 <button type="button" disabled={pending} className={buttonSecondary}
-                  onClick={() => { if (confirm(t("Delete this draft and its recording?"))) run(() => deletePodcast(id, d.audioPath), () => router.push("/admin/podcasts")); }}>
+                  onClick={() => { if (confirm(t("Delete this draft and its recording?"))) run(() => deletePodcast(id, d.audioPath), () => router.push("/platform/podcasts")); }}>
                   <Trash2 className="h-4 w-4" /> {t("Delete")}
                 </button>
               )}
@@ -202,7 +202,7 @@ export function PodcastEditor({ id, status, initial, voices, audioUrl, engines }
           <button type="button" disabled={pending || !!firstProblem || d.title.trim().length < 3} className={buttonPrimary}
             onClick={() => run(() => savePodcast(id, { ...d, vocabulary: d.vocabulary.filter((v) => v.word.trim() && v.definition.trim()) }), (r) => {
               setDirty(false);
-              if (!id && r.id) router.replace(`/admin/podcasts/${r.id}`);
+              if (!id && r.id) router.replace(`/platform/podcasts/${r.id}`);
             })}>
             {pending && <Loader2 className="h-4 w-4 animate-spin" />} {t("Save draft")}
           </button>

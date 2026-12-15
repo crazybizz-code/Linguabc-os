@@ -46,7 +46,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   schedule: CalendarDays, attendance: ClipboardCheck, homework: BookOpen, mocks: ClipboardList, progress: TrendingUp,
   analytics: BarChart3, academic: GraduationCap, ai: Cpu, payments: Wallet, parents: HeartHandshake,
   announcements: Megaphone, reports: BarChart3, finance: Receipt, payroll: Banknote, coins: Coins, staff: ShieldCheck,
-  mentors: GraduationCap, notifications: Bell, library: Library, podcast: Mic,
+  mentors: GraduationCap, notifications: Bell, library: Library, podcast: Mic, platform: ShieldCheck,
 };
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");

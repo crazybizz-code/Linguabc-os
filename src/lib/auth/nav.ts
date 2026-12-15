@@ -9,7 +9,7 @@ import type { StaffRole } from "./access";
 export type NavIcon =
   | "overview" | "today" | "branches" | "groups" | "leads" | "students" | "schedule" | "attendance" | "homework"
   | "mocks" | "progress" | "analytics" | "academic" | "ai" | "payments" | "parents" | "announcements" | "reports"
-  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast";
+  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast" | "platform";
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
 
@@ -85,13 +85,10 @@ export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] 
   },
 };
 
+/** Jamy admins reach the separate platform area (/platform) from any workspace. */
 export const PLATFORM_NAV: NavSection = {
   title: "Jamy",
-  items: [
-    { href: "/admin/tests", label: "Jamy tests", icon: "library" },
-    { href: "/admin/podcasts", label: "Jamy podcasts", icon: "podcast" },
-    { href: "/admin/ai", label: "Jamy AI", icon: "ai" },
-  ],
+  items: [{ href: "/platform", label: "Jamy platform", icon: "platform" }],
 };
 
 /** The menu for a role. Payroll is optional per centre; the owner always sees it, to switch it on. */

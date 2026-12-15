@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getWorkspaces, homePath } from "@/lib/auth/workspace";
 import { preferredMembership, requireSecondStep } from "@/lib/auth/current";
 import { pickWorkspace } from "@/lib/auth/access";
+import { isPlatformAdmin } from "@/lib/auth/platform";
 import { signOut } from "./(auth)/actions";
 import { Landing, isLandingLang } from "@/components/landing/landing";
 
@@ -26,6 +27,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const workspaces = await getWorkspaces(supabase, userId);
   const chosen = pickWorkspace(workspaces, await preferredMembership());
   if (chosen && !notice) redirect(homePath(chosen.role));
+  // a Jamy admin who belongs to no centre goes straight to the platform area
+  if (!chosen && !notice && (await isPlatformAdmin())) redirect("/platform");
 
   return (
     <AuthShell

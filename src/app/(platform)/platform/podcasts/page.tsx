@@ -7,7 +7,7 @@ import { LEVELS } from "@/lib/ai/draft";
 export const metadata = { title: "Jamy podcasts" };
 const TONE: Record<string, Tone> = { draft: "amber", published: "green", hidden: "neutral" };
 
-export default async function LibraryPodcastsPage({ searchParams }: PageProps<"/admin/podcasts">) {
+export default async function LibraryPodcastsPage({ searchParams }: PageProps<"/platform/podcasts">) {
   const { level } = await searchParams;
   const { supabase, t } = await getPlatformContext();
   const [{ data: items }, { count: articles }] = await Promise.all([
@@ -29,7 +29,7 @@ export default async function LibraryPodcastsPage({ searchParams }: PageProps<"/
             {t("Original listening episodes from A1 to C2, recorded with Fish Audio, for every centre's homework library. Only Jamy admins see this page.")}
           </p>
         </div>
-        <Link href="/admin/podcasts/new" className={buttonPrimary}><Plus className="h-4 w-4" /> {t("New podcast")}</Link>
+        <Link href="/platform/podcasts/new" className={buttonPrimary}><Plus className="h-4 w-4" /> {t("New podcast")}</Link>
       </div>
 
       <Card className="p-5">
@@ -41,9 +41,9 @@ export default async function LibraryPodcastsPage({ searchParams }: PageProps<"/
           <div className="h-full rounded-full bg-[#12392B]" style={{ width: `${Math.min(100, (published.length / Math.max(1, articles ?? 1)) * 100)}%` }} />
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link href="/admin/podcasts" className="rounded-full border border-border/80 px-3 py-1 text-[12px] hover:bg-white">{t("All")} · {all.length}</Link>
+          <Link href="/platform/podcasts" className="rounded-full border border-border/80 px-3 py-1 text-[12px] hover:bg-white">{t("All")} · {all.length}</Link>
           {LEVELS.map((l) => (
-            <Link key={l} href={`/admin/podcasts?level=${l}`}
+            <Link key={l} href={`/platform/podcasts?level=${l}`}
               className={`rounded-full border px-3 py-1 text-[12px] hover:bg-white ${level === l ? "border-[#12392B] font-medium" : "border-border/80"} ${byLevel[l] === 0 ? "text-[#B4483D]" : ""}`}>
               {l} · {byLevel[l]}
             </Link>
@@ -54,7 +54,7 @@ export default async function LibraryPodcastsPage({ searchParams }: PageProps<"/
       <Card className="divide-y divide-border/60">
         {shown.length === 0 && <p className="p-6 text-[13px] text-muted-foreground">{t("No podcasts yet.")}</p>}
         {shown.map((x) => (
-          <Link key={x.id} href={`/admin/podcasts/${x.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-white/60">
+          <Link key={x.id} href={`/platform/podcasts/${x.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-white/60">
             <div>
               <p className="text-[14px] font-medium">{x.title}</p>
               <p className="text-[12px] text-muted-foreground">

@@ -63,7 +63,7 @@ export async function savePodcast(id: string | null, p: PodcastSave): Promise<{ 
   if (error || !data) return { error: friendly(error?.message ?? "Could not save the podcast.") };
   // A replaced recording is no longer used by anything: remove it.
   if (before?.audio_path && before.audio_path !== audioPath) await supabase.storage.from(BUCKET).remove([before.audio_path]);
-  revalidatePath("/admin/podcasts", "layout");
+  revalidatePath("/platform/podcasts", "layout");
   return { id: data };
 }
 
@@ -71,7 +71,7 @@ export async function setPodcastStatus(id: string, status: "draft" | "published"
   const { supabase } = await getPlatformContext();
   const { error } = await supabase.rpc("set_library_podcast_status", { p_id: id, p_status: status });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/admin/podcasts", "layout");
+  revalidatePath("/platform/podcasts", "layout");
   return {};
 }
 
@@ -80,6 +80,6 @@ export async function deletePodcast(id: string, audioPath?: string): Promise<{ e
   const { error } = await supabase.rpc("delete_library_podcast", { p_id: id });
   if (error) return { error: friendly(error.message) };
   if (audioPath && PATH.test(audioPath)) await supabase.storage.from(BUCKET).remove([audioPath]);
-  revalidatePath("/admin/podcasts");
+  revalidatePath("/platform/podcasts");
   return {};
 }

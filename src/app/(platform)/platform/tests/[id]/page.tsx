@@ -17,7 +17,7 @@ export const maxDuration = 300;
 
 type StoredSection = { id: string; title?: string; passage?: string; audio_path?: string; groups?: QuestionGroup[]; questions?: Question[] };
 
-export default async function LibraryTestPage({ params }: PageProps<"/admin/tests/[id]">) {
+export default async function LibraryTestPage({ params }: PageProps<"/platform/tests/[id]">) {
   const { id } = await params;
   const { supabase, t } = await getPlatformContext();
   const [{ data: test }, { data: key }] = await Promise.all([
@@ -46,7 +46,7 @@ export default async function LibraryTestPage({ params }: PageProps<"/admin/test
 
   return (
     <div className="space-y-5">
-      <Link href="/admin/tests" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy tests")}</Link>
+      <Link href="/platform/tests" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy tests")}</Link>
       <TestEditor id={test.id} status={test.status} voices={skill === "listening" ? await voiceOptions() : []}
         engines={skill === "listening" ? await studioEngines() : undefined}
         initial={{ title: test.title, skill, level: (test.level ?? "B2") as Level, sections }} audioUrls={urls.map((u) => u ?? undefined)} />

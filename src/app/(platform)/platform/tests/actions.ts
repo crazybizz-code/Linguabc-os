@@ -26,7 +26,7 @@ export async function createTest(form: FormData): Promise<{ id?: string; error?:
     p_level: level(String(form.get("level") ?? "")),
   });
   if (error || !data) return { error: friendly(error?.message ?? "Could not create the test.") };
-  revalidatePath("/admin/tests");
+  revalidatePath("/platform/tests");
   return { id: data };
 }
 
@@ -72,7 +72,7 @@ export async function saveTest(testId: string, t: TestDraft): Promise<{ error?: 
     p_sections: sections, p_answers: answers, p_transcripts: transcripts,
   });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/admin/tests", "layout");
+  revalidatePath("/platform/tests", "layout");
   return {};
 }
 
@@ -80,7 +80,7 @@ export async function setTestStatus(testId: string, status: "draft" | "published
   const { supabase } = await getPlatformContext();
   const { error } = await supabase.rpc("set_library_test_status", { p_id: testId, p_status: status });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/admin/tests", "layout");
+  revalidatePath("/platform/tests", "layout");
   return {};
 }
 
@@ -92,6 +92,6 @@ export async function deleteTest(testId: string): Promise<{ error?: string }> {
   // Its recordings are now unused; remove them.
   const { data: files } = await supabase.storage.from(LIBRARY_AUDIO).list(`tests/${testId}`);
   if (files?.length) await supabase.storage.from(LIBRARY_AUDIO).remove(files.map((f) => `tests/${testId}/${f.name}`));
-  revalidatePath("/admin/tests");
+  revalidatePath("/platform/tests");
   return {};
 }

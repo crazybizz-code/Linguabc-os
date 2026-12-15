@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getPlatformContext } from "@/lib/auth/platform";
-import type { ActionState } from "../../actions";
+import type { ActionState } from "@/app/(staff)/actions";
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 /** Empty means "from the plan"; otherwise a whole number in range. */
@@ -37,7 +37,7 @@ export async function saveCenterAiLimits(_: ActionState, form: FormData): Promis
     p_no_budget_cap: form.get("no_budget_cap") === "on", p_auto_release_allowed: form.get("auto_release_allowed") === "on",
   });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/admin/ai");
+  revalidatePath("/platform/ai");
   return { ok: true };
 }
 
@@ -58,7 +58,7 @@ export async function saveAiPlan(_: ActionState, form: FormData): Promise<Action
     p_code: code, p_name: name, p_per_day: perDay, p_per_month: perMonth, p_budget_usd: budget, p_no_budget_cap: noCap,
   });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/admin/ai");
+  revalidatePath("/platform/ai");
   return { ok: true };
 }
 
@@ -75,7 +75,7 @@ export async function saveAiDefaults(_: ActionState, form: FormData): Promise<Ac
     p_audio_days: num("audio_days"), p_text_days: num("text_days"), p_written_minutes: written, p_spoken_minutes: spoken,
   });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/admin/ai");
+  revalidatePath("/platform/ai");
   return { ok: true };
 }
 
@@ -98,6 +98,6 @@ export async function saveModelPrice(_: ActionState, form: FormData): Promise<Ac
     p_input: nums[0], p_output: nums[1], p_reasoning: nums[2], p_audio: nums[3], p_source: str(form.get("source")).slice(0, 200) || null,
   });
   if (error) return { error: friendly(error.message) };
-  revalidatePath("/admin/ai");
+  revalidatePath("/platform/ai");
   return { ok: true };
 }

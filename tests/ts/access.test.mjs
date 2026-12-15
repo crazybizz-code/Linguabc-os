@@ -23,10 +23,6 @@ test("every staff page is guarded with its own route", () => {
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     const route = routeOf(f);
-    if (route.startsWith("/admin")) {
-      assert.match(src, /getPlatformContext\(\)/, `${route} uses the platform admin check`);
-      continue;
-    }
     assert.ok(src.includes(`requireAccess("${route}")`), `${route} calls requireAccess("${route}")`);
     assert.ok(!/getStaffContext\(\)/.test(src), `${route} does not bypass the guard with getStaffContext()`);
     assert.ok(routeRule(route), `${route} has a ROUTE_ACCESS rule`);
@@ -41,7 +37,9 @@ test("every menu link opens for its role, and no menu repeats a destination", ()
     assert.ok(nav.mobile.every((m) => hrefs.includes(m.href)), `${role}: mobile items are in the menu`);
     assert.ok(canOpen(role, homePath(role)), `${role} may open their home ${homePath(role)}`);
   }
-  for (const i of PLATFORM_NAV.items) for (const role of STAFF) assert.ok(canOpen(role, i.href));
+  // the platform area is separate from every centre workspace
+  for (const i of PLATFORM_NAV.items) assert.ok(i.href === "/platform" || i.href.startsWith("/platform/"), i.href);
+  for (const role of STAFF) assert.ok(!canOpen(role, "/platform"), `${role}: the platform is not a centre page`);
 });
 
 test("owner: business, academic overview and AI budget; not the mentor's day", () => {
@@ -50,18 +48,23 @@ test("owner: business, academic overview and AI budget; not the mentor's day", (
   const hrefs = NAV.owner.sections.flatMap((s) => s.items.map((i) => i.href));
   for (const p of ["/academic", "/ai-usage", "/finance"]) assert.ok(hrefs.includes(p), `owner menu has ${p}`);
   for (const p of ["/attendance", "/homework", "/mocks", "/today"]) assert.ok(!hrefs.includes(p), `owner menu leaves ${p} to teaching roles`);
+  // founder decision 2: an owner who teaches adds a separate Mentor membership; the owner role itself does not teach
+  for (const c of ["author", "approve", "grade"]) assert.equal(can("owner", c), false, `owner cannot ${c}`);
+  assert.ok(can("owner", "teach_self"));
+  assert.ok(!canOpen("owner", "/homework/new"));
 });
 
 test("admin: operations and money, academic results read-only", () => {
-  for (const p of ["/leads", "/payments", "/attendance", "/attendance/abc", "/students/import", "/progress", "/analytics", "/homework/abc", "/mocks/abc"]) assert.ok(canOpen("admin", p), p);
-  for (const p of ["/finance", "/ai-usage", "/academic", "/today", "/homework/new", "/homework/new/ai", "/homework/new/upload"]) assert.ok(!canOpen("admin", p), p);
+  for (const p of ["/leads", "/payments", "/attendance", "/attendance/abc", "/students/import", "/progress", "/analytics", "/academic", "/homework/abc", "/mocks/abc"]) assert.ok(canOpen("admin", p), p);
+  for (const p of ["/finance", "/ai-usage", "/today", "/homework/new", "/homework/new/ai", "/homework/new/upload"]) assert.ok(!canOpen("admin", p), p);
   for (const c of ["author", "approve", "grade"]) assert.equal(can("admin", c), false, `admin cannot ${c}`);
 });
 
 test("academic manager: academic work, no money", () => {
-  for (const p of ["/dashboard", "/homework/new", "/analytics", "/mentors", "/mocks/x"]) assert.ok(canOpen("academic_manager", p), p);
-  for (const p of ["/payments", "/finance", "/reports", "/leads", "/parents", "/ai-usage", "/academic", "/students/import"]) assert.ok(!canOpen("academic_manager", p), p);
-  for (const c of ["author", "approve", "grade"]) assert.ok(can("academic_manager", c));
+  for (const p of ["/dashboard", "/homework/new", "/analytics", "/mentors", "/mocks/x", "/academic"]) assert.ok(canOpen("academic_manager", p), p);
+  for (const p of ["/payments", "/finance", "/reports", "/leads", "/parents", "/ai-usage", "/students/import"]) assert.ok(!canOpen("academic_manager", p), p);
+  for (const c of ["author", "approve", "grade", "schedule_mocks"]) assert.ok(can("academic_manager", c));
+  assert.ok(!can("mentor", "schedule_mocks") && can("admin", "schedule_mocks"));
 });
 
 test("mentor: Today and own teaching only", () => {

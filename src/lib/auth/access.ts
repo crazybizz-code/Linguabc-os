@@ -17,8 +17,15 @@ export const STAFF: StaffRole[] = ["owner", "admin", "academic_manager", "mentor
 const OWNER: StaffRole[] = ["owner"];
 const MONEY: StaffRole[] = ["owner", "admin"];
 const MANAGERS: StaffRole[] = ["owner", "admin", "academic_manager"];
-/** Authors of academic work. Admins read academic results but do not author or grade them. */
-const AUTHORS: StaffRole[] = ["owner", "academic_manager", "mentor"];
+/**
+ * Authors of academic work: the academic department (founder decisions, 2026-12-15).
+ * Owners and admins read academic results but do not author, approve or grade
+ * them in those roles. An owner who teaches does so from a separate mentor
+ * membership (or an academic manager membership) and the role switcher.
+ */
+const AUTHORS: StaffRole[] = ["academic_manager", "mentor"];
+/** Read-only academic performance: owner, admin (founder decision 3) and the academic manager. */
+const ACADEMIC_READERS: StaffRole[] = ["owner", "admin", "academic_manager"];
 
 /**
  * Route prefix → roles that may open it. The longest matching prefix wins,
@@ -33,7 +40,7 @@ export const ROUTE_ACCESS: Record<string, StaffRole[]> = {
   "/today": ["mentor"],
 
   // owner: business, centre-wide analytics, finance, plan and AI budget
-  "/academic": OWNER,
+  "/academic": ACADEMIC_READERS,
   "/ai-usage": OWNER,
   "/finance": OWNER,
 
@@ -69,9 +76,6 @@ export const ROUTE_ACCESS: Record<string, StaffRole[]> = {
   "/progress": STAFF,
   "/schedule": STAFF,
   "/students": STAFF,
-  // Jamy platform pages: open to the platform admin whatever their centre role
-  // (getPlatformContext checks am_platform_admin in the database)
-  "/admin": STAFF,
 };
 
 /** The ROUTE_ACCESS entry that governs a path (longest matching prefix), or null. */
@@ -106,13 +110,19 @@ export function homePath(role: Role): string {
  * - grade: review a submission, run a mock and enter its results (a mentor
  *   only for their own groups or as the session's examiner — the database
  *   decides).
- * Owners keep both for now: a centre without an academic manager has nobody
- * else to approve drafts (see the P2 plan, "Owner academic writes").
+ * - schedule_mocks: book mock sessions for any group and choose the examiner
+ *   (operations: admin and academic manager; a mentor books for their own groups).
+ * - teach_self: add one's own mentor or academic manager membership (an owner
+ *   who teaches or leads the academic side; founder decision 2).
+ * A centre without an academic manager: the owner adds an academic manager
+ * membership for themselves and approves from it (role switcher).
  */
 export const CAPABILITY = {
   author: AUTHORS,
-  approve: ["owner", "academic_manager"],
-  grade: ["owner", "academic_manager", "mentor"],
+  approve: ["academic_manager"],
+  grade: AUTHORS,
+  schedule_mocks: ["admin", "academic_manager"],
+  teach_self: ["owner"],
 } satisfies Record<string, StaffRole[]>;
 export type Capability = keyof typeof CAPABILITY;
 

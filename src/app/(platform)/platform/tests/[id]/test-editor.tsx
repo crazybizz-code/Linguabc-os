@@ -11,7 +11,7 @@ import { emptyQuestion, type DraftGroup, type DraftQuestion, type Level } from "
 import { MAX_SCRIPT_CHARS, type Voice } from "@/lib/ai/script";
 import { frameListening, hasFrame } from "@/lib/ai/listening-frame";
 import type { QuestionType } from "@/lib/questions";
-import { QuestionEditor, questionProblem, TYPE_ORDER, typeLabel } from "../../../homework/new/question-editor";
+import { QuestionEditor, questionProblem, TYPE_ORDER, typeLabel } from "@/app/(staff)/homework/new/question-editor";
 import { deleteTest, draftSection, recordSection, saveTest, setTestStatus, type TestDraft } from "../actions";
 import {
   attachStudioJob, dismissStudioJob, recoverStudioJob, retryStudioJob, reviewStudioJob, startStudioJob, studioJobResult,
@@ -70,7 +70,7 @@ export function TestEditor({ id, status, initial, voices, audioUrls, engines }: 
             )}
             {status === "draft" && (
               <button type="button" disabled={pending} className={buttonSecondary}
-                onClick={() => { if (confirm(t("Delete this draft and its recordings?"))) run(() => deleteTest(id), () => router.push("/admin/tests")); }}>
+                onClick={() => { if (confirm(t("Delete this draft and its recordings?"))) run(() => deleteTest(id), () => router.push("/platform/tests")); }}>
                 <Trash2 className="h-4 w-4" /> {t("Delete")}
               </button>
             )}

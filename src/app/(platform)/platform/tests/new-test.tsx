@@ -20,7 +20,7 @@ export function NewTestForm() {
         setError(undefined);
         const r = await createTest(f);
         if (r.error || !r.id) setError(t(r.error ?? "Something went wrong. Try again."));
-        else router.push(`/admin/tests/${r.id}`);
+        else router.push(`/platform/tests/${r.id}`);
       })} className="space-y-3">
         <FormError message={error} />
         <div className="grid items-end gap-4 sm:grid-cols-[1fr_160px_120px_auto]">
