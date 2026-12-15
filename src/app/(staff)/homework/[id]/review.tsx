@@ -102,24 +102,48 @@ function ReviewFields({ submissionId, ai, written, spoken, score, feedback }: {
               </span>
             </div>
             {aiError && <p className="mt-2 text-[#B4483D]">{t(aiError)}</p>}
-            {draft && (
-              <div className="mt-2 space-y-1">
-                <p className="flex flex-wrap items-center gap-2 font-semibold">
-                  {t("Estimated band {band} · {n} words", { band: draft.band.toFixed(1), n: draft.words })}
-                  <span className="font-normal text-muted-foreground">· {t("Suggested score {n}%", { n: draft.score })}</span>
-                  <button type="button" onClick={() => setScore(String(draft.score))} className="rounded-[7px] border border-[#BFAFD9] bg-white px-2 py-0.5 text-[11.5px] font-medium">{t("Use this score")}</button>
-                </p>
-                <ul className="space-y-0.5">
-                  {draft.criteria.map((c, i) => <li key={i}><span className="font-medium">{c.name} {c.band.toFixed(1)}</span> · {c.comment}</li>)}
-                </ul>
-                {draft.transcripts?.map((tr, i) => (
-                  <details key={i} className="rounded-[8px] bg-white/70 px-2 py-1">
-                    <summary className="cursor-pointer font-medium">{t("What the AI heard, recording {n}", { n: i + 1 })}</summary>
-                    <p className="mt-1 whitespace-pre-line text-muted-foreground">{tr || "—"}</p>
-                  </details>
-                ))}
-              </div>
-            )}
+            {draft && (() => {
+              const a = draft.assessment;
+              const fmt = (b: number | null) => (b == null ? "—" : b.toFixed(1));
+              return (
+                <div className="mt-2 space-y-1.5">
+                  <p className="flex flex-wrap items-center gap-2 font-semibold">
+                    {a.section.band != null ? t("Estimated band {band}", { band: fmt(a.section.band) }) : t("No band: see the notes below")}
+                    {a.skill === "writing" && <span className="font-normal text-muted-foreground">· {t("{n} words", { n: a.tasks.reduce((n, x) => n + (x.words ?? 0), 0) })}</span>}
+                    {a.score != null && <>
+                      <span className="font-normal text-muted-foreground">· {t("Suggested score {n}%", { n: a.score })}</span>
+                      <button type="button" onClick={() => setScore(String(a.score))} className="rounded-[7px] border border-[#BFAFD9] bg-white px-2 py-0.5 text-[11.5px] font-medium">{t("Use this score")}</button>
+                    </>}
+                  </p>
+                  {a.tasks.length > 1 && <p className="text-muted-foreground">{t(a.section.rule)}</p>}
+                  {a.tasks.map((task, ti) => (
+                    <div key={ti}>
+                      {(a.tasks.length > 1 || task.guessed) && (
+                        <p className="font-medium">{t(task.label)} · {fmt(task.band)}{task.guessed ? ` · ${t("type guessed")}` : ""}</p>
+                      )}
+                      <ul className="space-y-0.5">
+                        {task.criteria.map((c) => <li key={c.key}><span className="font-medium">{t(c.name)} {fmt(c.band)}</span> · {c.comment}</li>)}
+                      </ul>
+                    </div>
+                  ))}
+                  {a.warnings.length > 0 && (
+                    <ul className="space-y-0.5 rounded-[8px] bg-[#FBEEDC] px-2 py-1.5 text-[#9A5B1E]">
+                      {a.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                    </ul>
+                  )}
+                  {a.transcripts?.map((tr, i) => (
+                    <details key={i} className="rounded-[8px] bg-white/70 px-2 py-1">
+                      <summary className="cursor-pointer font-medium">{t("What the AI heard, recording {n}", { n: i + 1 })}</summary>
+                      <p className="mt-1 whitespace-pre-line text-muted-foreground">{tr || "—"}</p>
+                    </details>
+                  ))}
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("Practice estimate with Jamy's own rubric, not an official IELTS score.")} {a.provenance.rubrics.join(", ")} · {a.provenance.prompt} · {a.provenance.model || "—"}
+                    {a.provenance.calibration !== "calibrated" && ` · ${t("not yet calibrated")}`}
+                  </p>
+                </div>
+              );
+            })()}
           </div>
         )}
         <FieldLabel label={t("Score (%)")}>

@@ -1,6 +1,18 @@
 # Current state
 
-_Last updated: 2026-11-25. Update this file at the end of every working session._
+_Last updated: 2026-12-15. Update this file at the end of every working session._
+
+## 2026-12-15: role separation P1 and the assessment engine (branch `claude/happy-hawking-bl37xq`, not merged)
+- Founder decision: Owner, Admin, Academic Manager, Mentor, Student and Parent are separate; owners who teach use a separate mentor membership and a role switcher; admins see academic results read-only; the Jamy platform admin stays independent of centres.
+- **P1 (UI and routing), done on the branch:**
+  - per-role menus, route guards on every staff page, the role switcher;
+  - Mentor Today (`/today`), Owner Academic overview (`/academic`), Owner AI usage & plan (`/ai-usage`).
+  - Details: `docs/ROLE-SEPARATION.md`.
+  - **Not a security boundary:** the database still grants the union of a person's memberships.
+- **P2 (database permissions):** a plan only, awaiting review: `docs/ROLE-SEPARATION.md` → P2, decisions D1–D4. Nothing applied.
+- **Assessment engine:** Jamy-authored versioned rubrics, deterministic band arithmetic (Task 2 ×2, pronunciation from audio only), one engine for manual and automatic modes. The manual review dialog uses it now. Details: `docs/ASSESSMENT.md`.
+- **Sprint A1 stays open:** calibration study not done (no figures may be claimed), staging check not done, automatic pipeline needs a migration (not written).
+- Checks on the branch: `tsc`, `eslint src`, `npm run build`, `npm run test:ts` (124 tests) pass. No SQL changed, so the SQL suite was not re-run.
 
 ## 2026-11-25: final V1 pilot scope (supersedes the older plan below)
 - The founder set the final V1 scope: a 14-day pilot for one centre, 25 Nov → **9 Dec 2026**. Parents use a **Telegram bot** instead of the web portal (the portal stays in the repo). No Click/Payme/Uzum, no new TTS engines, PR #34 not merged, content targets deferred. Audit, readiness matrix, bot design and day-by-day plan: **`docs/V1-PILOT-PLAN.md`** (Uzbek).

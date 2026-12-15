@@ -21,6 +21,12 @@ export type Question = {
   select?: number;
   /** "speak": how long the recorder runs (15 to 300 seconds, default 120). */
   max_seconds?: number;
+  /**
+   * "open" / "speak": which IELTS-style task this is, so the assessment engine
+   * uses the right rubric (writing_academic_t1, writing_general_t1, writing_t2,
+   * speaking_p1, speaking_p2, speaking_p3). Guessed from the prompt when absent.
+   */
+  task?: string;
 };
 
 export type QuestionGroup = { id: string; instructions?: string; options?: string[] };

@@ -21,7 +21,8 @@ Pages are server components that read through the Supabase client using the **si
 | `app/(staff)/` | dashboard, branches, groups, students (+ Student 360), attendance, payments (+ receipts), homework (library, new: upload/AI, assignments, review), mocks, staff |
 | `app/(portal)/student`, `app/(portal)/parent` | Family portals |
 | `lib/supabase/` | `server.ts` and `client.ts` (user session), `admin.ts` (service role), `config.ts` (public defaults), `database.types.ts` (generated) |
-| `lib/auth/` | Memberships, home route per role, finishing sign-up |
+| `lib/auth/` | Memberships, home route per role, finishing sign-up, route access and menus per role (`access.ts`, `nav.ts`), role switch (`switch.ts`) |
+| `lib/assessment/` | Writing and Speaking assessment engine: Jamy rubrics, band arithmetic, prompts (`docs/ASSESSMENT.md`) |
 | `lib/ai/` | Provider client (`gemini.ts`), drafting prompts and schemas |
 | `lib/questions.ts` | Question types and display helpers only; marking happens in the database |
 | `i18n/` | gettext-style dictionaries: the English sentence is the key, and missing strings fall back to English |
@@ -125,7 +126,7 @@ Other rules the database enforces:
   - `my_student_ids`: the student themselves, or a parent's children
   - `can_see_student`, `can_see_finance`, `can_see_group`
 - Sensitive writes (payments, submissions, attendance, enrolment, invites) happen only through RPCs, which check the role again. Tables without a write policy can't be written directly.
-- The UI hides menu items by role (`components/workspace/sidebar.tsx`), but that's cosmetic.
+- Menus (`lib/auth/nav.ts`) and page guards (`requireAccess`, with the `ROUTE_ACCESS` table in `lib/auth/access.ts`) are per role, and a role switcher picks among a person's memberships. That's UI only; see `docs/ROLE-SEPARATION.md` for the database side (P2).
 
 ## Academic engines
 - **Homework:** an assignment (source `library`, `upload` or `ai`; status `draft` → `pending_approval` → `approved`) is assigned to a group as `homework`. Each student has one `submission`.
