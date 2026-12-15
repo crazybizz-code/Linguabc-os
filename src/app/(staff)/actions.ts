@@ -448,7 +448,7 @@ const MODULES = ["reading", "listening", "writing", "speaking"] as const;
 type Module = (typeof MODULES)[number];
 
 export async function createMockSession(_: ActionState, form: FormData): Promise<ActionState> {
-  const ctx = await staffWith("schedule_mocks");
+  const ctx = await staffWith("schedule_mocks", "grade");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase, workspace } = ctx;
   const date = str(form.get("date"));
@@ -484,7 +484,7 @@ export async function createMockSession(_: ActionState, form: FormData): Promise
 export type MockRow = { student_id: string; absent: boolean } & Partial<Record<Module, number | null>>;
 
 export async function saveMockResults(sessionId: string, rows: MockRow[], exam: "ielts" | "multilevel" = "ielts"): Promise<ActionState> {
-  const ctx = await staffWith("grade");
+  const ctx = await staffWith("grade", "schedule_mocks");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase } = ctx;
   const ok = exam === "multilevel"
@@ -504,7 +504,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Choose the library tests students take online in this session. */
 export async function setMockTests(sessionId: string, reading: string | null, listening: string | null): Promise<ActionState> {
-  const ctx = await staffWith("schedule_mocks");
+  const ctx = await staffWith("schedule_mocks", "grade");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase } = ctx;
   const id = (v: string | null) => (v && UUID.test(v) ? v : null);
@@ -516,7 +516,7 @@ export async function setMockTests(sessionId: string, reading: string | null, li
 
 /** Send finished results to students and parents. */
 export async function releaseMockResults(sessionId: string): Promise<ActionState> {
-  const ctx = await staffWith("grade");
+  const ctx = await staffWith("grade", "schedule_mocks");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase } = ctx;
   const { data, error } = await supabase.rpc("release_mock_results", { p_session: sessionId });

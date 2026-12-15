@@ -4,7 +4,7 @@
 // (tests/e2e/fake-ai.mjs). Synthetic users qa.*@linguabc.test only.
 // Setup and run: docs/ASSESSMENT-E2E.md.
 //
-// Roles: Jamy admin (plans), owner, admin, mentor, student, parent. Every
+// Roles: Jamy admin (plans), owner, admin, academic manager, mentor, student, parent. Every
 // step goes through the real pages and server actions; the only direct
 // database writes are the two local setup steps marked "setup".
 // Processing is NOT triggered by the test: pg_cron calls the app's
@@ -83,13 +83,14 @@ await step(owner, "owner", "add branch and course", async () => {
   await submitDialog(owner, "Create course");
   await expectText(owner, /IELTS B2/);
 });
-for (const [role, name, email] of [["admin", "QA Admin", "qa.admin@linguabc.test"], ["mentor", "QA Mentor", "qa.mentor@linguabc.test"]]) {
+const ROLE_LABEL = { admin: "Administrator", mentor: "Mentor", academic_manager: "Academic Manager" };
+for (const [role, name, email] of [["admin", "QA Admin", "qa.admin@linguabc.test"], ["academic_manager", "QA Academic", "qa.am@linguabc.test"], ["mentor", "QA Mentor", "qa.mentor@linguabc.test"]]) {
   await step(owner, "owner", `invite ${role}`, async () => {
     await owner.goto(`${BASE}/staff`);
     await owner.getByRole("button", { name: Tin("Invite staff") }).first().click();
     const roleField = dialog(owner).locator(`[name="role"]`);
     if (await roleField.count() && await roleField.first().evaluate((el) => el.tagName) === "SELECT") await roleField.first().selectOption(role);
-    const roleBtn = dialog(owner).locator("button").filter({ hasText: Tin(role === "admin" ? "Administrator" : "Mentor") });
+    const roleBtn = dialog(owner).locator("button").filter({ hasText: Tin(ROLE_LABEL[role]) });
     if (await roleBtn.count()) await roleBtn.first().click();
     await dialog(owner).locator('input[name="full_name"]').fill(name);
     await dialog(owner).locator('input[name="email"]').fill(email);
@@ -112,6 +113,8 @@ async function join(page, role, link, name, email, phone) {
 }
 const admin = await (await ctx()).newPage();
 await join(admin, "admin", links.admin, "QA Admin", "qa.admin@linguabc.test", "+998901000102");
+const am = await (await ctx()).newPage();
+await join(am, "academic_manager", links.academic_manager, "QA Academic", "qa.am@linguabc.test", "+998901000104");
 const mentor = await (await ctx()).newPage();
 await join(mentor, "mentor", links.mentor, "QA Mentor", "qa.mentor@linguabc.test", "+998901000103");
 
@@ -200,7 +203,7 @@ await step(owner, "owner", "settings: AI checking on, mentor approval, plan show
   if (v !== "true:mentor_approval") throw new Error(`centre is ${v}`);
 });
 
-// ------------------------------------------------------------------ mentor writes an assignment; admin approves; mentor assigns
+// ------------------------------------------------------------------ mentor writes an assignment; the academic manager approves; mentor assigns
 await step(mentor, "mentor", "upload a worksheet with a question and two essays", async () => {
   await mentor.goto(`${BASE}/homework/new/upload`);
   const sel = mentor.locator('select[name="skill"]'); if (await sel.count()) await sel.selectOption("writing");
@@ -214,10 +217,20 @@ await step(mentor, "mentor", "upload a worksheet with a question and two essays"
   await mentor.waitForURL(/\/homework\/assignments\/[0-9a-f-]{36}/, { timeout: 20000 });
   links.assignment = mentor.url();
 });
-await step(admin, "admin", "approves the mentor's assignment", async () => {
+await step(admin, "admin", "cannot approve: no Approve button (role separation P1)", async () => {
   await admin.goto(links.assignment);
-  await admin.getByRole("button", { name: T("Approve") }).click();
-  await expectText(admin, T("Approved"));
+  await expectText(admin, Tin("Waiting for approval"));
+  if (await admin.getByRole("button", { name: T("Approve") }).count()) throw new Error("the admin sees Approve");
+});
+await step(owner, "owner", "cannot approve: no Approve button (role separation P1)", async () => {
+  await owner.goto(links.assignment);
+  await expectText(owner, Tin("Waiting for approval"));
+  if (await owner.getByRole("button", { name: T("Approve") }).count()) throw new Error("the owner sees Approve");
+});
+await step(am, "academic_manager", "approves the mentor's assignment", async () => {
+  await am.goto(links.assignment);
+  await am.getByRole("button", { name: T("Approve") }).click();
+  await expectText(am, T("Approved"));
 });
 await step(mentor, "mentor", "assigns it to the group", async () => {
   await mentor.goto(links.assignment);

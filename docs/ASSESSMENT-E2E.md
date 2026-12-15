@@ -1,6 +1,6 @@
 # Signed-in assessment E2E (local only)
 
-`tests/e2e/assessment-qa.mjs` drives the real pages in Chromium as six people: a Jamy admin, owner, admin, mentor, student (phone) and parent (phone). It goes from centre sign-up to a released, overridden AI mark. It runs against a **local** full Supabase stack and `next dev` with a fake AI. It refuses any non-local URL, and never touches production.
+`tests/e2e/assessment-qa.mjs` drives the real pages in Chromium as seven people: a Jamy admin, owner, admin, academic manager, mentor, student (phone) and parent (phone). It goes from centre sign-up to a released, overridden AI mark. It runs against a **local** full Supabase stack and `next dev` with a fake AI. It refuses any non-local URL, and never touches production.
 
 What it proves:
 - the whole flow works in the real UI;
@@ -43,11 +43,11 @@ Run a reset before each run: the script registers fixed QA emails. The run takes
 
 `ASSESSMENT_HEAD_START=off` in `env.e2e` stops the app from processing a job right after a hand-in. That way every job in the run is processed by cron. In production this is left unset, so results usually arrive within seconds.
 
-## Steps (2026-12-15 run: 32/32 passed)
+## Steps (2026-12-15 run after role separation P1: 36/36 passed)
 | Role | Step | Notes |
 |---|---|---|
-| owner | registers the centre; adds a branch and a course; invites the admin and the mentor | |
-| admin, mentor | join with their invites | |
+| owner | registers the centre; adds a branch and a course; invites the admin, the academic manager and the mentor | |
+| admin, academic manager, mentor | join with their invites | |
 | admin | creates a group with the mentor; adds the student with a parent and enrols them; issues both login invites | |
 | student, parent | join on phones | |
 | jamy | *setup:* makes the owner a Jamy admin | local SQL; the only direct write besides the job checks |
@@ -55,7 +55,8 @@ Run a reset before each run: the script registers fixed QA emails. The run takes
 | jamy | creates plan "QA Pilot" (50 / 500 / $5) and assigns it | |
 | owner | Settings show AI checking on, mentor approval, and the plan | |
 | mentor | uploads a worksheet (1 multiple-choice question, 2 essays), extracts it, saves it | the AI draft also uses the fake |
-| admin | approves the assignment | |
+| admin, owner | see the assignment waiting, with no Approve button (role separation P1) | |
+| academic manager | approves the assignment | |
 | mentor | assigns it to the group | |
 | student | does the homework and submits; sees "This page updates by itself…" | |
 | student | no score is shown while the AI checks | |
@@ -75,3 +76,11 @@ Run a reset before each run: the script registers fixed QA emails. The run takes
 tests/e2e/local-stack.sh down
 ```
 Then stop the fake AI and `next dev` with Ctrl-C.
+
+## Role separation walkthrough
+Right after `assessment-qa.mjs`, on the same database:
+
+```bash
+QA_ENV=/tmp/jamy-e2e/env.e2e node --no-warnings tests/e2e/roles-qa.mjs
+```
+It signs in as every role, checks landings, menus, refused pages, the owner's own roles with the switcher, and the platform area, and writes the screenshots to `docs/p1-screens/`. See `docs/ROLE-SEPARATION.md`.
