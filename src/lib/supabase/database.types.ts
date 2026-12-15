@@ -28,6 +28,8 @@ export type Database = {
           input_hash: string
           hold_reason: string | null
           last_error: string | null
+          reserved_usd: number
+          reserved_item_usd: number
           requested_by: string | null
           created_at: string
           first_claimed_at: string | null
@@ -47,6 +49,8 @@ export type Database = {
           input_hash: string
           hold_reason?: string | null
           last_error?: string | null
+          reserved_usd?: number
+          reserved_item_usd?: number
           requested_by?: string | null
           created_at?: string
           first_claimed_at?: string | null
@@ -66,6 +70,8 @@ export type Database = {
           input_hash?: string
           hold_reason?: string | null
           last_error?: string | null
+          reserved_usd?: number
+          reserved_item_usd?: number
           requested_by?: string | null
           created_at?: string
           first_claimed_at?: string | null
@@ -224,9 +230,8 @@ export type Database = {
       ai_limit_defaults: {
         Row: {
           id: boolean
-          assessments_per_day: number
-          assessments_per_month: number
-          monthly_budget_usd: number | null
+          default_plan_code: string | null
+          reserve_usd_per_item: number
           max_attempts: number
           audio_retention_days: number | null
           text_retention_days: number | null
@@ -236,9 +241,8 @@ export type Database = {
         }
         Insert: {
           id?: boolean
-          assessments_per_day?: number
-          assessments_per_month?: number
-          monthly_budget_usd?: number | null
+          default_plan_code?: string | null
+          reserve_usd_per_item?: number
           max_attempts?: number
           audio_retention_days?: number | null
           text_retention_days?: number | null
@@ -248,15 +252,47 @@ export type Database = {
         }
         Update: {
           id?: boolean
-          assessments_per_day?: number
-          assessments_per_month?: number
-          monthly_budget_usd?: number | null
+          default_plan_code?: string | null
+          reserve_usd_per_item?: number
           max_attempts?: number
           audio_retention_days?: number | null
           text_retention_days?: number | null
           minutes_per_written_review?: number
           minutes_per_spoken_review?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      ai_plans: {
+        Row: {
+          code: string
+          name: string
+          assessments_per_day: number
+          assessments_per_month: number
+          monthly_budget_usd: number | null
+          no_budget_cap: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code: string
+          name: string
+          assessments_per_day: number
+          assessments_per_month: number
+          monthly_budget_usd?: number | null
+          no_budget_cap?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          name?: string
+          assessments_per_day?: number
+          assessments_per_month?: number
+          monthly_budget_usd?: number | null
+          no_budget_cap?: boolean
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }
@@ -2723,7 +2759,7 @@ export type Database = {
       }
       assessment_claim: {
         Args: { p_model: string; p_cost_reported?: boolean; p_limit?: number; p_lease_seconds?: number }
-        Returns: { job: string; token: string; attempt: number }[]
+        Returns: { job: string; token: string; attempt: number; items: number }[]
       }
       assessment_renew: {
         Args: { p_job: string; p_token: string; p_lease_seconds?: number }
@@ -2735,6 +2771,14 @@ export type Database = {
       }
       assessment_complete: {
         Args: { p_job: string; p_token: string; p_result: Json; p_usage?: Json }
+        Returns: Json
+      }
+      assessment_item_save: {
+        Args: { p_job: string; p_token: string; p_question: string; p_item: Json | null; p_flags?: string[]; p_usage?: Json }
+        Returns: Json
+      }
+      assessment_yield: {
+        Args: { p_job: string; p_token: string; p_usage?: Json }
         Returns: Json
       }
       assessment_fail: {
@@ -2762,7 +2806,11 @@ export type Database = {
         Returns: undefined
       }
       set_ai_limit_defaults: {
-        Args: { p_per_day: number; p_per_month: number; p_budget_usd: number | null; p_max_attempts: number; p_audio_days: number | null; p_text_days: number | null; p_written_minutes: number; p_spoken_minutes: number }
+        Args: { p_default_plan: string | null; p_reserve_usd_per_item: number | null; p_max_attempts: number; p_audio_days: number | null; p_text_days: number | null; p_written_minutes: number; p_spoken_minutes: number }
+        Returns: undefined
+      }
+      set_ai_plan: {
+        Args: { p_code: string; p_name: string; p_per_day: number; p_per_month: number; p_budget_usd: number | null; p_no_budget_cap: boolean }
         Returns: undefined
       }
       set_ai_model_price: {

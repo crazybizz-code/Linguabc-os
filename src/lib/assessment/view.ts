@@ -32,8 +32,6 @@ export const FLAG_LABEL: Record<string, string> = {
   unassessable: "Could not be marked fairly",
   no_audio: "A recording could not be opened",
   audio_too_long: "Recordings too long for AI",
-  partial: "Not every answer was marked",
-  no_result: "No answer could be marked",
 };
 
 /** The row badge: where the automatic assessment of this submission stands. */

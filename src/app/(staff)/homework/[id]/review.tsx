@@ -154,6 +154,8 @@ const HOLD: Record<string, string> = {
   limit_day: "The centre's daily AI limit is reached. It continues tomorrow.",
   limit_month: "The centre's monthly AI limit is reached.",
   budget: "The centre's monthly AI budget is spent.",
+  budget_reserved: "Waiting: the rest of this month's AI budget is held by work in progress.",
+  no_plan: "The centre has no AI plan yet. Mark this work yourself.",
   price_unknown: "Waiting: the AI model's price is not set.",
   ai_unconfigured: "AI is not configured yet.",
   ai_credits: "The AI account is out of credit.",
@@ -179,12 +181,13 @@ function AssessmentPanel({ submissionId, view, questions, reviewed }: { submissi
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">
           {live ? (view.job!.hold ? t(HOLD[view.job!.hold] ?? "AI assessment is waiting.") : t("The AI is checking this work."))
+            : a && a.final == null ? t("The AI could not mark every answer (see the warnings). Give the score yourself.")
             : a ? t("AI assessment · band {band} · {score}%", { band: a.band != null ? a.band.toFixed(1) : "—", score: a.final != null ? Math.round(a.final) : "—" })
             : view.job?.status === "failed" ? t("The AI could not check this work. Mark it yourself or ask again.")
             : t("No AI assessment.")}
         </span>
         <span className="flex gap-1.5">
-          {a && !reviewed && !live && (
+          {a && a.final != null && !reviewed && !live && (
             <button type="button" disabled={pending} onClick={() => run(() => approveAssessment(submissionId, a.id, view.release?.id ?? null), t("Released to the student."))}
               className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-[#12392B] px-3 text-[12px] font-medium text-white disabled:opacity-50">
               {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{t("Approve and release")}

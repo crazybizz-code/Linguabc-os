@@ -52,3 +52,4 @@ workers/tts/pilot/out/
 # assessment calibration data (real student work, anonymised) and reports
 calibration-report.json
 **/calibration-refs/
+/calibration/

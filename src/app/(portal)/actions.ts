@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { runAssessments } from "@/lib/assessment/worker";
 import { getPortalContext } from "@/lib/portal/context";
 import type { Answers } from "@/lib/questions";
+import { statusFingerprint } from "@/components/assessment/fingerprint";
 
 /** Parents choose their interface language (default Uzbek). */
 export async function setParentLocale(locale: string) {
@@ -28,8 +29,22 @@ export async function saveHomework(homeworkId: string, answers: Answers, submit:
   revalidatePath("/student", "layout");
   // A head start for the queued AI assessment. The dispatcher (pg_cron) is
   // what guarantees it runs; this only saves up to a minute.
-  if (submit) after(() => runAssessments({ budgetMs: 1, maxJobs: 1 }).catch(() => undefined));
+  if (submit) after(() => runAssessments({ budgetMs: 1, maxJobs: 1, jobBudgetMs: 60_000 }).catch(() => undefined));
   return { ok: true };
+}
+
+/**
+ * Where a submitted homework stands, as a short fingerprint (status, score,
+ * AI state) the result page compares to decide whether to reload. Reads
+ * through my_homework_result, so a student only ever learns about their own
+ * work and never sees an unreleased AI result.
+ */
+export async function homeworkStatus(homeworkId: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(homeworkId)) return null;
+  const { supabase } = await getPortalContext("student");
+  const { data } = await supabase.rpc("my_homework_result", { p_homework: homeworkId });
+  const r = data as { status?: string; score?: number | null; assessment_state?: string } | null;
+  return r ? statusFingerprint(r) : null;
 }
 
 /** Marks a practice attempt in the database; returns which answers were right, never the key. */

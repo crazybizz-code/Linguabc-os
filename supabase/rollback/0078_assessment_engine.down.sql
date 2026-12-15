@@ -2,7 +2,7 @@
 -- after 0077 (checked by supabase/tests/22_assessment_engine.sh).
 --
 -- DATA LOSS: assessment jobs, every assessment version and release record,
--- assignment weights, AI limits, model prices and the speaking-audio purge
+-- assignment weights, AI plans and limits, model prices and the speaking-audio purge
 -- list are deleted, and the AI usage rows of automatic assessments
 -- (kind 'assessment'). Submissions keep their scores, feedback and status.
 -- Export those tables first if they are needed.
@@ -20,12 +20,15 @@ drop function if exists public.assessment_renew(uuid, uuid, int);
 drop function if exists public.assessment_input(uuid, uuid);
 drop function if exists public.assessment_complete(uuid, uuid, jsonb, jsonb);
 drop function if exists public.assessment_fail(uuid, uuid, text, boolean, jsonb);
+drop function if exists public.assessment_item_save(uuid, uuid, text, jsonb, text[], jsonb);
+drop function if exists public.assessment_yield(uuid, uuid, jsonb);
+drop function if exists public.set_ai_plan(text, text, int, int, numeric, boolean);
 drop function if exists public.retry_assessment(uuid);
 drop function if exists public.release_assessment(uuid, uuid, numeric, text, uuid, numeric);
 drop function if exists public.set_assessment_settings(uuid, boolean, public.assessment_policy);
 drop function if exists public.assessment_settings(uuid);
 drop function if exists public.set_center_ai_limits(uuid, text, int, int, numeric, boolean, boolean);
-drop function if exists public.set_ai_limit_defaults(int, int, numeric, smallint, int, int, numeric, numeric);
+drop function if exists public.set_ai_limit_defaults(text, numeric, smallint, int, int, numeric, numeric);
 drop function if exists public.set_ai_model_price(text, date, numeric, numeric, numeric, numeric, text);
 drop function if exists public.set_assignment_weight(uuid, smallint);
 drop function if exists public.assessment_stats(uuid, date, date);
@@ -48,6 +51,8 @@ drop function if exists app.record_ai_usage(bigint, text, int, int, int, int, nu
 drop function if exists app.ai_cost(text, int, int, int, int, timestamptz);
 drop function if exists app.ai_price(text, timestamptz);
 drop function if exists app.ai_limits(uuid);
+drop function if exists app.assessment_questions(uuid);
+drop function if exists app.assessment_flags();
 
 -- mentor KPIs back to counting every review
 do $$
@@ -66,10 +71,13 @@ set local app.cleanup = 'on';
 drop table if exists public.speaking_audio_purges;
 drop table if exists public.assessment_releases;
 drop table if exists public.submission_assessments;
+drop table if exists public.assessment_job_items;
 drop table if exists public.assessment_jobs;
+drop function if exists app.assessment_job_reservation();
 drop table if exists public.assignment_weights;
 drop table if exists public.center_ai_limits;
 drop table if exists public.ai_limit_defaults;
+drop table if exists public.ai_plans;
 drop table if exists public.ai_model_prices;
 drop function if exists app.assessment_history_guard();
 drop function if exists app.can_review_submission(uuid);

@@ -1,0 +1,52 @@
+// A stand-in for the OpenRouter chat API, for local end-to-end tests of the
+// automatic assessment (point OPENROUTER_BASE_URL at it). It answers with a
+// valid, deterministic IELTS-style result so the plumbing can be tested; it
+// says NOTHING about marking quality. Never use it for calibration.
+//
+//   node tests/e2e/fake-ai.mjs [port]          (default 54399)
+//
+// Behaviour: band 6.5 on every criterion for a written answer of 50+ words,
+// band 5 below that; "off_topic" when the answer mentions plov; spoken
+// answers get a fixed transcript. Every response reports model
+// "fake/assessor" and a cost of $0.0012, so a run that used it is obvious.
+import { createServer } from "node:http";
+
+const port = Number(process.argv[2] ?? process.env.FAKE_AI_PORT ?? 54399);
+let calls = 0;
+
+const crit = (names, b) => names.map((name) => ({ name, band: b, comment: `Consistent ${name.toLowerCase()} for band ${b}.` }));
+const W = ["Task Response", "Coherence and Cohesion", "Lexical Resource", "Grammatical Range and Accuracy"];
+const S = ["Fluency and Coherence", "Lexical Resource", "Grammatical Range and Accuracy", "Pronunciation"];
+
+createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/calls") { res.end(JSON.stringify({ calls })); return; }
+  if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) { res.statusCode = 404; res.end("{}"); return; }
+  let body = "";
+  req.on("data", (c) => { body += c; });
+  req.on("end", () => {
+    calls++;
+    const r = JSON.parse(body);
+    const user = r.messages.at(-1).content;
+    const text = user.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+    const spoken = user.some((p) => p.type === "input_audio");
+    const answer = (text.match(/<student_answer_[0-9a-f]+>([\s\S]*?)<\/student_answer_[0-9a-f]+>/) ?? [])[1]?.trim() ?? "";
+    const words = answer.split(/\s+/).filter(Boolean).length;
+    let out;
+    if (spoken) {
+      const transcript = "In my town there is a big park near the river and I like to walk there with my friends in the evening because it is quiet and green.";
+      out = { transcript, band: 6, criteria: crit(S, 6), corrections: [{ original: "I like to walk there", better: "I enjoy walking there", why: "more natural" }],
+        feedback: "Clear answer with good examples. Add more detail about why the place matters to you.", flags: [] };
+    } else {
+      const b = words >= 50 ? 6.5 : 5;
+      const first = answer.split(/\s+/).slice(0, 3).join(" ");
+      out = { band: b, criteria: crit(W, b), corrections: first ? [{ original: first, better: first, why: "example correction" }] : [],
+        feedback: `A clear position with relevant ideas (${words} words). Develop each main point with a specific example.`,
+        words, flags: /plov/i.test(answer) ? ["off_topic"] : [] };
+    }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({
+      model: "fake/assessor", choices: [{ message: { content: JSON.stringify(out) }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 1200, completion_tokens: 600, cost: 0.0012, completion_tokens_details: { reasoning_tokens: 100 } },
+    }));
+  });
+}).listen(port, "0.0.0.0", () => console.log(`fake AI on :${port}`));

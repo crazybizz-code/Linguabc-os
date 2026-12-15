@@ -31,9 +31,9 @@ function deps(): EngineDeps | null {
   };
 }
 
-export async function runAssessments(opts: { budgetMs: number; maxJobs?: number }): Promise<RunSummary> {
+export async function runAssessments(opts: { budgetMs: number; maxJobs?: number; jobBudgetMs?: number }): Promise<RunSummary> {
   const d = deps();
-  return d ? run(d, opts) : { claimed: 0, completed: 0, released: 0, retried: 0, failed: 0, stale: 0, reason: "no_service_key" };
+  return d ? run(d, opts) : { claimed: 0, completed: 0, released: 0, retried: 0, yielded: 0, failed: 0, stale: 0, reason: "no_service_key" };
 }
 
 export async function purgeSpeakingAudio(limit = 50) {

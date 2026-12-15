@@ -14,6 +14,8 @@ import { intlLocale } from "@/i18n";
 import { audioUrl } from "@/lib/audio";
 import { Quiz } from "./quiz";
 import { HomeworkResult, type ResultView } from "@/components/assessment/homework-result";
+import { LiveStatus } from "@/components/assessment/live-status";
+import { statusFingerprint } from "@/components/assessment/fingerprint";
 
 export const metadata = { title: "Homework" };
 
@@ -55,6 +57,9 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
       {res && (
         <PortalCard title={t("Your result")} action={res.status === "reviewed" ? <Badge tone="green">{t("Reviewed")}</Badge> : <Badge tone="blue">{t("Submitted")}</Badge>}>
           <HomeworkResult res={res} questions={questions} t={t} />
+          {res.status === "submitted" && (
+            <LiveStatus homeworkId={h.id} fingerprint={statusFingerprint(res)} label={t("This page updates by itself when your result is ready.")} />
+          )}
         </PortalCard>
       )}
 

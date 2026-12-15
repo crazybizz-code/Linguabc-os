@@ -3792,6 +3792,36 @@ select tests.expect_fail($$select finish_ai_request(1, 'x', 0, 0, 0, true)$$, 'p
 select tests.expect_fail($$select finish_ai_usage(1, 'x', 0, 0, 0, 0, 0, true)$$, 'permission denied');
 select tests.expect_fail(format($$select claim_ai_request(%L, 'assessment')$$, :'center_a'), 'forbidden');
 
+-- ---------------------------------------------------------------- no AI plan: nothing is assessed
+\set item6 '{"band":6,"feedback":"Clear.","criteria":[{"name":"Task Response","band":6},{"name":"Coherence and Cohesion","band":6},{"name":"Lexical Resource","band":6},{"name":"Grammatical Range and Accuracy","band":6}]}'
+:as_service_role
+select tests.expect_count($$select * from assessment_claim('test/model-x')$$, 0);
+select tests.assert((select hold_reason = 'no_plan' and status = 'pending' and attempts = 0 and run_after > now() from assessment_jobs where submission_id = :'ais'), 'held: no plan');
+-- plans are Jamy's; a centre gets one
+:as_mentor
+select tests.expect_fail($$select set_ai_plan('pilot', 'Pilot', 1, 1, 1, false)$$, 'forbidden');
+select tests.expect_count('select * from ai_plans', 0);
+:as_ownerA
+select tests.expect_fail($$select set_ai_plan('pilot', 'Pilot', 200, 3000, 25, true)$$, 'monthly budget, or');
+select tests.expect_fail($$select set_ai_plan('pilot', 'Pilot', 200, 3000, null, false)$$, 'monthly budget, or');
+select tests.expect_fail($$select set_ai_plan('Pilot plan', 'Pilot', 200, 3000, 25, false)$$, 'plan code');
+select set_ai_plan('pilot', 'Pilot', 200, 3000, 25, false);
+select set_ai_plan('open', 'No cap', 50, 500, null, true);
+select tests.expect_fail(format($$select set_center_ai_limits(%L, 'gold', null, null, null, false, false)$$, :'center_a'), 'no AI plan');
+select set_center_ai_limits(:'center_a', 'pilot', null, null, null, false, false);
+:as_superuser
+select tests.assert((select plan_code = 'pilot' and per_day = 200 and per_month = 3000 and budget_usd = 25 and configured
+                     from app.ai_limits(:'center_a')), 'limits come from the plan');
+select tests.assert(not (select configured from app.ai_limits(:'center_b')), 'centre B has no plan');
+:as_ownerA
+select set_ai_limit_defaults('open', 0.05, 3::smallint, 365, 730, 6, 8);
+:as_superuser
+select tests.assert((select plan_code = 'open' and budget_usd is null and per_day = 50 and configured from app.ai_limits(:'center_b')), 'default plan applies');
+:as_ownerA
+select set_ai_limit_defaults(null, 0.05, 3::smallint, 365, 730, 6, 8);
+select tests.assert((assessment_settings(:'center_a')->>'plan_name') = 'Pilot', 'owner sees the plan');
+:as_superuser
+update assessment_jobs set run_after = now() where submission_id = :'ais';
 -- ---------------------------------------------------------------- money cap with an unknown price: wait, do not spend
 :as_service_role
 select tests.expect_count($$select * from assessment_claim('test/model-x')$$, 0);
@@ -3825,24 +3855,30 @@ select tests.assert(:'att2' = 2, 'second attempt');
 select tests.assert(not assessment_renew(:'aij', :'tok1'), 'old worker cannot renew');
 select count(*) as req_before from ai_requests where job_id = :'aij' \gset
 -- the old worker finishes late: refused, but its AI call is still counted
-select tests.assert((assessment_complete(:'aij', :'tok1', '{"items":{}}',
+select tests.assert((assessment_item_save(:'aij', :'tok1', 'e1', :'item6', '{}',
   '[{"model":"test/model-x","prompt":1000,"completion":500,"reasoning":100,"ok":true}]')->>'reason') = 'stale', 'stale worker refused');
 select tests.assert((select count(*) = :req_before + 1 from ai_requests where job_id = :'aij'), 'stale call still recorded');
 select tests.assert((select cost_status = 'computed' and cost_usd = round((1000 * 1 + 400 * 4 + 100 * 4) / 1e6, 6)
                      and user_id is null and kind = 'assessment' from ai_requests where job_id = :'aij' order by id desc limit 1), 'cost computed on the server');
-select tests.assert((select count(*) = 0 from submission_assessments where submission_id = :'ais'), 'nothing stored from the stale worker');
+select tests.assert((select count(*) = 0 from submission_assessments where submission_id = :'ais')
+                    and (select count(*) = 0 from assessment_job_items where job_id = :'aij'), 'nothing stored from the stale worker');
 
 -- ---------------------------------------------------------------- invalid output is refused and retried later
-select tests.assert((assessment_complete(:'aij', :'tok2', '{"items":{"e1":{"band":9,"criteria":[{"name":"Task Response","band":9}]}}}', '[]')->>'state') = 'retry', 'bad output: retry');
+select tests.assert((assessment_item_save(:'aij', :'tok2', 'e1', '{"band":9,"criteria":[{"name":"Task Response","band":9}]}')->>'reason') = 'invalid_output', 'bad output refused');
+select tests.assert((assessment_item_save(:'aij', :'tok2', 'e1', null)->>'reason') = 'invalid_output', 'no item without a reason');
+select tests.assert((assessment_fail(:'aij', :'tok2', 'invalid_output', true)->>'state') = 'retry', 'bad output: retry');
 select tests.assert((select status = 'pending' and last_error = 'invalid_output' and run_after > now() from assessment_jobs where id = :'aij'), 'waits before retrying');
 -- the item band must be the criteria mean rounded down
 :as_superuser
 update assessment_jobs set run_after = now() where id = :'aij';
 :as_service_role
 select token as tok3 from assessment_claim('test/model-x', false, 1, 60) \gset
-select tests.assert((assessment_complete(:'aij', :'tok3', '{"items":{"e1":{"band":7,"criteria":[
-  {"name":"Task Response","band":7},{"name":"Coherence and Cohesion","band":6.5},{"name":"Lexical Resource","band":6.5},{"name":"Grammatical Range and Accuracy","band":6.5}]}}}', '[]')->>'state') = 'failed', 'band not the mean: third attempt fails the job');
-select tests.assert((select status = 'failed' from assessment_jobs where id = :'aij'), 'failed after max attempts');
+select tests.assert((assessment_item_save(:'aij', :'tok3', 'e1', '{"band":7,"criteria":[
+  {"name":"Task Response","band":7},{"name":"Coherence and Cohesion","band":6.5},{"name":"Lexical Resource","band":6.5},{"name":"Grammatical Range and Accuracy","band":6.5}]}')->>'reason') = 'invalid_output', 'band not the mean: refused');
+-- handing in with a question unmarked: no result, the attempt fails
+select tests.assert((assessment_complete(:'aij', :'tok3', '{}')->>'state') = 'failed', 'incomplete: third attempt fails the job');
+select tests.assert((select status = 'failed' and last_error = 'incomplete' from assessment_jobs where id = :'aij'), 'failed after max attempts');
+select tests.assert((select count(*) = 0 from submission_assessments where submission_id = :'ais'), 'no partial result stored');
 :as_student
 select tests.assert((select r->>'assessment_state' = 'teacher' from (select my_homework_result(:'aih') r) x), 'a failure is never shown to the student');
 
@@ -3854,18 +3890,25 @@ select tests.assert((select count(*) = 1 from assessment_jobs where submission_i
 
 -- ---------------------------------------------------------------- a valid result, kept for the mentor
 :as_service_role
-select token as tok4 from assessment_claim('test/model-x', false, 1, 60) \gset
-select assessment_complete(:'aij2', :'tok4', '{"model":"test/model-x","prompt_version":"assess-v1","feedback":"Clear ideas.","flags":["suspected_injection","made_up_flag"],
-  "items":{"e1":{"band":6.5,"words":17,"feedback":"Good start.","criteria":[
+select token as tok4, items as n4 from assessment_claim('test/model-x', false, 1, 60) \gset
+select tests.assert(:n4 = 1 and (select reserved_usd > 0 and reserved_item_usd = reserved_usd from assessment_jobs where id = :'aij2'), 'budget reserved for one question');
+select tests.assert((assessment_item_save(:'aij2', :'tok4', 'e1', '{"band":6.5,"words":17,"feedback":"Good start.","criteria":[
   {"name":"Task Response","band":7,"comment":"On topic"},{"name":"Coherence and Cohesion","band":6.5},{"name":"Lexical Resource","band":6.5},{"name":"Grammatical Range and Accuracy","band":6.5}],
-  "corrections":[{"original":"is small","better":"is quite small","why":"style"}],"score":100},"q1":{"band":9}}}',
-  '[{"model":"test/model-x","prompt":2000,"completion":300,"ok":true}]') as aires \gset
+  "corrections":[{"original":"is small","better":"is quite small","why":"style"}],"score":100}', '{suspected_injection,made_up_flag}',
+  '[{"model":"test/model-x","prompt":2000,"completion":300,"ok":true}]')->>'saved')::boolean, 'item saved');
+select tests.assert(not (assessment_item_save(:'aij2', :'tok4', 'e1', :'item6')->>'saved')::boolean, 'the first save of a question is kept');
+select tests.assert((assessment_item_save(:'aij2', :'tok4', 'q1', '{"band":9}')->>'reason') = 'unknown_question', 'only answered written and spoken questions');
+select tests.assert((select reserved_usd = 0 from assessment_jobs where id = :'aij2'), 'reservation released as items are saved');
+select tests.assert((assessment_input(:'aij2', :'tok4')->'done') = '["e1"]', 'input lists marked questions');
+select assessment_complete(:'aij2', :'tok4', '{"model":"test/model-x","prompt_version":"assess-v1","feedback":"Clear ideas.","flags":["made_up_flag"]}', '[]') as aires \gset
 select tests.assert((:'aires'::jsonb->>'ok')::boolean and not (:'aires'::jsonb->>'released')::boolean, 'stored, not released');
+select tests.assert((select count(*) = 0 from assessment_job_items where job_id = :'aij2'), 'saved items folded into the version');
 :as_superuser
 select id as aiv from submission_assessments where submission_id = :'ais' and source = 'ai' \gset
 -- marks: q1 1/1, e1 band 6.5 = 72.22% of 10 marks -> (1 + 7.222) / 11
 select tests.assert((select final_score = 74.75 and band = 6.5 and objective_earned = 1 and objective_total = 1 and subjective_total = 10
                      and flags = '{suspected_injection}' and not (items->'e1' ? 'score') and not (items ? 'q1')
+                     and feedback = 'Clear ideas.' and cardinality(ai_request_ids) = 1
                      from submission_assessments where id = :'aiv'), 'final score from marks; band apart; unknown flags and fields dropped');
 select tests.assert((select score is null and status = 'submitted' from submissions where id = :'ais'), 'mentor approval: nothing given yet');
 -- weights: objective 40%
@@ -3966,11 +4009,13 @@ select :'j3' as tmpj, :'t3' as tmpt \gset
 select :'j4' as j3, :'t4' as t3 \gset
 select :'tmpj' as j4, :'tmpt' as t4 \gset
 \endif
-select tests.assert((assessment_complete(:'j3', :'t3', '{"feedback":"Well organised.","items":{"e1":{"band":6,"criteria":[
-  {"name":"Task Response","band":6},{"name":"Coherence and Cohesion","band":6},{"name":"Lexical Resource","band":6},{"name":"Grammatical Range and Accuracy","band":6.5}]}}}', '[]')->>'released')::boolean,
-  'clean result: released at once');
-select tests.assert(not (assessment_complete(:'j4', :'t4', '{"flags":["suspected_injection"],"items":{"e1":{"band":2,"criteria":[
-  {"name":"Task Response","band":2},{"name":"Coherence and Cohesion","band":2},{"name":"Lexical Resource","band":2},{"name":"Grammatical Range and Accuracy","band":2}]}}}', '[]')->>'released')::boolean,
+select assessment_item_save(:'j3', :'t3', 'e1', '{"band":6,"feedback":"Well organised.","criteria":[
+  {"name":"Task Response","band":6},{"name":"Coherence and Cohesion","band":6},{"name":"Lexical Resource","band":6},{"name":"Grammatical Range and Accuracy","band":6.5}]}') \g /dev/null
+select tests.assert((assessment_complete(:'j3', :'t3', '{}', '[]')->>'released')::boolean, 'clean result: released at once');
+select tests.assert((select feedback = 'Well organised.' from submissions where id = :'ais3'), 'feedback composed from the item');
+select assessment_item_save(:'j4', :'t4', 'e1', '{"band":2,"criteria":[
+  {"name":"Task Response","band":2},{"name":"Coherence and Cohesion","band":2},{"name":"Lexical Resource","band":2},{"name":"Grammatical Range and Accuracy","band":2}]}') \g /dev/null
+select tests.assert(not (assessment_complete(:'j4', :'t4', '{"flags":["suspected_injection"]}', '[]')->>'released')::boolean,
   'flagged result: held for the mentor');
 :as_superuser
 select tests.assert((select status = 'reviewed' and reviewed_via = 'auto' and reviewed_by is null and score = round(100.0 * (1 + 10 * 66.67 / 100) / 11, 2) from submissions where id = :'ais3'), 'auto-released');
@@ -4038,6 +4083,100 @@ select tests.assert((select cost_usd is null and cost_status = 'unknown' from ai
 select tests.assert((select cost_usd = 0.5 and cost_status = 'provider' from ai_requests where id = :u2), 'provider cost');
 select tests.assert((select cost_usd = 0.002 and cost_status = 'computed' and audio_tokens = 1000 from ai_requests where id = :u3), 'audio price, prefix-free model name, recorded once');
 
+-- ---------------------------------------------------------------- large homework: marked in batches, never partial
+:as_admin
+select create_custom_assignment(:'center_a', 'Eight essays', 'writing', 'B2', 'upload', null,
+  (select jsonb_agg(jsonb_build_object('id', 'w' || g, 'type', 'open', 'prompt', 'Essay number ' || g)) from generate_series(1, 8) g),
+  '{}'::jsonb) as aib \gset
+:as_superuser
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'aib', :'aig', :'m_mentor', now() + interval '2 days') returning id as aih4 \gset
+update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending';   -- only this job is due
+:as_student
+select save_submission(:'aih4', (select jsonb_object_agg('w' || g, 'My answer to essay ' || g || ' about the town.') from generate_series(1, 8) g), true);
+:as_superuser
+select id as ais5 from submissions where homework_id = :'aih4' and student_id = :'st1' \gset
+:as_service_role
+select job as bj, token as bt, items as bn from assessment_claim('test/model-x', false, 1, 60) \gset
+select tests.assert((select submission_id = :'ais5' from assessment_jobs where id = :'bj') and :bn = 6, 'first batch: 6 questions');
+-- estimate per written question: 4000 in at $1 + 3000 out at $4 per million = $0.016
+select tests.assert((select reserved_usd = 0.096 and reserved_item_usd = 0.016 from assessment_jobs where id = :'bj'), 'batch reserved');
+select tests.assert(jsonb_array_length(assessment_input(:'bj', :'bt')->'items') = 8, 'input has every question');
+select tests.assert((select count(*) = 6 from generate_series(1, 6) g
+                     where (assessment_item_save(:'bj', :'bt', 'w' || g, :'item6', '{}', '[{"model":"test/model-x","prompt":3000,"completion":800,"ok":true}]')->>'saved')::boolean), 'six saved');
+select tests.assert((assessment_yield(:'bj', :'bt')->>'state') = 'yielded', 'yields after its batch');
+select tests.assert((select status = 'pending' and attempts = 0 and reserved_usd = 0 and run_after <= now() from assessment_jobs where id = :'bj'), 'back in the queue, no attempt used');
+select tests.assert((select count(*) = 0 from submission_assessments where submission_id = :'ais5'), 'nothing stored while incomplete');
+:as_student
+select tests.assert((select r->>'assessment_state' = 'checking' and r->>'score' is null from (select my_homework_result(:'aih4') r) x), 'student: still checking');
+:as_service_role
+select token as bt2, items as bn2 from assessment_claim('test/model-x', false, 1, 60) \gset
+select tests.assert(:bn2 = 2 and (assessment_input(:'bj', :'bt2')->'done') @> '["w1","w6"]', 'second batch: the 2 left');
+select tests.assert((assessment_yield(:'bj', :'bt2')->>'state') = 'retry', 'a yield without progress uses an attempt');
+select tests.assert((select last_error = 'worker_timeout' and attempts = 1 from assessment_jobs where id = :'bj'), 'worker_timeout');
+:as_superuser
+update assessment_jobs set run_after = now() where id = :'bj';
+:as_service_role
+select token as bt3, items as bn3 from assessment_claim('test/model-x', false, 1, 60) \gset
+select tests.assert((assessment_complete(:'bj', :'bt3', '{}')->>'state') = 'retry', 'handing in early: retried, not stored');
+:as_superuser
+update assessment_jobs set run_after = now() where id = :'bj';
+:as_service_role
+select token as bt4 from assessment_claim('test/model-x', false, 1, 60) \gset
+select assessment_item_save(:'bj', :'bt4', 'w7', :'item6') \g /dev/null
+select tests.assert((assessment_item_save(:'bj', :'bt4', 'w8', null, '{unassessable}')->>'saved')::boolean, 'an unassessable question is saved with its reason');
+select tests.assert((assessment_complete(:'bj', :'bt4', '{}')->>'ok')::boolean, 'complete once every question has a result');
+:as_superuser
+select tests.assert((select jsonb_typeof(items) = 'object' and (select count(*) from jsonb_object_keys(items)) = 7 and final_score is null
+                     and flags = '{unassessable}' and band = 6 and cardinality(ai_request_ids) = 6
+                     and feedback like 'Essay number 1: Clear.%' from submission_assessments where job_id = :'bj'),
+                    'all batches in one version; an unassessed question leaves the score to the mentor');
+:as_mentor
+select tests.expect_fail(format($$select release_assessment(%L, (select id from submission_assessments where job_id = %L))$$, :'ais5', :'bj'), 'Enter a score');
+
+-- ---------------------------------------------------------------- budget: reservations stop parallel overspending
+:as_superuser
+select coalesce(sum(r.cost_usd), 0) as spent from ai_requests r, centers c where c.id = :'center_a' and r.center_id = c.id
+   and r.created_at >= date_trunc('month', now() at time zone coalesce(c.timezone, 'Asia/Tashkent')) at time zone coalesce(c.timezone, 'Asia/Tashkent') \gset
+-- budgets are whole cents: top the spend up to a whole cent so the room left is exact
+insert into ai_requests (center_id, user_id, kind, cost_usd, cost_status, ok) values (:'center_a', null, 'assessment', ceil(:spent * 100) / 100 - :spent, 'computed', true);
+select ceil(:spent * 100) / 100 as spent \gset
+:as_ownerA
+-- room for 2 questions at $0.016, not 3
+select set_center_ai_limits(:'center_a', 'pilot', null, null, :spent + 0.04, false, false);
+:as_superuser
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'aib', :'aig', :'m_mentor', now() + interval '2 days') returning id as aih5 \gset
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'aia', :'aig', :'m_mentor', now() + interval '2 days') returning id as aih6 \gset
+:as_student2
+select save_submission(:'aih5', (select jsonb_object_agg('w' || g, 'Second student answer ' || g || '.') from generate_series(1, 8) g), true);
+:as_superuser
+update assessment_jobs set run_after = now() - interval '1 minute' where submission_id in (select id from submissions where homework_id = :'aih5');
+:as_student2
+select save_submission(:'aih6', '{"q1":0,"e1":"Short essay for the budget test."}', true);
+:as_service_role
+select tests.assert((select count(*) = 1 and min(items) = 2 from assessment_claim('test/model-x', false, 5, 60)), 'the batch shrinks to what the budget allows');
+:as_superuser
+select tests.assert((select hold_reason = 'budget_reserved' and run_after between now() + interval '14 minutes' and now() + interval '16 minutes'
+                     from assessment_jobs j join submissions s on s.id = j.submission_id where s.homework_id = :'aih6'), 'the next job waits for the reservation');
+select tests.assert((select reserved_usd = 0.032 from assessment_jobs j join submissions s on s.id = j.submission_id where s.homework_id = :'aih5'), 'reserved for 2');
+-- the first job gives up: its reservation ends with it; spent alone over budget: wait for next month
+update assessment_jobs set status = 'failed', finished_at = now() where submission_id in (select id from submissions where homework_id = :'aih5');
+select tests.assert((select reserved_usd = 0 from assessment_jobs j join submissions s on s.id = j.submission_id where s.homework_id = :'aih5'), 'reservation released');
+:as_ownerA
+select set_center_ai_limits(:'center_a', 'pilot', null, null, :spent + 0.01, false, false);
+:as_superuser
+update assessment_jobs set run_after = now() where submission_id in (select id from submissions where homework_id = :'aih6');
+:as_service_role
+select tests.expect_count($$select * from assessment_claim('test/model-x')$$, 0);
+:as_superuser
+select tests.assert((select hold_reason = 'budget' and run_after > now() + interval '1 hour' from assessment_jobs j join submissions s on s.id = j.submission_id where s.homework_id = :'aih6'), 'no room for one question: held until the budget resets');
+:as_ownerA
+select set_center_ai_limits(:'center_a', 'pilot', null, null, null, false, false);
+:as_superuser
+update assessment_jobs set status = 'cancelled', finished_at = now() where status in ('pending', 'processing');
+
 -- ---------------------------------------------------------------- retention
 :as_superuser
 select tests.expect_fail(format($$update submission_assessments set items = '{}' where id = %L$$, :'aiv'), 'never edited');
@@ -4051,7 +4190,9 @@ select tests.assert((select redacted_at is not null and feedback is null and ban
 select tests.assert(app.assessment_dispatch_tick() in ('idle', 'no vault', 'not configured'), 'dispatcher quiet without settings');
 -- platform view: every centre with its limits, for Jamy admins only
 :as_ownerA
-select tests.assert((select bool_or(e->>'slug' = 'alpha' and (e ? 'auto_release_allowed')) from jsonb_array_elements(platform_ai_usage(current_date - 30, current_date)) e), 'platform admin sees centres and limits');
+select tests.assert((select bool_or(e->>'slug' = 'alpha' and (e ? 'auto_release_allowed') and e->>'effective_plan' = 'pilot' and (e->>'configured')::boolean)
+                     from jsonb_array_elements(platform_ai_usage(current_date - 30, current_date)) e), 'platform admin sees centres, plans and limits');
+select tests.assert(not exists (select 1 from information_schema.role_table_grants where table_name = 'assessment_job_items' and grantee in ('anon', 'authenticated')), 'job items: no user access');
 :as_ownerB
 select tests.expect_fail($$select platform_ai_usage(current_date - 30, current_date)$$, 'forbidden');
 :as_superuser

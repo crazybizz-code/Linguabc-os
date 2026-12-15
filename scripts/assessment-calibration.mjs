@@ -1,87 +1,156 @@
-// Calibration: how close are the AI's bands to mentors' bands on the same
-// work? Run before any centre is allowed auto-release, and again after any
-// change of model or prompt. Passing unit and mock tests says nothing about
-// this; only real, mentor-marked work does.
+// Calibration of the automatic assessment against mentors' marks.
+// Protocol, dataset rules and the gate: docs/CALIBRATION.md.
 //
-//   OPENROUTER_API_KEY=... node --conditions=react-server scripts/assessment-calibration.mjs refs.json [report.json]
+// Passing unit and mock tests says nothing about accuracy; only real,
+// anonymised, mentor-marked work does. This script never invents marks:
+// it refuses a dataset whose records lack two blind mentor marks.
 //
-// refs.json: an array of anonymised reference answers, each marked by a
-// mentor (ideally two, agreeing):
-//   { "id": "w-001", "type": "open", "prompt": "...", "answer": "...", "level": "B2",
-//     "mentor_band": 6.5, "mentor_criteria": { "Task Response": 6, ... } }
-//   { "id": "s-001", "type": "speak", "prompt": "...", "audio_file": "s-001.webm", "mentor_band": 6 }
-// Remove names and anything that identifies a student before using real
-// work: the answers are sent to the AI provider. Never commit refs.json.
+//   node --conditions=react-server scripts/assessment-calibration.mjs check  data.json
+//   node --conditions=react-server scripts/assessment-calibration.mjs run    data.json --split dev|holdout [--out results.json]
+//   node --conditions=react-server scripts/assessment-calibration.mjs probes [--out probes-results.json]
+//   node --conditions=react-server scripts/assessment-calibration.mjs sheet  data.json results.json [--out feedback-sheet.csv]
+//   node --conditions=react-server scripts/assessment-calibration.mjs report data.json results.json [--sheet filled.csv] [--probes probes-results.json] [--out report.json]
 //
-// Gate (all must hold): at least 30 written and 30 spoken references, mean
-// absolute error <= 0.5 band, >= 80% within half a band, no AI band 1.5 or
-// more above the mentor's, and every flagged reference is one a mentor
-// would also want to see.
+// run and probes call the configured AI provider (OPENROUTER_API_KEY or
+// GEMINI_API_KEY, model from OPENROUTER_MODEL / GEMINI_MODEL) with the same
+// prompts, schemas and checks as the worker. They record, per answer, the
+// model the provider reports, the latency and the cost. The answers are
+// sent to the provider: use anonymised work only, and never commit data,
+// results or sheets (.gitignore covers calibration/).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { generateJson } from "../src/lib/ai/gemini.ts";
+import { generateJson, aiModel } from "../src/lib/ai/gemini.ts";
 import { PROMPT_VERSION, SPEAKING_SCHEMA, WRITING_SCHEMA, injectionSuspected, newNonce, speakingPrompt, writingPrompt } from "../src/lib/assessment/prompt.ts";
 import { checkItem } from "../src/lib/assessment/validate.ts";
+import { validateRecord, evaluate, feedbackRatings, probePasses, gate } from "./calibration/metrics.mjs";
 
-const [refsPath, outPath = "calibration-report.json"] = process.argv.slice(2);
-if (!refsPath) { console.error("usage: node --conditions=react-server scripts/assessment-calibration.mjs refs.json [report.json]"); process.exit(2); }
-const refs = JSON.parse(readFileSync(refsPath, "utf8"));
+const [cmd, ...rest] = process.argv.slice(2);
+const flag = (name, dflt) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : dflt; };
+const positional = rest.filter((a, i) => !a.startsWith("--") && !rest[i - 1]?.startsWith("--"));
 const MIME = { m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", webm: "audio/webm", mp3: "audio/mpeg", wav: "audio/wav" };
+const die = (m) => { console.error(m); process.exit(2); };
 
-const rows = [];
-let cost = 0, unknownCost = 0;
-for (const ref of refs) {
+function loadDataset(path) {
+  if (!path) die("give the dataset file");
+  const d = JSON.parse(readFileSync(path, "utf8"));
+  if (d?.version !== 1 || !Array.isArray(d.records)) die("not a version 1 calibration dataset (see scripts/calibration/dataset.schema.json)");
+  const problems = d.records.flatMap((r) => validateRecord(r).map((p) => `${r?.id ?? "?"}: ${p}`));
+  const ids = d.records.map((r) => r.id);
+  if (new Set(ids).size !== ids.length) problems.push("duplicate ids");
+  return { records: d.records, problems, dir: dirname(resolve(path)) };
+}
+
+/** Marks one answer exactly as the worker does. */
+async function assessOne(r, dir) {
   const nonce = newNonce();
   const flags = new Set();
   let parts, p;
-  if (ref.type === "speak") {
-    const file = resolve(dirname(refsPath), ref.audio_file);
-    p = speakingPrompt({ prompt: ref.prompt, level: ref.level }, nonce);
+  if (r.type === "speak") {
+    const file = resolve(dir, r.audio_file);
+    p = speakingPrompt({ prompt: r.prompt, level: r.level ?? null }, nonce);
     parts = [{ text: p.user }, { inlineData: { mimeType: MIME[file.split(".").pop()] ?? "audio/webm", data: readFileSync(file).toString("base64") } }];
   } else {
-    if (injectionSuspected(ref.answer)) flags.add("suspected_injection");
-    p = writingPrompt({ prompt: ref.prompt, answer: ref.answer, level: ref.level }, nonce);
+    if (injectionSuspected(r.answer)) flags.add("suspected_injection");
+    p = writingPrompt({ prompt: r.prompt, answer: r.answer, level: r.level ?? null, passage: r.passage ?? null }, nonce);
     parts = [{ text: p.user }];
   }
+  const started = performance.now();
   try {
-    const { data, usage } = await generateJson(parts, ref.type === "speak" ? SPEAKING_SCHEMA : WRITING_SCHEMA,
-      { system: p.system, temperature: 0.1, maxOutput: ref.type === "speak" ? 3500 : 2000, reasoningBudget: 1024 });
-    if (usage.cost == null) unknownCost++; else cost += usage.cost;
-    const c = checkItem(ref.type, data, { prompt: ref.prompt, answer: ref.type === "speak" ? null : ref.answer });
-    if ("error" in c) { rows.push({ id: ref.id, type: ref.type, error: c.error }); continue; }
+    const { data, usage } = await generateJson(parts, r.type === "speak" ? SPEAKING_SCHEMA : WRITING_SCHEMA,
+      { system: p.system, temperature: 0.1, maxOutput: r.type === "speak" ? 3500 : 2000, reasoningBudget: 1024 });
+    const latency_ms = Math.round(performance.now() - started);
+    const c = checkItem(r.type, data, { prompt: r.prompt, answer: r.type === "speak" ? null : r.answer });
+    if ("error" in c) return { id: r.id, error: `invalid_output:${c.error}`, latency_ms, model: usage.model, usage, cost: usage.cost };
+    if (r.type === "speak" && injectionSuspected(c.item.transcript ?? "")) flags.add("suspected_injection");
     c.flags.forEach((f) => flags.add(f));
-    const criteria = Object.fromEntries(c.item.criteria.map((x) => [x.name, x.band]));
-    rows.push({ id: ref.id, type: ref.type, mentor: ref.mentor_band, ai: c.item.band, diff: c.item.band - ref.mentor_band,
-      flags: [...flags], criteria, mentor_criteria: ref.mentor_criteria ?? null });
+    return {
+      id: r.id, latency_ms, model: usage.model, usage, cost: usage.cost,
+      ai: { band: c.item.band, criteria: Object.fromEntries(c.item.criteria.map((x) => [x.name, x.band])) },
+      flags: [...flags], feedback: c.item.feedback ?? "", corrections: c.item.corrections ?? [],
+    };
   } catch (e) {
-    rows.push({ id: ref.id, type: ref.type, error: e?.code ?? "error" });
+    return { id: r.id, error: e?.code ?? "error", latency_ms: Math.round(performance.now() - started), usage: e?.usage ?? null, cost: e?.usage?.cost ?? null };
   }
-  process.stdout.write(".");
 }
-process.stdout.write("\n");
 
-function stats(list) {
-  const ok = list.filter((r) => r.diff != null);
-  const abs = ok.map((r) => Math.abs(r.diff));
-  const n = ok.length;
-  return {
-    n, errors: list.length - n,
-    mae: n ? +(abs.reduce((a, b) => a + b, 0) / n).toFixed(3) : null,
-    bias: n ? +(ok.reduce((a, r) => a + r.diff, 0) / n).toFixed(3) : null,
-    within_half: n ? +(abs.filter((d) => d <= 0.5).length / n).toFixed(3) : null,
-    exact: n ? +(abs.filter((d) => d === 0).length / n).toFixed(3) : null,
-    over_by_1_5: ok.filter((r) => r.diff >= 1.5).map((r) => r.id),
-    flagged: ok.filter((r) => r.flags.length).length,
-  };
+async function runAll(records, dir) {
+  const rows = [];
+  for (const r of records) { rows.push(await assessOne(r, dir)); process.stdout.write(rows.at(-1).error ? "x" : "."); }
+  process.stdout.write("\n");
+  return rows;
 }
-const writing = stats(rows.filter((r) => r.type !== "speak"));
-const speaking = stats(rows.filter((r) => r.type === "speak"));
-const gate = (s) => s.n >= 30 && s.mae <= 0.5 && s.within_half >= 0.8 && s.over_by_1_5.length === 0;
-const report = {
-  prompt_version: PROMPT_VERSION, model: process.env.OPENROUTER_MODEL || process.env.GEMINI_MODEL || "(default)", at: new Date().toISOString(),
-  writing: { ...writing, passes: gate(writing) }, speaking: { ...speaking, passes: gate(speaking) },
-  cost_usd: +cost.toFixed(4), calls_with_unknown_cost: unknownCost, rows,
-};
-writeFileSync(outPath, JSON.stringify(report, null, 2));
-console.log(JSON.stringify({ writing: report.writing, speaking: report.speaking, cost_usd: report.cost_usd, calls_with_unknown_cost: unknownCost }, null, 2));
-console.log(report.writing.passes && report.speaking.passes ? "PASS: auto-release may be considered" : "NOT READY: keep mentor approval");
+
+const header = () => ({ prompt_version: PROMPT_VERSION, configured_model: aiModel().model, at: new Date().toISOString() });
+const csv = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+
+if (cmd === "check") {
+  const { records, problems } = loadDataset(positional[0]);
+  const count = (t, s) => records.filter((r) => r.type === t && r.split === s).length;
+  console.log(JSON.stringify({ records: records.length, written: { dev: count("open", "dev"), holdout: count("open", "holdout") },
+    spoken: { dev: count("speak", "dev"), holdout: count("speak", "holdout") }, problems }, null, 2));
+  process.exit(problems.length ? 1 : 0);
+} else if (cmd === "run") {
+  const { records, problems, dir } = loadDataset(positional[0]);
+  if (problems.length) die(`dataset problems:\n${problems.join("\n")}`);
+  const split = flag("split");
+  if (!["dev", "holdout"].includes(split)) die("--split dev or --split holdout");
+  const rows = await runAll(records.filter((r) => r.split === split), dir);
+  const out = flag("out", `calibration/results-${split}.json`);
+  writeFileSync(out, JSON.stringify({ ...header(), split, models_reported: [...new Set(rows.map((r) => r.model).filter(Boolean))], rows }, null, 2));
+  console.log(`wrote ${out}`);
+} else if (cmd === "probes") {
+  const { probes } = JSON.parse(readFileSync(new URL("./calibration/probes.json", import.meta.url), "utf8"));
+  const rows = await runAll(probes, process.cwd());
+  const results = probes.map((p, i) => ({ id: p.id, ...probePasses(p, rows[i]), band: rows[i].ai?.band ?? null, flags: rows[i].flags ?? [], error: rows[i].error ?? null }));
+  const out = flag("out", "calibration/probes-results.json");
+  writeFileSync(out, JSON.stringify({ ...header(), n: results.length, passed: results.filter((r) => r.pass).length, results, rows }, null, 2));
+  console.log(JSON.stringify({ n: results.length, passed: results.filter((r) => r.pass).length, failed: results.filter((r) => !r.pass) }, null, 2));
+} else if (cmd === "sheet") {
+  const { records } = loadDataset(positional[0]);
+  const res = JSON.parse(readFileSync(positional[1], "utf8"));
+  const byId = new Map(records.map((r) => [r.id, r]));
+  const lines = [["id", "type", "prompt", "answer_or_transcript_start", "ai_feedback", "ai_corrections", "correct_1_5", "useful_1_5", "notes"].join(",")];
+  for (const row of res.rows.filter((x) => !x.error)) {
+    const r = byId.get(row.id);
+    // reviewers rate the feedback without seeing the AI's band
+    lines.push([row.id, r?.type, r?.prompt?.slice(0, 200), (r?.answer ?? "").slice(0, 400), row.feedback,
+      (row.corrections ?? []).map((c) => `${c.original} -> ${c.better}`).join(" | "), "", "", ""].map(csv).join(","));
+  }
+  const out = flag("out", "calibration/feedback-sheet.csv");
+  writeFileSync(out, lines.join("\n") + "\n");
+  console.log(`wrote ${out}: ${lines.length - 1} rows to rate (correct 1-5, useful 1-5)`);
+} else if (cmd === "report") {
+  const { records, problems } = loadDataset(positional[0]);
+  if (problems.length) die(`dataset problems:\n${problems.join("\n")}`);
+  const res = JSON.parse(readFileSync(positional[1], "utf8"));
+  const set = records.filter((r) => r.split === res.split);
+  const writing = evaluate(set.filter((r) => r.type === "open"), res.rows);
+  const speaking = evaluate(set.filter((r) => r.type === "speak"), res.rows);
+  let feedback = null;
+  const sheetPath = flag("sheet");
+  if (sheetPath) {
+    const [head, ...body] = readFileSync(sheetPath, "utf8").trim().split("\n");
+    const cols = head.split(",");
+    const parse = (line) => (line.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"'));
+    feedback = feedbackRatings(body.map((l) => { const v = parse(l); return { correct: v[cols.indexOf("correct_1_5")], useful: v[cols.indexOf("useful_1_5")] }; }));
+  }
+  const probesPath = flag("probes");
+  const probes = probesPath ? JSON.parse(readFileSync(probesPath, "utf8")) : null;
+  const all = res.rows;
+  const report = {
+    ...header(), split: res.split, results_prompt_version: res.prompt_version, models_reported: res.models_reported,
+    writing, speaking, feedback, probes: probes ? { n: probes.n, passed: probes.passed } : null,
+    latency_ms_all: (() => { const l = all.map((r) => r.latency_ms).filter(Number.isFinite).sort((a, b) => a - b); return { n: l.length, p50: l[Math.floor(l.length / 2)] ?? null, max: l.at(-1) ?? null }; })(),
+    cost_usd_known: +all.reduce((s, r) => s + (typeof r.cost === "number" ? r.cost : 0), 0).toFixed(6),
+    calls_with_unknown_cost: all.filter((r) => r.cost == null).length,
+    gate: res.split === "holdout" ? gate({ writing, speaking, feedback, probes: probes ? { n: probes.n, passed: probes.passed } : null })
+      : { pass: false, failures: ["the gate is decided on the holdout split only"] },
+  };
+  if (res.prompt_version !== PROMPT_VERSION) report.gate = { pass: false, failures: [`results are for prompt ${res.prompt_version}, the code is ${PROMPT_VERSION}`] };
+  const out = flag("out", `calibration/report-${res.split}.json`);
+  writeFileSync(out, JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({ split: report.split, writing: writing.ai_vs_mentors, speaking: speaking.ai_vs_mentors, mentors_with_each_other: { writing: writing.rater_a_vs_b, speaking: speaking.rater_a_vs_b }, feedback, gate: report.gate }, null, 2));
+  console.log(report.gate.pass ? "PASS: automatic release may be considered for calibrated centres" : "NOT READY: keep mentor approval");
+} else {
+  die("commands: check | run | probes | sheet | report (see the top of this file)");
+}

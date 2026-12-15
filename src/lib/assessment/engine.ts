@@ -7,10 +7,14 @@
  * It touches the database only through functions granted to the service
  * role alone (migration 0078):
  *
- *   assessment_claim     take due jobs (limits, budget and retries are decided in SQL)
+ *   assessment_claim     take a due job and how many questions it may mark now
+ *                        (limits, budget reservation and retries are decided in SQL)
  *   assessment_renew     keep the lease while working
- *   assessment_input     the open answers and recording paths of a leased job (never answer keys)
- *   assessment_complete  hand in the result (fenced by the lease token; SQL validates and scores it)
+ *   assessment_input     the open answers and recording paths of a leased job (never
+ *                        answer keys), and the questions already marked
+ *   assessment_item_save save one question's result the moment the AI returns it
+ *   assessment_yield     stop after a batch; the job goes back to the queue
+ *   assessment_complete  hand in once every question is saved (SQL scores it)
  *   assessment_fail      report a failure (retry, hold or give up, decided in SQL)
  *   speaking_audio_due / speaking_audio_purged   recording retention
  *
@@ -38,18 +42,20 @@ export type EngineDeps = {
 
 const LEASE_SECONDS = 240;
 const RENEW_EVERY_MS = 60_000;
-const MAX_ITEMS = 6;                   // assessment_usage records at most 6 calls per attempt
-const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+/** A job stops starting new questions after this long and yields, so one run stays inside the route's time limit. */
+const JOB_BUDGET_MS = 150_000;
+const MAX_AUDIO_BYTES = 15 * 1024 * 1024;   // per recording
 const MIME: Record<string, string> = { m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", webm: "audio/webm", mp3: "audio/mpeg", wav: "audio/wav" };
 
 /** Errors worth another attempt; the rest fail the job (or, for credits and a missing key, hold it in SQL). */
 const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai_error", "invalid_output", "worker_timeout", "storage_error"]);
 
 type InputItem = { id: string; type: "open" | "speak"; prompt: string; answer?: string; audio_path?: string };
-type Input = { center_id: string; submission_id: string; level: string | null; skill: string | null; passage: string | null; answers_hash: string; items: InputItem[] };
+type Input = { center_id: string; submission_id: string; level: string | null; skill: string | null; passage: string | null; answers_hash: string; items: InputItem[]; done?: string[] };
 type UsageRow = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; ok: boolean };
 
-export type RunSummary = { claimed: number; completed: number; released: number; retried: number; failed: number; stale: number; reason?: string };
+export type RunSummary = { claimed: number; completed: number; released: number; retried: number; yielded: number; failed: number; stale: number; reason?: string };
+type RunOpts = { budgetMs: number; maxJobs?: number; renewEveryMs?: number; jobBudgetMs?: number };
 
 class JobError extends Error {
   code: string;
@@ -63,8 +69,8 @@ const usageRow = (u: Usage, ok: boolean): UsageRow => ({ ...u, ok });
  * that; a job in progress keeps its lease and finishes). Safe to run many
  * times at once: claims skip locked rows and every write is fenced.
  */
-export async function runAssessments(deps: EngineDeps, opts: { budgetMs: number; maxJobs?: number; renewEveryMs?: number }): Promise<RunSummary> {
-  const sum: RunSummary = { claimed: 0, completed: 0, released: 0, retried: 0, failed: 0, stale: 0 };
+export async function runAssessments(deps: EngineDeps, opts: RunOpts): Promise<RunSummary> {
+  const sum: RunSummary = { claimed: 0, completed: 0, released: 0, retried: 0, yielded: 0, failed: 0, stale: 0 };
   const started = Date.now();
   const { model, costReported } = deps.ai.model();
   const maxJobs = opts.maxJobs ?? 20;
@@ -72,12 +78,13 @@ export async function runAssessments(deps: EngineDeps, opts: { budgetMs: number;
   while (Date.now() - started < opts.budgetMs && sum.claimed < maxJobs) {
     const { data, error } = await deps.rpc("assessment_claim", { p_model: model, p_cost_reported: costReported, p_limit: 1, p_lease_seconds: LEASE_SECONDS });
     if (error) { deps.log?.("assessment claim failed"); return { ...sum, reason: "claim_error" }; }
-    const job = (data as { job: string; token: string }[] | null)?.[0];
+    const job = (data as { job: string; token: string; items: number }[] | null)?.[0];
     if (!job) break;
     sum.claimed++;
-    const r = await runJob(deps, job.job, job.token, opts.renewEveryMs ?? RENEW_EVERY_MS);
+    const r = await runJob(deps, job.job, job.token, job.items ?? 0, opts.renewEveryMs ?? RENEW_EVERY_MS, opts.jobBudgetMs ?? JOB_BUDGET_MS);
     if (r === "completed") sum.completed++;
     else if (r === "released") { sum.completed++; sum.released++; }
+    else if (r === "yielded") sum.yielded++;
     else if (r === "retry" || r === "held") sum.retried++;
     else if (r === "failed") sum.failed++;
     else sum.stale++;
@@ -85,8 +92,9 @@ export async function runAssessments(deps: EngineDeps, opts: { budgetMs: number;
   return sum;
 }
 
-async function runJob(deps: EngineDeps, job: string, token: string, renewEveryMs: number): Promise<string> {
-  const usage: UsageRow[] = [];
+async function runJob(deps: EngineDeps, job: string, token: string, allowed: number, renewEveryMs: number, jobBudgetMs: number): Promise<string> {
+  const usage: UsageRow[] = [];   // AI calls not yet recorded with a save
+  const started = Date.now();
   let lost = false;
   const renew = setInterval(async () => {
     const { data } = await deps.rpc("assessment_renew", { p_job: job, p_token: token, p_lease_seconds: LEASE_SECONDS });
@@ -96,12 +104,35 @@ async function runJob(deps: EngineDeps, job: string, token: string, renewEveryMs
     if (!deps.ai.configured()) throw new JobError("ai_unconfigured");
     const { data: input, error } = await deps.rpc("assessment_input", { p_job: job, p_token: token });
     if (error || !input) return "stale";
-    const result = await assess(deps, input as Input, usage, () => lost);
+    const inp = input as Input;
+    const done = new Set(inp.done ?? []);
+    const todo = inp.items.filter((it) => !done.has(it.id));
+    let marked = 0;
+    for (const it of todo) {
+      if (lost || marked >= allowed || Date.now() - started >= jobBudgetMs) break;
+      const r = await assessItem(deps, inp, it, usage);
+      const { data: saved, error: sErr } = await deps.rpc("assessment_item_save", {
+        p_job: job, p_token: token, p_question: it.id, p_item: r.item, p_flags: r.flags, p_usage: usage,
+      });
+      if (sErr) { deps.log?.("assessment save failed"); return "error"; }
+      usage.length = 0;   // recorded with the save, whatever its outcome
+      const d = saved as { ok?: boolean; reason?: string };
+      if (!d.ok && d.reason === "invalid_output") throw new JobError("invalid_output");
+      if (!d.ok) return d.reason ?? "stale";
+      marked++;
+    }
     if (lost) return report(deps, job, token, "stale_lease", usage);
-    const { data: done, error: cErr } = await deps.rpc("assessment_complete", { p_job: job, p_token: token, p_result: result, p_usage: usage });
+    if (marked < todo.length) {
+      const { data: y } = await deps.rpc("assessment_yield", { p_job: job, p_token: token, p_usage: usage });
+      const d = (y ?? {}) as { ok?: boolean; state?: string; reason?: string };
+      return d.ok ? (d.state ?? "yielded") : (d.reason ?? "stale");
+    }
+    const { data: fin, error: cErr } = await deps.rpc("assessment_complete", {
+      p_job: job, p_token: token, p_result: { model: deps.ai.model().model, prompt_version: PROMPT_VERSION }, p_usage: usage,
+    });
     if (cErr) { deps.log?.("assessment complete failed"); return "error"; }
-    const d = done as { ok?: boolean; reason?: string; state?: string; released?: boolean };
-    if (d.ok && d.state) return d.state;               // handed to assessment_fail (invalid output)
+    const d = fin as { ok?: boolean; reason?: string; state?: string; released?: boolean };
+    if (d.ok && d.state) return d.state;               // handed to assessment_fail (incomplete)
     if (!d.ok) return d.reason ?? "stale";
     return d.released ? "released" : "completed";
   } catch (e) {
@@ -121,55 +152,42 @@ async function report(deps: EngineDeps, job: string, token: string, code: string
   return d.ok ? (d.state ?? "failed") : "stale";
 }
 
-async function assess(deps: EngineDeps, input: Input, usage: UsageRow[], lost: () => boolean) {
+/**
+ * Asks the AI about one question. Returns the checked item and its flags,
+ * or a null item with the reason when the question cannot be assessed (no
+ * recording). The AI call is added to `usage`; an output that breaks the
+ * rules throws invalid_output (retried by SQL).
+ */
+async function assessItem(deps: EngineDeps, input: Input, it: InputItem, usage: UsageRow[]): Promise<{ item: CleanItem | null; flags: Flag[] }> {
   const flags = new Set<Flag>();
-  const items: Record<string, CleanItem> = {};
-  const feedback: string[] = [];
-  let audioBytes = 0;
-  const todo = input.items.slice(0, MAX_ITEMS);   // the rest are left out and the database flags the result "partial"
-
-  for (const it of todo) {
-    if (lost()) break;
-    const nonce = newNonce();
-    let parts: Part[];
-    let system: string;
-    if (it.type === "open") {
-      const answer = it.answer ?? "";
-      if (injectionSuspected(answer)) flags.add("suspected_injection");
-      const p = writingPrompt({ prompt: it.prompt, answer, level: input.level, passage: input.passage }, nonce);
-      system = p.system;
-      parts = [{ text: p.user }];
-    } else {
-      const file = await deps.download(it.audio_path ?? "");
-      if (!file) { flags.add("no_audio"); continue; }
-      audioBytes += file.byteLength;
-      if (audioBytes > MAX_AUDIO_BYTES) { flags.add("audio_too_long"); continue; }
-      const ext = (it.audio_path ?? "").split(".").pop() ?? "";
-      const p = speakingPrompt({ prompt: it.prompt, level: input.level }, nonce);
-      system = p.system;
-      parts = [{ text: p.user }, { inlineData: { mimeType: MIME[ext] ?? "audio/webm", data: Buffer.from(file).toString("base64") } }];
-    }
-    const { data, usage: u } = await deps.ai.generateJson(parts, it.type === "open" ? WRITING_SCHEMA : SPEAKING_SCHEMA, {
-      system, temperature: 0.1, maxOutput: it.type === "open" ? 2000 : 3500, reasoningBudget: 1024,
-    });
-    usage.push(usageRow(u, true));
-    const checked = checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null });
-    if ("error" in checked) throw new JobError("invalid_output");
-    if (it.type === "speak" && injectionSuspected(checked.item.transcript ?? "")) flags.add("suspected_injection");
-    checked.flags.forEach((f) => flags.add(f));
-    items[it.id] = checked.item;
-    if (checked.item.feedback) feedback.push(todo.length > 1 ? `${shortPrompt(it.prompt)}: ${checked.item.feedback}` : checked.item.feedback);
+  const nonce = newNonce();
+  let parts: Part[];
+  let system: string;
+  if (it.type === "open") {
+    const answer = it.answer ?? "";
+    if (injectionSuspected(answer)) flags.add("suspected_injection");
+    const p = writingPrompt({ prompt: it.prompt, answer, level: input.level, passage: input.passage }, nonce);
+    system = p.system;
+    parts = [{ text: p.user }];
+  } else {
+    const file = it.audio_path ? await deps.download(it.audio_path) : null;
+    if (!file) return { item: null, flags: ["no_audio"] };
+    if (file.byteLength > MAX_AUDIO_BYTES) return { item: null, flags: ["audio_too_long"] };
+    const ext = (it.audio_path ?? "").split(".").pop() ?? "";
+    const p = speakingPrompt({ prompt: it.prompt, level: input.level }, nonce);
+    system = p.system;
+    parts = [{ text: p.user }, { inlineData: { mimeType: MIME[ext] ?? "audio/webm", data: Buffer.from(file).toString("base64") } }];
   }
-  return {
-    items, flags: [...flags], feedback: feedback.join("\n\n").slice(0, 2000),
-    model: usage[0]?.model ?? deps.ai.model().model, prompt_version: PROMPT_VERSION,
-  };
+  const { data, usage: u } = await deps.ai.generateJson(parts, it.type === "open" ? WRITING_SCHEMA : SPEAKING_SCHEMA, {
+    system, temperature: 0.1, maxOutput: it.type === "open" ? 2000 : 3500, reasoningBudget: 1024,
+  });
+  usage.push(usageRow(u, true));
+  const checked = checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null });
+  if ("error" in checked) throw new JobError("invalid_output");
+  if (it.type === "speak" && injectionSuspected(checked.item.transcript ?? "")) flags.add("suspected_injection");
+  checked.flags.forEach((f) => flags.add(f));
+  return { item: checked.item, flags: [...flags] };
 }
-
-const shortPrompt = (p: string) => {
-  const one = p.replace(/\s+/g, " ").trim();
-  return one.length > 60 ? `${one.slice(0, 57)}…` : one;
-};
 
 /**
  * Deletes speaking recordings past the retention period (Storage API; SQL

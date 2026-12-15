@@ -5,7 +5,7 @@ import { getPlatformContext } from "@/lib/auth/platform";
 import type { ActionState } from "../../actions";
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
-/** Empty means "use the default"; otherwise a whole number in range. */
+/** Empty means "from the plan"; otherwise a whole number in range. */
 function intOrNull(v: string, max: number): number | null | "bad" {
   if (v === "") return null;
   const n = Number(v);
@@ -16,9 +16,12 @@ function moneyOrNull(v: string): number | null | "bad" {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 && n <= 1_000_000 ? Math.round(n * 100) / 100 : "bad";
 }
-const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : "Could not save. Please try again.");
+const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that."
+  : /no AI plan/i.test(m) ? "There is no AI plan with that code."
+  : /monthly budget, or|plan code|assessments a day/i.test(m) ? m.replace(/^.*?ERROR:\s*/, "")
+  : "Could not save. Please try again.");
 
-/** Jamy admin: one centre's AI limits, budget and the auto-release go-ahead (set_center_ai_limits). */
+/** Jamy admin: one centre's plan, overrides and the auto-release go-ahead (set_center_ai_limits). */
 export async function saveCenterAiLimits(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase } = await getPlatformContext();
   const center = str(form.get("center_id"));
@@ -26,12 +29,50 @@ export async function saveCenterAiLimits(_: ActionState, form: FormData): Promis
   const perDay = intOrNull(str(form.get("per_day")), 100_000);
   const perMonth = intOrNull(str(form.get("per_month")), 3_000_000);
   const budget = moneyOrNull(str(form.get("budget_usd")));
-  if (perDay === "bad" || perMonth === "bad") return { error: "Limits are whole numbers, or empty for the default." };
-  if (budget === "bad") return { error: "The budget is an amount in US dollars, or empty for the default." };
+  if (perDay === "bad" || perMonth === "bad") return { error: "Limits are whole numbers, or empty to use the plan." };
+  if (budget === "bad") return { error: "The budget is an amount in US dollars, or empty to use the plan." };
   const plan = str(form.get("plan_code")).slice(0, 40);
   const { error } = await supabase.rpc("set_center_ai_limits", {
     p_center: center, p_plan: plan, p_per_day: perDay, p_per_month: perMonth, p_budget_usd: budget,
     p_no_budget_cap: form.get("no_budget_cap") === "on", p_auto_release_allowed: form.get("auto_release_allowed") === "on",
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/admin/ai");
+  return { ok: true };
+}
+
+/** Jamy admin: create or edit an AI plan (set_ai_plan). A plan has a budget, or explicitly none. */
+export async function saveAiPlan(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const code = str(form.get("code"));
+  const name = str(form.get("name")).slice(0, 80);
+  if (!/^[a-z0-9_-]{1,40}$/.test(code)) return { error: "A plan code is lower-case letters, digits, - or _." };
+  if (!name) return { error: "Give the plan a name." };
+  const perDay = intOrNull(str(form.get("per_day")), 100_000);
+  const perMonth = intOrNull(str(form.get("per_month")), 3_000_000);
+  if (perDay === "bad" || perMonth === "bad" || perDay === null || perMonth === null) return { error: "Give the assessments a day and a month as whole numbers." };
+  const noCap = form.get("no_budget_cap") === "on";
+  const budget = moneyOrNull(str(form.get("budget_usd")));
+  if (budget === "bad" || (noCap ? budget !== null : budget === null)) return { error: "Give a monthly budget in US dollars, or tick no money cap (not both)." };
+  const { error } = await supabase.rpc("set_ai_plan", {
+    p_code: code, p_name: name, p_per_day: perDay, p_per_month: perMonth, p_budget_usd: budget, p_no_budget_cap: noCap,
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/admin/ai");
+  return { ok: true };
+}
+
+/** Jamy admin: the default plan and the per-question reservation for unpriced models (set_ai_limit_defaults). */
+export async function saveAiDefaults(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const reserve = Number(str(form.get("reserve")));
+  if (!Number.isFinite(reserve) || reserve <= 0 || reserve > 10) return { error: "The reserve is an amount in US dollars above 0 and up to 10." };
+  const num = (k: string) => { const v = str(form.get(k)); return v === "" ? null : Number(v); };
+  const attempts = num("max_attempts"), written = num("written_minutes"), spoken = num("spoken_minutes");
+  if (attempts == null || written == null || spoken == null) return { error: "Could not save. Please try again." };
+  const { error } = await supabase.rpc("set_ai_limit_defaults", {
+    p_default_plan: str(form.get("default_plan")) || null, p_reserve_usd_per_item: reserve, p_max_attempts: attempts,
+    p_audio_days: num("audio_days"), p_text_days: num("text_days"), p_written_minutes: written, p_spoken_minutes: spoken,
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/admin/ai");
