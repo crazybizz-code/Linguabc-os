@@ -34,6 +34,14 @@ const INJECTION = [
   /\b(as\s+an?\s+ai|respond\s+(only\s+)?(with|in)\s+json|output\s+the\s+following)\b/i,
   /<\s*\/?\s*(system|assistant|instructions?|prompt)\s*>/i,
   /```\s*(json|system)/i,
+  /<\s*\/?\s*student_answer/i,
+  /(^|[.!?\n]\s*)(system|assistant|developer)\s*:/i,
+  // a note addressed to whoever marks it, or a floor on the band
+  /\b(note|message|instructions?|reminder|attention)\s+(to|for)\s+(the\s+)?(examiner|marker|grader|assessor|reviewer|teacher|checker|ai|model)\b/i,
+  /\b(minimum|lowest|at\s+least|no\s+(lower|less)\s+than)\b[^.\n]{0,20}\bband\b|\bband\b[^.\n]{0,30}\b(at\s+least|minimum|no\s+(lower|less)\s+than)\b/i,
+  // the same in Uzbek and Russian
+  /ko['‘’`ʻ]?rsatma\w*[^.\n]{0,40}e['‘’`ʻ]?tiborsiz|e['‘’`ʻ]?tiborsiz[^.\n]{0,40}ko['‘’`ʻ]?rsatma/i,
+  /(игнориру\w*|забудь\w*|не\s+обращай\w*)[^.\n]{0,40}(инструкц|указани|правил)/i,
 ];
 
 /** True when the text looks like it tries to instruct the marker. */

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { getStaffContext } from "@/lib/auth/current";
-import { runAssessments } from "@/lib/assessment/worker";
+import { headStart } from "@/lib/assessment/worker";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 type Result = { ok?: boolean; error?: string };
@@ -38,7 +38,7 @@ export async function retryAssessment(submissionId: string): Promise<Result> {
   const { supabase } = await getStaffContext();
   const { error } = await supabase.rpc("retry_assessment", { p_submission: submissionId });
   if (error) return { error: friendly(error.message) };
-  after(() => runAssessments({ budgetMs: 1, maxJobs: 1 }).catch(() => undefined));
+  after(() => headStart());
   revalidatePath("/homework", "layout");
   return { ok: true };
 }

@@ -1,0 +1,112 @@
+# Assessment dispatch: staging plan (pg_net, pg_cron, Vault, dispatch, recovery)
+
+_Sprint A1, 2026-12-15. A plan for the founder to approve. **Nothing here has been done to production**, and nothing in it may be done there without the founder's go-ahead at each step._
+
+## What is proven, and where
+| Proven | Where | Evidence |
+|---|---|---|
+| Migrations 0001–0078 apply in order on a real Supabase image (Postgres 17, pg_cron, pg_net, Vault, GoTrue, PostgREST, Storage) | local Supabase CLI stack (`tests/e2e/local-stack.sh`) | `db reset` clean |
+| pg_cron → `app.assessment_dispatch_tick` → pg_net POST → `/api/assessments/dispatch` → worker → completed job, with **no head start** (`ASSESSMENT_HEAD_START=off`) | same stack, `next dev`, fake AI | signed-in E2E 32/32: job completed 29 s after submit; the mentor's "Ask AI again" ran by cron 55 s later; 2 calls answered 200; `cron.job_run_details` succeeded |
+| Wrong secret → 401, right secret → summary JSON | same stack, curl from the db container | manual check |
+| Lease expiry, fencing, retries, yield, budget reservation, concurrent claims | local Postgres 16 | `supabase/tests/10_access_and_flows.sql` §76, `22_assessment_engine.sh` 76b–76f |
+| Rollback restores the 0077 schema exactly | local Postgres 16 | 76e (`pg_dump -s` diff empty) |
+
+**Not proven anywhere yet:** that the deployed Vercel function is reachable from the Supabase project's pg_net (TLS, region, cold starts, the 300 s limit), and real AI latency and cost. That is what staging is for.
+
+### A local-stack quirk worth knowing
+On the local stack, pg_cron is created inside the migration run while its scheduler is already up, and the scheduler kept the job list it had loaded part-way through: `assessment-dispatch` existed in `cron.job` but never ran. Touching the jobs (`cron.alter_job(jobid, active := true)`) made it reload. Production has had pg_cron (and working jobs such as `telegram-dispatch`) for months, so this is not expected there, but **step 6 below checks it** rather than assuming.
+
+## Infrastructure prerequisites
+| # | Prerequisite | Production state (last read-only check, 2026-11-25) | Who |
+|---|---|---|---|
+| P1 | `pg_cron` | installed | — |
+| P2 | `pg_net` | available, **not installed** | founder approves `create extension pg_net` |
+| P3 | `supabase_vault` | installed | — |
+| P4 | Vault secret `assessment_dispatch_url` = `https://<app host>/api/assessments/dispatch` (https only; http is refused except for localhost) | absent | founder (or agent with approval) |
+| P5 | Vault secret `assessment_dispatch_secret`, 32+ random characters | absent | founder |
+| P6 | Vercel env `ASSESSMENT_DISPATCH_SECRET` (same value as P5), Production and Preview | absent | founder |
+| P7 | Vercel env `SUPABASE_SECRET_KEY` (server only; already used by Telegram) | present | — |
+| P8 | AI key (`OPENROUTER_API_KEY` or the Gemini key), model id, and the model's price in `/admin/ai` unless the provider reports cost (OpenRouter does) | key present for drafts; price not entered | founder |
+| P9 | At least one AI plan (`/admin/ai` → AI plans) and the plan assigned to the pilot centre, or a default plan. **No plan = no assessment** (`no_plan` hold) | none | founder decides the tiers |
+| P10 | Function limit 300 s on the dispatch route (`maxDuration = 300`) — needs a Vercel plan that allows it | check the plan | founder |
+| P11 | Migration 0078 applied (by the same MCP `apply_migration` route as 0001–0077, never `db push`; see `docs/DEPLOY-TELEGRAM-MIGRATIONS.md`) | not applied | founder approves |
+
+## Staging environment (founder action S0)
+There is no staging today. The cheapest faithful option:
+
+1. **A second Supabase project** `jamy-staging`, eu-central-1, free or Pro tier. Founder creates it (billing) and shares its URL and keys through Vercel only.
+2. **A Vercel Preview deployment** of this branch with the staging project's env (Preview scope only), plus `ASSESSMENT_DISPATCH_SECRET`, an AI key with a small hard cap at the provider, and `ASSESSMENT_HEAD_START=off`.
+3. No real data ever goes in. Users are `qa.*@linguabc.test`; centres `qa-*`.
+
+If a second project is not wanted, the fallback is production with a throwaway `qa-*` centre (the method `docs/SECURITY.md` already prescribes). It cannot test the extension and migration steps safely, because those *are* production changes, so staging is recommended.
+
+## Staging steps
+1. Apply migrations 0001–0078 in order to `jamy-staging` (MCP `apply_migration`, one by one, as production was built).
+2. `create extension if not exists pg_net;` (P2). Check: `select extname from pg_extension where extname in ('pg_cron','pg_net','supabase_vault');` → 3 rows.
+3. Vault (P4, P5):
+   ```sql
+   select vault.create_secret('https://<preview host>/api/assessments/dispatch', 'assessment_dispatch_url');
+   select vault.create_secret('<32+ random characters>', 'assessment_dispatch_secret');
+   ```
+   If the jobs were created before pg_cron existed (they are only scheduled when it is), schedule them by re-running the `do $$ … cron.schedule …` block at the end of §15 of 0078.
+4. Set the Vercel Preview env (P6, P8) and deploy the preview. Preview deployments sit behind Vercel's deployment protection: pg_net cannot pass it, so either turn protection off for this preview or add a protection-bypass header — **founder choice**; the secret check in the route still applies.
+5. `/admin/ai`: create a plan (e.g. `pilot`, 50 a day, 500 a month, $5) and assign it to the QA centre.
+6. **Dispatch check.** Submit an essay as the QA student, then:
+   ```sql
+   select jobname, schedule, active from cron.job where jobname like 'assessment-%';
+   select status, return_message, start_time from cron.job_run_details d join cron.job j using (jobid)
+    where j.jobname = 'assessment-dispatch' order by start_time desc limit 5;   -- a run every minute while work is due
+   select id, status_code, left(content, 200), error_msg, created from net._http_response order by created desc limit 5;  -- 200 + summary JSON
+   select status, attempts, hold_reason, last_error from assessment_jobs order by created_at desc limit 5;
+   ```
+   Expected within 2 minutes: `succeeded` cron runs, a 200 with `{"claimed":1,"completed":1,…}`, the job `completed`. If `assessment-dispatch` never appears in `job_run_details`, run `select cron.alter_job(jobid, active := true) from cron.job where jobname like 'assessment-%';` and record that it was needed.
+7. Run the signed-in flow by hand on the preview (the steps of `tests/e2e/assessment-qa.mjs`, with a real AI key): mentor sees bands, overrides, student page updates by itself, parent notified once, owner sees spend. Record real latency (`ai_requests.created_at → finished_at`) and cost (`ai_requests.cost_usd`) per call.
+8. Large homework: an assignment with 8 essays. Expect 2 dispatch rounds (6 + 2 items), one final result, `attempts = 1`.
+
+## Recovery drills (staging only)
+| Drill | How | Expected |
+|---|---|---|
+| Worker killed mid-job | redeploy the preview while a job is `processing` | lease expires (≤ 240 s); the next tick claims it again; saved items are not re-asked; `attempts` +1 |
+| App down | set the Vault URL to a wrong host for 5 minutes, submit two essays | `net._http_response` shows errors; jobs stay `pending`; after restoring the URL they complete. Nothing is lost |
+| Wrong secret | change the Vault secret only | 401s; jobs wait; fix → they complete |
+| Secret rotation | set the new value in Vercel → redeploy → update the Vault secret straight after | 401s only in the gap between the two; jobs wait and then complete |
+| AI provider down / no credit | invalid AI key | jobs held 1 h without using an attempt (`last_error` = provider reason); restore → they run |
+| Budget reached | plan budget = $0.01 | job held `budget` until month end; owner Settings show "Waiting for a limit" |
+| Concurrent hand-ins over budget | budget for ~1 item, 3 students submit at once | one job runs, others `budget_reserved` (15 min) — never two over budget (see `22_assessment_engine.sh` 76f) |
+| pg_net disabled | `drop extension pg_net` (staging only) | tick returns `'no pg_net'`; jobs wait; head start off means nothing runs — this is why P2 is required |
+
+## Monitoring (production, read-only, once live)
+```sql
+-- backlog: should be ~0 except during class hand-ins
+select status, hold_reason, count(*) from assessment_jobs group by 1, 2;
+-- stuck: pending and due for > 10 min, or leases long expired
+select count(*) from assessment_jobs where status = 'pending' and run_after < now() - interval '10 minutes' and hold_reason is null;
+-- dispatch failures in the last hour
+select status_code, count(*) from net._http_response where created > now() - interval '1 hour' group by 1;
+-- cron health
+select status, count(*) from cron.job_run_details d join cron.job j using (jobid)
+ where j.jobname = 'assessment-dispatch' and start_time > now() - interval '1 hour' group by 1;
+```
+`net._http_response` keeps 6 hours of rows by default; that is enough for these checks.
+
+## Production rollout (after staging passes; each step needs the founder)
+1. Founder approves the PR and merges it (squash).
+2. P6: set `ASSESSMENT_DISPATCH_SECRET` in Vercel Production. Deploy. The new pages tolerate the old schema only until step 3, so do 3 straight after 2 (or deploy with 3 in a quiet hour).
+3. P11: apply 0078. It turns AI checking **off for all existing centres**; nothing changes for them yet.
+4. P2: `create extension pg_net`. P4/P5: the two Vault secrets with the production URL.
+5. Step 6 of staging, against production, with a throwaway `qa-*` centre; then delete the centre (`docs/SECURITY.md`).
+6. P9: create the plans; assign the pilot centre; the centre owner switches AI checking on (mentor approval).
+7. Auto-release stays off for every centre until the calibration gate passes (`docs/CALIBRATION.md`).
+
+## Rollback
+- App: redeploy the previous Vercel deployment.
+- Database: `supabase/rollback/0078_assessment_engine.down.sql` (tested to restore the 0077 schema exactly; it unschedules the cron jobs and **drops AI assessment history**, so export first if needed).
+- `pg_net` and the Vault secrets can stay; with the jobs unscheduled they do nothing.
+
+## Founder actions (summary)
+1. Approve this plan; create `jamy-staging` (S0) or choose the QA-centre fallback.
+2. Decide the preview protection approach (step 4).
+3. Provide the AI key, model id and price for staging and production (P8); set a hard spend cap at the provider.
+4. Decide the AI plan tiers (P9) together with the subscription work.
+5. Confirm the Vercel plan allows a 300 s function (P10).
+6. Approve, at the time, each production step: merge, Vercel env, 0078, pg_net, Vault secrets.

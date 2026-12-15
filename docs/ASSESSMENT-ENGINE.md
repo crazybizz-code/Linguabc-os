@@ -1,4 +1,4 @@
-# Automatic AI assessment engine (Sprint 1)
+# Automatic AI assessment engine (Sprint 1, Sprint A1)
 
 _Branch `claude/stoic-curie-fiw0cm`, migration `0078_assessment_engine`. Not merged, not applied, not deployed._
 
@@ -12,10 +12,11 @@ student submits ──► submissions.status = submitted
                       ▼
                  assessment_jobs (pending)
                       │  pg_cron every minute → app.assessment_dispatch_tick → pg_net POST
-                      │  (+ an after() head start from the submit action)
+                      │  (+ an after() head start from the submit action; ASSESSMENT_HEAD_START=off disables it)
                       ▼
       /api/assessments/dispatch  (Bearer ASSESSMENT_DISPATCH_SECRET)
-                      │  runAssessments: claim → input → AI → complete / fail
+                      │  runAssessments: claim (≤ 6 items, budget reserved) → input →
+                      │  per answer: AI → assessment_item_save → … → complete, or yield and continue
                       ▼
  submission_assessments (immutable version, flags, deterministic score)
                       │
@@ -41,7 +42,10 @@ student submits ──► submissions.status = submitted
   - Notifications, Telegram messages, coins and the timeline entry fire once (tested).
 - **Retries.** A retryable error waits 1, 5, then 15 minutes, up to `max_attempts` (default 3). Missing AI keys or exhausted credit hold the job for an hour without using an attempt.
 - **Bounded processing.** The dispatch route starts no new job after 50 s, and the function limit is 300 s. A job killed mid-way is recovered when its lease expires.
+- **Large homework (any number of answers).** A claim takes at most 6 answers (fewer if the budget only covers fewer). Each marked answer is saved at once with `assessment_item_save` (fenced by the lease token, validated, usage recorded). When the batch or the job's time budget (150 s) runs out, `assessment_yield` puts the job back to pending **without using an attempt**, provided something was saved since it was claimed; a call that saved nothing counts as a failed attempt (`worker_timeout`), so a job can never loop for free. The next claim continues with the answers not yet saved. Each answer is sent to the AI once.
+- **No partial finals.** `assessment_complete` builds the version only when every answered written or spoken question has a saved result; otherwise the attempt fails (`incomplete`, retried). An answer the AI cannot mark (no recording, recording over 15 MB, `unassessable`) is saved with a flag and no band; the version then has **no final score**, the mentor sees "The AI could not mark every answer… Give the score yourself", and "Approve" is hidden.
 - **Answers changed.** If the answers' hash differs at completion, the job is cancelled (`answers_changed`).
+- **Live student page.** While a submission waits, the student page polls a small server action (`homeworkStatus`) every 10 s (backing off to 60 s, only while the tab is visible, stopping after 30 minutes) and refreshes itself when the status changes. No realtime channel or extra RLS is needed.
 - **Off switch.** When the centre switches assessment off, nothing is queued and queued work is cancelled at the next claim.
 
 ### Scoring (deterministic, in Postgres: `app.assessment_score`)
@@ -56,7 +60,7 @@ student submits ──► submissions.status = submitted
 - IELTS bands are stored separately from the homework percentage: `band` on versions and releases, and `score` on submissions.
 
 ### Flags that always send work to a mentor
-The flags come from three places: model output (`off_topic`, `not_english`, `unassessable`), server checks (`suspected_injection`, `too_short`, `outlier`, `inconsistent`, `unverified_quotes`, `no_audio`, `audio_too_long`) and the database (`partial`, `no_result`). A flagged result is never auto-released, and neither is a result from a mentor's "Ask AI again". The model's self-reported confidence is not used at all.
+The flags come from three places: model output (`off_topic`, `not_english`, `unassessable`), server checks (`suspected_injection`, `too_short`, `outlier`, `inconsistent`, `unverified_quotes`, `no_audio`, `audio_too_long`) and the database (an answer saved without a result keeps its own flag, and the final score stays empty). A flagged result is never auto-released, and neither is a result from a mentor's "Ask AI again". The model's self-reported confidence is not used at all.
 
 ### Prompt injection
 - Student text is fenced in `<student_answer_NONCE>` tags with a random nonce per request. Look-alike tags and the nonce are removed from the text.
@@ -79,12 +83,14 @@ All of these functions are granted to `service_role` only (`revoke … from publ
 
 **The cost-accounting hole is closed.** Before 0078, any staff user could call `finish_ai_request` with any cost. It is now revoked from `authenticated`. Usage is written by the server through `finish_ai_usage`. An unknown cost is stored as `NULL` with `cost_status = 'unknown'`, never as 0.
 
-## Limits, money and the future plans
-- `ai_limit_defaults` (one row, platform admins): 200 assessments a day, 3,000 a month, a $25 monthly budget, 3 attempts, recordings kept 365 days, AI texts 730 days, and 6 or 8 minutes per manual review for the time-saved estimate.
-- `center_ai_limits`: per-centre overrides (`plan_code` for the coming subscription tiers), `no_budget_cap`, and `auto_release_allowed`. Set by Jamy admins at **Jamy → Jamy AI** (`/admin/ai`).
-- Limits are counted from a job's first claim (a retry is not a new assessment), in the centre's time zone. A held job waits with `hold_reason` (`limit_day`, `limit_month`, `budget`, `price_unknown`).
+## Plans, limits and budget reservation
+- **No universal default.** `ai_plans` (Jamy admins, `/admin/ai`) holds named plans: assessments a day, a month, and a monthly budget in USD or "no budget cap". No plans are created by the migration: Jamy chooses the tiers together with the subscription work.
+- A centre's limits are its `center_ai_limits` overrides, then its plan (`plan_code`), then the platform's default plan (`ai_limit_defaults.default_plan_code`). **A centre with no plan and no default plan gets no AI marking** (`no_plan` hold, rechecked hourly); Settings say "None yet… Ask Jamy to choose a plan."
+- `ai_limit_defaults` keeps the default plan, the per-answer reserve for unpriced models ($0.05), attempts (3), retention (365 / 730 days) and the minutes-saved estimate.
+- Limits are counted from a job's first claim (a retry is not a new assessment), in the centre's time zone. A held job waits with `hold_reason`: `no_plan`, `limit_day`, `limit_month`, `budget`, `budget_reserved`, `price_unknown`.
+- **Budget reservation.** A claim runs under a per-centre advisory lock and reserves an estimate for the answers it takes: a generous token count at the model's price (writing 4k in / 3k out; speaking 7.5k in / 4.5k out / 6k audio), or the per-answer reserve when there is no price. It checks *spent this month + other running jobs' reservations + this reservation* against the budget, shrinks the batch to what fits, and holds the job (`budget_reserved`, 15 min) when nothing fits while others are running, or (`budget`, until the month ends) when the budget is used up. The reservation shrinks as each answer is saved and is cleared by a trigger whenever the job leaves `processing`. Concurrent hand-ins therefore cannot overspend by more than the gap between an estimate and a real call (tested with racing claims: `22_assessment_engine.sh` 76f).
 - **Unknown prices are explicit.** With a budget set, a model whose price isn't in `ai_model_prices` and whose provider doesn't report cost is held (`price_unknown`) rather than spending blind. OpenRouter reports cost per call.
-- Tokens tracked per call: input, output, reasoning and audio.
+- Tokens tracked per call: input, output, reasoning and audio. Owners see spend and the amount reserved in Settings; Jamy admins see each centre's plan, effective limits, spend and reservation.
 
 ## History, release and KPIs
 - `submission_assessments` are immutable versions: AI versions, and mentor versions for overrides and manual marks. `assessment_releases` is append-only; each new release `supersedes` the previous one. The submission's `reviewed_at` changes on each release, while the release records keep the history.
@@ -99,14 +105,7 @@ All of these functions are granted to `service_role` only (`revoke … from publ
 - **Audit log.** Assessment versions are deliberately not copied to `audit_log`, which keeps rows forever, so student text would never expire. Releases, limit changes, settings and prices are audited.
 
 ## Assessment quality: not yet verified
-The unit tests, the SQL suite and the DB end-to-end test use a **fake AI**. They prove the plumbing, not the bands. Before any centre gets `auto_release_allowed`:
-
-1. Collect at least 30 written and 30 spoken answers that mentors have marked (ideally two mentors who agree), anonymised. Keep them out of git.
-2. Run:
-   ```bash
-   OPENROUTER_API_KEY=... node --conditions=react-server scripts/assessment-calibration.mjs refs.json report.json
-   ```
-3. **Gate:** mean absolute error ≤ 0.5 band, at least 80% within half a band, and no AI band 1.5 or more above the mentor's. Also review the flags by hand. Repeat after any model or prompt change (`PROMPT_VERSION`).
+The unit tests, the SQL suite, the DB end-to-end test and the signed-in E2E use a **fake AI**. They prove the plumbing, not the bands. The calibration protocol, dataset format, adversarial probes, gate and runner are in `docs/CALIBRATION.md`; it needs real anonymised answers and two mentors' blind marks, which have been requested from the founder. No centre gets `auto_release_allowed` before that gate passes. Repeat after any model or prompt change (`PROMPT_VERSION`).
 
 ## Estimated AI cost
 The formula is per call, as `app.ai_cost` computes it: tokens × the price per million. Rough sizes per call:
@@ -120,17 +119,10 @@ Worked example. The prices are **illustrative, not confirmed**: they are a Gemin
 | Essay | about $0.003–0.006 | about $18–36 |
 | 2-minute spoken answer | about $0.008–0.011 | about $48–66 |
 
-A retry can repeat the cost, up to 3 attempts. With the default $25 budget, the centre's jobs wait once the month's spend reaches it, and owners see this in Settings. A claim checks the spend so far, so jobs already running can go slightly over.
+A retry repeats the cost only for answers not yet saved, up to 3 attempts. Once the plan's budget is used or reserved, the centre's jobs wait, and owners see this in Settings.
 
 ## Deploying (needs the founder's approval at each step)
-**Production has no `pg_net`** (as of 2026-11-25). Without it and the two Vault secrets, the dispatcher does nothing (`'no pg_net'` or `'not configured'`), and only the `after()` head start runs, which is **not durable**. Steps:
-
-1. Merge after approval.
-2. Apply `0078` to a QA copy first if one exists. There is no staging, so see "Verification" below. 0078 switches **all existing centres off** (`assessment_enabled = false`); new centres start on, in mentor approval.
-3. Set `ASSESSMENT_DISPATCH_SECRET` in Vercel (32 or more random characters). Deploy.
-4. Enable `pg_net`. Add the Vault secrets `assessment_dispatch_url` (`https://<app>/api/assessments/dispatch`) and `assessment_dispatch_secret`. The cron jobs `assessment-dispatch` (every minute) and `assessment-retention` (22:20 UTC) are created by 0078 when pg_cron exists.
-5. Add the model's price in `/admin/ai`, or rely on OpenRouter's reported cost.
-6. Switch a centre on in Settings (mentor approval). Auto-release only after the calibration gate.
+The full plan, prerequisites, staging steps, recovery drills, monitoring and founder actions are in **`docs/ASSESSMENT-STAGING.md`**. In short: **production has no `pg_net`** (as of 2026-11-25), and without it and the two Vault secrets the dispatcher does nothing (`'no pg_net'` or `'not configured'`); only the non-durable `after()` head start would run. 0078 switches **all existing centres off**; new centres start on, in mentor approval, but nothing is marked until a plan is assigned. The signed-in local run is described in `docs/ASSESSMENT-E2E.md`.
 
 ### Verification (no staging: throwaway QA centre, as `docs/SECURITY.md` requires)
 - Create centre `qa-assess-*` and users `qa.*@linguabc.test`.

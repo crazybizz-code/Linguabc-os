@@ -12,8 +12,11 @@ const STOP_AFTER_MS = 30 * 60_000;
  * Keeps a waiting homework result fresh without a manual reload: asks the
  * server where the work stands (10 s, then backing off to a minute, only
  * while the tab is visible, and at once when the student comes back to it)
- * and refreshes the page when the status, score or AI state changes. Stops
- * after 30 minutes; a reload starts it again.
+ * and refreshes the page when the status, score or AI state changes. It
+ * keeps watching after a refresh: if that render was already out of date
+ * (the work changed again a moment later), the next check refreshes again.
+ * Once the page shows a new state it mounts this afresh, or not at all once
+ * the result is out. Stops after 30 minutes; a reload starts it again.
  */
 export function LiveStatus({ homeworkId, fingerprint, label }: { homeworkId: string; fingerprint: string; label: string }) {
   const router = useRouter();
@@ -23,6 +26,7 @@ export function LiveStatus({ homeworkId, fingerprint, label }: { homeworkId: str
     let timer: ReturnType<typeof setTimeout> | undefined;
     let busy = false;
     let done = false;
+    let refreshedFor = "";   // the state a refresh was last asked for
     const schedule = () => {
       if (done || Date.now() - started > STOP_AFTER_MS) return;
       timer = setTimeout(check, delay);
@@ -34,7 +38,13 @@ export function LiveStatus({ homeworkId, fingerprint, label }: { homeworkId: str
       busy = true;
       try {
         const now = await homeworkStatus(homeworkId);
-        if (now && now !== fingerprint) { done = true; router.refresh(); return; }
+        if (now && now !== fingerprint) {
+          // ask once per new state; the same state seen again means the
+          // refreshed page did not catch up, so ask again
+          if (now === refreshedFor) delay = FIRST_MS;
+          refreshedFor = now;
+          router.refresh();
+        }
       } catch { /* offline for a moment: try again later */ } finally { busy = false; }
       schedule();
     };

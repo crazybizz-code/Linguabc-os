@@ -5,6 +5,8 @@
 //
 //   node tests/e2e/fake-ai.mjs [port]          (default 54399)
 //
+// Drafting (a schema with questions): turns MC:/OPEN: lines of an uploaded
+// worksheet into questions.
 // Behaviour: band 6.5 on every criterion for a written answer of 50+ words,
 // band 5 below that; "off_topic" when the answer mentions plov; spoken
 // answers get a fixed transcript. Every response reports model
@@ -32,7 +34,16 @@ createServer((req, res) => {
     const answer = (text.match(/<student_answer_[0-9a-f]+>([\s\S]*?)<\/student_answer_[0-9a-f]+>/) ?? [])[1]?.trim() ?? "";
     const words = answer.split(/\s+/).filter(Boolean).length;
     let out;
-    if (spoken) {
+    const schema = r.response_format?.json_schema?.schema?.properties ?? {};
+    if (schema.questions) {
+      // drafting an assignment from an uploaded worksheet: one line per question,
+      // "MC: prompt | option | option" (first option right) or "OPEN: prompt"
+      out = { passage: "", groups: [], questions: text.split("\n").map((l) => l.trim()).filter((l) => /^(MC|OPEN):/.test(l)).map((l) => {
+        const [kind, rest] = [l.slice(0, l.indexOf(":")), l.slice(l.indexOf(":") + 1).trim()];
+        if (kind === "MC") { const [prompt, ...options] = rest.split("|").map((x) => x.trim()); return { type: "mc", prompt, options, answer: 0, explanation: "" }; }
+        return { type: "open", prompt: rest, explanation: "" };
+      }) };
+    } else if (spoken) {
       const transcript = "In my town there is a big park near the river and I like to walk there with my friends in the evening because it is quiet and green.";
       out = { transcript, band: 6, criteria: crit(S, 6), corrections: [{ original: "I like to walk there", better: "I enjoy walking there", why: "more natural" }],
         feedback: "Clear answer with good examples. Add more detail about why the place matters to you.", flags: [] };

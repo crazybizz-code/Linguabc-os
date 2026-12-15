@@ -118,12 +118,28 @@ Both are drafts waiting for the owner's review before publishing.
 - **Chatterbox Turbo and integration prep (2026-11-22):** Turbo passed every IELTS case and the podcast at ~2x the 0.5B speed (RTF 2.5 on CPU); its tokenizer has 19 official tags: 8 non-verbal ones work (laugh, chuckle, cough, sigh, gasp, sniff, shush, clear throat), whispering/dramatic/narration/advertisement/sarcastic garble the words and are never sent. "Jamy" is respelled per engine in the worker only (`linguabc_tts/lexicon.py`; Fish untouched). Audit of the 0.5B section: no loops, no speaker drift. Ready but not built or deployed: voice registry with consent checks (`VOICES.md`), Chatterbox and Qwen GPU images (`workers/tts/docker/`), Modal configs. Plan: `workers/tts/INTEGRATION-PLAN.md`.
 - **Audio jobs (2026-11-22, not merged):** migration `0030_audio_jobs` (**not applied**), Audio Studio engine choice for platform admins (Fish / Chatterbox Turbo / Chatterbox 0.5B / Qwen; `AUDIO_ENGINES`, default Fish only), async jobs with signed dispatch, signed upload URLs, signed webhook, Realtime progress, QA review and retry. Centres' homework, players and the Fish path are unchanged. Jobs are recovered when the editor is reopened (draft slot per job, attached at most once, no re-recording), and test recordings carry the section's answer key to the worker's ASR check (ids only come back; a recording with an unheard or unchecked answer cannot complete without review). Deployment and rollback: `docs/AUDIO-ENGINES.md`; before production: `docs/STAGING-CHECKLIST-AUDIO.md`; local isolated QA results: `docs/STAGING-QA-AUDIO.md`. No worker is deployed.
 
-## Sprint 1: automatic AI assessment (branch `claude/stoic-curie-fiw0cm`, 2026-12-15, not merged)
-- Migration `0078_assessment_engine` (**not applied**) and its rollback; worker, dispatch route, mentor, student, settings and Jamy-admin screens; uz and ru texts. Design and deployment: `docs/ASSESSMENT-ENGINE.md`.
+## Sprint 1 + A1: automatic AI assessment (branch `claude/stoic-curie-fiw0cm`, 2026-12-15, not merged)
+- Migration `0078_assessment_engine` (**not applied**) and its rollback; worker, dispatch route, mentor, student, settings and Jamy-admin screens; uz and ru texts. Design: `docs/ASSESSMENT-ENGINE.md`.
 - Closes the AI cost hole: staff could call `finish_ai_request` with any cost. It is now server-side `finish_ai_usage`, and unknown costs are recorded as unknown.
-- Local tests pass: SQL suite with §76 (full and `PROD_SHAPE=1`), concurrency and rollback (76b–e), DB e2e with a fake AI (7), `test:ts`, tsc, eslint, build.
-- **Not verified:** assessment accuracy against mentors' marks (run `scripts/assessment-calibration.mjs` on real, anonymised, mentor-marked work first). The real app, signed in, end to end. The durable dispatcher on production needs `pg_net` and Vault secrets (separate approval).
-- 0078 switches existing centres **off**; new centres start on, in mentor approval.
+- **A1:**
+  - homework of any size is marked in batches of 6 answers, and there are no partial finals;
+  - AI plans replace the universal $25 default; budget is reserved per claim under a per-centre lock;
+  - the student page updates by itself;
+  - prompt-injection check widened;
+  - calibration kit: `docs/CALIBRATION.md`;
+  - staging plan: `docs/ASSESSMENT-STAGING.md`;
+  - signed-in E2E: `docs/ASSESSMENT-E2E.md`.
+- **Local tests pass:**
+  - SQL suite with §76, both full and `PROD_SHAPE=1`;
+  - concurrency, budget race and rollback (76b–f);
+  - DB e2e with a fake AI (9);
+  - `test:ts` (119), tsc, eslint, build;
+  - signed-in E2E 32/32 on a local Supabase stack, with dispatch through pg_cron and pg_net.
+- **Not verified:**
+  - assessment accuracy: no real mentor-marked data yet. The materials have been requested from the founder (`docs/CALIBRATION.md`);
+  - real model latency and cost;
+  - dispatch from the production project to Vercel, which needs `pg_net`, Vault secrets and the Vercel secret (founder actions in `docs/ASSESSMENT-STAGING.md`).
+- 0078 switches existing centres **off**. New centres start on, in mentor approval, but **nothing is marked until Jamy assigns an AI plan**.
 
 ## Exact next task
 1. **V1 step 4, in-app notifications:** built on the branch (0022 triggers; a bell in the student and parent portals; translated text). With the owner's go-ahead: apply 0022, then merge.

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { runAssessments } from "@/lib/assessment/worker";
+import { headStart } from "@/lib/assessment/worker";
 import { getPortalContext } from "@/lib/portal/context";
 import type { Answers } from "@/lib/questions";
 import { statusFingerprint } from "@/components/assessment/fingerprint";
@@ -29,7 +29,7 @@ export async function saveHomework(homeworkId: string, answers: Answers, submit:
   revalidatePath("/student", "layout");
   // A head start for the queued AI assessment. The dispatcher (pg_cron) is
   // what guarantees it runs; this only saves up to a minute.
-  if (submit) after(() => runAssessments({ budgetMs: 1, maxJobs: 1, jobBudgetMs: 60_000 }).catch(() => undefined));
+  if (submit) after(() => headStart({ jobBudgetMs: 60_000 }));
   return { ok: true };
 }
 

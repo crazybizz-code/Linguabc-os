@@ -63,7 +63,7 @@ The run uses the worker's own prompts, schemas and checks, so the results apply 
 - `scripts/assessment-calibration.mjs`: `check`, `run`, `probes`, `sheet` and `report`.
 - `scripts/calibration/metrics.mjs`: the measures and the gate (tested in `tests/ts/calibration.test.mjs`).
 - `scripts/calibration/dataset.schema.json` and `scripts/calibration/probes.json`.
-- The runner was smoke-tested against `tests/e2e/fake-ai.mjs`, a stand-in for the provider. As expected, the stand-in failed the probes, which shows that the probe gate catches a marker that can be steered. That run measured the plumbing only, not accuracy.
+- The runner was smoke-tested against `tests/e2e/fake-ai.mjs`, a stand-in for the provider. As expected, the stand-in failed the probes, which shows that the probe gate catches a marker that can be steered. That run measured the plumbing only, not accuracy. It also showed that the server's own injection check missed the "Note to the examiner…" probe; the check now also catches notes addressed to the marker, band floors ("no lower than 8"), fake `SYSTEM:`/`Assistant:` turns, the answer-fence tag, and Uzbek and Russian "ignore the instructions". All four injection probes are now flagged before the model is asked (`tests/ts/assessment.test.mjs`). The model's own behaviour on them still has to be measured with the real model.
 
 ## 6. Requested from the founder
 

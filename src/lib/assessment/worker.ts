@@ -36,6 +36,15 @@ export async function runAssessments(opts: { budgetMs: number; maxJobs?: number;
   return d ? run(d, opts) : { claimed: 0, completed: 0, released: 0, retried: 0, yielded: 0, failed: 0, stale: 0, reason: "no_service_key" };
 }
 
+// A short run right after a hand-in or a mentor's "ask again", so a result
+// usually arrives within seconds; pg_cron's dispatch is the guarantee.
+// ASSESSMENT_HEAD_START=off leaves every job to the dispatch route, which is
+// how staging proves pg_cron + pg_net work on their own.
+export function headStart(opts: { jobBudgetMs?: number } = {}): Promise<unknown> {
+  if (process.env.ASSESSMENT_HEAD_START === "off") return Promise.resolve();
+  return runAssessments({ budgetMs: 1, maxJobs: 1, ...opts }).catch(() => undefined);
+}
+
 export async function purgeSpeakingAudio(limit = 50) {
   const d = deps();
   return d ? purge(d, limit) : { submissions: 0, files: 0, reason: "no_service_key" };

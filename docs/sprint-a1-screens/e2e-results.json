@@ -1,0 +1,201 @@
+[
+  {
+    "role": "owner",
+    "name": "register centre",
+    "ok": true,
+    "ms": 1356
+  },
+  {
+    "role": "owner",
+    "name": "add branch and course",
+    "ok": true,
+    "ms": 1636
+  },
+  {
+    "role": "owner",
+    "name": "invite admin",
+    "ok": true,
+    "ms": 8554
+  },
+  {
+    "role": "owner",
+    "name": "invite mentor",
+    "ok": true,
+    "ms": 8567
+  },
+  {
+    "role": "admin",
+    "name": "join with invite",
+    "ok": true,
+    "ms": 786
+  },
+  {
+    "role": "mentor",
+    "name": "join with invite",
+    "ok": true,
+    "ms": 1041
+  },
+  {
+    "role": "admin",
+    "name": "create group with the mentor",
+    "ok": true,
+    "ms": 1295
+  },
+  {
+    "role": "admin",
+    "name": "add student with parent and enrol",
+    "ok": true,
+    "ms": 1190
+  },
+  {
+    "role": "admin",
+    "name": "issue the student's login invite",
+    "ok": true,
+    "ms": 1011
+  },
+  {
+    "role": "admin",
+    "name": "issue the parent's login invite",
+    "ok": true,
+    "ms": 979
+  },
+  {
+    "role": "student",
+    "name": "join with invite",
+    "ok": true,
+    "ms": 766
+  },
+  {
+    "role": "parent",
+    "name": "join with invite",
+    "ok": true,
+    "ms": 1384
+  },
+  {
+    "role": "jamy",
+    "name": "setup: make qa.owner a Jamy platform admin (local only)",
+    "ok": true,
+    "ms": 75
+  },
+  {
+    "role": "jamy",
+    "name": "a centre with no plan: settings say so",
+    "ok": true,
+    "ms": 928
+  },
+  {
+    "role": "jamy",
+    "name": "create an AI plan",
+    "ok": true,
+    "ms": 936
+  },
+  {
+    "role": "jamy",
+    "name": "assign the plan to the centre",
+    "ok": true,
+    "ms": 512
+  },
+  {
+    "role": "owner",
+    "name": "settings: AI checking on, mentor approval, plan shown",
+    "ok": true,
+    "ms": 744
+  },
+  {
+    "role": "mentor",
+    "name": "upload a worksheet with a question and two essays",
+    "ok": true,
+    "ms": 1027
+  },
+  {
+    "role": "admin",
+    "name": "approves the mentor's assignment",
+    "ok": true,
+    "ms": 1186
+  },
+  {
+    "role": "mentor",
+    "name": "assigns it to the group",
+    "ok": true,
+    "ms": 2320
+  },
+  {
+    "role": "student",
+    "name": "does the homework and submits",
+    "ok": true,
+    "ms": 1602
+  },
+  {
+    "role": "student",
+    "name": "waits while the AI checks; no score shown yet",
+    "ok": true,
+    "ms": 3
+  },
+  {
+    "role": "system",
+    "name": "pg_cron + pg_net dispatch the job; the worker assesses it (no test trigger)",
+    "ok": true,
+    "ms": 3163,
+    "note": "completed 4 s after submit; 1 dispatch calls answered 200"
+  },
+  {
+    "role": "student",
+    "name": "still no result before the mentor approves (mentor approval policy)",
+    "ok": true,
+    "ms": 677
+  },
+  {
+    "role": "mentor",
+    "name": "sees the AI assessment with bands and criteria",
+    "ok": true,
+    "ms": 862,
+    "note": "AI bahosi · band 5.5 · 66%"
+  },
+  {
+    "role": "system",
+    "name": "mentor asks the AI again; pg_cron + pg_net run the new job (head start off)",
+    "ok": true,
+    "ms": 56033,
+    "note": "new AI version after 55 s; dispatch calls answered 200: 1 → 2; cron runs succeeded: 2"
+  },
+  {
+    "role": "mentor",
+    "name": "overrides the score and releases",
+    "ok": true,
+    "ms": 2347,
+    "note": "AI final 65.61 → mentor 80 (override)"
+  },
+  {
+    "role": "student",
+    "name": "the open page updates by itself to the released result",
+    "ok": true,
+    "ms": 9385,
+    "note": "updated 9 s after the release, without a reload"
+  },
+  {
+    "role": "parent",
+    "name": "gets a notification and sees the score",
+    "ok": true,
+    "ms": 647
+  },
+  {
+    "role": "student",
+    "name": "one notification, coins at most once",
+    "ok": true,
+    "ms": 97
+  },
+  {
+    "role": "owner",
+    "name": "settings show this month's AI use and cost",
+    "ok": true,
+    "ms": 604,
+    "note": "assessment calls:cost:status:model = 4:0.004800:provider:fake/assessor"
+  },
+  {
+    "role": "owner",
+    "name": "a second centre cannot see the first centre's assessment (RLS, as that centre's owner)",
+    "ok": true,
+    "ms": 1735,
+    "note": "page status 200; rows visible to the other owner: 0:0:0"
+  }
+]
