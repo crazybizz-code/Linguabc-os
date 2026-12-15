@@ -1,0 +1,1291 @@
+-- 0078: automatic AI assessment of written and spoken homework (Sprint 1).
+--
+-- What happens
+--   1. A student submits homework that has written ("open") or spoken
+--      ("speak") questions. save_submission is unchanged: objective questions
+--      are marked by the existing database logic and the submission waits
+--      with no score (0061). A trigger queues one assessment job.
+--   2. A server worker (service role only) claims the job with a lease,
+--      reads the answers through assessment_input (never the answer keys),
+--      asks the AI, and hands the validated result to assessment_complete.
+--      A stale worker whose lease was given to another worker is refused
+--      (fencing by lease token).
+--   3. The result is stored as an immutable assessment version. The final
+--      homework percentage is computed here, deterministically, from the
+--      maximum marks of every question and the assignment's optional
+--      objective/subjective weight. IELTS bands are stored separately.
+--   4. Review policy per centre: mentor_approval (default) keeps the result
+--      for the mentor; auto_release releases it at once, but only when the
+--      platform has allowed it for the centre after calibration, and never
+--      when the result carries a flag.
+--   5. Releasing (automatic, mentor approval, mentor override, or the old
+--      manual review) appends a release record; the submission's score,
+--      feedback and status are written only there, under a row lock, so
+--      coins, notifications and parent Telegram messages fire once.
+--
+-- Also
+--   * AI usage: finish_ai_request is closed to users (it trusted the
+--     caller's cost); usage is recorded by the server through the service
+--     role, with input, output, reasoning and audio tokens. Cost is the
+--     provider's figure, or computed from ai_model_prices, or explicitly
+--     'unknown' (never silently zero).
+--   * Limits: per-centre assessments per day and month and a monthly AI
+--     budget, set by Jamy platform admins (the future subscription tiers
+--     write the same table). Assessments do not use the mentors' drafting
+--     allowance (20/hour, 200/day).
+--   * KPIs: automatic releases no longer count as mentor reviews;
+--     assessment_stats reports AI and manual work, overrides, processing time,
+--     time saved and AI cost per centre.
+--   * Retention: AI texts (transcripts, comments) are redacted after a set
+--     time; old speaking recordings are listed for deletion by the server.
+--
+-- Existing centres start with automatic assessment off (the owner turns it
+-- on in Settings); new centres start with it on, in mentor_approval.
+--
+-- Rollback: supabase/rollback/0078_assessment_engine.down.sql
+
+-- =====================================================================
+-- 1. Types and columns
+-- =====================================================================
+create type public.assessment_job_status as enum ('pending', 'processing', 'completed', 'failed', 'cancelled');
+create type public.assessment_policy as enum ('mentor_approval', 'auto_release');
+create type public.assessment_release_kind as enum ('auto', 'approved', 'override', 'manual');
+
+alter table public.centers
+  add column assessment_enabled boolean not null default true,
+  add column assessment_policy public.assessment_policy not null default 'mentor_approval';
+-- centres that exist today opt in themselves
+update public.centers set assessment_enabled = false;
+
+-- how the current score was given (null: before 0078, a manual review)
+alter table public.submissions
+  add column reviewed_via public.assessment_release_kind,
+  add constraint submissions_id_center_key unique (id, center_id);
+
+-- =====================================================================
+-- 2. Limits (platform defaults and per-centre values)
+-- =====================================================================
+-- One row. Jamy platform admins change it; nothing here is a price list.
+create table public.ai_limit_defaults (
+  id                        boolean primary key default true check (id),
+  assessments_per_day       int not null default 200 check (assessments_per_day >= 0),
+  assessments_per_month     int not null default 3000 check (assessments_per_month >= 0),
+  monthly_budget_usd        numeric(10,2) default 25 check (monthly_budget_usd >= 0),  -- null: no money cap
+  max_attempts              smallint not null default 3 check (max_attempts between 1 and 10),
+  audio_retention_days      int check (audio_retention_days >= 30),                   -- null: keep
+  text_retention_days       int check (text_retention_days >= 30),                    -- null: keep
+  minutes_per_written_review numeric(5,1) not null default 6 check (minutes_per_written_review >= 0),
+  minutes_per_spoken_review  numeric(5,1) not null default 8 check (minutes_per_spoken_review >= 0),
+  updated_at                timestamptz not null default now()
+);
+insert into public.ai_limit_defaults (id, audio_retention_days, text_retention_days) values (true, 365, 730);
+
+-- A centre's own values; a null column means "use the default". The future
+-- subscription plan (plan_code) writes here.
+create table public.center_ai_limits (
+  center_id             uuid primary key references public.centers(id) on delete cascade,
+  plan_code             text check (length(plan_code) <= 40),
+  assessments_per_day   int check (assessments_per_day >= 0),
+  assessments_per_month int check (assessments_per_month >= 0),
+  monthly_budget_usd    numeric(10,2) check (monthly_budget_usd >= 0),
+  no_budget_cap         boolean not null default false,   -- true: no money cap even if the default has one
+  auto_release_allowed  boolean not null default false,   -- set after calibration against mentor marks
+  updated_at            timestamptz not null default now(),
+  updated_by            uuid
+);
+
+create function app.ai_limits(p_center uuid)
+returns table (per_day int, per_month int, budget_usd numeric, auto_release_allowed boolean,
+               max_attempts smallint, audio_days int, text_days int, plan_code text)
+language sql stable security definer set search_path = '' as $$
+  select coalesce(l.assessments_per_day, d.assessments_per_day),
+         coalesce(l.assessments_per_month, d.assessments_per_month),
+         case when coalesce(l.no_budget_cap, false) then null else coalesce(l.monthly_budget_usd, d.monthly_budget_usd) end,
+         coalesce(l.auto_release_allowed, false),
+         d.max_attempts, d.audio_retention_days, d.text_retention_days, l.plan_code
+  from public.ai_limit_defaults d
+  left join public.center_ai_limits l on l.center_id = p_center
+  where d.id;
+$$;
+
+-- =====================================================================
+-- 3. Prices and usage accounting
+-- =====================================================================
+-- USD per million tokens, entered by platform admins from the provider's
+-- official price page. No row means the price is unknown.
+create table public.ai_model_prices (
+  model                  text not null check (length(model) between 1 and 100),
+  effective_from         date not null default current_date,
+  input_usd_per_mtok     numeric(12,6) not null check (input_usd_per_mtok >= 0),
+  output_usd_per_mtok    numeric(12,6) not null check (output_usd_per_mtok >= 0),
+  reasoning_usd_per_mtok numeric(12,6) check (reasoning_usd_per_mtok >= 0),   -- null: same as output
+  audio_usd_per_mtok     numeric(12,6) check (audio_usd_per_mtok >= 0),       -- null: unknown for audio
+  source                 text check (length(source) <= 300),
+  created_at             timestamptz not null default now(),
+  created_by             uuid,
+  primary key (model, effective_from)
+);
+
+alter table public.ai_requests
+  add column reasoning_tokens int check (reasoning_tokens >= 0),
+  add column audio_tokens     int check (audio_tokens >= 0),
+  add column cost_status      text check (cost_status in ('provider', 'computed', 'unknown')),
+  add column job_id           uuid,
+  add column finished_at      timestamptz;
+alter table public.ai_requests drop constraint ai_requests_kind_check;
+alter table public.ai_requests add constraint ai_requests_kind_check
+  check (kind in ('generate', 'extract', 'audio', 'test', 'feedback', 'speaking', 'assessment'));
+create index ai_requests_center_kind_idx on public.ai_requests (center_id, kind, created_at);
+
+-- Price in force for a model on a day; the provider prefix ("google/") is optional.
+create function app.ai_price(p_model text, p_at timestamptz)
+returns public.ai_model_prices language sql stable security definer set search_path = '' as $$
+  select p.* from public.ai_model_prices p
+  where p.model in (p_model, split_part(p_model, '/', 2)) and p.effective_from <= (p_at at time zone 'UTC')::date
+  order by (p.model = p_model) desc, p.effective_from desc
+  limit 1;
+$$;
+
+-- Cost in USD, or null when it cannot be known. Prompt tokens include audio
+-- tokens; completion tokens include reasoning tokens (both providers).
+create function app.ai_cost(p_model text, p_prompt int, p_completion int, p_reasoning int, p_audio int, p_at timestamptz)
+returns numeric language plpgsql stable security definer set search_path = '' as $$
+declare p public.ai_model_prices; v_audio int := greatest(coalesce(p_audio, 0), 0); v_reason int := greatest(coalesce(p_reasoning, 0), 0);
+begin
+  if coalesce(p_prompt, 0) = 0 and coalesce(p_completion, 0) = 0 then return 0; end if;
+  p := app.ai_price(p_model, p_at);
+  if p.model is null then return null; end if;
+  if v_audio > 0 and p.audio_usd_per_mtok is null then return null; end if;
+  return round((greatest(coalesce(p_prompt, 0) - v_audio, 0) * p.input_usd_per_mtok
+              + v_audio * coalesce(p.audio_usd_per_mtok, 0)
+              + greatest(coalesce(p_completion, 0) - v_reason, 0) * p.output_usd_per_mtok
+              + v_reason * coalesce(p.reasoning_usd_per_mtok, p.output_usd_per_mtok)) / 1000000.0, 6);
+end $$;
+
+-- Writes the outcome of one AI request (once). Cost: the provider's figure
+-- when it reported one, else computed from the price list, else unknown.
+create function app.record_ai_usage(p_id bigint, p_model text, p_prompt int, p_completion int, p_reasoning int,
+                                    p_audio int, p_provider_cost numeric, p_ok boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_cost numeric; v_status text; v_prompt int := least(greatest(coalesce(p_prompt, 0), 0), 10000000);
+        v_completion int := least(greatest(coalesce(p_completion, 0), 0), 10000000);
+begin
+  if p_provider_cost is not null and p_provider_cost >= 0 then
+    v_cost := p_provider_cost; v_status := 'provider';
+  else
+    v_cost := app.ai_cost(p_model, v_prompt, v_completion, p_reasoning, p_audio, now());
+    v_status := case when v_cost is null then 'unknown' else 'computed' end;
+  end if;
+  update public.ai_requests
+     set model = left(coalesce(p_model, ''), 100), prompt_tokens = v_prompt, completion_tokens = v_completion,
+         reasoning_tokens = least(greatest(coalesce(p_reasoning, 0), 0), v_completion),
+         audio_tokens = least(greatest(coalesce(p_audio, 0), 0), v_prompt),
+         cost_usd = v_cost, cost_status = v_status, ok = coalesce(p_ok, false), finished_at = now()
+   where id = p_id and finished_at is null and ok is null;
+end $$;
+
+-- The old finish_ai_request took the cost from whoever called it, so a
+-- mentor could under-report their own usage. It is closed to users; the
+-- server records usage through finish_ai_usage with the service role.
+revoke execute on function public.finish_ai_request(bigint, text, int, int, numeric, boolean) from authenticated;
+
+create function public.finish_ai_usage(p_id bigint, p_model text, p_prompt int, p_completion int, p_reasoning int,
+                                       p_audio int, p_provider_cost numeric, p_ok boolean)
+returns void language sql security definer set search_path = '' as $$
+  select app.record_ai_usage(p_id, p_model, p_prompt, p_completion, p_reasoning, p_audio, p_provider_cost, p_ok);
+$$;
+revoke execute on function public.finish_ai_usage(bigint, text, int, int, int, int, numeric, boolean) from public, anon, authenticated;
+grant execute on function public.finish_ai_usage(bigint, text, int, int, int, int, numeric, boolean) to service_role;
+
+-- Mentors' drafting allowance no longer counts automatic assessments.
+create or replace function public.claim_ai_request(p_center uuid, p_kind text)
+returns bigint language plpgsql security definer set search_path = '' as $$
+declare v_id bigint;
+begin
+  if not (app.is_staff(p_center) or app.has_role(p_center, '{mentor}')) then perform app.forbid(); end if;
+  if p_kind = 'assessment' then perform app.forbid(); end if;
+  if (select count(*) from public.ai_requests where user_id = app.current_uid() and kind <> 'assessment'
+      and created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'AI limit reached: 20 requests per hour. Try again a little later.';
+  end if;
+  if (select count(*) from public.ai_requests where center_id = p_center and kind <> 'assessment'
+      and created_at > now() - interval '1 day') >= 200 then
+    raise exception 'AI limit reached for your centre today (200 requests).';
+  end if;
+  insert into public.ai_requests (center_id, user_id, kind) values (p_center, app.current_uid(), p_kind) returning id into v_id;
+  return v_id;
+end $$;
+
+-- =====================================================================
+-- 4. Scoring: maximum marks per question and optional weights
+-- =====================================================================
+-- Optional weight of the objective part, 0-100; null = by marks alone.
+create table public.assignment_weights (
+  assignment_id    uuid primary key,
+  center_id        uuid not null,
+  objective_weight smallint check (objective_weight between 0 and 100),
+  updated_by       uuid,
+  updated_at       timestamptz not null default now(),
+  foreign key (assignment_id, center_id) references public.assignments(id, center_id) on delete cascade,
+  foreign key (updated_by, center_id)    references public.memberships(id, center_id)
+);
+
+-- Maximum marks of a written or spoken question: its "marks" (1-100), else 10.
+create function app.subjective_marks(q jsonb) returns int
+language sql immutable set search_path = '' as $$
+  select case when coalesce(q->>'type', 'mc') not in ('open', 'speak') then 0
+              when q->>'marks' ~ '^\d{1,3}$' then least(greatest((q->>'marks')::int, 1), 100)
+              else 10 end;
+$$;
+
+-- Deterministic final percentage. p_percent: {question id: 0-100} for the
+-- written and spoken questions (missing = 0).
+create function app.assessment_score(p_assignment uuid, p_answers jsonb, p_percent jsonb)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_q jsonb; v_k jsonb; x jsonb; v_w smallint;
+        oe int := 0; ot int := 0; se numeric := 0; stt int := 0; m int; v_final numeric;
+begin
+  select a.content->'questions', coalesce(k.answers, '{}'::jsonb), w.objective_weight into v_q, v_k, v_w
+  from public.assignments a
+  left join public.assignment_keys k on k.assignment_id = a.id
+  left join public.assignment_weights w on w.assignment_id = a.id
+  where a.id = p_assignment;
+  for x in select * from jsonb_array_elements(coalesce(v_q, '[]'::jsonb)) loop
+    if coalesce(x->>'type', 'mc') in ('open', 'speak') then
+      m := app.subjective_marks(x);
+      stt := stt + m;
+      se := se + m * least(greatest(coalesce((p_percent->>(x->>'id'))::numeric, 0), 0), 100) / 100.0;
+    else
+      ot := ot + app.question_marks(x, v_k->(x->>'id'));
+      oe := oe + app.grade_one(x, v_k->(x->>'id'), p_answers->(x->>'id'));
+    end if;
+  end loop;
+  if ot + stt = 0 then v_final := null;
+  elsif v_w is null or ot = 0 or stt = 0 then v_final := 100.0 * (oe + se) / (ot + stt);
+  else v_final := v_w * (100.0 * oe / ot) / 100.0 + (100 - v_w) * (100.0 * se / stt) / 100.0;
+  end if;
+  return jsonb_build_object('objective_earned', oe, 'objective_total', ot,
+                            'subjective_earned', round(se, 2), 'subjective_total', stt,
+                            'objective_weight', case when ot > 0 and stt > 0 then v_w end,
+                            'final', round(v_final, 2));
+end $$;
+
+-- A band (0-9 in halves) as a homework percentage: band / 9.
+create function app.band_percent(p_band numeric) returns numeric
+language sql immutable set search_path = '' as $$
+  select round(least(greatest(p_band, 0), 9) / 9.0 * 100, 2);
+$$;
+
+-- =====================================================================
+-- 5. Jobs, assessment versions, releases
+-- =====================================================================
+create table public.assessment_jobs (
+  id               uuid primary key default gen_random_uuid(),
+  center_id        uuid not null,
+  submission_id    uuid not null,
+  status           public.assessment_job_status not null default 'pending',
+  attempts         smallint not null default 0,
+  max_attempts     smallint not null default 3,
+  run_after        timestamptz not null default now(),
+  lease_token      uuid,
+  lease_until      timestamptz,
+  input_hash       text not null,
+  hold_reason      text check (hold_reason ~ '^[a-z_]{1,40}$'),
+  last_error       text check (last_error ~ '^[a-z_]{1,40}$'),   -- a code, never AI or student text
+  requested_by     uuid,                                         -- null: automatic
+  created_at       timestamptz not null default now(),
+  first_claimed_at timestamptz,
+  started_at       timestamptz,
+  finished_at      timestamptz,
+  unique (id, center_id),
+  foreign key (submission_id, center_id) references public.submissions(id, center_id) on delete cascade,
+  foreign key (requested_by, center_id)  references public.memberships(id, center_id)
+);
+-- one live job per submission: the duplicate guard
+create unique index assessment_jobs_live_idx on public.assessment_jobs (submission_id) where status in ('pending', 'processing');
+create index assessment_jobs_due_idx on public.assessment_jobs (run_after) where status = 'pending';
+create index assessment_jobs_lease_idx on public.assessment_jobs (lease_until) where status = 'processing';
+create index assessment_jobs_center_idx on public.assessment_jobs (center_id, first_claimed_at);
+
+-- Every version of an assessment, AI or mentor. Never edited; the only
+-- change ever made is the retention redaction of texts (redacted_at).
+create table public.submission_assessments (
+  id                uuid primary key default gen_random_uuid(),
+  center_id         uuid not null,
+  submission_id     uuid not null,
+  version           int not null check (version >= 1),
+  source            text not null check (source in ('ai', 'mentor')),
+  job_id            uuid unique,                       -- one AI result per job
+  based_on          uuid,                              -- the AI version a mentor changed
+  answers_hash      text not null,
+  items             jsonb not null default '{}'::jsonb check (jsonb_typeof(items) = 'object'),
+  feedback          text check (length(feedback) <= 2000),
+  band              numeric(2,1) check (band between 0 and 9 and band * 2 = floor(band * 2)),
+  objective_earned  int,
+  objective_total   int,
+  subjective_earned numeric(7,2),
+  subjective_total  int,
+  objective_weight  smallint,
+  final_score       numeric(5,2) check (final_score between 0 and 100),
+  flags             text[] not null default '{}',
+  model             text check (length(model) <= 100),
+  prompt_version    text check (length(prompt_version) <= 40),
+  ai_request_ids    bigint[] not null default '{}',
+  created_by        uuid,                              -- membership; null for AI
+  created_at        timestamptz not null default now(),
+  redacted_at       timestamptz,
+  unique (id, center_id),
+  unique (submission_id, version),
+  foreign key (submission_id, center_id) references public.submissions(id, center_id) on delete cascade,
+  foreign key (job_id, center_id)        references public.assessment_jobs(id, center_id),
+  foreign key (based_on, center_id)      references public.submission_assessments(id, center_id),
+  foreign key (created_by, center_id)    references public.memberships(id, center_id)
+);
+create index submission_assessments_sub_idx on public.submission_assessments (submission_id, version desc);
+
+-- What students and parents were given, in order. Each release supersedes
+-- the one before it; the unique keys keep the history a single line even
+-- when two mentors act at once.
+create table public.assessment_releases (
+  id            uuid primary key default gen_random_uuid(),
+  center_id     uuid not null,
+  submission_id uuid not null,
+  assessment_id uuid not null,
+  kind          public.assessment_release_kind not null,
+  score         numeric(5,2) not null check (score between 0 and 100),
+  band          numeric(2,1) check (band between 0 and 9),
+  feedback      text check (length(feedback) <= 2000),
+  released_by   uuid,                                  -- membership; null = automatic
+  supersedes    uuid unique,
+  created_at    timestamptz not null default now(),
+  unique (id, center_id),
+  foreign key (submission_id, center_id) references public.submissions(id, center_id) on delete cascade,
+  foreign key (assessment_id, center_id) references public.submission_assessments(id, center_id),
+  foreign key (released_by, center_id)   references public.memberships(id, center_id),
+  foreign key (supersedes, center_id)    references public.assessment_releases(id, center_id)
+);
+create unique index assessment_releases_first_idx on public.assessment_releases (submission_id) where supersedes is null;
+create index assessment_releases_sub_idx on public.assessment_releases (submission_id, created_at desc);
+
+-- Speaking recordings removed after the retention period.
+create table public.speaking_audio_purges (
+  submission_id uuid primary key,
+  center_id     uuid not null,
+  paths         text[] not null,
+  purged_at     timestamptz not null default now(),
+  foreign key (submission_id, center_id) references public.submissions(id, center_id) on delete cascade
+);
+
+-- History is never edited. Deleting a whole centre (its cascade) or the QA
+-- clean-up (`set local app.cleanup = 'on'`) may remove it; a submission's
+-- own cascade may too (homework deleted with its centre).
+create function app.assessment_history_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then
+    if pg_trigger_depth() > 1 or current_setting('app.cleanup', true) = 'on'
+       or not exists (select 1 from public.centers where id = old.center_id) then
+      return old;
+    end if;
+    raise exception 'assessment history is never edited or deleted';
+  end if;
+  -- the one permitted change: retention redaction of AI texts
+  if tg_table_name = 'submission_assessments' and current_setting('app.retention', true) = 'on' then
+    if (to_jsonb(old)->>'redacted_at') is null and (to_jsonb(new)->>'redacted_at') is not null
+       and (to_jsonb(new) - 'items' - 'feedback' - 'redacted_at') = (to_jsonb(old) - 'items' - 'feedback' - 'redacted_at') then
+      return new;
+    end if;
+  end if;
+  raise exception 'assessment history is never edited or deleted';
+end $$;
+create trigger submission_assessments_guard before update or delete on public.submission_assessments
+  for each row execute function app.assessment_history_guard();
+create trigger assessment_releases_guard before update or delete on public.assessment_releases
+  for each row execute function app.assessment_history_guard();
+create trigger assessment_releases_audit after insert on public.assessment_releases
+  for each row execute function app.audit();
+create trigger center_ai_limits_audit after insert or update or delete on public.center_ai_limits
+  for each row execute function app.audit();
+
+-- automatic AI requests belong to no person
+alter table public.ai_requests alter column user_id drop not null;
+
+-- =====================================================================
+-- 6. Who may see the assessment of a submission
+-- =====================================================================
+create function app.can_review_submission(p_submission uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.submissions s join public.homework h on h.id = s.homework_id
+                 where s.id = p_submission and (app.is_staff(s.center_id) or app.is_mentor_of_group(h.group_id)));
+$$;
+
+-- =====================================================================
+-- 7. Queue: enqueue on submit
+-- =====================================================================
+create function app.enqueue_assessment() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_assignment uuid; v_max smallint;
+begin
+  if new.status <> 'submitted' or old.status = 'submitted' or new.score is not null then return null; end if;
+  select h.assignment_id into v_assignment from public.homework h where h.id = new.homework_id;
+  if not app.needs_review(v_assignment) then return null; end if;
+  if not coalesce((select assessment_enabled from public.centers where id = new.center_id), false) then return null; end if;
+  select l.max_attempts into v_max from app.ai_limits(new.center_id) l;
+  insert into public.assessment_jobs (center_id, submission_id, input_hash, max_attempts)
+  values (new.center_id, new.id, md5(new.answers::text), coalesce(v_max, 3))
+  on conflict (submission_id) where status in ('pending', 'processing') do nothing;
+  return null;
+end $$;
+create trigger submissions_enqueue_assessment after update of status on public.submissions
+  for each row execute function app.enqueue_assessment();
+
+-- =====================================================================
+-- 8. Queue: claim, renew, input (service role only)
+-- =====================================================================
+-- Takes up to p_limit due jobs with a lease. First gives back jobs whose
+-- lease ran out (or fails them after max_attempts). A job over the centre's
+-- limits is held until the limit resets, without using an attempt.
+-- p_model is the model the worker will use: with a money cap and no known
+-- price (and no provider-reported cost), the job waits rather than spend
+-- an unknown amount.
+create function public.assessment_claim(p_model text, p_cost_reported boolean default false,
+                                        p_limit int default 1, p_lease_seconds int default 240)
+returns table (job uuid, token uuid, attempt smallint)
+language plpgsql security definer set search_path = '' as $$
+declare j public.assessment_jobs; v_status public.submission_status; v_enabled boolean; v_tz text;
+        lim record; v_day timestamptz; v_month timestamptz; v_hold text; v_until timestamptz;
+        v_used int; v_spent numeric; v_n int := 0; v_max int := least(greatest(coalesce(p_limit, 1), 1), 20);
+        v_lease interval := make_interval(secs => least(greatest(coalesce(p_lease_seconds, 240), 60), 900));
+begin
+  for j in select * from public.assessment_jobs where status = 'processing' and lease_until < now()
+           for update skip locked loop
+    if j.attempts >= j.max_attempts then
+      update public.assessment_jobs set status = 'failed', last_error = 'lease_expired', lease_token = null,
+             lease_until = null, finished_at = now() where id = j.id;
+    else
+      update public.assessment_jobs set status = 'pending', last_error = 'lease_expired', lease_token = null,
+             lease_until = null, run_after = now() where id = j.id;
+    end if;
+  end loop;
+
+  for j in select * from public.assessment_jobs where status = 'pending' and run_after <= now()
+           order by run_after limit v_max * 5 for update skip locked loop
+    exit when v_n >= v_max;
+    select s.status into v_status from public.submissions s where s.id = j.submission_id;
+    select c.assessment_enabled, coalesce(c.timezone, 'Asia/Tashkent') into v_enabled, v_tz from public.centers c where c.id = j.center_id;
+    if v_status = 'reviewed' and j.requested_by is null then
+      update public.assessment_jobs set status = 'cancelled', last_error = 'already_reviewed', finished_at = now() where id = j.id;
+      continue;
+    end if;
+    if not v_enabled then
+      update public.assessment_jobs set status = 'cancelled', last_error = 'disabled', finished_at = now() where id = j.id;
+      continue;
+    end if;
+
+    select * into lim from app.ai_limits(j.center_id);
+    v_day := date_trunc('day', now() at time zone v_tz) at time zone v_tz;
+    v_month := date_trunc('month', now() at time zone v_tz) at time zone v_tz;
+    v_hold := null;
+    if j.first_claimed_at is null then   -- a retry of a started job is not a new assessment
+      select count(*) into v_used from public.assessment_jobs where center_id = j.center_id and first_claimed_at >= v_day;
+      if v_used >= lim.per_day then v_hold := 'limit_day'; v_until := v_day + interval '1 day'; end if;
+      if v_hold is null then
+        select count(*) into v_used from public.assessment_jobs where center_id = j.center_id and first_claimed_at >= v_month;
+        if v_used >= lim.per_month then v_hold := 'limit_month'; v_until := (v_month at time zone v_tz + interval '1 month') at time zone v_tz; end if;
+      end if;
+    end if;
+    if v_hold is null and lim.budget_usd is not null then
+      select coalesce(sum(r.cost_usd), 0) into v_spent from public.ai_requests r where r.center_id = j.center_id and r.created_at >= v_month;
+      if v_spent >= lim.budget_usd then
+        v_hold := 'budget'; v_until := (v_month at time zone v_tz + interval '1 month') at time zone v_tz;
+      elsif not coalesce(p_cost_reported, false) and (app.ai_price(p_model, now())).model is null then
+        v_hold := 'price_unknown'; v_until := now() + interval '1 hour';
+      end if;
+    end if;
+    if v_hold is not null then
+      update public.assessment_jobs set hold_reason = v_hold, run_after = v_until where id = j.id;
+      continue;
+    end if;
+
+    update public.assessment_jobs
+       set status = 'processing', attempts = attempts + 1, lease_token = gen_random_uuid(), lease_until = now() + v_lease,
+           hold_reason = null, first_claimed_at = coalesce(first_claimed_at, now()), started_at = now()
+     where id = j.id
+    returning id, lease_token, attempts into job, token, attempt;
+    v_n := v_n + 1;
+    return next;
+  end loop;
+end $$;
+
+-- Extends a lease the caller still holds. False: the job is no longer
+-- theirs, so they must stop.
+create function public.assessment_renew(p_job uuid, p_token uuid, p_lease_seconds int default 240)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  update public.assessment_jobs set lease_until = now() + make_interval(secs => least(greatest(coalesce(p_lease_seconds, 240), 60), 900))
+   where id = p_job and lease_token = p_token and status = 'processing' and lease_until > now();
+  return found;
+end $$;
+
+-- What the worker needs, and nothing more: the written and spoken
+-- questions with the student's answers (never the answer keys), the
+-- passage, and the level. Spoken answers are storage paths, checked to be
+-- this student's recordings for this homework.
+create function public.assessment_input(p_job uuid, p_token uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare j public.assessment_jobs; s public.submissions; h public.homework; a public.assignments; q jsonb;
+        v jsonb; v_items jsonb := '[]'::jsonb;
+begin
+  select * into j from public.assessment_jobs where id = p_job;
+  if j.id is null or j.status <> 'processing' or j.lease_token is distinct from p_token then raise exception 'stale lease'; end if;
+  select * into s from public.submissions where id = j.submission_id;
+  select * into h from public.homework where id = s.homework_id;
+  select * into a from public.assignments where id = h.assignment_id;
+  for q in select * from jsonb_array_elements(coalesce(a.content->'questions', '[]'::jsonb)) loop
+    continue when coalesce(q->>'type', 'mc') not in ('open', 'speak');
+    v := s.answers->(q->>'id');
+    continue when v is null or jsonb_typeof(v) <> 'string' or btrim(v #>> '{}') = '';
+    if q->>'type' = 'open' then
+      v_items := v_items || jsonb_build_object('id', q->>'id', 'type', 'open', 'prompt', left(q->>'prompt', 2000),
+                                               'answer', left(v #>> '{}', 20000));
+    elsif exists (select 1 from app.speak_path(v #>> '{}') p where p.center_id = s.center_id and p.homework_id = h.id
+                  and p.student_id = s.student_id and p.question_id = q->>'id') then
+      v_items := v_items || jsonb_build_object('id', q->>'id', 'type', 'speak', 'prompt', left(q->>'prompt', 2000),
+                                               'audio_path', v #>> '{}');
+    end if;
+  end loop;
+  return jsonb_build_object('center_id', s.center_id, 'submission_id', s.id, 'level', a.level, 'skill', a.skill,
+                            'passage', left(a.content->>'passage', 6000), 'answers_hash', j.input_hash, 'items', v_items);
+end $$;
+
+-- =====================================================================
+-- 9. Usage, validation, release
+-- =====================================================================
+-- Records the AI calls a worker made for a job (at most 6), whatever the
+-- outcome, so a stale or failed attempt is still counted and paid for.
+create function app.assessment_usage(p_job public.assessment_jobs, p_usage jsonb)
+returns bigint[] language plpgsql security definer set search_path = '' as $$
+declare u jsonb; v_id bigint; v_ids bigint[] := '{}';
+begin
+  if p_usage is null or jsonb_typeof(p_usage) <> 'array' then return v_ids; end if;
+  for u in select * from jsonb_array_elements(p_usage) limit 6 loop
+    insert into public.ai_requests (center_id, user_id, kind, job_id)
+    values (p_job.center_id, null, 'assessment', p_job.id) returning id into v_id;
+    perform app.record_ai_usage(v_id, u->>'model',
+      case when u->>'prompt' ~ '^\d{1,8}$' then (u->>'prompt')::int end,
+      case when u->>'completion' ~ '^\d{1,8}$' then (u->>'completion')::int end,
+      case when u->>'reasoning' ~ '^\d{1,8}$' then (u->>'reasoning')::int end,
+      case when u->>'audio' ~ '^\d{1,8}$' then (u->>'audio')::int end,
+      case when u->>'cost' ~ '^\d{1,4}(\.\d{1,9})?$' then (u->>'cost')::numeric end,
+      coalesce((u->>'ok')::boolean, false));
+    v_ids := v_ids || v_id;
+  end loop;
+  return v_ids;
+end $$;
+
+-- The current release of a submission (the one nothing supersedes).
+create function app.current_release(p_submission uuid) returns public.assessment_releases
+language sql stable security definer set search_path = '' as $$
+  select r.* from public.assessment_releases r
+  where r.submission_id = p_submission
+    and not exists (select 1 from public.assessment_releases n where n.supersedes = r.id);
+$$;
+
+-- Gives a result to the student. The caller holds the submission's row
+-- lock. Status, score and feedback are written here only, so the existing
+-- triggers (notification, parents' Telegram, coins) run as before: the
+-- notice only on the first release, coins idempotently. The academic
+-- timeline gets one entry, on the first release.
+create function app.release_internal(p_submission uuid, p_assessment uuid, p_kind public.assessment_release_kind,
+                                     p_score numeric, p_band numeric, p_feedback text, p_by uuid)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_s public.submissions; v_cur public.assessment_releases; v_id uuid;
+begin
+  select * into v_s from public.submissions where id = p_submission;
+  v_cur := app.current_release(p_submission);
+  insert into public.assessment_releases (center_id, submission_id, assessment_id, kind, score, band, feedback, released_by, supersedes)
+  values (v_s.center_id, p_submission, p_assessment, p_kind, round(p_score, 2), p_band, nullif(btrim(p_feedback), ''), p_by, v_cur.id)
+  returning id into v_id;
+  update public.submissions
+     set status = 'reviewed', score = round(p_score, 2), feedback = nullif(btrim(p_feedback), ''),
+         reviewed_by = p_by, reviewed_at = now(), reviewed_via = p_kind
+   where id = p_submission;
+  update public.assessment_jobs set status = 'cancelled', last_error = 'released', lease_token = null, lease_until = null, finished_at = now()
+   where submission_id = p_submission and status in ('pending', 'processing') and requested_by is null;
+  if v_s.status <> 'reviewed' then
+    perform app.add_activity(v_s.center_id, v_s.student_id, 'homework', 'Homework reviewed',
+      'Score ' || round(p_score)::text, p_by, v_s.homework_id);
+  end if;
+  return v_id;
+end $$;
+
+-- Checks one AI item against its question. Returns the clean item, or null
+-- when it does not follow the rules (the whole result is then refused).
+create function app.clean_assessment_item(p_type text, it jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare c jsonb; v_names text[] := '{}'; v_bands numeric[] := '{}'; v_band numeric; v_crit jsonb := '[]'; v_corr jsonb := '[]'; x jsonb;
+        v_req text[];
+begin
+  if jsonb_typeof(it) <> 'object' or jsonb_typeof(it->'criteria') <> 'array' or jsonb_typeof(it->'band') <> 'number' then return null; end if;
+  for c in select * from jsonb_array_elements(it->'criteria') loop
+    if jsonb_typeof(c->'band') <> 'number' or jsonb_typeof(c->'name') <> 'string' then return null; end if;
+    v_band := (c->>'band')::numeric;
+    if v_band < 0 or v_band > 9 or v_band * 2 <> floor(v_band * 2) then return null; end if;
+    v_names := v_names || (c->>'name');
+    v_bands := v_bands || v_band;
+    v_crit := v_crit || jsonb_build_object('name', c->>'name', 'band', v_band, 'comment', left(coalesce(c->>'comment', ''), 400));
+  end loop;
+  v_req := case when p_type = 'speak'
+                then array['Fluency and Coherence', 'Lexical Resource', 'Grammatical Range and Accuracy', 'Pronunciation']
+                else array['Coherence and Cohesion', 'Lexical Resource', 'Grammatical Range and Accuracy'] end;
+  if cardinality(v_names) <> 4 or (select count(distinct n) from unnest(v_names) n) <> 4 or not (v_names @> v_req) then return null; end if;
+  if p_type = 'open' and not (v_names && array['Task Response', 'Task Achievement']) then return null; end if;
+  -- the item band is the criteria's mean rounded down to a half band
+  v_band := (it->>'band')::numeric;
+  if v_band <> floor((select avg(b) from unnest(v_bands) b) * 2) / 2 then return null; end if;
+  if jsonb_typeof(coalesce(it->'corrections', '[]')) <> 'array' then return null; end if;
+  for x in select * from jsonb_array_elements(coalesce(it->'corrections', '[]')) limit 6 loop
+    continue when jsonb_typeof(x) <> 'object' or coalesce(x->>'original', '') = '';
+    v_corr := v_corr || jsonb_build_object('original', left(x->>'original', 300), 'better', left(coalesce(x->>'better', ''), 300),
+                                           'why', left(coalesce(x->>'why', ''), 200));
+  end loop;
+  return jsonb_strip_nulls(jsonb_build_object(
+    'type', p_type, 'band', v_band, 'percent', app.band_percent(v_band), 'criteria', v_crit, 'corrections', v_corr,
+    'feedback', left(coalesce(it->>'feedback', ''), 1500),
+    'words', case when it->>'words' ~ '^\d{1,6}$' then (it->>'words')::int end,
+    'transcript', case when p_type = 'speak' then left(it->>'transcript', 6000) end));
+end $$;
+
+-- The worker hands in a result. Fenced: a worker whose lease was taken over
+-- is refused (its AI usage is still recorded). The DB validates every item,
+-- recomputes the percentages from the bands, adds its own flags and
+-- computes the final score; it never takes a score from the model.
+-- Returns {ok, reason?, assessment_id?, released?}.
+create function public.assessment_complete(p_job uuid, p_token uuid, p_result jsonb, p_usage jsonb default '[]')
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare j public.assessment_jobs; s public.submissions; v_assignment uuid; q jsonb; it jsonb; v_clean jsonb;
+        v_items jsonb := '{}'; v_percent jsonb := '{}'; v_flags text[] := '{}'; v_score jsonb; v_req bigint[];
+        v_id uuid; v_version int; v_bands numeric[] := '{}'; v_band numeric; v_answered int := 0; v_released boolean := false;
+        v_policy public.assessment_policy; v_allowed boolean; f text;
+        c_allowed constant text[] := array['too_short', 'off_topic', 'not_english', 'suspected_injection', 'unverified_quotes',
+                                           'inconsistent', 'outlier', 'unassessable', 'no_audio', 'audio_too_long'];
+begin
+  select * into j from public.assessment_jobs where id = p_job;
+  if j.id is null then return jsonb_build_object('ok', false, 'reason', 'unknown_job'); end if;
+  -- lock order everywhere: submission, then job
+  select * into s from public.submissions where id = j.submission_id for update;
+  select * into j from public.assessment_jobs where id = p_job for update;
+  v_req := app.assessment_usage(j, p_usage);
+  if j.status <> 'processing' or j.lease_token is distinct from p_token then
+    return jsonb_build_object('ok', false, 'reason', 'stale');
+  end if;
+  if md5(s.answers::text) <> j.input_hash then
+    update public.assessment_jobs set status = 'cancelled', last_error = 'answers_changed', lease_token = null, lease_until = null, finished_at = now() where id = j.id;
+    return jsonb_build_object('ok', false, 'reason', 'answers_changed');
+  end if;
+
+  select h.assignment_id into v_assignment from public.homework h where h.id = s.homework_id;
+  if p_result is null or jsonb_typeof(p_result) <> 'object' or jsonb_typeof(coalesce(p_result->'items', '{}')) <> 'object' then
+    return public.assessment_fail(p_job, p_token, 'invalid_output', true, null);
+  end if;
+  for q in select x from public.assignments a, jsonb_array_elements(coalesce(a.content->'questions', '[]')) x
+           where a.id = v_assignment and x->>'type' in ('open', 'speak') loop
+    continue when jsonb_typeof(s.answers->(q->>'id')) is distinct from 'string' or btrim(s.answers->>(q->>'id')) = '';
+    v_answered := v_answered + 1;
+    it := p_result->'items'->(q->>'id');
+    if it is null then v_flags := v_flags || 'partial'::text; continue; end if;
+    v_clean := app.clean_assessment_item(q->>'type', it);
+    if v_clean is null then return public.assessment_fail(p_job, p_token, 'invalid_output', true, null); end if;
+    v_items := v_items || jsonb_build_object(q->>'id', v_clean);
+    v_percent := v_percent || jsonb_build_object(q->>'id', v_clean->'percent');
+    v_bands := v_bands || (v_clean->>'band')::numeric;
+  end loop;
+  -- items for questions that are not answered written or spoken questions are ignored
+  if v_answered > 0 and cardinality(v_bands) = 0 then v_flags := v_flags || 'no_result'::text; end if;
+  for f in select jsonb_array_elements_text(case when jsonb_typeof(p_result->'flags') = 'array' then p_result->'flags' else '[]' end) loop
+    if f = any(c_allowed) and not f = any(v_flags) then v_flags := v_flags || f; end if;
+  end loop;
+
+  v_score := app.assessment_score(v_assignment, s.answers, v_percent);
+  if cardinality(v_bands) > 0 then v_band := floor((select avg(b) from unnest(v_bands) b) * 2) / 2; end if;
+  select coalesce(max(version), 0) + 1 into v_version from public.submission_assessments where submission_id = s.id;
+  insert into public.submission_assessments (center_id, submission_id, version, source, job_id, answers_hash, items, feedback, band,
+         objective_earned, objective_total, subjective_earned, subjective_total, objective_weight, final_score, flags,
+         model, prompt_version, ai_request_ids)
+  values (s.center_id, s.id, v_version, 'ai', j.id, j.input_hash, v_items, left(nullif(btrim(p_result->>'feedback'), ''), 2000), v_band,
+         (v_score->>'objective_earned')::int, (v_score->>'objective_total')::int, (v_score->>'subjective_earned')::numeric,
+         (v_score->>'subjective_total')::int, (v_score->>'objective_weight')::smallint, (v_score->>'final')::numeric, v_flags,
+         left(p_result->>'model', 100), left(p_result->>'prompt_version', 40), v_req)
+  returning id into v_id;
+  update public.assessment_jobs set status = 'completed', last_error = null, lease_token = null, lease_until = null, finished_at = now()
+   where id = j.id;
+
+  select c.assessment_policy into v_policy from public.centers c where c.id = s.center_id;
+  select l.auto_release_allowed into v_allowed from app.ai_limits(s.center_id) l;
+  if v_policy = 'auto_release' and v_allowed and cardinality(v_flags) = 0 and s.status = 'submitted'
+     and (v_score->>'final') is not null and j.requested_by is null then
+    perform app.release_internal(s.id, v_id, 'auto', (v_score->>'final')::numeric, v_band, p_result->>'feedback', null);
+    v_released := true;
+  end if;
+  return jsonb_build_object('ok', true, 'assessment_id', v_id, 'released', v_released, 'flags', to_jsonb(v_flags));
+end $$;
+
+-- A failed attempt. Retryable errors wait 1, 5, then 15 minutes, up to
+-- max_attempts; then the job fails and a mentor may retry it. A missing AI
+-- key or exhausted AI credit holds the job (no attempt used).
+create function public.assessment_fail(p_job uuid, p_token uuid, p_code text, p_retryable boolean, p_usage jsonb default '[]')
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare j public.assessment_jobs; v_code text := case when p_code ~ '^[a-z_]{1,40}$' then p_code else 'error' end;
+begin
+  select * into j from public.assessment_jobs where id = p_job for update;
+  if j.id is null then return jsonb_build_object('ok', false, 'reason', 'unknown_job'); end if;
+  perform app.assessment_usage(j, p_usage);
+  if j.status <> 'processing' or j.lease_token is distinct from p_token then
+    return jsonb_build_object('ok', false, 'reason', 'stale');
+  end if;
+  if v_code in ('ai_unconfigured', 'ai_credits') then
+    update public.assessment_jobs set status = 'pending', attempts = greatest(attempts - 1, 0), hold_reason = v_code, last_error = v_code,
+           run_after = now() + interval '1 hour', lease_token = null, lease_until = null where id = j.id;
+    return jsonb_build_object('ok', true, 'state', 'held');
+  elsif coalesce(p_retryable, false) and j.attempts < j.max_attempts then
+    update public.assessment_jobs set status = 'pending', last_error = v_code, lease_token = null, lease_until = null,
+           run_after = now() + case j.attempts when 1 then interval '1 minute' when 2 then interval '5 minutes' else interval '15 minutes' end
+     where id = j.id;
+    return jsonb_build_object('ok', true, 'state', 'retry');
+  end if;
+  update public.assessment_jobs set status = 'failed', last_error = v_code, lease_token = null, lease_until = null, finished_at = now() where id = j.id;
+  return jsonb_build_object('ok', true, 'state', 'failed');
+end $$;
+
+-- =====================================================================
+-- 10. Mentor actions
+-- =====================================================================
+-- Ask for a fresh AI assessment (after a failure, or for a second opinion).
+-- Idempotent: a live job is returned, not duplicated. 5 requests per submission.
+create function public.retry_assessment(p_submission uuid)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare s public.submissions; v_assignment uuid; v_id uuid; v_max smallint;
+begin
+  select * into s from public.submissions where id = p_submission for update;
+  if s.id is null or not app.can_review_submission(p_submission) then perform app.forbid(); end if;
+  if s.status not in ('submitted', 'reviewed') then raise exception 'nothing to assess yet'; end if;
+  select h.assignment_id into v_assignment from public.homework h where h.id = s.homework_id;
+  if not app.needs_review(v_assignment) then raise exception 'This homework has no written or spoken answers.'; end if;
+  if not (select assessment_enabled from public.centers where id = s.center_id) then
+    raise exception 'Automatic assessment is off for this centre.';
+  end if;
+  select id into v_id from public.assessment_jobs where submission_id = s.id and status in ('pending', 'processing');
+  if v_id is not null then return v_id; end if;
+  if (select count(*) from public.assessment_jobs where submission_id = s.id and requested_by is not null) >= 5 then
+    raise exception 'AI assessment was asked for 5 times for this work. Mark it yourself.';
+  end if;
+  select l.max_attempts into v_max from app.ai_limits(s.center_id) l;
+  insert into public.assessment_jobs (center_id, submission_id, input_hash, max_attempts, requested_by)
+  values (s.center_id, s.id, md5(s.answers::text), coalesce(v_max, 3), app.my_staff_membership(s.center_id))
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- Release an assessment version to the student: approve it as it is
+-- (p_score null, or the same score and feedback), or override the score
+-- and/or feedback (a new mentor version based on it). p_expected_release is
+-- the release the mentor was looking at; if someone else released since,
+-- nothing happens and they are told to reload. Repeating the same approval
+-- is a no-op.
+create function public.release_assessment(p_submission uuid, p_assessment uuid, p_score numeric default null,
+                                          p_feedback text default null, p_expected_release uuid default null,
+                                          p_band numeric default null)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare s public.submissions; a public.submission_assessments; v_cur public.assessment_releases; v_me uuid;
+        v_score numeric; v_feedback text; v_new uuid; v_version int; v_band numeric;
+begin
+  select * into s from public.submissions where id = p_submission for update;
+  if s.id is null or not app.can_review_submission(p_submission) then perform app.forbid(); end if;
+  if s.status not in ('submitted', 'reviewed') then raise exception 'nothing to review yet'; end if;
+  select * into a from public.submission_assessments where id = p_assessment and submission_id = p_submission;
+  if a.id is null then perform app.forbid(); end if;
+  if p_score is not null and (p_score < 0 or p_score > 100) then raise exception 'Enter a score from 0 to 100.'; end if;
+  if length(p_feedback) > 2000 then raise exception 'Keep the note under 2000 characters.'; end if;
+  if p_band is not null and (p_band < 0 or p_band > 9 or p_band * 2 <> floor(p_band * 2)) then
+    raise exception 'A band is 0 to 9 in steps of 0.5.';
+  end if;
+  v_band := coalesce(p_band, a.band);
+  v_score := coalesce(round(p_score, 2), a.final_score);
+  if v_score is null then raise exception 'Enter a score from 0 to 100.'; end if;
+  v_feedback := nullif(btrim(coalesce(p_feedback, a.feedback, '')), '');
+  v_cur := app.current_release(p_submission);
+  -- the same thing again (a double click): nothing to do
+  if v_cur.id is not null and v_cur.score = v_score and v_cur.feedback is not distinct from v_feedback
+     and v_cur.band is not distinct from v_band
+     and (v_cur.assessment_id = a.id or exists (select 1 from public.submission_assessments x where x.id = v_cur.assessment_id and x.based_on = a.id)) then
+    return v_cur.id;
+  end if;
+  if v_cur.id is distinct from p_expected_release then
+    raise exception 'This result was changed by someone else. Reload and try again.';
+  end if;
+  v_me := app.my_staff_membership(s.center_id);
+  if v_score = a.final_score and v_band is not distinct from a.band
+     and v_feedback is not distinct from nullif(btrim(coalesce(a.feedback, '')), '') then
+    return app.release_internal(s.id, a.id, 'approved', v_score, a.band, v_feedback, v_me);
+  end if;
+  select coalesce(max(version), 0) + 1 into v_version from public.submission_assessments where submission_id = s.id;
+  insert into public.submission_assessments (center_id, submission_id, version, source, based_on, answers_hash, items, feedback, band,
+         objective_earned, objective_total, subjective_earned, subjective_total, objective_weight, final_score, created_by)
+  values (s.center_id, s.id, v_version, 'mentor', a.id, a.answers_hash, a.items, v_feedback, v_band,
+          a.objective_earned, a.objective_total, a.subjective_earned, a.subjective_total, a.objective_weight, v_score, v_me)
+  returning id into v_new;
+  return app.release_internal(s.id, v_new, 'override', v_score, v_band, v_feedback, v_me);
+end $$;
+
+-- The existing manual review keeps its signature and meaning, and is now
+-- recorded the same way: a mentor version and a release ('manual', or
+-- 'override' when an AI version exists). A queued automatic job is closed.
+create or replace function public.review_submission(p_submission uuid, p_score numeric, p_feedback text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_s public.submissions; v_h public.homework; a public.submission_assessments; v_me uuid; v_new uuid; v_version int;
+begin
+  select * into v_s from public.submissions where id = p_submission for update;
+  select * into v_h from public.homework where id = v_s.homework_id;
+  if v_s.id is null or not (app.is_staff(v_h.center_id) or app.is_mentor_of_group(v_h.group_id)) then
+    perform app.forbid();
+  end if;
+  if v_s.status not in ('submitted','reviewed') then raise exception 'nothing to review yet'; end if;
+  if p_score is null or p_score < 0 or p_score > 100 then raise exception 'Enter a score from 0 to 100.'; end if;
+  v_me := app.my_staff_membership(v_h.center_id);
+  select * into a from public.submission_assessments where submission_id = p_submission and source = 'ai' order by version desc limit 1;
+  select coalesce(max(version), 0) + 1 into v_version from public.submission_assessments where submission_id = p_submission;
+  insert into public.submission_assessments (center_id, submission_id, version, source, based_on, answers_hash, feedback, final_score, created_by)
+  values (v_s.center_id, p_submission, v_version, 'mentor', a.id, md5(v_s.answers::text), left(nullif(btrim(p_feedback), ''), 2000), round(p_score, 2), v_me)
+  returning id into v_new;
+  perform app.release_internal(p_submission, v_new, case when a.id is null then 'manual' else 'override' end::public.assessment_release_kind,
+                               p_score, null, p_feedback, v_me);
+end $$;
+
+-- =====================================================================
+-- 11. What the student sees
+-- =====================================================================
+-- As before, plus: while the work waits, 'checking' (an AI assessment is
+-- queued or running) or 'teacher' (the teacher marks it; a failed AI job is
+-- never shown as a failure to the student). After release, the released
+-- version's bands, criteria, corrections and feedback. Unreleased AI
+-- output is never returned.
+create or replace function public.my_homework_result(p_homework uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_h public.homework; v_s public.submissions; v_q jsonb; v_k jsonb; v_t text; v_r public.assessment_releases;
+        v_a public.submission_assessments; v_extra jsonb := '{}'::jsonb;
+begin
+  select * into v_h from public.homework where id = p_homework;
+  if v_h.id is null then perform app.forbid(); end if;
+  select sub.* into v_s from public.submissions sub
+  join public.students st on st.id = sub.student_id
+  join public.memberships m on m.id = st.membership_id
+  where sub.homework_id = p_homework and m.user_id = app.current_uid() and m.status = 'active';
+  if v_s.id is null or v_s.status not in ('submitted','reviewed') then return null; end if;
+
+  select a.content->'questions', coalesce(k.answers, '{}'::jsonb), k.transcript into v_q, v_k, v_t
+  from public.assignments a
+  left join public.assignment_keys k on k.assignment_id = a.id
+  where a.id = v_h.assignment_id;
+
+  if v_s.status = 'submitted' and app.needs_review(v_h.assignment_id) then
+    v_extra := jsonb_build_object('assessment_state',
+      case when exists (select 1 from public.assessment_jobs j where j.submission_id = v_s.id and j.status in ('pending', 'processing'))
+           then 'checking' else 'teacher' end);
+  elsif v_s.status = 'reviewed' then
+    v_r := app.current_release(v_s.id);
+    if v_r.id is not null then
+      select * into v_a from public.submission_assessments where id = v_r.assessment_id;
+      v_extra := jsonb_build_object('assessment', jsonb_strip_nulls(jsonb_build_object(
+        'band', v_r.band,
+        'by_teacher', v_r.kind <> 'auto',
+        'items', (select coalesce(jsonb_object_agg(e.key, jsonb_strip_nulls(jsonb_build_object(
+                    'type', e.value->'type', 'band', e.value->'band', 'criteria', e.value->'criteria',
+                    'corrections', e.value->'corrections', 'feedback', e.value->'feedback', 'transcript', e.value->'transcript'))), '{}'::jsonb)
+                  from jsonb_each(coalesce(v_a.items, '{}'::jsonb)) e))));
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'status', v_s.status, 'score', v_s.score, 'feedback', v_s.feedback, 'answers', v_s.answers,
+    'key', v_k, 'marks', app.mark_map(v_q, v_k, v_s.answers))
+    || case when v_t is not null then jsonb_build_object('transcript', v_t) else '{}'::jsonb end
+    || v_extra;
+end $$;
+
+-- =====================================================================
+-- 12. Settings
+-- =====================================================================
+-- Owner or admin: switch automatic assessment on or off and choose the
+-- review policy. auto_release needs the platform's go-ahead for the centre
+-- (after its results were checked against mentors' marks).
+create function public.set_assessment_settings(p_center uuid, p_enabled boolean, p_policy public.assessment_policy)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not app.is_admin(p_center) then perform app.forbid(); end if;
+  if p_policy = 'auto_release' and not coalesce((select l.auto_release_allowed from app.ai_limits(p_center) l), false) then
+    raise exception 'Automatic release is not available for this centre yet: Jamy enables it after checking AI marks against your teachers'' marks.';
+  end if;
+  update public.centers set assessment_enabled = coalesce(p_enabled, assessment_enabled),
+                            assessment_policy = coalesce(p_policy, assessment_policy)
+   where id = p_center;
+  insert into public.audit_log (center_id, actor_user_id, table_name, row_id, action, new_data)
+  values (p_center, app.current_uid(), 'centers', p_center, 'assessment_settings',
+          jsonb_build_object('assessment_enabled', p_enabled, 'assessment_policy', p_policy));
+end $$;
+
+-- Settings and this month's use, for the centre's staff. Mentors get the
+-- switch and the policy only; owner and admin also see the money.
+create function public.assessment_settings(p_center uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare c public.centers; lim record; v_tz text; v_day timestamptz; v_month timestamptz; v jsonb;
+begin
+  if not (app.is_staff(p_center) or app.has_role(p_center, '{mentor}')) then perform app.forbid(); end if;
+  select * into c from public.centers where id = p_center;
+  v := jsonb_build_object('enabled', c.assessment_enabled, 'policy', c.assessment_policy);
+  if not app.is_admin(p_center) then return v; end if;
+  select * into lim from app.ai_limits(p_center);
+  v_tz := coalesce(c.timezone, 'Asia/Tashkent');
+  v_day := date_trunc('day', now() at time zone v_tz) at time zone v_tz;
+  v_month := date_trunc('month', now() at time zone v_tz) at time zone v_tz;
+  return v || jsonb_build_object(
+    'auto_release_allowed', lim.auto_release_allowed, 'plan_code', lim.plan_code,
+    'per_day', lim.per_day, 'per_month', lim.per_month, 'budget_usd', lim.budget_usd,
+    'used_today', (select count(*) from public.assessment_jobs where center_id = p_center and first_claimed_at >= v_day),
+    'used_month', (select count(*) from public.assessment_jobs where center_id = p_center and first_claimed_at >= v_month),
+    'spent_month_usd', (select coalesce(sum(cost_usd), 0) from public.ai_requests where center_id = p_center and created_at >= v_month),
+    'unknown_cost_month', (select count(*) from public.ai_requests where center_id = p_center and created_at >= v_month and cost_status = 'unknown'),
+    'held', (select count(*) from public.assessment_jobs where center_id = p_center and status = 'pending' and hold_reason is not null));
+end $$;
+
+-- Jamy platform admins: a centre's limits (the future subscription tiers
+-- call the same function), the defaults, and model prices.
+create function public.set_center_ai_limits(p_center uuid, p_plan text, p_per_day int, p_per_month int,
+                                            p_budget_usd numeric, p_no_budget_cap boolean, p_auto_release_allowed boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then perform app.forbid(); end if;
+  if not exists (select 1 from public.centers where id = p_center) then perform app.forbid(); end if;
+  insert into public.center_ai_limits as l (center_id, plan_code, assessments_per_day, assessments_per_month, monthly_budget_usd,
+                                            no_budget_cap, auto_release_allowed, updated_at, updated_by)
+  values (p_center, nullif(btrim(p_plan), ''), p_per_day, p_per_month, p_budget_usd, coalesce(p_no_budget_cap, false),
+          coalesce(p_auto_release_allowed, false), now(), app.current_uid())
+  on conflict (center_id) do update set plan_code = excluded.plan_code, assessments_per_day = excluded.assessments_per_day,
+    assessments_per_month = excluded.assessments_per_month, monthly_budget_usd = excluded.monthly_budget_usd,
+    no_budget_cap = excluded.no_budget_cap, auto_release_allowed = excluded.auto_release_allowed,
+    updated_at = now(), updated_by = excluded.updated_by;
+  -- taking the go-ahead back puts the centre back on mentor approval
+  if not coalesce(p_auto_release_allowed, false) then
+    update public.centers set assessment_policy = 'mentor_approval' where id = p_center and assessment_policy = 'auto_release';
+  end if;
+end $$;
+
+create function public.set_ai_limit_defaults(p_per_day int, p_per_month int, p_budget_usd numeric, p_max_attempts smallint,
+                                             p_audio_days int, p_text_days int, p_written_minutes numeric, p_spoken_minutes numeric)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then perform app.forbid(); end if;
+  update public.ai_limit_defaults set assessments_per_day = p_per_day, assessments_per_month = p_per_month,
+         monthly_budget_usd = p_budget_usd, max_attempts = p_max_attempts, audio_retention_days = p_audio_days,
+         text_retention_days = p_text_days, minutes_per_written_review = p_written_minutes,
+         minutes_per_spoken_review = p_spoken_minutes, updated_at = now()
+   where id;
+  insert into public.audit_log (center_id, actor_user_id, table_name, row_id, action, new_data)
+  select null, app.current_uid(), 'ai_limit_defaults', null, 'update', to_jsonb(d) from public.ai_limit_defaults d where d.id;
+end $$;
+
+create function public.set_ai_model_price(p_model text, p_effective_from date, p_input numeric, p_output numeric,
+                                          p_reasoning numeric, p_audio numeric, p_source text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then perform app.forbid(); end if;
+  insert into public.ai_model_prices (model, effective_from, input_usd_per_mtok, output_usd_per_mtok, reasoning_usd_per_mtok,
+                                      audio_usd_per_mtok, source, created_by)
+  values (btrim(p_model), coalesce(p_effective_from, current_date), p_input, p_output, p_reasoning, p_audio, p_source, app.current_uid())
+  on conflict (model, effective_from) do update set input_usd_per_mtok = excluded.input_usd_per_mtok,
+    output_usd_per_mtok = excluded.output_usd_per_mtok, reasoning_usd_per_mtok = excluded.reasoning_usd_per_mtok,
+    audio_usd_per_mtok = excluded.audio_usd_per_mtok, source = excluded.source, created_by = excluded.created_by;
+  insert into public.audit_log (center_id, actor_user_id, table_name, row_id, action, new_data)
+  values (null, app.current_uid(), 'ai_model_prices', null, 'upsert',
+          jsonb_build_object('model', p_model, 'effective_from', p_effective_from, 'input', p_input, 'output', p_output,
+                             'reasoning', p_reasoning, 'audio', p_audio, 'source', p_source));
+end $$;
+
+-- Weight of the objective part of an assignment (0-100), or null to weigh
+-- by marks. Staff, or the mentor who wrote the assignment.
+create function public.set_assignment_weight(p_assignment uuid, p_objective_weight smallint)
+returns void language plpgsql security definer set search_path = '' as $$
+declare a public.assignments; v_me uuid;
+begin
+  select * into a from public.assignments where id = p_assignment;
+  if a.id is null then perform app.forbid(); end if;
+  v_me := app.my_staff_membership(a.center_id);
+  if not (app.is_staff(a.center_id) or (v_me is not null and a.created_by = v_me)) then perform app.forbid(); end if;
+  if p_objective_weight is not null and (p_objective_weight < 0 or p_objective_weight > 100) then
+    raise exception 'The weight is a percentage from 0 to 100.';
+  end if;
+  if p_objective_weight is null then
+    delete from public.assignment_weights where assignment_id = a.id;
+  else
+    insert into public.assignment_weights (assignment_id, center_id, objective_weight, updated_by)
+    values (a.id, a.center_id, p_objective_weight, v_me)
+    on conflict (assignment_id) do update set objective_weight = excluded.objective_weight, updated_by = excluded.updated_by, updated_at = now();
+  end if;
+end $$;
+
+-- =====================================================================
+-- 13. KPIs
+-- =====================================================================
+-- Mentor KPIs (0036): automatic releases are not mentor reviews.
+do $$
+declare v_def text; v_new text;
+begin
+  select pg_get_functiondef('public.mentor_kpis(uuid, date, date)'::regprocedure) into v_def;
+  v_new := replace(v_def,
+    'and (s.status = ''reviewed'' or (s.status = ''submitted'' and s.score is null))) r',
+    'and (s.status = ''reviewed'' or (s.status = ''submitted'' and s.score is null))
+          and s.reviewed_via is distinct from ''auto'') r');
+  if v_new = v_def then raise exception '0078: mentor_kpis did not change; check the text it replaces'; end if;
+  execute v_new;
+end $$;
+
+-- AI and manual assessment for a centre and period (owner, admin, academic
+-- manager; the money only for owner and admin).
+create function public.assessment_stats(p_center uuid, p_from date, p_to date)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_tz text; v_from timestamptz; v_to timestamptz; v jsonb; d public.ai_limit_defaults;
+begin
+  if not app.is_staff(p_center) then perform app.forbid(); end if;
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 400 then raise exception 'Choose a period of up to 400 days.'; end if;
+  select coalesce(timezone, 'Asia/Tashkent') into v_tz from public.centers where id = p_center;
+  v_from := p_from::timestamp at time zone v_tz;
+  v_to := (p_to + 1)::timestamp at time zone v_tz;
+  select * into d from public.ai_limit_defaults where id;
+  with rel as (
+    select r.kind, a.items from public.assessment_releases r join public.submission_assessments a on a.id = r.assessment_id
+    where r.center_id = p_center and r.created_at >= v_from and r.created_at < v_to
+      and r.supersedes is null),           -- first release of each submission
+  saved as (
+    select sum(case when e.value->>'type' = 'speak' then d.minutes_per_spoken_review else d.minutes_per_written_review end
+               * case rel.kind when 'auto' then 1 when 'approved' then 0.5 else 0 end) as minutes
+    from rel, jsonb_each(coalesce(rel.items, '{}'::jsonb)) e)
+  select jsonb_build_object(
+    'ai_assessed', (select count(*) from public.submission_assessments where center_id = p_center and source = 'ai' and created_at >= v_from and created_at < v_to),
+    'ai_failed', (select count(*) from public.assessment_jobs where center_id = p_center and status = 'failed' and finished_at >= v_from and finished_at < v_to),
+    'ai_flagged', (select count(*) from public.submission_assessments where center_id = p_center and source = 'ai' and cardinality(flags) > 0 and created_at >= v_from and created_at < v_to),
+    'released_auto', (select count(*) from rel where kind = 'auto'),
+    'released_approved', (select count(*) from rel where kind = 'approved'),
+    'released_override', (select count(*) from rel where kind = 'override'),
+    'released_manual', (select count(*) from rel where kind = 'manual'),
+    'overrides_after_release', (select count(*) from public.assessment_releases where center_id = p_center and supersedes is not null and created_at >= v_from and created_at < v_to),
+    'processing_seconds_avg', (select round(avg(extract(epoch from finished_at - created_at))) from public.assessment_jobs
+                               where center_id = p_center and status = 'completed' and finished_at >= v_from and finished_at < v_to),
+    'processing_seconds_p90', (select round(percentile_cont(0.9) within group (order by extract(epoch from finished_at - created_at))::numeric)
+                               from public.assessment_jobs where center_id = p_center and status = 'completed' and finished_at >= v_from and finished_at < v_to),
+    'minutes_saved_estimate', (select round(coalesce(minutes, 0)) from saved)) into v;
+  if app.is_admin(p_center) then
+    v := v || (select jsonb_build_object(
+      'ai_requests', count(*),
+      'ai_cost_known_usd', coalesce(sum(cost_usd), 0),
+      'ai_cost_unknown_requests', count(*) filter (where cost_status = 'unknown'),
+      'assessment_cost_known_usd', coalesce(sum(cost_usd) filter (where kind = 'assessment'), 0),
+      'tokens_input', coalesce(sum(prompt_tokens), 0), 'tokens_output', coalesce(sum(completion_tokens), 0),
+      'tokens_reasoning', coalesce(sum(reasoning_tokens), 0), 'tokens_audio', coalesce(sum(audio_tokens), 0))
+      from public.ai_requests where center_id = p_center and created_at >= v_from and created_at < v_to);
+  end if;
+  return v;
+end $$;
+
+-- Every centre's AI use, for Jamy platform admins.
+create function public.platform_ai_usage(p_from date, p_to date)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.is_platform_admin() then perform app.forbid(); end if;
+  return coalesce((select jsonb_agg(x order by x.cost desc nulls last) from (
+    select c.id as center_id, c.name, count(r.id) as requests, count(r.id) filter (where r.kind = 'assessment') as assessment_requests,
+           coalesce(sum(r.cost_usd), 0) as cost, count(r.id) filter (where r.cost_status = 'unknown') as unknown_cost_requests
+    from public.centers c
+    join public.ai_requests r on r.center_id = c.id and r.created_at >= p_from and r.created_at < p_to + 1
+    group by c.id, c.name) x), '[]'::jsonb);
+end $$;
+
+-- =====================================================================
+-- 14. Retention
+-- =====================================================================
+-- AI texts (comments, corrections, transcripts, feedback) are removed from
+-- assessment versions after text_retention_days; bands, criteria bands,
+-- scores and who did what stay. Released feedback stays (it is the
+-- teacher's mark, like submissions.feedback).
+create function app.assessment_retention_tick() returns int
+language plpgsql security definer set search_path = '' as $$
+declare v_days int; n int;
+begin
+  select text_retention_days into v_days from public.ai_limit_defaults where id;
+  if v_days is null then return 0; end if;
+  perform set_config('app.retention', 'on', true);
+  update public.submission_assessments a
+     set items = (select coalesce(jsonb_object_agg(e.key, jsonb_build_object(
+                    'type', e.value->'type', 'band', e.value->'band', 'percent', e.value->'percent',
+                    'criteria', (select coalesce(jsonb_agg(jsonb_build_object('name', c->'name', 'band', c->'band')), '[]'::jsonb)
+                                 from jsonb_array_elements(coalesce(e.value->'criteria', '[]'::jsonb)) c))), '{}'::jsonb)
+                  from jsonb_each(a.items) e),
+         feedback = case when a.source = 'ai' then null else a.feedback end,
+         redacted_at = now()
+   where a.redacted_at is null and a.created_at < now() - make_interval(days => v_days)
+     and a.id in (select id from public.submission_assessments where redacted_at is null
+                  and created_at < now() - make_interval(days => v_days) limit 5000);
+  get diagnostics n = row_count;
+  perform set_config('app.retention', 'off', true);
+  return n;
+end $$;
+
+-- Speaking recordings older than audio_retention_days after the work was
+-- marked. The server deletes the files through the Storage API (SQL cannot)
+-- and then records them here.
+create function public.speaking_audio_due(p_limit int default 50)
+returns table (submission_id uuid, paths text[])
+language sql stable security definer set search_path = '' as $$
+  select s.id, array_agg(s.answers->>(q->>'id'))
+  from public.submissions s
+  join public.homework h on h.id = s.homework_id
+  join public.assignments a on a.id = h.assignment_id
+  cross join lateral jsonb_array_elements(coalesce(a.content->'questions', '[]'::jsonb)) q
+  where s.status = 'reviewed'
+    and s.reviewed_at < now() - make_interval(days => (select audio_retention_days from public.ai_limit_defaults where id))
+    and q->>'type' = 'speak' and jsonb_typeof(s.answers->(q->>'id')) = 'string'
+    and not exists (select 1 from public.speaking_audio_purges p where p.submission_id = s.id)
+  group by s.id
+  limit least(greatest(coalesce(p_limit, 50), 1), 200);
+$$;
+
+create function public.speaking_audio_purged(p_submission uuid, p_paths text[])
+returns void language sql security definer set search_path = '' as $$
+  insert into public.speaking_audio_purges (submission_id, center_id, paths)
+  select s.id, s.center_id, coalesce(p_paths, '{}') from public.submissions s where s.id = p_submission
+  on conflict (submission_id) do nothing;
+$$;
+
+-- =====================================================================
+-- 15. The dispatcher: pg_cron wakes the app once a minute when work is due
+-- =====================================================================
+-- Runs in Supabase, so jobs are processed whether or not anyone has a page
+-- open. Needs pg_net and two Vault secrets (assessment_dispatch_url,
+-- assessment_dispatch_secret); without them it does nothing and says why.
+create function app.assessment_dispatch_tick(p_task text default 'assess') returns text
+language plpgsql security definer set search_path = '' as $$
+declare v_url text; v_secret text;
+begin
+  if p_task = 'assess' and not exists (
+       select 1 from public.assessment_jobs
+       where (status = 'pending' and run_after <= now()) or (status = 'processing' and lease_until < now())) then
+    return 'idle';
+  end if;
+  begin
+    execute $q$select max(decrypted_secret) filter (where name = 'assessment_dispatch_url'),
+                      max(decrypted_secret) filter (where name = 'assessment_dispatch_secret')
+               from vault.decrypted_secrets where name in ('assessment_dispatch_url', 'assessment_dispatch_secret')$q$
+      into v_url, v_secret;
+  exception when undefined_table or invalid_schema_name then
+    return 'no vault';
+  end;
+  if v_url is null or v_secret is null or v_url !~ '^https://' or length(v_secret) < 32 then return 'not configured'; end if;
+  begin
+    execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 55000)'
+      using v_url, jsonb_build_object('task', p_task),
+            jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret);
+  exception when undefined_function or invalid_schema_name then
+    return 'no pg_net';
+  end;
+  return 'sent';
+end $$;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('assessment-dispatch', '* * * * *', 'select app.assessment_dispatch_tick(''assess'')');
+    perform cron.schedule('assessment-retention', '20 22 * * *',
+      'select app.assessment_retention_tick(); select app.assessment_dispatch_tick(''retention'')');
+  end if;
+end $$;
+
+-- =====================================================================
+-- 16. Access: RLS, grants
+-- =====================================================================
+alter table public.assessment_jobs        enable row level security;
+alter table public.submission_assessments enable row level security;
+alter table public.assessment_releases    enable row level security;
+alter table public.speaking_audio_purges  enable row level security;
+alter table public.assignment_weights     enable row level security;
+alter table public.ai_model_prices        enable row level security;
+alter table public.ai_limit_defaults      enable row level security;
+alter table public.center_ai_limits       enable row level security;
+
+create policy assessment_jobs_select on public.assessment_jobs for select to authenticated
+  using (app.can_review_submission(submission_id));
+create policy submission_assessments_select on public.submission_assessments for select to authenticated
+  using (app.can_review_submission(submission_id));
+create policy assessment_releases_select on public.assessment_releases for select to authenticated
+  using (app.can_review_submission(submission_id));
+create policy speaking_audio_purges_select on public.speaking_audio_purges for select to authenticated
+  using (app.can_review_submission(submission_id) or app.can_see_student((select s.student_id from public.submissions s where s.id = submission_id)));
+create policy assignment_weights_select on public.assignment_weights for select to authenticated
+  using (app.is_staff(center_id) or app.has_role(center_id, '{mentor}'));
+create policy ai_model_prices_select on public.ai_model_prices for select to authenticated
+  using (app.is_any_staff() or app.is_platform_admin());
+create policy ai_limit_defaults_select on public.ai_limit_defaults for select to authenticated
+  using (app.is_any_staff() or app.is_platform_admin());
+create policy center_ai_limits_select on public.center_ai_limits for select to authenticated
+  using (app.is_admin(center_id) or app.is_platform_admin());
+
+-- two-step sign-in rule (0075) on the new tables too
+do $$
+declare t text;
+begin
+  foreach t in array array['assessment_jobs', 'submission_assessments', 'assessment_releases', 'speaking_audio_purges',
+                           'assignment_weights', 'ai_model_prices', 'ai_limit_defaults', 'center_ai_limits'] loop
+    execute format('create policy aal_required on public.%I as restrictive for all to authenticated using ((select app.aal_ok())) with check ((select app.aal_ok()))', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+    execute format('grant select on public.%I to authenticated', t);
+  end loop;
+end $$;
+
+revoke execute on function app.ai_limits(uuid), app.ai_price(text, timestamptz),
+  app.ai_cost(text, int, int, int, int, timestamptz),
+  app.record_ai_usage(bigint, text, int, int, int, int, numeric, boolean),
+  app.subjective_marks(jsonb), app.assessment_score(uuid, jsonb, jsonb), app.band_percent(numeric),
+  app.assessment_history_guard(), app.can_review_submission(uuid), app.enqueue_assessment(),
+  app.assessment_usage(public.assessment_jobs, jsonb), app.current_release(uuid),
+  app.release_internal(uuid, uuid, public.assessment_release_kind, numeric, numeric, text, uuid),
+  app.clean_assessment_item(text, jsonb), app.assessment_retention_tick(), app.assessment_dispatch_tick(text)
+  from public, anon, authenticated;
+-- RLS policies call this one as the signed-in user
+grant execute on function app.can_review_submission(uuid) to authenticated;
+
+-- worker functions: the service role only
+revoke execute on function public.assessment_claim(text, boolean, int, int), public.assessment_renew(uuid, uuid, int),
+  public.assessment_input(uuid, uuid), public.assessment_complete(uuid, uuid, jsonb, jsonb),
+  public.assessment_fail(uuid, uuid, text, boolean, jsonb), public.speaking_audio_due(int),
+  public.speaking_audio_purged(uuid, text[])
+  from public, anon, authenticated;
+grant execute on function public.assessment_claim(text, boolean, int, int), public.assessment_renew(uuid, uuid, int),
+  public.assessment_input(uuid, uuid), public.assessment_complete(uuid, uuid, jsonb, jsonb),
+  public.assessment_fail(uuid, uuid, text, boolean, jsonb), public.speaking_audio_due(int),
+  public.speaking_audio_purged(uuid, text[])
+  to service_role;
+
+-- user functions (each re-checks the role)
+revoke execute on function public.retry_assessment(uuid),
+  public.release_assessment(uuid, uuid, numeric, text, uuid, numeric),
+  public.set_assessment_settings(uuid, boolean, public.assessment_policy), public.assessment_settings(uuid),
+  public.set_center_ai_limits(uuid, text, int, int, numeric, boolean, boolean),
+  public.set_ai_limit_defaults(int, int, numeric, smallint, int, int, numeric, numeric),
+  public.set_ai_model_price(text, date, numeric, numeric, numeric, numeric, text),
+  public.set_assignment_weight(uuid, smallint), public.assessment_stats(uuid, date, date), public.platform_ai_usage(date, date)
+  from public, anon;
+grant execute on function public.retry_assessment(uuid),
+  public.release_assessment(uuid, uuid, numeric, text, uuid, numeric),
+  public.set_assessment_settings(uuid, boolean, public.assessment_policy), public.assessment_settings(uuid),
+  public.set_center_ai_limits(uuid, text, int, int, numeric, boolean, boolean),
+  public.set_ai_limit_defaults(int, int, numeric, smallint, int, int, numeric, numeric),
+  public.set_ai_model_price(text, date, numeric, numeric, numeric, numeric, text),
+  public.set_assignment_weight(uuid, smallint), public.assessment_stats(uuid, date, date), public.platform_ai_usage(date, date)
+  to authenticated;
