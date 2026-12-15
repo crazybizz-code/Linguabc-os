@@ -4049,5 +4049,11 @@ select tests.assert((select redacted_at is not null and feedback is null and ban
                      and not (items->'e1' ? 'feedback') and not (items->'e1' ? 'corrections') and items->'e1'->'criteria'->0 ? 'band'
                      and not (items->'e1'->'criteria'->0 ? 'comment') from submission_assessments where id = :'aiv'), 'texts gone, marks kept');
 select tests.assert(app.assessment_dispatch_tick() in ('idle', 'no vault', 'not configured'), 'dispatcher quiet without settings');
+-- platform view: every centre with its limits, for Jamy admins only
+:as_ownerA
+select tests.assert((select bool_or(e->>'slug' = 'alpha' and (e ? 'auto_release_allowed')) from jsonb_array_elements(platform_ai_usage(current_date - 30, current_date)) e), 'platform admin sees centres and limits');
+:as_ownerB
+select tests.expect_fail($$select platform_ai_usage(current_date - 30, current_date)$$, 'forbidden');
+:as_superuser
 
 \echo 'ALL TESTS PASSED'

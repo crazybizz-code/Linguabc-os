@@ -221,6 +221,45 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_limit_defaults: {
+        Row: {
+          id: boolean
+          assessments_per_day: number
+          assessments_per_month: number
+          monthly_budget_usd: number | null
+          max_attempts: number
+          audio_retention_days: number | null
+          text_retention_days: number | null
+          minutes_per_written_review: number
+          minutes_per_spoken_review: number
+          updated_at: string
+        }
+        Insert: {
+          id?: boolean
+          assessments_per_day?: number
+          assessments_per_month?: number
+          monthly_budget_usd?: number | null
+          max_attempts?: number
+          audio_retention_days?: number | null
+          text_retention_days?: number | null
+          minutes_per_written_review?: number
+          minutes_per_spoken_review?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          assessments_per_day?: number
+          assessments_per_month?: number
+          monthly_budget_usd?: number | null
+          max_attempts?: number
+          audio_retention_days?: number | null
+          text_retention_days?: number | null
+          minutes_per_written_review?: number
+          minutes_per_spoken_review?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ai_model_prices: {
         Row: {
           model: string

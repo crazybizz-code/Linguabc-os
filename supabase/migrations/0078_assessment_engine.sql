@@ -1095,17 +1095,23 @@ begin
   return v;
 end $$;
 
--- Every centre's AI use, for Jamy platform admins.
+-- Every centre's AI use and limits, for Jamy platform admins (the admin
+-- screen where limits, the budget and the auto-release go-ahead are set).
 create function public.platform_ai_usage(p_from date, p_to date)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   if not app.is_platform_admin() then perform app.forbid(); end if;
-  return coalesce((select jsonb_agg(x order by x.cost desc nulls last) from (
-    select c.id as center_id, c.name, count(r.id) as requests, count(r.id) filter (where r.kind = 'assessment') as assessment_requests,
-           coalesce(sum(r.cost_usd), 0) as cost, count(r.id) filter (where r.cost_status = 'unknown') as unknown_cost_requests
+  return coalesce((select jsonb_agg(x order by x.cost desc nulls last, x.name) from (
+    select c.id as center_id, c.name, c.slug, c.assessment_enabled as enabled, c.assessment_policy as policy,
+           l.plan_code, l.assessments_per_day as per_day, l.assessments_per_month as per_month,
+           l.monthly_budget_usd as budget_usd, coalesce(l.no_budget_cap, false) as no_budget_cap,
+           coalesce(l.auto_release_allowed, false) as auto_release_allowed,
+           (select count(*) from public.ai_requests r where r.center_id = c.id and r.created_at >= p_from and r.created_at < p_to + 1) as requests,
+           (select count(*) from public.ai_requests r where r.center_id = c.id and r.kind = 'assessment' and r.created_at >= p_from and r.created_at < p_to + 1) as assessment_requests,
+           (select coalesce(sum(r.cost_usd), 0) from public.ai_requests r where r.center_id = c.id and r.created_at >= p_from and r.created_at < p_to + 1) as cost,
+           (select count(*) from public.ai_requests r where r.center_id = c.id and r.cost_status = 'unknown' and r.created_at >= p_from and r.created_at < p_to + 1) as unknown_cost_requests
     from public.centers c
-    join public.ai_requests r on r.center_id = c.id and r.created_at >= p_from and r.created_at < p_to + 1
-    group by c.id, c.name) x), '[]'::jsonb);
+    left join public.center_ai_limits l on l.center_id = c.id) x), '[]'::jsonb);
 end $$;
 
 -- =====================================================================

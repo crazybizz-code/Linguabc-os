@@ -109,6 +109,7 @@ const PLATFORM: Section = {
   items: [
     { href: "/admin/tests", label: "Jamy tests", icon: Library },
     { href: "/admin/podcasts", label: "Jamy podcasts", icon: Mic },
+    { href: "/admin/ai", label: "Jamy AI", icon: Sparkles },
   ],
 };
 
