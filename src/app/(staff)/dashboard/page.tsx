@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight, BarChart3, Building2, Check, GraduationCap, Layers, Target, Users } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { monthStartISO } from "@/lib/dates";
 import type { T } from "@/i18n";
@@ -18,7 +18,7 @@ function timeAgo(iso: string, t: T) {
 }
 
 export default async function OverviewPage() {
-  const { supabase, workspace, isAdmin, isStaff, t } = await getStaffContext();
+  const { supabase, workspace, isAdmin, isStaff, t } = await requireAccess("/dashboard");
   const center = workspace.centerId;
   const monthStart = monthStartISO();
 

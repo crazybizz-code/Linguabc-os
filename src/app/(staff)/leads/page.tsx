@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Inbox } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { monthStartISO, todayISO } from "@/lib/dates";
 import { Badge, Card, EmptyState, PageHeader, StatCard, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
@@ -13,8 +12,7 @@ export const metadata = { title: "Leads" };
 const SHOW = ["open", "enrolled", "lost", "all"] as const;
 
 export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
-  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
-  if (!isAdmin) redirect("/dashboard");
+  const { supabase, workspace, t, locale } = await requireAccess("/leads");
   const sp = await searchParams;
   const view = sp.view === "list" ? "list" : "board";
   const show = (SHOW as readonly string[]).includes(String(sp.show)) ? (String(sp.show) as (typeof SHOW)[number]) : "open";

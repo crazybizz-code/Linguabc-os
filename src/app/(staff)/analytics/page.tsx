@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, PageHeader, cn } from "@/components/ui/primitives";
 import { academicStats, mean, SKILLS } from "@/lib/academic/stats";
 
@@ -9,8 +8,7 @@ const band = (x: number | null | undefined) => (x == null ? "—" : x.toFixed(1)
 
 /** The cohort's skill profile, group-by-group band spreads and where intervention changes outcomes. */
 export default async function AnalyticsPage() {
-  const { supabase, workspace, isStaff, t } = await getStaffContext();
-  if (!isStaff) redirect("/dashboard");
+  const { supabase, workspace, t } = await requireAccess("/analytics");
   const stats = await academicStats(supabase, workspace.centerId);
   const latest = [...stats.latest.values()];
   const profile = SKILLS.map((s) => ({ skill: s, avg: mean(latest.map((l) => l[s])), n: latest.filter((l) => l[s] != null).length }));

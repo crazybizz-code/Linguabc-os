@@ -1,11 +1,13 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { finishOnboarding } from "@/lib/auth/workspace";
+import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { siteUrl } from "@/lib/supabase/config";
 
 export type FormState = { error?: string; sent?: string } | undefined;
@@ -203,5 +205,7 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  // forget the chosen workspace (role switcher), so the next person starts fresh
+  (await cookies()).delete(ACTIVE_MEMBERSHIP_COOKIE);
   redirect("/login");
 }

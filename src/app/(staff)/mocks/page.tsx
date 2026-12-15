@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, ClipboardList } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, cn, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { MOCK_LABEL, MOCK_TONE } from "./labels";
 import { intlLocale } from "@/i18n";
@@ -17,7 +17,7 @@ const TABS = [
 export default async function MocksPage({ searchParams }: PageProps<"/mocks">) {
   const { tab: rawTab } = await searchParams;
   const tab = TABS.find(([k]) => k === rawTab) ?? TABS[0];
-  const { supabase, workspace, isStaff, t, locale } = await getStaffContext();
+  const { supabase, workspace, isStaff, t, locale } = await requireAccess("/mocks");
   const center = workspace.centerId;
   const L = intlLocale(locale);
 

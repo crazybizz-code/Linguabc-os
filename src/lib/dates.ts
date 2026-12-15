@@ -25,3 +25,8 @@ export function attendanceWindow() {
     to: new Date(now + 36 * 3600000).toISOString(),
   };
 }
+
+/** ISO timestamp `days` days before now (negative: after). Request-time, like attendanceWindow. */
+export function daysAgoISO(days: number): string {
+  return new Date(Date.now() - days * 86400000).toISOString();
+}

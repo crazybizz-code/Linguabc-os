@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, type Tone } from "@/components/ui/primitives";
 import { QuestionList } from "@/components/questions/question-list";
 import { content as parseContent, type AnswerKey } from "@/lib/questions";
@@ -19,7 +19,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default async function AssignmentPage({ params }: PageProps<"/homework/assignments/[id]">) {
   const { id } = await params;
-  const { supabase, workspace, isStaff, t } = await getStaffContext();
+  const { supabase, workspace, can, t } = await requireAccess("/homework/assignments/[id]");
   const [{ data: a }, { data: key }, { data: groups }] = await Promise.all([
     supabase.from("assignments").select("id, title, skill, level, source, status, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
     supabase.from("assignment_keys").select("answers, transcript").eq("assignment_id", id).maybeSingle(),
@@ -44,10 +44,10 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
           </div>
           <h1 className="mt-2 text-[26px] font-semibold tracking-[-0.03em]">{a.title}</h1>
         </div>
-        {a.status === "approved" && <AssignDialog itemId={a.id} field="assignment_id" action={assignAssignment} groups={groups ?? []} defaultDue={due.toISOString().slice(0, 10)} />}
-        {a.status === "pending_approval" && isStaff && <ApproveButton id={a.id} />}
+        {a.status === "approved" && can("author") && <AssignDialog itemId={a.id} field="assignment_id" action={assignAssignment} groups={groups ?? []} defaultDue={due.toISOString().slice(0, 10)} />}
+        {a.status === "pending_approval" && can("approve") && <ApproveButton id={a.id} />}
       </div>
-      {a.status === "pending_approval" && !isStaff && (
+      {a.status === "pending_approval" && !can("approve") && (
         <p className="rounded-[12px] bg-[#FBEEDC] px-4 py-3 text-[13px] text-[#9A5B1E]">{t("A manager will review this assignment. Once approved you can set it for your groups.")}</p>
       )}
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">

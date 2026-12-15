@@ -1,11 +1,18 @@
 import "server-only";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isLocale, translator, type Locale } from "@/i18n";
 import { getWorkspaces, homePath, type Role, type Workspace } from "./workspace";
+import { ACTIVE_MEMBERSHIP_COOKIE, canOpen, can, pickWorkspace, type Capability } from "./access";
 
 export const STAFF_ROLES: Role[] = ["owner", "admin", "academic_manager", "mentor"];
+
+/** The membership id the person last switched to (a preference, re-checked against their memberships). */
+export async function preferredMembership(): Promise<string | null> {
+  return (await cookies()).get(ACTIVE_MEMBERSHIP_COOKIE)?.value ?? null;
+}
 
 /**
  * Someone who turned on two-step sign-in must enter their code before any
@@ -37,17 +44,36 @@ export const getStaffContext = cache(async () => {
   if (!userId) redirect("/login");
   await requireSecondStep(supabase);
 
-  const [workspaces, profile] = await Promise.all([
+  const [workspaces, profile, preferred] = await Promise.all([
     getWorkspaces(supabase, userId),
     supabase.from("profiles").select("locale").eq("id", userId).maybeSingle(),
+    preferredMembership(),
   ]);
-  const workspace = workspaces.find((w) => STAFF_ROLES.includes(w.role));
-  if (!workspace) redirect(workspaces[0] ? homePath(workspaces[0].role) : "/");
+  // The membership the person switched to, if it is a staff one; else the most privileged.
+  const workspace = pickWorkspace(workspaces, preferred, STAFF_ROLES);
+  if (!workspace) redirect(workspaces[0] ? homePath(pickWorkspace(workspaces, preferred)!.role) : "/");
 
   const isAdmin = workspace.role === "owner" || workspace.role === "admin";
   const isStaff = isAdmin || workspace.role === "academic_manager";
   const locale = localeFor(workspace.role, profile.data?.locale);
-  return { supabase, userId, workspace: workspace as Workspace, isAdmin, isStaff, locale, t: translator(locale) };
+  return {
+    supabase, userId, workspace: workspace as Workspace, isAdmin, isStaff, locale, t: translator(locale),
+    /** Every active membership of this person, for the role switcher. */
+    workspaces,
+    /** Whether the active role may take an academic action in the UI (the database re-checks). */
+    can: (capability: Capability) => can(workspace.role, capability),
+  };
 });
+
+/**
+ * The staff context for a page, after checking that the active role may open
+ * it (ROUTE_ACCESS in ./access). Anyone else goes to their own home page.
+ * Pass the page's route as written in the app folder, e.g. "/students/[id]".
+ */
+export async function requireAccess(route: string) {
+  const ctx = await getStaffContext();
+  if (!canOpen(ctx.workspace.role, route)) redirect(homePath(ctx.workspace.role));
+  return ctx;
+}
 
 export type StaffContext = Awaited<ReturnType<typeof getStaffContext>>;

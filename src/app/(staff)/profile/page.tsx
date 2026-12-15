@@ -1,4 +1,4 @@
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { PasswordForm } from "./password-form";
@@ -8,7 +8,7 @@ export const metadata = { title: "Profile" };
 
 /** Who you are in this centre, and your password. */
 export default async function ProfilePage() {
-  const { supabase, workspace, userId, t } = await getStaffContext();
+  const { supabase, workspace, userId, t } = await requireAccess("/profile");
   const [{ data: profile }, { data: user }, { data: factors }] = await Promise.all([
     supabase.from("profiles").select("full_name, phone").eq("id", userId).maybeSingle(),
     supabase.auth.getUser(),

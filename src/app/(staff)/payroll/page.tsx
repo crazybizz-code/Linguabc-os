@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Banknote } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, cn, formatUZS } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { addMonths, byGroup, explainGroup, explainLine, parseMonth, PAY_KIND_LABEL, STUDENT_COUNT_LABEL, type PayLine, type PayMonth } from "@/lib/payroll";
@@ -14,7 +14,7 @@ export const metadata = { title: "Payroll" };
  * sees their own pay, draft included. All numbers come from payroll_month.
  */
 export default async function PayrollPage({ searchParams }: PageProps<"/payroll">) {
-  const { supabase, workspace, t, locale } = await getStaffContext();
+  const { supabase, workspace, t, locale } = await requireAccess("/payroll");
   const L = intlLocale(locale);
   const { month: raw } = await searchParams;
   const { data: centre } = await supabase.from("centers").select("timezone").eq("id", workspace.centerId).single();

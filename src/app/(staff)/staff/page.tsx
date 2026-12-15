@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { siteUrl } from "@/lib/supabase/config";
 import { Avatar, Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
@@ -9,8 +8,7 @@ import { InviteLink, InviteStaff } from "./invite-staff";
 export const metadata = { title: "Staff" };
 
 export default async function StaffPage() {
-  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
-  if (!isStaff) redirect("/dashboard");
+  const { supabase, workspace, isAdmin, t } = await requireAccess("/staff");
   const center = workspace.centerId;
   const [members, groups, branches] = await Promise.all([
     supabase.from("memberships").select("id, full_name, email, phone, role, status, invite_code, invite_expires_at, branch_id").eq("center_id", center)

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, cn } from "@/components/ui/primitives";
 
 export const metadata = { title: "Branch" };
@@ -9,7 +9,7 @@ export const metadata = { title: "Branch" };
 /** A branch as a business unit: its groups, mentors and the students who need a decision. */
 export default async function BranchPage({ params }: PageProps<"/branches/[id]">) {
   const { id } = await params;
-  const { supabase, workspace, isAdmin, t } = await getStaffContext();
+  const { supabase, workspace, isAdmin, t } = await requireAccess("/branches/[id]");
   const center = workspace.centerId;
   const { data: b } = await supabase.from("branches").select("id, name, address, phone").eq("id", id).eq("center_id", center).maybeSingle();
   if (!b) notFound();

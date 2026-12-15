@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { MOCK_LABEL, MOCK_TONE } from "../labels";
@@ -15,11 +15,12 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]">) {
   const { id } = await params;
-  const { supabase, workspace, isStaff, t, locale } = await getStaffContext();
+  const { supabase, workspace, isStaff, can, t, locale } = await requireAccess("/mocks/[id]");
   const { data: s } = await supabase.from("mock_sessions")
     .select("id, name, version, status, scheduled_at, modules, exam, examiner_id, group_id, reading_test_id, listening_test_id, groups(name), rooms(name)").eq("id", id).maybeSingle();
   if (!s) notFound();
-  const canRun = s.status !== "cancelled" && (isStaff || s.examiner_id === workspace.membershipId);
+  // Admins see results read-only; managers and the session's examiner run it and enter bands.
+  const canRun = s.status !== "cancelled" && ((isStaff && can("grade")) || s.examiner_id === workspace.membershipId);
   // Mark any online attempt whose time ran out before showing results.
   if (canRun) await supabase.rpc("close_expired_attempts", { p_session: id });
 
@@ -47,7 +48,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
     .sort((a, b) => a.name.localeCompare(b.name));
   const overalls = (results.data ?? []).map((r) => num(r.overall_band)).filter((v): v is number => v != null);
   const avg = overalls.length ? (overalls.reduce((a, b) => a + b, 0) / overalls.length).toFixed(1) : null;
-  const canEdit = s.status !== "cancelled" && (isStaff || s.examiner_id === workspace.membershipId);
+  const canEdit = canRun;
 
   const L = intlLocale(locale);
   const when = new Date(s.scheduled_at);

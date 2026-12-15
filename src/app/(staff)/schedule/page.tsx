@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 
@@ -19,7 +19,7 @@ const addDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:0
 
 /** The week's lessons, day by day. Mentors see only their own groups (RLS). */
 export default async function SchedulePage({ searchParams }: PageProps<"/schedule">) {
-  const { supabase, workspace, t, locale } = await getStaffContext();
+  const { supabase, workspace, t, locale } = await requireAccess("/schedule");
   const L = intlLocale(locale);
   const { week } = await searchParams;
   const today = dayKey(new Date().toISOString());

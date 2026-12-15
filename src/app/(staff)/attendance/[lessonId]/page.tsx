@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card } from "@/components/ui/primitives";
 import { AttendanceSheet } from "./sheet";
 import { intlLocale } from "@/i18n";
@@ -11,7 +11,7 @@ const TZ = "Asia/Tashkent";
 
 export default async function LessonAttendancePage({ params }: PageProps<"/attendance/[lessonId]">) {
   const { lessonId } = await params;
-  const { supabase, t, locale } = await getStaffContext();
+  const { supabase, t, locale } = await requireAccess("/attendance/[lessonId]");
   const { data: lesson } = await supabase.from("lessons").select("id, group_id, starts_at, ends_at, groups(name)").eq("id", lessonId).maybeSingle();
   if (!lesson) notFound();
 

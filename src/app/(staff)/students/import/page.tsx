@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { allRows } from "@/lib/supabase/paging";
 import { PageHeader } from "@/components/ui/primitives";
 import { normalise, phoneKey } from "@/lib/import/student-rows";
@@ -10,8 +9,7 @@ import { ImportWizard } from "./import-wizard";
 export const metadata = { title: "Import students" };
 
 export default async function ImportStudentsPage() {
-  const { supabase, workspace, isAdmin, t } = await getStaffContext();
-  if (!isAdmin) redirect("/dashboard");
+  const { supabase, workspace, t } = await requireAccess("/students/import");
   const center = workspace.centerId;
 
   const [groups, branches, students] = await Promise.all([
