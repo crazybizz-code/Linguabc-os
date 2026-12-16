@@ -40,7 +40,7 @@ export function GiveCoins({ studentId, name }: { studentId: string; name: string
   const t = useT();
   return (
     <FormDialog subtle trigger={t("Give coins")} title={t("Coins for {name}", { name })}
-      description={t("Use a minus sign to take coins away (staff only). The student and their parents see the reason.")}
+      description={t("Use a minus sign to take coins away. The student and their parents see the reason, and every change is kept.")}
       submitLabel={t("Give")} action={giveCoins}>
       <input type="hidden" name="student_id" value={studentId} />
       <FieldLabel label={t("Coins")}><input name="amount" required inputMode="numeric" placeholder="10" className={inputClass} /></FieldLabel>

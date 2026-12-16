@@ -14,6 +14,22 @@ export async function preferredMembership(): Promise<string | null> {
   return (await cookies()).get(ACTIVE_MEMBERSHIP_COOKIE)?.value ?? null;
 }
 
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Tells the database which membership acts in this signed-in session
+ * (migration 0079). The database accepts only one of the person's own active
+ * memberships and keeps the choice per session, so the cookie stays a mere
+ * preference. With a single membership there is nothing to choose. Call it
+ * before reading or writing anything that depends on the role.
+ */
+export async function actAs(supabase: Client, workspaces: readonly { membershipId: string }[], membershipId: string): Promise<void> {
+  if (workspaces.length < 2) return;
+  const { error } = await supabase.rpc("set_active_membership", { p_membership: membershipId });
+  // PGRST202: the function is not deployed yet (app released before 0079); the database then still uses the old rules
+  if (error && error.code !== "PGRST202") throw new Error(`Could not switch role: ${error.message}`);
+}
+
 /**
  * Someone who turned on two-step sign-in must enter their code before any
  * workspace opens. (The claims say which level this session reached.)
@@ -52,6 +68,8 @@ export const getStaffContext = cache(async () => {
   // The membership the person switched to, if it is a staff one; else the most privileged.
   const workspace = pickWorkspace(workspaces, preferred, STAFF_ROLES);
   if (!workspace) redirect(workspaces[0] ? homePath(pickWorkspace(workspaces, preferred)!.role) : "/");
+  // the database acts with this membership only, for every query below (0079)
+  await actAs(supabase, workspaces, workspace.membershipId);
 
   const isAdmin = workspace.role === "owner" || workspace.role === "admin";
   const isStaff = isAdmin || workspace.role === "academic_manager";
@@ -83,9 +101,9 @@ export const ROLE_CANNOT = "Your current role can't do this. Switch role at the 
 
 /**
  * Server actions call this before academic writes: the staff context, or null
- * when the active workspace's role has none of the given capabilities. The database still
- * re-checks access; this keeps the separation the founder asked for (P1)
- * until the P2 database changes land.
+ * when the active workspace's role has none of the given capabilities. The
+ * database enforces the same rules for the active membership (0079); this
+ * gives the person a clear message instead of a database error.
  */
 export async function staffWith(...anyOf: Capability[]): Promise<StaffContext | null> {
   const ctx = await getStaffContext();

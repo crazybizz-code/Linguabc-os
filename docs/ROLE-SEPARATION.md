@@ -1,11 +1,11 @@
-# Role separation: P1 (done on this branch) and the P2 plan
+# Role separation: P1 (app) and P2 (database, migration 0079)
 
 Founder decisions (December 2026):
 1. **The Academic Manager stays** as the head of the academic department.
 2. **An owner who also teaches gets a separate Mentor membership** and moves between roles with the Role Switcher. The same goes for an owner who leads the academic side: they get a separate Academic manager membership.
 3. **Admins can read academic performance but cannot change it.** They keep their administrative work: leads, students, groups, timetable, attendance, payments and invitations.
 
-P1 is the application layer: dashboards, menus, page guards, checks in server actions, the switcher, and a separate platform area. P2 is the database: RLS policies and RPCs. **Until P2 ships, the database still lets owners and admins do academic writes**, because `app.is_staff` covers owner, admin and academic manager. P1 hides and refuses those actions in the app, but a person calling the API directly is still only limited by the old rules.
+P1 is the application layer: dashboards, menus, page guards, checks in server actions, the switcher, and a separate platform area. **P2 (migration 0079, below) is the database:** the active role, and RLS and RPC rules that match the P1 table. The API can no longer be used to get around the app.
 
 ## P1: what changed
 
@@ -71,73 +71,75 @@ Note: in development, a redirect from a page that has already started streaming 
   - the move from `/admin` to `/platform`
   - `src/i18n/{uz,ru}.ts`
 
-## P2: database and backend permission corrections (plan, not started)
+## P2: database enforcement (migration 0079, this branch; not applied to production)
 
-Goal: the database enforces the same separation as P1, so the API cannot be used to get around the app. Each step below is a numbered migration with a section in `supabase/tests/10_access_and_flows.sql`, run against the local stack first. **Production is applied only with the founder's approval.**
+Founder decisions (16 December 2026):
+1. Coins come automatically. Only the academic manager adjusts them by hand, always with a reason; history is immutable.
+2. Admins invigilate mocks, manage attendance and record incidents. They never enter or change academic scores or subjective assessments.
+3. The database enforces the active role before the V1 launch.
 
-### Step 0: read-only check of production (before writing anything)
-Run these as SELECTs only:
-- How many centres have no academic manager (`memberships` grouped by centre)?
-- How many owners or admins have authored or approved anything in the last 90 days (`assignments.created_by` / `approved_by`, `submissions.reviewed_by`, `mock_results` writers, `homework.created_by`) joined to their role?
+### The active role (trusted, server-side)
+- **`public.active_roles`** keeps one chosen membership per signed-in session. The key is `(user_id, session_id)`, and `session_id` comes from the JWT that Supabase Auth signs. A switch in one browser does not change another device. A token refresh keeps the choice (checked against a real local Supabase in `tests/e2e/active-role.mjs`).
+- **`set_active_membership(p_membership)`** is the only writer. It accepts only one of the caller's own *active* memberships. A real change goes to `audit_log` (`action = 'switch'`); calling it again with the same id writes nothing. The table has no grants: clients cannot read or write it.
+- **`app.acting_membership()`** returns the session's choice, if it is still the caller's and still active. Otherwise it returns the caller's most senior active membership (owner → admin → academic manager → mentor → student → parent). **It never returns the union.** People with one membership see no change.
+- Every helper that used to match "any membership with my user id" now uses the acting membership. That covers `has_role` (so also `is_staff` and `is_admin`), `is_member`, `my_membership`, `is_mentor_of_group`, `is_mentor_of_student`, `my_student_ids`, `my_student_row`, `my_staff_membership`, `is_my_membership`, `is_any_staff`, `my_mock_student`, the audio and speaking checks, `can_read_assignment_key`, `my_homework_result`, `my_online_mocks`, `payroll_month`, `request_prize`, `save_submission`, `students_at_risk` and the `payroll_months` policy. RLS uses these helpers, so it follows.
+  - This also fixes **attribution**: a mark made as a mentor is recorded under the mentor membership, not the owner's.
+  - It fixes the **portal leak**: a parent who is also staff sees only their own children in the parent portal.
+- **Left as the union on purpose**, because they ask "is this me?" and never "may I?": `accept_invite`, the own-pay checks in payroll, `set_member_status` (you cannot change your own status), your own notifications, per-user AI rate limits, and the platform admin. A SQL guard test (§77) fails if any other function matches memberships by user id.
+- **The app** calls `actAs()` (`src/lib/auth/current.ts`) in `getStaffContext`, `getPortalContext`, `switchWorkspace` and `addOwnRole`, before any role-dependent query. The `jamy_membership` cookie is only a preference: the database decides. Error `PGRST202` (function not deployed yet) is tolerated, so the order of the app deploy and the migration does not matter.
+- The service role, cron jobs and the Telegram bot have no `auth.uid()`. They are unaffected.
 
-Owners in those centres will need their own Mentor or Academic manager membership before P2 goes live. Otherwise approvals stop there. The P1 Staff page already offers that.
+### Who may do what (database = app)
+| Action | Owner | Admin | Academic manager | Mentor |
+|---|---|---|---|---|
+| Read academic results, marks, answer keys | yes | yes | yes | own groups |
+| Write homework (`create_custom_assignment`) | – | – | yes, approved at once | yes, waits for approval |
+| Approve (`approve_assignment`) | – | – | yes | – |
+| Set homework for a group (`assign_homework`, `assign_library_item`) | – | – | any group | own groups |
+| Mark (`review_submission`, `release_assessment`, `retry_assessment`, `set_assignment_weight`) | – | – | any group | own groups, never their own work |
+| Book mocks (`create_mock_session`, `set_mock_exam`) | – | yes | yes | own groups (0037), then they are the examiner |
+| Mock scores, online tests, release (`save_mock_results`, `set_mock_tests`, `release_mock_results`) | – | – | yes | as the session's examiner |
+| Invigilate (`set_mock_attendance`, `record_mock_incident`, `close_expired_attempts`) | – | yes | yes | as examiner or the group's mentor |
+| Manual coins (`give_coins`, `reverse_coins`) | – | – | yes, with a reason | – |
+| Attendance, timetable, students, leads, payments, payroll, KPIs | unchanged | unchanged | unchanged | unchanged |
 
-### Step 1: new helpers, next to `app.is_staff` (do not change it in place)
-```
-app.can_author(center)      -- academic_manager or mentor
-app.can_approve(center)     -- academic_manager
-app.can_grade(center, ...)  -- academic_manager, or the group's mentor (existing is_mentor_of_group)
-app.can_schedule_mocks(c)   -- admin or academic_manager (+ mentor for own groups, as 0037)
-app.can_read_academic(c)    -- owner, admin, academic_manager (+ mentor for own groups)
-```
-- `app.is_staff` stays as it is for non-academic tables: groups, students, timetable, leads.
-- `app.is_admin` stays for money and settings.
+- **Direct table writes are closed.** The policies `assignments_insert`, `assignments_update`, `assignment_keys_write`, `mock_sessions_write` and `mock_results_write` were dropped, and insert, update and delete were revoked. The app never used them; everything goes through the RPCs above.
+- **`submission_marks`** was open to every mentor in the centre. Now it is open to readers of the centre's results and to the people who mark that work.
+- **Mentors lose manual coins**, which used to have a weekly cap. Coins stay automatic for attendance, homework and mocks.
+- **New: `mock_incidents`.** It holds the session, an optional student, a kind (`late_arrival`, `left_early`, `technical`, `misconduct`, `other`), a note and the recorder. It is append-only (trigger) and audited. It is readable by owner, admin and academic manager, and by the session's invigilators.
+- **New: `set_mock_attendance`.** It marks absent or present only. It is refused once a student has scores or an online attempt, or once results are sent.
 
-### Step 2: academic RPCs (security definer) re-check with the new helpers
-These currently pass for any `is_staff`, as found on the local stack:
-- `approve_assignment`, `assign_homework`, `assign_library_item`, `create_custom_assignment`, `review_submission`, `submission_marks`, `set_assignment_weight`;
-- `create_mock_session`, `set_mock_exam`;
-- the assessment ones: `approve`/`release`/`retry` through `can_review_submission`.
+### Screens changed
+- `/mocks/[id]`: the results sheet is editable only for the academic manager, or for the mentor who is the examiner. Owners and admins read it. A new **Invigilation** card offers attendance and incidents (`docs/p2-screens/admin-invigilation.png`).
+- `/coins`: the Give and Reverse buttons appear for the academic manager only. The explanatory text is updated.
+- Server actions: mock scores, tests and release need `grade`; coins need `adjust_coins`; invigilation needs `invigilate` (`src/lib/auth/access.ts`).
+- Uzbek and Russian are provided for every new string.
 
-Switch each one to the matching capability.
+### Migration details
+- `supabase/migrations/0079_active_role_and_academic_permissions.sql`. It is one transaction.
+  - Function bodies are changed by exact text replacement (the same technique as 0075). The migration **fails rather than skipping** if a function differs from what it expects. The count of rewritten functions is asserted.
+- Rollback: `supabase/rollback/0079_active_role_and_academic_permissions.down.sql`.
+  - It restores the exact 0078 bodies, policies and grants. `supabase/tests/23_active_role.sh` checks that the schema dump diff is empty, and that 0079 applies again afterwards.
+  - It deletes role choices and incidents.
+- Number coordination: **0079 is reserved by this branch.** No other remote branch has a 0079 (checked on 16 December). The co-founder should take 0080 or later for parallel work. Shared files touched: `src/lib/auth/{access,current,switch}.ts`, `src/lib/portal/context.ts`, `src/app/(staff)/actions.ts`, `src/i18n/{uz,ru}.ts`, `src/lib/supabase/database.types.ts`, `supabase/tests/{10_access_and_flows.sql,22_assessment_engine.sh,run.sh}`.
+- **Existing tests changed, with the same intent:**
+  - fixtures that wrote academic tables directly as owner, admin or mentor now insert as superuser, and the same write as a user now expects `permission denied`;
+  - steps where the admin or owner marked, authored, set weights or gave coins now run as the academic manager, and the old role is asserted to be refused;
+  - `22_assessment_engine.sh` builds its pre-0078 reference only up to 0077.
 
-Owners keep:
-- `assessment_settings` and `assessment_stats` (read);
-- `set_assessment_settings` (owner or admin; this is a business setting).
+### Before applying to production (founder's approval at each step)
+1. **Read-only check of production:**
+   - centres with no academic manager;
+   - owners or admins who authored, approved, marked, entered mock results or gave coins in the last 90 days;
+   - mentors who gave coins by hand;
+   - people with more than one active membership.
 
-`mark_attendance`, `generate_lessons`, `cancel_lesson` and `move_lesson` stay with admin. Attendance and the timetable are operations, not marking.
+   Owners who teach need their own Mentor or Academic manager membership first (Staff page, "I teach classes too"). Otherwise approvals and marking stop in their centre.
+2. Apply in a quiet hour. Then verify as roles in SQL, in a `qa-*` centre (`docs/SECURITY.md`).
+3. Watch for "forbidden" errors in the first week. The rollback is ready.
 
-`give_coins` and `reverse_coins`: decide whether admins keep them. Recommendation: academic manager and mentor give coins; the owner and admin can only reverse them, for abuse.
-
-### Step 3: RLS on academic tables
-Policies that now use `is_staff` or `is_admin` for writes:
-- `assignments` insert and update;
-- `assignment_keys` (all);
-- `mock_sessions` and `mock_results` (all);
-- `lessons` (all; keep for admin).
-
-Change them as follows:
-- writes need `can_author`, `can_grade` or `can_schedule_mocks` as above;
-- SELECT stays open to `can_read_academic`, which gives the owner and admin their read-only view;
-- `assignment_keys` must stay unreadable from the client, as it is today.
-
-### Step 4: active-role enforcement (optional, recommended)
-Today the database sees every membership a user has. So an owner who also holds a Mentor membership can still write as a mentor while the app shows them as Owner. That is acceptable, because it is the same person with the same rights.
-
-If the founder wants strict separation:
-- the app passes the active membership in a request header;
-- PostgREST exposes it through `request.headers`;
-- `app.active_membership()` checks it belongs to `auth.uid()`;
-- the helpers in step 1 use only that membership.
-
-Cost: every RPC call must send the header, and the dispatcher and cron paths need an exception. The recommendation is to do steps 1–3 first and decide on step 4 after a pilot.
-
-### Step 5: tests and rollout
-- **SQL tests.** For each role, every academic RPC and table write either succeeds or fails as the P1 table says. The owner with a separate Mentor membership can mark only in that mentor's groups. The admin can read results but cannot change them.
-- **Rollback file.** Restore the old functions and policies (same pattern as `0078` and its rollback test).
-- **Release order.** First, the founder approves. Then apply to production in a quiet hour. Then rerun the read-only checks from step 0. Watch for "You don't have permission" errors in the first week.
-
-### Open decisions for the founder
-1. Coins: should admins keep giving them, or only reverse them?
-2. Mock invigilation: should an admin who is a session's examiner keep entering mock results (P1 allows it, as the database does today), or should only the academic manager and mentors?
-3. Strict active-role enforcement in the database (step 4): now, or after the pilot?
+### Open decisions
+1. **Answer keys for owners and admins.** They can still read `assignment_keys` (kept so the homework results page works). Should that narrow to the academic manager and the work's mentor?
+2. **Teacher comments to parents** (`add_student_comment`) are still allowed for owners and admins (`is_staff`). They are sent as "Comment from the teacher". Should that be academic manager and mentor only?
+3. **Owners and mocks.** The owner role neither books nor invigilates mocks (as in P1). An owner who runs mocks does so from an Admin or Academic manager membership.
+4. **"Authorized" academic managers.** Today every academic manager may adjust coins. If only some should, a per-membership flag is a small follow-up.

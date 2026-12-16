@@ -10,11 +10,14 @@ export const metadata = { title: "Coins" };
 
 /**
  * Coins (migration 0052). Staff see prize requests, the shop and recent
- * coins; teachers see their own groups' rankings and give coins. The owner
- * switches coins on and sets the amounts. The database checks every role.
+ * coins; teachers see their own groups' rankings. Coins come automatically;
+ * only the academic manager gives or takes them back by hand, with a reason
+ * (founder decision, migration 0079). The owner switches coins on and sets the
+ * amounts. The database checks every role.
  */
 export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
-  const { supabase, workspace, isAdmin, isStaff, t, locale } = await requireAccess("/coins");
+  const { supabase, workspace, isAdmin, isStaff, can, t, locale } = await requireAccess("/coins");
+  const adjust = can("adjust_coins");
   const L = intlLocale(locale);
   const owner = workspace.role === "owner";
   const sp = await searchParams;
@@ -30,7 +33,7 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
           <h2 className="text-[16px] font-semibold">{t("Coins are switched off")}</h2>
           <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[13px] text-muted-foreground">
             <li>{t("The largest awards are for a new personal best in a mock, so a student moving from 5.0 to 5.5 earns as much as one moving from 7.0 to 7.5.")}</li>
-            <li>{t("Coins come only from things the system checks: attendance, homework marking and released mock results. Teachers can add coins by hand up to a weekly limit, always with a reason.")}</li>
+            <li>{t("Coins come only from things the system checks: attendance, homework marking and released mock results. Only the academic manager can add or take away coins by hand, always with a reason, and every change is kept.")}</li>
             <li>{t("Students see their rank inside their own group only, and only first names of classmates. There is no list of the lowest scores.")}</li>
           </ul>
           <div className="mt-5">{owner ? <CoinRulesForm enabled={false} rules={rules} primary /> : <p className="text-[12.5px] text-muted-foreground">{t("The owner can switch coins on here.")}</p>}</div>
@@ -107,7 +110,7 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
                       <span className="text-[11.5px] text-muted-foreground" title={t("Study weeks in a row")}>{t("{n} wk streak", { n: streakOf.get(r.student_id) ?? 0 })}</span>
                     )}
                     <span className="text-[13px] font-semibold">{t("{n} coins", { n: r.earned })}</span>
-                    <GiveCoins studentId={r.student_id} name={r.name} />
+                    {adjust && <GiveCoins studentId={r.student_id} name={r.name} />}
                   </div>
                 </li>
               ))}
@@ -143,7 +146,7 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
                   <span><span className="font-medium">{r.students?.full_name}</span> · {t(KIND_LABEL[r.kind as CoinKind])}{r.note ? ` · ${r.note}` : ""} <span className="text-muted-foreground">· {when(r.created_at)}</span></span>
                   <span className="flex items-center gap-3">
                     <span className={cn("font-semibold", r.amount < 0 && "text-[#B4483D]")}>{r.amount > 0 ? "+" : ""}{r.amount}</span>
-                    {!reversed.has(r.id) && !["reversal", "redemption", "refund", "expiry"].includes(r.kind) && <ReverseCoins id={r.id} label={`${r.students?.full_name ?? ""} · ${r.amount}`} />}
+                    {adjust && !reversed.has(r.id) && !["reversal", "redemption", "refund", "expiry"].includes(r.kind) && <ReverseCoins id={r.id} label={`${r.students?.full_name ?? ""} · ${r.amount}`} />}
                   </span>
                 </li>
               ))}

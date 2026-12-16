@@ -103,3 +103,41 @@ test("menuFor keeps payroll for the owner and hides it elsewhere when off", () =
   assert.ok(has(menuFor("mentor", false, true)));
   assert.ok(menuFor("admin", true, false).sections.some((s) => s.title === "Jamy"));
 });
+
+// P2 (migration 0079): the same table the database enforces for the active role.
+test("academic writes: academic department only; owners and admins read", () => {
+  for (const r of ["owner", "admin"]) {
+    for (const c of ["author", "approve", "grade", "adjust_coins"]) assert.ok(!can(r, c), `${r} cannot ${c}`);
+  }
+  assert.ok(can("academic_manager", "approve") && can("academic_manager", "grade") && can("academic_manager", "author"));
+  assert.ok(can("mentor", "grade") && can("mentor", "author") && !can("mentor", "approve"));
+});
+
+test("mocks: admins book and invigilate, never mark; mentors book their own", () => {
+  assert.ok(can("admin", "schedule_mocks") && can("admin", "invigilate") && !can("admin", "grade"));
+  assert.ok(can("academic_manager", "invigilate") && can("mentor", "invigilate"));
+  assert.ok(!can("owner", "invigilate") && !can("owner", "schedule_mocks"));
+});
+
+test("manual coins: the academic manager only", () => {
+  for (const r of ["owner", "admin", "mentor", "student", "parent"]) assert.ok(!can(r, "adjust_coins"), `${r} cannot adjust coins`);
+  assert.ok(can("academic_manager", "adjust_coins"));
+});
+
+test("academic server actions check a capability before calling the database", () => {
+  const src = readFileSync(join(STAFF_DIR, "actions.ts"), "utf8");
+  const body = (name) => src.slice(src.indexOf(`export async function ${name}(`)).split("\nexport ")[0];
+  for (const [fn, cap] of [["saveMockResults", "grade"], ["releaseMockResults", "grade"], ["setMockTests", "grade"],
+    ["giveCoins", "adjust_coins"], ["reverseCoins", "adjust_coins"], ["recordMockIncident", "invigilate"], ["setMockAttendance", "invigilate"]]) {
+    assert.ok(body(fn).includes(`staffWith("${cap}")`), `${fn} requires ${cap} only`);
+  }
+});
+
+test("each request tells the database which membership acts", () => {
+  for (const f of ["src/lib/auth/current.ts", "src/lib/portal/context.ts", "src/lib/auth/switch.ts"]) {
+    const src = readFileSync(join(import.meta.dirname, "../..", f), "utf8");
+    assert.ok(/await actAs\(/.test(src), `${f} calls actAs`);
+  }
+  const current = readFileSync(join(import.meta.dirname, "../../src/lib/auth/current.ts"), "utf8");
+  assert.ok(current.includes(`rpc("set_active_membership"`), "through set_active_membership");
+});

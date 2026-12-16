@@ -484,7 +484,8 @@ export async function createMockSession(_: ActionState, form: FormData): Promise
 export type MockRow = { student_id: string; absent: boolean } & Partial<Record<Module, number | null>>;
 
 export async function saveMockResults(sessionId: string, rows: MockRow[], exam: "ielts" | "multilevel" = "ielts"): Promise<ActionState> {
-  const ctx = await staffWith("grade", "schedule_mocks");
+  // scores are academic: the academic manager or the mentor examiner (0079); admins invigilate
+  const ctx = await staffWith("grade");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase } = ctx;
   const ok = exam === "multilevel"
@@ -504,7 +505,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Choose the library tests students take online in this session. */
 export async function setMockTests(sessionId: string, reading: string | null, listening: string | null): Promise<ActionState> {
-  const ctx = await staffWith("schedule_mocks", "grade");
+  const ctx = await staffWith("grade");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase } = ctx;
   const id = (v: string | null) => (v && UUID.test(v) ? v : null);
@@ -516,7 +517,7 @@ export async function setMockTests(sessionId: string, reading: string | null, li
 
 /** Send finished results to students and parents. */
 export async function releaseMockResults(sessionId: string): Promise<ActionState> {
-  const ctx = await staffWith("grade", "schedule_mocks");
+  const ctx = await staffWith("grade");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase } = ctx;
   const { data, error } = await supabase.rpc("release_mock_results", { p_session: sessionId });
@@ -525,6 +526,42 @@ export async function releaseMockResults(sessionId: string): Promise<ActionState
   revalidatePath("/mocks", "layout");
   revalidatePath("/students", "layout");
   return data ? { ok: true } : { error: "No finished results to send yet." };
+}
+
+const INCIDENT_KINDS = ["late_arrival", "left_early", "technical", "misconduct", "other"] as const;
+
+/** Invigilation: an incident during a mock (operational, never a score). */
+export async function recordMockIncident(_: ActionState, form: FormData): Promise<ActionState> {
+  const ctx = await staffWith("invigilate");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const session = str(form.get("session_id"));
+  const student = str(form.get("student_id"));
+  const kind = str(form.get("kind"));
+  const note = str(form.get("note"));
+  if (!UUID.test(session)) return { error: "Something went wrong. Reload the page." };
+  if (!(INCIDENT_KINDS as readonly string[]).includes(kind)) return { error: "Choose what happened." };
+  if (note.length < 3) return { error: "Describe what happened." };
+  const { error } = await ctx.supabase.rpc("record_mock_incident", {
+    p_session: session, p_student: UUID.test(student) ? student : null, p_kind: kind, p_note: note,
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/mocks/${session}`);
+  return { ok: true };
+}
+
+/** Invigilation: present or absent at the mock. Refused once scores or an online test exist. */
+export async function setMockAttendance(sessionId: string, studentId: string, absent: boolean): Promise<ActionState> {
+  const ctx = await staffWith("invigilate");
+  if (!ctx) return { error: ROLE_CANNOT };
+  if (!UUID.test(sessionId) || !UUID.test(studentId)) return { error: "Something went wrong. Reload the page." };
+  const { error } = await ctx.supabase.rpc("set_mock_attendance", { p_session: sessionId, p_student: studentId, p_absent: absent });
+  if (error) {
+    if (/scores are already entered/i.test(error.message)) return { error: "Scores are already entered for this student. Ask the academic team." };
+    if (/online test/i.test(error.message)) return { error: "This student started an online test." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath(`/mocks/${sessionId}`);
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- homework
@@ -856,7 +893,10 @@ export async function saveCoinRules(_: ActionState, form: FormData): Promise<Act
 }
 
 export async function giveCoins(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  // coins come automatically; by hand only the academic manager, with a reason (0079)
+  const ctx = await staffWith("adjust_coins");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const student = str(form.get("student_id"));
   const raw = str(form.get("amount"));
   const amount = Number(raw.replace(/[−–]/, "-"));
@@ -879,7 +919,9 @@ export async function giveCoins(_: ActionState, form: FormData): Promise<ActionS
 }
 
 export async function reverseCoins(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("adjust_coins");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const note = str(form.get("note"));
   if (note.length < 3) return { error: "Give a reason." };
   const { error } = await supabase.rpc("reverse_coins", { p_entry: str(form.get("entry_id")), p_note: note });

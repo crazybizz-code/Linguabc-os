@@ -30,13 +30,18 @@ Confirmed by the owner on 2026-11-19. Both must be fixed before V1 goes live.
 | Check | Who |
 |---|---|
 | `is_admin` | Owner, admin. Money and personal data. |
-| `is_staff` | Owner, admin, academic manager. Academics. |
+| `is_staff` | Owner, admin, academic manager. Reading academic results, and centre operations. |
+| `is_academic_manager`, `can_author`, `can_teach_group`, `can_mark_submission`, `can_run_mock` | Academic writes: the academic manager, or the group's mentor (0079). Never owner or admin. |
+| `can_schedule_mocks`, `can_invigilate` | Booking and invigilating mocks: admin, academic manager, the session's examiner or the group's mentor (0079). |
+| `can_adjust_coins` | Manual coins: the academic manager (0079). |
 | Mentor | Own groups and their active students only (`is_mentor_of_group`, `is_mentor_of_student`) |
 | Owner only | Invite or change owners and admins (`invite_member`, `set_member_status`); refunds |
 
+**One active role (0079).** Every check above uses the caller's *acting* membership (`app.acting_membership()`), never the union of all their memberships. The choice is stored per signed-in session (the JWT's `session_id`) by `set_active_membership`, which accepts only the caller's own active memberships. With no choice, the most senior membership acts. The cookie in the app is only a preference. Details and the full table: `docs/ROLE-SEPARATION.md`.
+
 A few specific rules:
 - **Mentor drafts:** AI and upload drafts from a mentor need approval by a manager.
-- **Mocks:** results can be saved by staff or the session's examiner. The examiner must be a manager or the group's own mentor.
+- **Mocks:** results are entered and released by the academic manager or the session's mentor examiner. Admins book and invigilate (attendance and `mock_incidents`), and never enter scores. The examiner must be a manager or the group's own mentor.
 - **Answer keys** (`assignment_keys`) can be read and written by staff and by **any mentor in the centre**, not only the group's mentor. This is a pre-launch blocker (see above). Students never get the key until they submit, and then only through `my_homework_result`.
 - **Marking** happens in Postgres. The browser never sees the key while the student is working, and it never computes marks.
 
@@ -117,7 +122,7 @@ A few specific rules:
 - AI agents don't type passwords into the production site. The owner signs in for visual checks.
 - Before deleting, list exactly what will be removed. Delete only the agreed QA centre, and only after the owner confirms.
 - **How to delete a QA centre:** deleting the `centers` row alone fails, because cascades run into `NO ACTION` membership foreign keys.
-  - In one transaction, run `set local app.cleanup = 'on'` (fee history refuses deletes otherwise), then delete the centre's rows children-first: submissions → homework → keys → assignments → … → memberships. Leads (`lead_events`, then `leads`) go before students, since an enrolled lead points at its student. Then delete the centre, then its auth users (profiles cascade).
+  - In one transaction, run `set local app.cleanup = 'on'` (fee history refuses deletes otherwise), then delete the centre's rows children-first: submissions → homework → keys → assignments → mock_incidents → … → memberships (`active_roles` rows go with their memberships). Leads (`lead_events`, then `leads`) go before students, since an enrolled lead points at its student. Then delete the centre, then its auth users (profiles cascade).
   - Fingerprint the other centres before and after, and roll back if anything changed.
   - `audit_log` is append-only and keeps its rows. That's by design.
 - Don't apply migrations, deploy, or change live data unless asked.

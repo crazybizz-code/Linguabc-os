@@ -1930,6 +1930,36 @@ export type Database = {
           },
         ]
       }
+      mock_incidents: {
+        Row: {
+          center_id: string
+          created_at: string
+          id: string
+          kind: string
+          mock_session_id: string
+          note: string
+          recorded_by: string
+          student_id: string | null
+        }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [
+          {
+            foreignKeyName: "mock_incidents_student_id_center_id_fkey"
+            columns: ["student_id", "center_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id", "center_id"]
+          },
+          {
+            foreignKeyName: "mock_incidents_recorded_by_center_id_fkey"
+            columns: ["recorded_by", "center_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "center_id"]
+          },
+        ]
+      }
       mock_results: {
         Row: {
           listening_raw: number | null
@@ -2983,6 +3013,12 @@ export type Database = {
       set_mock_tests: { Args: { p_listening?: string | null; p_reading?: string | null; p_session: string }; Returns: undefined }
       close_expired_attempts: { Args: { p_session: string }; Returns: number }
       release_mock_results: { Args: { p_session: string; p_students?: string[] }; Returns: number }
+      record_mock_incident: { Args: { p_kind: string; p_note: string; p_session: string; p_student: string | null }; Returns: string }
+      set_mock_attendance: { Args: { p_absent: boolean; p_session: string; p_student: string }; Returns: undefined }
+      set_active_membership: {
+        Args: { p_membership: string }
+        Returns: { center_id: string; membership_id: string; role: Database["public"]["Enums"]["member_role"] }[]
+      }
       my_online_mocks: { Args: never; Returns: Json }
       start_mock_module: { Args: { p_session: string; p_skill: Database["public"]["Enums"]["skill"] }; Returns: Json }
       save_mock_answers: { Args: { p_answers: Json; p_attempt: string }; Returns: undefined }

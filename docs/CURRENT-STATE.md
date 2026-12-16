@@ -141,6 +141,20 @@ Both are drafts waiting for the owner's review before publishing.
   - dispatch from the production project to Vercel, which needs `pg_net`, Vault secrets and the Vercel secret (founder actions in `docs/ASSESSMENT-STAGING.md`).
 - 0078 switches existing centres **off**. New centres start on, in mentor approval, but **nothing is marked until Jamy assigns an AI plan**.
 
+## P2: active role and academic permissions (branch `claude/modest-wozniak-m2ng55`, on top of `stoic-curie`, 2026-12-16, not merged)
+- Migration `0079_active_role_and_academic_permissions` (**not applied**) and its rollback. The design and the full role table are in `docs/ROLE-SEPARATION.md` (P2).
+  - The database enforces **one active role per signed-in session** (`set_active_membership`, keyed on the JWT's `session_id`), never the union of memberships.
+  - Academic writes belong to the academic manager and the group's mentor. Owners and admins read them only.
+  - Admins invigilate mocks (attendance and `mock_incidents`). Manual coins are for the academic manager only.
+  - Direct writes to assignments, keys, mock sessions and mock results are closed.
+- Assessment engines compared read-only: `docs/ASSESSMENT-ENGINE-COMPARISON.md`. A1 stays the only pipeline; port `happy-hawking`'s Jamy rubrics into it later.
+- **Local tests pass:**
+  - SQL suite with §77, both full and `PROD_SHAPE=1`;
+  - racing role switches and the rollback (77b, 77c);
+  - DB e2e (9); `test:ts` (133); tsc and eslint;
+  - on a local Supabase stack: real-JWT session check `tests/e2e/active-role.mjs`, signed-in assessment E2E 36/36, roles E2E 20/20.
+- **Before applying:** the read-only production check in `docs/ROLE-SEPARATION.md` (owners who mark, centres without an academic manager, multi-membership users). Founder approval is needed.
+
 ## Exact next task
 1. **V1 step 4, in-app notifications:** built on the branch (0022 triggers; a bell in the student and parent portals; translated text). With the owner's go-ahead: apply 0022, then merge.
 2. Then V1 step 5: Click payments (with a provider interface so Payme and Uzum can follow). This needs Click merchant credentials and a sandbox.

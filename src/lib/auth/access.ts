@@ -4,7 +4,7 @@
  *
  * This is a convenience layer: it decides what each role is shown and which
  * pages redirect. It is NOT the security boundary — RLS and the checked RPCs
- * are (docs/SECURITY.md, and the P2 plan in docs/ROLE-SEPARATION.md).
+ * are, for the active membership only (migration 0079, docs/ROLE-SEPARATION.md).
  *
  * Pure module (no server-only imports) so the sidebar, page guards and the
  * tests in tests/ts/access.test.mjs all read the same table.
@@ -112,16 +112,25 @@ export function homePath(role: Role): string {
  *   decides).
  * - schedule_mocks: book mock sessions for any group and choose the examiner
  *   (operations: admin and academic manager; a mentor books for their own groups).
+ * - invigilate: attendance at a mock and incidents, never scores (admin and
+ *   academic manager for any session; a mentor as the session's examiner or
+ *   the group's mentor — the database decides). Founder decision, P2.
+ * - adjust_coins: give or take back coins by hand, with a reason (academic
+ *   manager only; coins otherwise come automatically). Founder decision, P2.
  * - teach_self: add one's own mentor or academic manager membership (an owner
  *   who teaches or leads the academic side; founder decision 2).
  * A centre without an academic manager: the owner adds an academic manager
  * membership for themselves and approves from it (role switcher).
+ * Since migration 0079 the database enforces the same table for the active
+ * role (set_active_membership), so these are no longer only cosmetic.
  */
 export const CAPABILITY = {
   author: AUTHORS,
   approve: ["academic_manager"],
   grade: AUTHORS,
   schedule_mocks: ["admin", "academic_manager"],
+  invigilate: ["admin", "academic_manager", "mentor"],
+  adjust_coins: ["academic_manager"],
   teach_self: ["owner"],
 } satisfies Record<string, StaffRole[]>;
 export type Capability = keyof typeof CAPABILITY;

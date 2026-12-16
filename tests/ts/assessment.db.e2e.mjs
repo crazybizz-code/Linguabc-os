@@ -181,7 +181,7 @@ test("a long job keeps renewing its lease", async () => {
 
 test("a long homework (8 written answers) is marked in two batches, each answer once, then scored as one result", async () => {
   const questions = Array.from({ length: 8 }, (_, i) => ({ id: `w${i + 1}`, type: "open", prompt: `Essay number ${i + 1}` }));
-  const assign = asUser("a2", `select create_custom_assignment('${CENTER}', 'Eight essays e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
+  const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Eight essays e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
   const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
   asUser("a5", `select save_submission('${hw}', ${lit(Object.fromEntries(questions.map((q) => [q.id, essay])))}, true)`);
   const sub = sql(`select s.id from submissions s join students st on st.id = s.student_id join memberships m on m.id = st.membership_id
@@ -201,7 +201,7 @@ test("a long homework (8 written answers) is marked in two batches, each answer 
 });
 
 test("a spoken answer without a usable recording is not guessed: no score, flagged for the mentor", async () => {
-  const assign = asUser("a2", `select create_custom_assignment('${CENTER}', 'Speak e2e', 'speaking', 'B2', 'upload', null, ${lit([{ id: "s1", type: "speak", prompt: "Describe your town" }])}, '{}'::jsonb)`).split("\n").at(-1);
+  const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Speak e2e', 'speaking', 'B2', 'upload', null, ${lit([{ id: "s1", type: "speak", prompt: "Describe your town" }])}, '{}'::jsonb)`).split("\n").at(-1);
   const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
   sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'`);
   // a real-looking recording path whose file the worker then cannot download

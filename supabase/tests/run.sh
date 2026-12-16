@@ -33,6 +33,7 @@ bash tests/20_telegram_concurrency.sh
 bash tests/30_migration_order.sh
 bash tests/21_transfer_concurrency.sh
 bash tests/22_assessment_engine.sh
+bash tests/23_active_role.sh
 # The bot code against the real tg_* functions (needs Node 22+).
 if command -v node >/dev/null; then (cd .. && node --no-warnings --test tests/ts/telegram.db.e2e.mjs | grep -E '^(#|ℹ) (pass|fail)'); fi
 if command -v node >/dev/null; then (cd .. && node --no-warnings --test tests/ts/assessment.db.e2e.mjs | grep -E '^(#|ℹ) (pass|fail)'); fi

@@ -223,9 +223,14 @@ select tests.assert((select count(*) from payments where provider_txn_id = 'PAYM
 
 \echo '7. homework workflow'
 :as_mentor
+-- 0079: assignments are written only through the checked RPCs; a mentor's draft is a fixture here
+select tests.expect_fail(format($$insert into assignments (center_id, title, skill, level, source, content, status, created_by)
+  values (%L, 'Direct', 'reading', 'B2', 'ai', '{}', 'draft', %L)$$, :'center_a', :'m_mentor'), 'permission denied');
+:as_superuser
 insert into assignments (center_id, title, skill, level, source, content, status, created_by)
   values (:'center_a', 'Inference practice', 'reading', 'B2', 'ai', '{"questions":[1,2,3]}', 'draft', :'m_mentor') returning id as a1 \gset
-select tests.expect_fail(format($$update assignments set status = 'approved', approved_by = %L where id = %L$$, :'m_mentor', :'a1'), 'row-level security');
+:as_mentor
+select tests.expect_fail(format($$update assignments set status = 'approved', approved_by = %L where id = %L$$, :'m_mentor', :'a1'), 'permission denied');
 select tests.expect_fail(format($$select approve_assignment(%L)$$, :'a1'), 'forbidden');
 select tests.expect_fail(format($$select assign_homework(%L, %L, now() + interval '3 days')$$, :'a1', :'group1'), 'approved first');
 :as_student
@@ -255,17 +260,24 @@ select tests.assert((select score from submissions where id = :'sub1') = 85, 'pa
 
 \echo '8. mocks'
 :as_acad
+-- 0079: mock sessions and results are written only through the checked RPCs
+select tests.expect_fail(format($$insert into mock_sessions (center_id, group_id, name, scheduled_at) values (%L, %L, 'Direct', now())$$,
+                                :'center_a', :'group1'), 'permission denied');
+:as_superuser
 insert into mock_sessions (center_id, group_id, name, scheduled_at, examiner_id)
   values (:'center_a', :'group1', 'Mock #1', now() - interval '1 day', :'m_mentor') returning id as ms1 \gset
-:as_mentor
 insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, listening_band, writing_band, speaking_band)
   values (:'center_a', :'ms1', :'st1', 'completed', 6.5, 7.0, 6.0, 6.5);
+:as_mentor
 select tests.assert((select overall_band from mock_result_scores where student_id = :'st1') = 6.5, 'overall band');
+select tests.expect_fail(format($$insert into mock_results (center_id, mock_session_id, student_id, reading_band) values (%L, %L, %L, 6.5)$$,
+                                :'center_a', :'ms1', :'st2'), 'permission denied');
+:as_superuser
 select tests.expect_fail(format($$insert into mock_results (center_id, mock_session_id, student_id, reading_band) values (%L, %L, %L, 6.3)$$,
                                 :'center_a', :'ms1', :'st2'), 'check');
 :as_mentor2
 select tests.expect_fail(format($$insert into mock_results (center_id, mock_session_id, student_id) values (%L, %L, %L)$$,
-                                :'center_a', :'ms1', :'st2'), 'row-level security');
+                                :'center_a', :'ms1', :'st2'), 'permission denied');
 :as_superuser
 select tests.assert(app.overall_band(6, 6, 6, 6.5) = 6.0, 'band rounding 6.125');
 select tests.assert(app.overall_band(6.5, 6.5, 6, 6) = 6.5, 'band rounding 6.25');
@@ -883,10 +895,12 @@ select tests.assert((select count(*) from assignment_keys k join assignments a o
 :as_mentor2
 select tests.expect_count(format($$select * from assignment_keys k join assignments a on a.id = k.assignment_id where a.library_item_id = %L$$, 'lib-1'), 0);
 select a.id as key_asg from assignments a where a.library_item_id = 'lib-1' \gset
-update assignment_keys set answers = '{}' where assignment_id = :'key_asg';
-select tests.expect_fail(format($$insert into assignment_keys (assignment_id, center_id, answers) values (%L, %L, '{}')$$, :'key_asg', :'center_a'), 'row-level security');
+select tests.expect_fail(format($$update assignment_keys set answers = '{}' where assignment_id = %L$$, :'key_asg'), 'permission denied');
+select tests.expect_fail(format($$insert into assignment_keys (assignment_id, center_id, answers) values (%L, %L, '{}')$$, :'key_asg', :'center_a'), 'permission denied');
 :as_mentor
-update assignment_keys set answers = '{}' where assignment_id = :'key_asg';
+select tests.expect_fail(format($$update assignment_keys set answers = '{}' where assignment_id = %L$$, :'key_asg'), 'permission denied');
+:as_ownerA
+select tests.expect_fail(format($$update assignment_keys set answers = '{}' where assignment_id = %L$$, :'key_asg'), 'permission denied');
 :as_acad
 select tests.assert((select answers->'q1'->>'answer' from assignment_keys where assignment_id = :'key_asg') = '1', 'mentors cannot change a key directly; academic manager still reads it');
 
@@ -2607,6 +2621,8 @@ insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'
 insert into attendance_records (center_id, lesson_id, student_id, status) values (:'center_a', :'cl0', :'st1', 'present');
 select tests.assert((select count(*) from coin_ledger where student_id = :'st1') = 0, 'off: no coins');
 :as_mentor
+select tests.expect_fail(format($$select give_coins(%L, 10, 'good answer')$$, :'st1'), 'forbidden');
+:as_acad
 select tests.expect_fail(format($$select give_coins(%L, 10, 'good answer')$$, :'st1'), 'switched off');
 -- only the owner sets the rules
 :as_admin
@@ -2647,22 +2663,28 @@ select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where stud
 select tests.assert((select skill = 'reading' from coin_ledger where kind = 'personal_best' and ref_id = :'cmr2'), 'best is per skill');
 insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, released_at) values (:'center_a', :'cms3', :'ck', 'completed', 7.0, now());
 select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 50, 'same version again: +10, no best');
--- teacher awards: capped per week, reasons required, only staff take coins away
+-- manual coins (0079): the academic manager only, always with a reason
 :as_mentor
+select tests.expect_fail(format($$select give_coins(%L, 10, 'great answer')$$, :'st1'), 'forbidden');
+:as_acad
 select tests.expect_fail(format($$select give_coins(%L, 10, '')$$, :'st1'), 'give a reason');
 select give_coins(:'st1', 30, 'best speaking answer');
-select tests.expect_fail(format($$select give_coins(%L, 80, 'too much')$$, :'st1'), 'weekly limit');
-select tests.expect_fail(format($$select give_coins(%L, -5, 'talking')$$, :'st1'), 'only staff');
 :as_student
 select tests.expect_fail(format($$select give_coins(%L, 10, 'myself')$$, :'st1'), 'forbidden');
 :as_ownerB
 select tests.expect_fail(format($$select give_coins(%L, 10, 'stranger')$$, :'st1'), 'forbidden');
 :as_admin
+select tests.expect_fail(format($$select give_coins(%L, -5, 'phone in class')$$, :'st1'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select give_coins(%L, -5, 'phone in class')$$, :'st1'), 'forbidden');
+:as_acad
 select give_coins(:'st1', -5, 'phone in class') as cdeduct \gset
 select tests.expect_fail(format($$select reverse_coins(%L, '')$$, :'cdeduct'), 'give a reason');
 select reverse_coins(:'cdeduct', 'teacher allowed it');
 select tests.expect_fail(format($$select reverse_coins(%L, 'again')$$, :'cdeduct'), 'already reversed');
 :as_mentor
+select tests.expect_fail(format($$select reverse_coins(%L, 'mine')$$, (select id from coin_ledger where student_id = :'st1' and kind = 'manual' and amount = 30)), 'forbidden');
+:as_admin
 select tests.expect_fail(format($$select reverse_coins(%L, 'mine')$$, (select id from coin_ledger where student_id = :'st1' and kind = 'manual' and amount = 30)), 'forbidden');
 :as_superuser
 select tests.assert((select balance from coin_balances where student_id = :'st1') = 40, 'balance 40');
@@ -2769,6 +2791,9 @@ select tests.expect_fail(format($$select set_mock_exam(%L, 'multilevel')$$, :'ml
 :as_admin
 select tests.expect_fail(format($$select set_mock_exam(%L, 'toefl')$$, :'mls'), 'IELTS or Multilevel');
 select set_mock_exam(:'mls', 'multilevel');
+-- 0079: the admin books and invigilates; scores are the academic team's
+select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 52}]')$$, :'mls', :'st2'), 'forbidden');
+:as_acad
 select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 80}]')$$, :'mls', :'st2'), 'whole numbers from 0 to 75');
 select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 40.5}]')$$, :'mls', :'st2'), 'whole numbers from 0 to 75');
 select save_mock_results(:'mls', format('[{"student_id": "%s", "reading": 52, "listening": 60, "writing": 45, "speaking": 50}]', :'st2')::jsonb);
@@ -2784,6 +2809,7 @@ select coalesce(sum(amount), 0) as ml_before from coin_ledger where student_id =
 :as_admin
 select create_mock_session(:'center_a', 'Multilevel January', :'cg', now() - interval '1 hour') as mls2 \gset
 select set_mock_exam(:'mls2', 'multilevel');
+:as_acad
 select save_mock_results(:'mls2', format('[{"student_id": "%s", "reading": 56, "listening": 62, "writing": 45, "speaking": 50}]', :'st2')::jsonb);
 :as_superuser
 update mock_results set released_at = now() where mock_session_id = :'mls2' and student_id = :'st2';
@@ -2880,8 +2906,9 @@ select app.expire_coins(:'center_a', '2026-12-01');
 select tests.assert((select balance from coin_balances where student_id = :'ek') = 0, 'May coins expire in December');
 select tests.assert((select earned from coin_balances where student_id = :'ek') = 25, 'expiry does not lower earned');
 select id as ek_exp from coin_ledger where student_id = :'ek' and kind = 'expiry' limit 1 \gset
-:as_ownerA
+:as_acad
 select tests.expect_fail(format($$select reverse_coins(%L, 'oops')$$, :'ek_exp'), 'cannot be reversed');
+:as_ownerA
 select tests.assert((coins_expiring(:'ek')->>'amount')::int = 0, 'nothing left to expire');
 select tests.expect_fail(format($$select set_coin_rules(%L, true, '{"expiry_months": 30}')$$, :'center_a'), '0 \(forever\) to 24');
 select set_coin_rules(:'center_a', true, '{"expiry_months": 0}');
@@ -2985,7 +3012,7 @@ update lessons set status = 'cancelled' where id = :'rl';
 select tests.assert((select coalesce(sum(l.amount), 0) from coin_ledger l
                       where (l.kind = 'attendance' and l.ref_id = :'rl')
                          or l.reverses in (select id from coin_ledger where kind = 'attendance' and ref_id = :'rl')) = 0, 'cancelled lesson: taken back');
-:as_admin
+:as_acad
 select tests.expect_fail(format($$select give_coins(%L, -1000, 'too much')$$, :'ck'), 'has only');
 -- expiry: a reversed recent award does not save old coins
 :as_superuser
@@ -3012,6 +3039,8 @@ select tests.assert(app.import_key('Gʻulomov') = app.import_key('G''ulomov') an
                     and app.import_key(' Group A. ') = app.import_key('group a'), 'apostrophes, dashes, dots and case ignored');
 \echo '61. speaking homework'
 :as_admin
+select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad speak', 'speaking', 'B1', 'upload', null, '[{"id":"s1","type":"speak","prompt":"Talk","max_seconds":120}]', '{}')$$, :'center_a'), 'forbidden');
+:as_acad
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad speak', 'speaking', 'B1', 'upload', null, '[{"id":"s1","type":"speak","prompt":"Talk","max_seconds":900}]', '{}')$$, :'center_a'), 'between 15 and 300');
 select create_custom_assignment(:'center_a', 'Describe your town', 'speaking', 'B1', 'upload', null,
   '[{"id":"s1","type":"speak","prompt":"Describe your town","max_seconds":120},{"id":"q2","type":"mc","prompt":"Pick","options":["a","b"]}]', '{"q2":{"answer":0}}') as spa \gset
@@ -3106,6 +3135,7 @@ select :'center_a', :'ca2', :'rg', :'m_mentor', now() - make_interval(days => d)
 :as_admin
 select create_mock_session(:'center_a', 'Risk mock 1', :'rg', now() - interval '20 days') as rms1 \gset
 select create_mock_session(:'center_a', 'Risk mock 2', :'rg', now() - interval '3 days') as rms2 \gset
+:as_acad
 select save_mock_results(:'rms1', jsonb_build_array(jsonb_build_object('student_id', :'rk3', 'reading', 7, 'listening', 7, 'writing', 6.5, 'speaking', 6.5)));
 select save_mock_results(:'rms2', jsonb_build_array(jsonb_build_object('student_id', :'rk3', 'reading', 6, 'listening', 6, 'writing', 5.5, 'speaking', 6)));
 :as_superuser
@@ -3744,7 +3774,7 @@ select tests.expect_fail('select support_claim(1)', 'permission denied');
 :as_superuser
 insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'AI group') returning id as aig \gset
 insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'aig', 1), (:'center_a', :'st2', :'aig', 1);
-:as_admin
+:as_acad
 select create_custom_assignment(:'center_a', 'Essay and a question', 'writing', 'B2', 'upload', null,
   '[{"id":"q1","type":"mc","prompt":"Pick","options":["a","b"]},{"id":"e1","type":"open","prompt":"Write about your town"}]',
   '{"q1":{"answer":0}}') as aia \gset
@@ -3915,11 +3945,13 @@ select tests.assert((select score is null and status = 'submitted' from submissi
 :as_mentor
 select tests.expect_fail(format($$select set_assignment_weight(%L, 40::smallint)$$, :'aia'), 'forbidden');   -- not their assignment
 :as_admin
+select tests.expect_fail(format($$select set_assignment_weight(%L, 40::smallint)$$, :'aia'), 'forbidden');   -- 0079: academic only
+:as_acad
 select set_assignment_weight(:'aia', 40::smallint);
 :as_superuser
 select tests.assert((app.assessment_score(:'aia', '{"q1":0}', '{"e1":72.22}')->>'final')::numeric = 83.33, 'weighted 40/60');
 select tests.assert((app.assessment_score(:'aia', '{"q1":1}', '{}')->>'final')::numeric = 0, 'nothing right: 0');
-:as_admin
+:as_acad
 select set_assignment_weight(:'aia', null);
 :as_student
 select tests.assert((select r->>'score' is null and not (r ? 'assessment') from (select my_homework_result(:'aih') r) x), 'student cannot see the unreleased AI result');
@@ -4084,7 +4116,7 @@ select tests.assert((select cost_usd = 0.5 and cost_status = 'provider' from ai_
 select tests.assert((select cost_usd = 0.002 and cost_status = 'computed' and audio_tokens = 1000 from ai_requests where id = :u3), 'audio price, prefix-free model name, recorded once');
 
 -- ---------------------------------------------------------------- large homework: marked in batches, never partial
-:as_admin
+:as_acad
 select create_custom_assignment(:'center_a', 'Eight essays', 'writing', 'B2', 'upload', null,
   (select jsonb_agg(jsonb_build_object('id', 'w' || g, 'type', 'open', 'prompt', 'Essay number ' || g)) from generate_series(1, 8) g),
   '{}'::jsonb) as aib \gset
@@ -4196,5 +4228,258 @@ select tests.assert(not exists (select 1 from information_schema.role_table_gran
 :as_ownerB
 select tests.expect_fail($$select platform_ai_usage(current_date - 30, current_date)$$, 'forbidden');
 :as_superuser
+
+\echo '77. P2: one active role, academic permissions, invigilation and coins (0079)'
+-- -------------------------------------------------------------- setup
+-- a1 is Owner A (and a Jamy admin from section 15). Like the app's "I teach
+-- classes too", Owner A invites themselves as a mentor and accepts.
+:as_ownerA
+select membership_id as m_owner_mentor, invite_code as code_om from invite_member(:'center_a', 'mentor', 'Owner A') \gset
+select accept_invite(:'code_om');
+:as_superuser
+create function tests.login_session(p_user text, p_session text, p_extra jsonb default '{}') returns void language sql as $$
+  select set_config('request.jwt.claims',
+    (jsonb_build_object('sub', '00000000-0000-0000-0000-0000000000' || p_user, 'role', 'authenticated', 'session_id', p_session) || p_extra)::text, false);
+$$;
+\set as_owner_s1 'reset role; select tests.login_session(''a1'', ''11111111-1111-4111-8111-111111111111''); set role authenticated;'
+\set as_owner_s2 'reset role; select tests.login_session(''a1'', ''22222222-2222-4222-8222-222222222222''); set role authenticated;'
+\set as_platform 'reset role; select tests.login(''d1''); set role authenticated;'
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000d1', 'jamy@platform.test');
+insert into platform_admins (user_id) values ('00000000-0000-0000-0000-0000000000d1');
+select id as m_owner_b from memberships where center_id = :'center_b' and role = 'owner' limit 1 \gset
+insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_owner_mentor', 'Owner teaches') returning id as og \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st3', :'og', 1);
+insert into assignments (center_id, title, skill, level, source, content, status, created_by, approved_by, approved_at)
+values (:'center_a', 'P2 quiz', 'reading', 'B1', 'upload', '{"questions":[]}', 'approved', :'m_acad', :'m_acad', now()) returning id as p2a \gset
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'p2a', :'og', :'m_acad', now() + interval '2 days') returning id as p2h \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at, answers)
+values (:'center_a', :'p2h', :'st3', 'submitted', now(), '{}') returning id as p2s \gset
+insert into assignments (center_id, title, skill, level, source, content, status, created_by)
+values (:'center_b', 'Beta draft', 'reading', 'B1', 'upload', '{"questions":[]}', 'pending_approval', :'m_owner_b') returning id as p2b \gset
+\set p2q '[{"id":"q1","type":"mc","prompt":"Pick","options":["a","b"]}]'
+\set p2k '{"q1":{"answer":0}}'
+
+-- ------------------------------------- no choice yet: the most senior role, never the union
+:as_owner_s1
+select tests.assert(app.acting_membership() = :'m_owner_a', 'two memberships, nothing chosen: acts as owner');
+select tests.expect_fail(format($$select review_submission(%L, 70, 'ok')$$, :'p2s'), 'forbidden');   -- the mentor membership does not leak in
+select tests.assert((select count(*) from payments) > 0, 'owner sees payments');
+select tests.assert((select count(*) from submissions where id = :'p2s') = 1, 'owner reads academic results');
+
+-- ------------------------------------- switching to the mentor role
+select tests.assert((select role from set_active_membership(:'m_owner_mentor')) = 'mentor', 'switched to mentor');
+select tests.assert(app.acting_membership() = :'m_owner_mentor', 'acts as the mentor membership');
+select tests.expect_count('select * from payments', 0);
+select tests.expect_count('select * from invoices', 0);
+select tests.expect_count('select * from leads', 0);
+select tests.expect_count(format('select * from groups where id = %L', :'group2'), 0);          -- another mentor's group
+select tests.assert(not app.is_admin(:'center_a') and not app.is_staff(:'center_a'), 'no owner rights as a mentor');
+select review_submission(:'p2s', 70, 'Good');
+select tests.expect_fail(format($$select review_submission(%L, 10, 'x')$$, :'sub1'), 'forbidden');   -- group1 is Mentor A's
+select tests.assert((select created_by = :'m_owner_mentor' from submission_assessments where submission_id = :'p2s' order by version desc limit 1), 'the mark is attributed to the mentor membership');
+select create_custom_assignment(:'center_a', 'Owner-mentor quiz', 'reading', 'B1', 'upload', null, :'p2q', :'p2k') as p2pend \gset
+select tests.assert((select status = 'pending_approval' and approved_by is null from assignments where id = :'p2pend'), 'an owner teaching as a mentor still needs approval');
+select tests.expect_fail(format($$select approve_assignment(%L)$$, :'p2pend'), 'forbidden');
+select assign_homework(:'p2a', :'og', now() + interval '3 days');
+select tests.expect_fail(format($$select assign_homework(%L, %L, now() + interval '3 days')$$, :'p2a', :'group1'), 'forbidden');
+-- the same idempotent call does not log a second switch
+:as_superuser
+select count(*) as sw_before from audit_log where table_name = 'active_roles' and action = 'switch' \gset
+:as_owner_s1
+select set_active_membership(:'m_owner_mentor');
+:as_superuser
+select tests.assert((select count(*) from audit_log where table_name = 'active_roles' and action = 'switch') = :sw_before, 'repeating the same role writes nothing');
+select tests.assert(:sw_before >= 1, 'a switch is audited');
+
+-- ------------------------------------- the choice belongs to one signed-in session
+:as_owner_s2
+select tests.assert(app.acting_membership() = :'m_owner_a', 'another session of the same person is still the owner');
+select tests.assert((select count(*) from payments) > 0, 'and sees payments');
+select tests.expect_fail(format($$select review_submission(%L, 60, 'x')$$, :'p2s'), 'forbidden');
+
+-- ------------------------------------- spoofing the role
+select tests.expect_fail(format($$select set_active_membership(%L)$$, :'m_mentor'), 'forbidden');      -- someone else's
+select tests.expect_fail(format($$select set_active_membership(%L)$$, :'m_owner_b'), 'forbidden');     -- another centre's
+select tests.expect_fail($$select set_active_membership(gen_random_uuid())$$, 'forbidden');
+select tests.expect_fail('select * from active_roles', 'permission denied');
+select tests.expect_fail(format($$insert into active_roles (user_id, session_id, membership_id) values (%L, gen_random_uuid(), %L)$$, '00000000-0000-0000-0000-0000000000a1', :'m_owner_mentor'), 'permission denied');
+-- made-up claims in the token change nothing
+reset role; select tests.login_session('a1', '33333333-3333-4333-8333-333333333333', jsonb_build_object('active_role', 'mentor', 'membership_id', :'m_owner_mentor', 'app_role', 'academic_manager')); set role authenticated;
+select tests.assert(app.acting_membership() = :'m_owner_a', 'claims the app did not set are ignored');
+-- Mentor A cannot borrow Owner A's session choice: rows are per user
+reset role; select tests.login_session('a4', '11111111-1111-4111-8111-111111111111'); set role authenticated;
+select tests.assert(app.acting_membership() = :'m_mentor', 'same session id, other user: own membership');
+:as_anon
+select tests.expect_fail(format($$select set_active_membership(%L)$$, :'m_owner_mentor'), 'permission denied');
+-- a suspended membership no longer acts, and cannot be chosen
+:as_superuser
+update memberships set status = 'suspended' where id = :'m_owner_mentor';
+:as_owner_s1
+select tests.assert(app.acting_membership() = :'m_owner_a', 'a suspended choice falls back to the owner');
+select tests.expect_fail(format($$select set_active_membership(%L)$$, :'m_owner_mentor'), 'forbidden');
+:as_superuser
+update memberships set status = 'active' where id = :'m_owner_mentor';
+:as_owner_s1
+select tests.assert(app.acting_membership() = :'m_owner_mentor', 'active again: the session choice holds');
+select set_active_membership(:'m_owner_a');
+select tests.assert((select count(*) from payments) > 0, 'switched back to owner: everything again');
+
+-- ------------------------------------- owner and admin: no academic writes through the API
+:as_owner_s1
+select tests.expect_fail(format($$select approve_assignment(%L)$$, :'p2pend'), 'forbidden');
+select tests.expect_fail(format($$select create_custom_assignment(%L, 'Owner quiz', 'reading', 'B1', 'upload', null, %L, %L)$$, :'center_a', :'p2q', :'p2k'), 'forbidden');
+select tests.expect_fail(format($$select assign_homework(%L, %L, now() + interval '3 days')$$, :'p2a', :'og'), 'forbidden');
+select tests.expect_fail(format($$select assign_library_item(%L, 'lib-1', %L, now() + interval '3 days')$$, :'center_a', :'og'), 'forbidden');
+select tests.expect_fail(format($$select review_submission(%L, 99, 'x')$$, :'p2s'), 'forbidden');
+select tests.expect_fail(format($$select retry_assessment(%L)$$, :'p2s'), 'forbidden');
+select tests.expect_fail(format($$select set_assignment_weight(%L, 50::smallint)$$, :'p2a'), 'forbidden');
+select tests.expect_fail(format($$select give_coins(%L, 5, 'well done')$$, :'st3'), 'forbidden');
+select tests.expect_fail(format($$update assignments set status = 'approved' where id = %L$$, :'p2pend'), 'permission denied');
+update submissions set score = 100 where id = :'p2s';   -- no write policy: changes nothing
+select tests.assert((select score from submissions where id = :'p2s') = 70, 'the score is unchanged');
+select tests.assert(submission_marks(:'p2s') is not null, 'the owner reads the marks');
+:as_admin
+select tests.expect_fail(format($$select approve_assignment(%L)$$, :'p2pend'), 'forbidden');
+select tests.expect_fail(format($$select create_custom_assignment(%L, 'Admin quiz', 'reading', 'B1', 'upload', null, %L, %L)$$, :'center_a', :'p2q', :'p2k'), 'forbidden');
+select tests.expect_fail(format($$select assign_homework(%L, %L, now() + interval '3 days')$$, :'p2a', :'og'), 'forbidden');
+select tests.expect_fail(format($$select assign_library_item(%L, 'lib-1', %L, now() + interval '3 days')$$, :'center_a', :'group1'), 'forbidden');
+select tests.expect_fail(format($$select review_submission(%L, 99, 'x')$$, :'p2s'), 'forbidden');
+select tests.expect_fail(format($$select retry_assessment(%L)$$, :'p2s'), 'forbidden');
+select tests.expect_fail(format($$select give_coins(%L, 5, 'well done')$$, :'st3'), 'forbidden');
+select tests.expect_fail(format($$insert into assignment_keys (assignment_id, center_id, answers) values (%L, %L, '{}')$$, :'p2pend', :'center_a'), 'permission denied');
+select tests.assert(submission_marks(:'p2s') is not null, 'the admin reads the marks');
+select tests.assert((select count(*) from submissions where id = :'p2s') = 1, 'the admin reads academic results');
+-- operations stay with the admin
+select tests.assert(create_student(:'center_a', 'P2 operations check') is not null, 'admin still adds students');
+select tests.assert((select count(*) from invoices) > 0, 'admin still sees invoices');
+
+-- ------------------------------------- the academic manager
+:as_acad
+select approve_assignment(:'p2pend');
+select tests.assert((select status = 'approved' and approved_by = :'m_acad' from assignments where id = :'p2pend'), 'the academic manager approves');
+select create_custom_assignment(:'center_a', 'Acad quiz', 'reading', 'B1', 'upload', null, :'p2q', :'p2k') as p2acad \gset
+select tests.assert((select status from assignments where id = :'p2acad') = 'approved', 'the academic manager''s own work is approved at once');
+select assign_homework(:'p2acad', :'group2', now() + interval '3 days');
+select review_submission(:'p2s', 75, 'Re-marked by the academic manager');
+select tests.assert((select score from submissions where id = :'p2s') = 75, 'the academic manager marks any group');
+select tests.expect_fail(format($$select approve_assignment(%L)$$, :'p2b'), 'forbidden');                -- not in centre B
+select tests.expect_count('select * from payments', 0);
+select tests.expect_count('select * from leads', 0);
+
+-- ------------------------------------- mentors: assigned versus unassigned groups
+:as_mentor
+select tests.expect_fail(format($$select review_submission(%L, 10, 'x')$$, :'p2s'), 'forbidden');
+select tests.expect_fail(format($$select submission_marks(%L)$$, :'p2s'), 'forbidden');                  -- was open to every mentor
+select tests.expect_fail(format($$select assign_homework(%L, %L, now() + interval '3 days')$$, :'p2a', :'og'), 'forbidden');
+select tests.expect_fail(format($$select create_mock_session(%L, 'Not mine', %L, now())$$, :'center_a', :'og'), 'forbidden');
+select tests.expect_count(format('select * from submissions where id = %L', :'p2s'), 0);
+:as_mentor2
+select tests.expect_fail(format($$select submission_marks(%L)$$, :'p2s'), 'forbidden');
+-- a mentor books a mock for their own group (0037) and marks it
+:as_owner_s1
+select set_active_membership(:'m_owner_mentor');
+select create_mock_session(:'center_a', 'Owner-mentor mock', :'og', now() - interval '1 hour') as omm \gset
+select tests.assert((select examiner_id from mock_sessions where id = :'omm') = :'m_owner_mentor', 'the booking mentor is the examiner');
+select save_mock_results(:'omm', jsonb_build_array(jsonb_build_object('student_id', :'st3', 'reading', 6, 'listening', 6, 'writing', 6, 'speaking', 6)));
+select tests.assert(release_mock_results(:'omm') = 1, 'the examiner releases');
+select set_active_membership(:'m_owner_a');
+select tests.expect_fail(format($$select save_mock_results(%L, '[]')$$, :'omm'), 'forbidden');           -- as owner again: no marking
+
+-- ------------------------------------- mock invigilation
+:as_admin
+select create_mock_session(:'center_a', 'Invigilated mock', :'group1', now() - interval '1 hour', :'m_admin') as imk \gset
+select tests.assert((select examiner_id from mock_sessions where id = :'imk') = :'m_admin', 'an admin can be the invigilator');
+select min(student_id::text) as ia, max(student_id::text) as ib from mock_results where mock_session_id = :'imk' \gset
+select tests.assert(:'ia' <> :'ib', 'two students in the invigilated session');
+select set_mock_attendance(:'imk', :'ib', true);
+select tests.assert((select status from mock_results where mock_session_id = :'imk' and student_id = :'ib') = 'absent', 'admin marks a student absent');
+select set_mock_attendance(:'imk', :'ib', false);
+select tests.assert((select status from mock_results where mock_session_id = :'imk' and student_id = :'ib') = 'pending', 'and present again');
+select record_mock_incident(:'imk', :'ia', 'late_arrival', 'Arrived 15 minutes late') as inc1 \gset
+select record_mock_incident(:'imk', null, 'technical', 'Speakers failed for 5 minutes in room 1');
+select tests.expect_fail(format($$select record_mock_incident(%L, %L, 'cheating', 'x x x')$$, :'imk', :'ia'), 'Choose what happened');
+select tests.expect_fail(format($$select record_mock_incident(%L, %L, 'other', '')$$, :'imk', :'ia'), 'Describe what happened');
+select tests.expect_fail(format($$select record_mock_incident(%L, %L, 'other', 'not in it')$$, :'imk', :'st3'), 'not in the session');
+select close_expired_attempts(:'imk');
+select tests.expect_fail(format($$select save_mock_results(%L, '[{"student_id": "%s", "reading": 6}]')$$, :'imk', :'ia'), 'forbidden');
+select tests.expect_fail(format($$select release_mock_results(%L)$$, :'imk'), 'forbidden');
+select tests.expect_fail(format($$select set_mock_tests(%L, null, null)$$, :'imk'), 'forbidden');
+select tests.expect_fail(format($$update mock_results set writing_band = 9 where mock_session_id = %L$$, :'imk'), 'permission denied');
+select tests.expect_fail(format($$update mock_incidents set note = 'edited' where id = %L$$, :'inc1'), 'permission denied');
+select tests.expect_count(format('select * from mock_incidents where mock_session_id = %L', :'imk'), 2);
+:as_acad
+select save_mock_results(:'imk', jsonb_build_array(jsonb_build_object('student_id', :'ia', 'reading', 6.5)));
+:as_admin
+select tests.expect_fail(format($$select set_mock_attendance(%L, %L, true)$$, :'imk', :'ia'), 'Scores are already entered');
+:as_mentor                                   -- group1's mentor invigilates too
+select record_mock_incident(:'imk', :'ib', 'left_early', 'Left after Listening');
+select tests.expect_fail(format($$select save_mock_results(%L, '[]')$$, :'imk'), 'forbidden');            -- but marks only as examiner
+:as_mentor2
+select tests.expect_fail(format($$select record_mock_incident(%L, null, 'other', 'not my mock')$$, :'imk'), 'forbidden');
+select tests.expect_fail(format($$select set_mock_attendance(%L, %L, true)$$, :'imk', :'ib'), 'forbidden');
+select tests.expect_count(format('select * from mock_incidents where mock_session_id = %L', :'imk'), 0);
+:as_owner_s1
+select tests.expect_fail(format($$select record_mock_incident(%L, null, 'other', 'owner')$$, :'imk'), 'forbidden');
+select tests.expect_count(format('select * from mock_incidents where mock_session_id = %L', :'imk'), 3);   -- reads them
+:as_student
+select tests.expect_count('select * from mock_incidents', 0);
+select tests.expect_fail(format($$select record_mock_incident(%L, null, 'other', 'me')$$, :'imk'), 'forbidden');
+:as_ownerB
+select tests.expect_count('select * from mock_incidents', 0);
+select tests.expect_fail(format($$select set_mock_attendance(%L, %L, true)$$, :'imk', :'ib'), 'forbidden');
+:as_superuser
+select tests.expect_fail(format($$update mock_incidents set note = 'edited' where id = %L$$, :'inc1'), 'cannot be edited');
+select tests.expect_fail(format($$delete from mock_incidents where id = %L$$, :'inc1'), 'cannot be edited');
+select tests.assert((select count(*) from audit_log where table_name = 'mock_incidents' and row_id = :'inc1') = 1, 'incidents are audited');
+begin;
+set local app.cleanup = 'on';
+delete from mock_incidents where id = :'inc1';   -- the QA-centre cleanup may remove them
+rollback;
+
+-- ------------------------------------- manual coins (see also section 52)
+:as_acad
+select give_coins(:'st3', 15, 'Helped classmates with the listening task') as p2coin \gset
+:as_superuser
+select tests.assert((select created_by = :'m_acad' and note like 'Helped%' from coin_ledger where id = :'p2coin'), 'who and why are kept');
+select tests.assert((select count(*) from audit_log where table_name = 'coin_ledger' and row_id = :'p2coin') = 1, 'manual coins are audited');
+select tests.expect_fail(format($$delete from coin_ledger where id = %L$$, :'p2coin'), 'never edited');
+:as_owner_s1
+select set_active_membership(:'m_owner_mentor');
+select tests.expect_fail(format($$select give_coins(%L, 5, 'mentor gift')$$, :'st3'), 'forbidden');        -- even for their own group
+select tests.expect_fail(format($$select reverse_coins(%L, 'mentor undo')$$, :'p2coin'), 'forbidden');
+select set_active_membership(:'m_owner_a');
+
+-- ------------------------------------- Jamy platform admin without a centre membership
+:as_platform
+select tests.assert(app.is_platform_admin(), 'a Jamy admin');
+select tests.assert(app.acting_membership() is null, 'no centre membership, no acting role');
+select tests.expect_count(format('select * from students where center_id = %L', :'center_a'), 0);
+select tests.expect_count(format('select * from submissions where center_id = %L', :'center_a'), 0);
+select tests.expect_count(format('select * from assignments where center_id = %L', :'center_a'), 0);
+select tests.expect_count(format('select * from mock_results where center_id = %L', :'center_a'), 0);
+select tests.expect_fail(format($$select review_submission(%L, 10, 'x')$$, :'p2s'), 'forbidden');
+select tests.expect_fail(format($$select approve_assignment(%L)$$, :'p2b'), 'forbidden');
+select tests.expect_fail(format($$select give_coins(%L, 5, 'platform')$$, :'st3'), 'forbidden');
+select tests.expect_fail(format($$select record_mock_incident(%L, null, 'other', 'platform')$$, :'imk'), 'forbidden');
+select tests.expect_fail(format($$select set_active_membership(%L)$$, :'m_owner_a'), 'forbidden');
+select tests.expect_fail(format($$select * from students_at_risk(%L)$$, :'center_a'), 'forbidden');
+
+-- ------------------------------------- guard: who still asks "any of my memberships"
+-- Only functions that ask "is this me?" (never "may I?") may still match a
+-- membership by user id. A new function that grants access that way fails here.
+:as_superuser
+select tests.assert((
+  select array_agg(n.nspname || '.' || p.proname order by n.nspname, p.proname)
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('app', 'public') and p.prosrc ~ 'user_id = app\.current_uid\(\)')
+  = array['app.acting_membership', 'app.can_mark_submission', 'app.is_platform_admin',
+          'public.accept_invite', 'public.add_pay_adjustment', 'public.claim_admin_ai_request', 'public.claim_ai_request',
+          'public.finish_ai_request', 'public.give_coins', 'public.mark_my_notifications_read', 'public.set_member_status',
+          'public.set_pay_rule', 'public.void_pay_adjustment'],
+  'only "is this me?" checks use every membership');
+select tests.assert(not exists (
+  select 1 from pg_policies where schemaname = 'public' and (qual ~ 'auth\.uid\(\)' or with_check ~ 'auth\.uid\(\)')
+    and tablename not in ('memberships', 'notifications', 'profiles')), 'policies outside memberships, notifications and profiles use the helpers');
 
 \echo 'ALL TESTS PASSED'

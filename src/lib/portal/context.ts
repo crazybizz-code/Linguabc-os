@@ -3,7 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { translator } from "@/i18n";
-import { localeFor, preferredMembership, requireSecondStep } from "@/lib/auth/current";
+import { actAs, localeFor, preferredMembership, requireSecondStep } from "@/lib/auth/current";
 import { getWorkspaces, homePath, type Role } from "@/lib/auth/workspace";
 import { pickWorkspace } from "@/lib/auth/access";
 
@@ -28,6 +28,9 @@ export const getPortalContext = cache(async (kind: PortalKind) => {
   ]);
   const workspace = pickWorkspace(workspaces, preferred, [kind as Role]);
   if (!workspace) redirect(workspaces[0] ? homePath(pickWorkspace(workspaces, preferred)!.role) : "/");
+  // act as this parent or student membership (0079): a parent who is also
+  // staff sees only their own children here, never the whole centre
+  await actAs(supabase, workspaces, workspace.membershipId);
 
   const { data: children } = await supabase
     .from("students")

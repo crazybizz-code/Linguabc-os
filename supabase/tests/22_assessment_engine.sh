@@ -112,7 +112,8 @@ psql -q -d postgres -c "drop database if exists $R" -c "drop database if exists 
 for d in "$R" "${R}_ref"; do
   psql -q -1 -v ON_ERROR_STOP=1 -d "$d" -f tests/00_supabase_stub.sql >/dev/null 2>&1
   for f in migrations/*.sql; do
-    case "$f" in *0078_assessment_engine.sql) continue ;; esac
+    # up to 0077 only: later migrations build on 0078
+    n=$(basename "$f"); [ "$((10#${n%%_*}))" -ge 78 ] && continue
     psql -q -1 -v ON_ERROR_STOP=1 -d "$d" -f "$f" >/dev/null 2>&1
   done
 done

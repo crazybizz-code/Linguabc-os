@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaces } from "./workspace";
+import { actAs } from "./current";
 import { ACTIVE_MEMBERSHIP_COOKIE, can, homePath, pickWorkspace } from "./access";
 
 /**
@@ -13,9 +14,10 @@ import { ACTIVE_MEMBERSHIP_COOKIE, can, homePath, pickWorkspace } from "./access
  * ignored. The choice is remembered in an httpOnly cookie and decides which
  * workspace, menu and landing page the person gets.
  *
- * Note: this changes what the app shows, not what the database allows. Until
- * the P2 migration enforces the active role server-side, RLS still grants the
- * union of the person's memberships (docs/ROLE-SEPARATION.md).
+ * The database is told too (set_active_membership, migration 0079): it then
+ * acts with this membership only, for this signed-in session, and accepts
+ * only the person's own active memberships. Every later request re-applies
+ * the cookie's choice through getStaffContext / getPortalContext.
  */
 export async function switchWorkspace(membershipId: string): Promise<void> {
   if (!/^[0-9a-f-]{36}$/i.test(membershipId)) return;
@@ -23,8 +25,10 @@ export async function switchWorkspace(membershipId: string): Promise<void> {
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!userId) redirect("/login");
-  const target = (await getWorkspaces(supabase, userId)).find((w) => w.membershipId === membershipId);
+  const all = await getWorkspaces(supabase, userId);
+  const target = all.find((w) => w.membershipId === membershipId);
   if (!target) return;
+  await actAs(supabase, all, target.membershipId);
   (await cookies()).set(ACTIVE_MEMBERSHIP_COOKIE, target.membershipId, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365,
   });
@@ -58,6 +62,7 @@ export async function addOwnRole(role: "mentor" | "academic_manager"): Promise<{
   if (error || !code) return { error: "Could not add the role. Please try again." };
   const { data: membershipId, error: acceptError } = await supabase.rpc("accept_invite", { p_code: code });
   if (acceptError || !membershipId) return { error: "Could not add the role. Please try again." };
+  await actAs(supabase, [...all, { membershipId }], membershipId);
   (await cookies()).set(ACTIVE_MEMBERSHIP_COOKIE, membershipId, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365,
   });
