@@ -49,7 +49,12 @@ If a second project is not wanted, the fallback is production with a throwaway `
    select vault.create_secret('<32+ random characters>', 'assessment_dispatch_secret');
    ```
    If the jobs were created before pg_cron existed (they are only scheduled when it is), schedule them by re-running the `do $$ … cron.schedule …` block at the end of §15 of 0078.
-4. Set the Vercel Preview env (P6, P8) and deploy the preview. Preview deployments sit behind Vercel's deployment protection: pg_net cannot pass it, so either turn protection off for this preview or add a protection-bypass header — **founder choice**; the secret check in the route still applies.
+4. Set the staging Vercel env (P6, P8) and deploy. To keep staging behind Vercel Deployment Protection, the scheduler can send Vercel's **Protection Bypass for Automation** secret (optional, staging only; 0078 §15):
+   ```sql
+   select vault.create_secret('<the bypass secret Vercel shows>', 'assessment_dispatch_bypass');
+   select vault.create_secret('<staging host, e.g. jamy-staging.vercel.app>', 'assessment_dispatch_bypass_host');
+   ```
+   It is sent only as the `x-vercel-protection-bypass` header, only over https and only when the dispatch URL's host equals `assessment_dispatch_bypass_host`; otherwise the tick sends nothing and returns `bypass not usable`. With neither entry the call is exactly as before. The route still requires `Authorization: Bearer <ASSESSMENT_DISPATCH_SECRET>`; the bypass header never replaces it. Never set these two entries on production.
 5. `/platform/ai`: create a plan (e.g. `pilot`, 50 a day, 500 a month, $5) and assign it to the QA centre.
 6. **Dispatch check.** Submit an essay as the QA student, then:
    ```sql
@@ -105,7 +110,7 @@ select status, count(*) from cron.job_run_details d join cron.job j using (jobid
 
 ## Founder actions (summary)
 1. Approve this plan; create `jamy-staging` (S0) or choose the QA-centre fallback.
-2. Decide the preview protection approach (step 4).
+2. Staging stays behind Vercel Deployment Protection; the scheduler uses the optional bypass entries (step 4).
 3. Provide the AI key, model id and price for staging and production (P8); set a hard spend cap at the provider.
 4. Decide the AI plan tiers (P9) together with the subscription work.
 5. Confirm the Vercel plan allows a 300 s function (P10).

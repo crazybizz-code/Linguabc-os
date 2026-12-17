@@ -1431,9 +1431,21 @@ $$;
 -- Runs in Supabase, so jobs are processed whether or not anyone has a page
 -- open. Needs pg_net and two Vault secrets (assessment_dispatch_url,
 -- assessment_dispatch_secret); without them it does nothing and says why.
+--
+-- Optional, for a staging deployment behind Vercel Deployment Protection:
+-- two more Vault secrets, assessment_dispatch_bypass (Vercel's "Protection
+-- Bypass for Automation" secret) and assessment_dispatch_bypass_host (the
+-- staging host it is for, e.g. jamy-staging.vercel.app). The bypass secret
+-- is sent only as the x-vercel-protection-bypass header, only over https and
+-- only when the dispatch URL's host is exactly that host; never in the URL,
+-- the body or a return message. If it is set but those conditions fail,
+-- nothing is sent ('bypass not usable'), so a mistake cannot leak it to
+-- another host. With neither entry the call is exactly as before. The app
+-- still requires the Bearer dispatch secret either way.
 create function app.assessment_dispatch_tick(p_task text default 'assess') returns text
 language plpgsql security definer set search_path = '' as $$
-declare v_url text; v_secret text;
+declare v_url text; v_secret text; v_bypass text; v_bypass_host text; v_host text;
+        v_headers jsonb;
 begin
   if p_task = 'assess' and not exists (
        select 1 from public.assessment_jobs
@@ -1442,9 +1454,13 @@ begin
   end if;
   begin
     execute $q$select max(decrypted_secret) filter (where name = 'assessment_dispatch_url'),
-                      max(decrypted_secret) filter (where name = 'assessment_dispatch_secret')
-               from vault.decrypted_secrets where name in ('assessment_dispatch_url', 'assessment_dispatch_secret')$q$
-      into v_url, v_secret;
+                      max(decrypted_secret) filter (where name = 'assessment_dispatch_secret'),
+                      max(decrypted_secret) filter (where name = 'assessment_dispatch_bypass'),
+                      max(decrypted_secret) filter (where name = 'assessment_dispatch_bypass_host')
+               from vault.decrypted_secrets
+               where name in ('assessment_dispatch_url', 'assessment_dispatch_secret',
+                              'assessment_dispatch_bypass', 'assessment_dispatch_bypass_host')$q$
+      into v_url, v_secret, v_bypass, v_bypass_host;
   exception when undefined_table or invalid_schema_name then
     return 'no vault';
   end;
@@ -1453,10 +1469,20 @@ begin
      or not (v_url ~ '^https://' or v_url ~ '^http://(localhost|127\.0\.0\.1|host\.docker\.internal)(:\d+)?/') then
     return 'not configured';
   end if;
+  v_headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret);
+  if v_bypass is not null or v_bypass_host is not null then
+    -- host of an https URL with no user-info part (https://a@b/ is refused)
+    v_host := lower(substring(v_url from '^https://([A-Za-z0-9.-]+)(?::\d+)?(?:/|$)'));
+    if v_bypass is null or v_bypass_host is null
+       or v_bypass !~ '^[A-Za-z0-9_-]{32,128}$'          -- header-safe; Vercel's are 32 characters
+       or v_host is null or v_host <> lower(btrim(v_bypass_host)) then
+      return 'bypass not usable';
+    end if;
+    v_headers := v_headers || jsonb_build_object('x-vercel-protection-bypass', v_bypass);
+  end if;
   begin
     execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 55000)'
-      using v_url, jsonb_build_object('task', p_task),
-            jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret);
+      using v_url, jsonb_build_object('task', p_task), v_headers;
   exception when undefined_function or invalid_schema_name then
     return 'no pg_net';
   end;

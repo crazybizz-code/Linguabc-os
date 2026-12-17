@@ -4278,6 +4278,76 @@ update ai_limit_defaults set audio_retention_days = null where id;
 select tests.assert((select score = 70 and status = 'reviewed' from submissions where id = :'ret_s'), 'grading untouched');
 select tests.assert((select count(*) from speaking_audio_purges where submission_id = :'ret_s') = 0, 'nothing purged');
 
+\echo '76h. dispatcher: optional Vercel protection bypass (staging only), pg_net and Vault stubbed'
+:as_superuser
+create schema if not exists vault;
+create table if not exists vault.decrypted_secrets (name text, decrypted_secret text);
+create schema if not exists net;
+create table net.calls (url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint
+language sql as $$ insert into net.calls values (url, body, headers); select 1::bigint; $$;
+delete from vault.decrypted_secrets where name like 'assessment_dispatch%';
+insert into vault.decrypted_secrets values
+  ('assessment_dispatch_url', 'https://jamy-staging.vercel.app/api/assessments/dispatch'),
+  ('assessment_dispatch_secret', 'd1spatch-d1spatch-d1spatch-d1spatch-0001');
+-- 1. no bypass entries: exactly the call as before (URL, body, two headers)
+select tests.assert(app.assessment_dispatch_tick('retention') = 'sent', 'no bypass: sent');
+select tests.assert((select count(*) = 1 from net.calls), 'no bypass: one call');
+select tests.assert((select url = 'https://jamy-staging.vercel.app/api/assessments/dispatch'
+                       and body = '{"task": "retention"}'::jsonb
+                       and headers = jsonb_build_object('Content-Type', 'application/json',
+                                                        'Authorization', 'Bearer d1spatch-d1spatch-d1spatch-d1spatch-0001')
+                     from net.calls), 'no bypass: URL, body and headers unchanged, no bypass header');
+delete from vault.decrypted_secrets where name = 'assessment_dispatch_secret';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'not configured', 'no dispatch secret: not configured, as before');
+insert into vault.decrypted_secrets values ('assessment_dispatch_secret', 'd1spatch-d1spatch-d1spatch-d1spatch-0001');
+select tests.assert(app.assessment_dispatch_tick() = 'idle', 'nothing due: idle, as before');
+delete from net.calls;
+-- 2. bypass for the configured staging host over https: header added, Bearer kept, URL untouched
+insert into vault.decrypted_secrets values
+  ('assessment_dispatch_bypass', 'VercelBypassVercelBypassVercel32'),
+  ('assessment_dispatch_bypass_host', 'Jamy-Staging.vercel.app ');
+select tests.assert(app.assessment_dispatch_tick('retention') = 'sent', 'bypass: sent');
+select tests.assert((select count(*) = 1 from net.calls), 'bypass: one call');
+select tests.assert((select headers = jsonb_build_object('Content-Type', 'application/json',
+                                                         'Authorization', 'Bearer d1spatch-d1spatch-d1spatch-d1spatch-0001',
+                                                         'x-vercel-protection-bypass', 'VercelBypassVercelBypassVercel32')
+                     from net.calls), 'bypass: only in its header; the Bearer dispatch secret is still sent');
+select tests.assert((select url = 'https://jamy-staging.vercel.app/api/assessments/dispatch'
+                       and position('VercelBypass' in url) = 0 and position('VercelBypass' in body::text) = 0
+                     from net.calls), 'bypass: never in the URL or the body');
+delete from net.calls;
+-- 3. anything off: nothing is sent at all, and the return message never carries the secret
+update vault.decrypted_secrets set decrypted_secret = 'https://jamy.example/api/assessments/dispatch' where name = 'assessment_dispatch_url';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'another host: refused');
+update vault.decrypted_secrets set decrypted_secret = 'https://jamy-staging.vercel.app.evil.example/api/assessments/dispatch' where name = 'assessment_dispatch_url';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'look-alike host: refused');
+update vault.decrypted_secrets set decrypted_secret = 'https://jamy-staging.vercel.app@evil.example/api/assessments/dispatch' where name = 'assessment_dispatch_url';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'user-info trick: refused');
+update vault.decrypted_secrets set decrypted_secret = 'http://localhost:3100/api/assessments/dispatch' where name = 'assessment_dispatch_url';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'plain http (even local): refused');
+update vault.decrypted_secrets set decrypted_secret = 'https://jamy-staging.vercel.app:443/api/assessments/dispatch' where name = 'assessment_dispatch_url';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'sent', 'same host with an explicit port: sent');
+delete from net.calls;
+update vault.decrypted_secrets set decrypted_secret = 'https://jamy-staging.vercel.app/api/assessments/dispatch' where name = 'assessment_dispatch_url';
+update vault.decrypted_secrets set decrypted_secret = E'VercelBypassVercelBypass\r\nX-Evil: 1' where name = 'assessment_dispatch_bypass';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'header injection: refused');
+update vault.decrypted_secrets set decrypted_secret = 'short' where name = 'assessment_dispatch_bypass';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'too short: refused');
+update vault.decrypted_secrets set decrypted_secret = 'VercelBypassVercelBypassVercel32' where name = 'assessment_dispatch_bypass';
+delete from vault.decrypted_secrets where name = 'assessment_dispatch_bypass_host';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'secret without a host: refused');
+insert into vault.decrypted_secrets values ('assessment_dispatch_bypass_host', 'jamy-staging.vercel.app');
+delete from vault.decrypted_secrets where name = 'assessment_dispatch_bypass';
+select tests.assert(app.assessment_dispatch_tick('retention') = 'bypass not usable', 'host without a secret: refused');
+select tests.assert((select count(*) = 0 from net.calls), 'refusals: nothing was sent');
+-- 4. nobody but the scheduler runs it
+:as_admin
+select tests.expect_fail($$select app.assessment_dispatch_tick('retention')$$, 'permission denied');
+:as_superuser
+delete from vault.decrypted_secrets where name like 'assessment_dispatch%';
+drop schema net cascade;
+
 \echo '77. P2: one active role, academic permissions, invigilation and coins (0079)'
 -- -------------------------------------------------------------- setup
 -- a1 is Owner A (and a Jamy admin from section 15). Like the app's "I teach

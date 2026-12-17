@@ -122,7 +122,7 @@ Worked example. The prices are **illustrative, not confirmed**: they are a Gemin
 A retry repeats the cost only for answers not yet saved, up to 3 attempts. Once the plan's budget is used or reserved, the centre's jobs wait, and owners see this in Settings.
 
 ## Deploying (needs the founder's approval at each step)
-The full plan, prerequisites, staging steps, recovery drills, monitoring and founder actions are in **`docs/ASSESSMENT-STAGING.md`**. In short: **production has no `pg_net`** (as of 2026-11-25), and without it and the two Vault secrets the dispatcher does nothing (`'no pg_net'` or `'not configured'`); only the non-durable `after()` head start would run. 0078 switches **all existing centres off**; new centres start on, in mentor approval, but nothing is marked until a plan is assigned. The signed-in local run is described in `docs/ASSESSMENT-E2E.md`.
+The full plan, prerequisites, staging steps, recovery drills, monitoring and founder actions are in **`docs/ASSESSMENT-STAGING.md`**. In short: **production has no `pg_net`** (as of 2026-11-25), and without it and the two Vault secrets the dispatcher does nothing (`'no pg_net'` or `'not configured'`). On a protected staging deployment two optional Vault entries add Vercel's protection-bypass header for that one host (`'bypass not usable'` if they don't fit; never on production). Only the non-durable `after()` head start would run. 0078 switches **all existing centres off**; new centres start on, in mentor approval, but nothing is marked until a plan is assigned. The signed-in local run is described in `docs/ASSESSMENT-E2E.md`.
 
 ### Verification (no staging: throwaway QA centre, as `docs/SECURITY.md` requires)
 - Create centre `qa-assess-*` and users `qa.*@linguabc.test`.
