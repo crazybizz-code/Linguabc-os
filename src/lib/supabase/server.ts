@@ -2,14 +2,15 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { Database } from "./database.types";
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/lib/supabase/config";
+import { supabaseConfig } from "@/lib/supabase/config";
 
 /** Supabase client acting as the signed-in user (RLS applies). */
 export async function createClient() {
   const cookieStore = await cookies();
+  const { url, publishableKey } = supabaseConfig();
   return createServerClient<Database>(
-    SUPABASE_URL,
-    SUPABASE_PUBLISHABLE_KEY,
+    url,
+    publishableKey,
     {
       cookies: {
         getAll: () => cookieStore.getAll(),

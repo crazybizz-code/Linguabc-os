@@ -110,7 +110,7 @@ A few specific rules:
   - **Assessment worker** (`src/lib/assessment/worker.ts`, branch with 0078): only the worker functions granted to `service_role` alone (`assessment_claim`, `_renew`, `_input`, `_complete`, `_fail`, `speaking_audio_due`, `_purged`) and the `speaking-answers` bucket. `assessment_input` never returns answer keys. Details: `docs/ASSESSMENT-ENGINE.md`.
   - **AI usage** (`src/lib/ai/usage.ts`): `finish_ai_usage`, so cost and tokens are written by the server. Users can no longer report their own AI cost (`finish_ai_request` is revoked from `authenticated` in 0078); an unknown cost is `NULL` with `cost_status = 'unknown'`, never 0.
 - `ASSESSMENT_DISPATCH_SECRET` (Vercel) and the Vault secret `assessment_dispatch_secret` must match; `/api/assessments/dispatch` refuses anything else.
-- The Supabase URL and publishable key are public by design and committed as defaults.
+- The Supabase URL and publishable key are public by design, but they are **not** defaults: each deployment must set its own, and only `NEXT_PUBLIC_APP_STAGE=production` (never a Vercel Preview) may point at the production project. The check runs at build time and on every request (`src/lib/supabase/config-check.ts`); the server secret key must belong to the same project.
 
 ## Production QA rules
 - The Supabase project is production and there's no staging.

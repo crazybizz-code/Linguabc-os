@@ -20,7 +20,7 @@ Pages are server components that read through the Supabase client using the **si
 | `app/page.tsx` | Sends each person to their workspace by role |
 | `app/(staff)/` | dashboard, branches, groups, students (+ Student 360), attendance, payments (+ receipts), homework (library, new: upload/AI, assignments, review), mocks, staff |
 | `app/(portal)/student`, `app/(portal)/parent` | Family portals |
-| `lib/supabase/` | `server.ts` and `client.ts` (user session), `admin.ts` (service role), `config.ts` (public defaults), `database.types.ts` (generated) |
+| `lib/supabase/` | `server.ts` and `client.ts` (user session), `admin.ts` (service role), `config.ts` + `config-check.ts` (required URL and key, production guard), `database.types.ts` (generated) |
 | `lib/auth/` | Memberships, home route per role, finishing sign-up |
 | `lib/ai/` | Provider client (`gemini.ts`), drafting prompts and schemas |
 | `lib/questions.ts` | Question types and display helpers only; marking happens in the database |
@@ -186,5 +186,5 @@ Submitting homework with written or spoken answers queues an `assessment_jobs` r
   - URLs: `linguabc-os.vercel.app`; auth emails use `app.linguabc.xyz`.
 - **Supabase:** one project, `qycffcuuavtlojkxrkiz`, "Jamy", eu-central-1. It's the production database, and there's no staging project.
   - Migrations are applied by hand (`supabase db push`, the SQL editor, or the MCP `apply_migration`).
-- The public Supabase URL and publishable key are defaults in `src/lib/supabase/config.ts`, so builds work without env setup.
+- There are no Supabase defaults. `NEXT_PUBLIC_SUPABASE_URL` and the matching public key must be set, or the build (`next.config.ts`) and every request stop with a configuration error. Only a deployment labelled `NEXT_PUBLIC_APP_STAGE=production` may use the production project, and never a Vercel Preview (`src/lib/supabase/config-check.ts`). A separate staging Vercel project builds in its own "Production" scope, which is why the label is needed and `VERCEL_ENV` alone is not trusted.
 - Server actions accept request bodies up to 5 MB (`next.config.ts`), because Vercel caps them at 4.5 MB.

@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
+import { resolveSupabaseConfig } from "./src/lib/supabase/config-check";
 
 // Sent with every response. No iframes are used, so nobody may frame the app
 // (clickjacking); the microphone is for speaking answers on our own pages.
@@ -33,4 +35,20 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// A build or dev server with a missing, mismatched or forbidden Supabase
+// configuration stops here with the reason, before anything goes live
+// (rules in src/lib/supabase/config-check.ts). `next typegen` loads this file
+// in the build phase too but only writes types, so it is let through; the
+// clients run the same check again on every request.
+export default function config(phase: string): NextConfig {
+  const typegen = process.argv.slice(2).includes("typegen");
+  if ((phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) && !typegen) {
+    resolveSupabaseConfig({
+      url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      publicKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      stage: process.env.NEXT_PUBLIC_APP_STAGE,
+      vercelEnv: process.env.VERCEL_ENV,
+    });
+  }
+  return nextConfig;
+}
