@@ -4493,6 +4493,31 @@ select tests.expect_fail(format($$insert into lessons (center_id, group_id, ment
 -- academic settings: the academic manager may set them
 :as_acad
 select set_assessment_settings(:'center_a', true, null);
+-- the calibration gate: only Jamy (platform admin) allows auto-release; a centre cannot get round it
+:as_superuser
+update center_ai_limits set auto_release_allowed = false where center_id = :'center_a';
+update centers set assessment_policy = 'mentor_approval' where id = :'center_a';
+:as_acad
+select tests.expect_fail(format($$select set_assessment_settings(%L, true, 'auto_release')$$, :'center_a'), 'not available');
+select tests.expect_fail(format($$update centers set assessment_policy = 'auto_release' where id = %L$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$insert into center_ai_limits (center_id, auto_release_allowed) values (%L, true)$$, :'center_a'), 'permission denied');
+select tests.expect_fail(format($$select set_center_ai_limits(%L, null, null, null, null, false, true)$$, :'center_a'), 'forbidden');
+:as_ownerA
+select set_active_membership(:'m_owner_a');
+select tests.expect_fail(format($$select set_assessment_settings(%L, true, 'auto_release')$$, :'center_a'), 'not available');
+select tests.expect_fail(format($$update centers set assessment_policy = 'auto_release' where id = %L$$, :'center_a'), 'permission denied');
+:as_admin
+select tests.expect_fail(format($$update centers set assessment_policy = 'auto_release' where id = %L$$, :'center_a'), 'permission denied');
+:as_superuser
+select tests.assert((select assessment_policy from centers where id = :'center_a') = 'mentor_approval', 'still mentor approval');
+-- Jamy allows it, the centre turns it on, Jamy takes it back: the centre returns to mentor approval
+update center_ai_limits set auto_release_allowed = true where center_id = :'center_a';
+:as_acad
+select set_assessment_settings(:'center_a', true, 'auto_release');
+:as_platform
+select set_center_ai_limits(:'center_a', 'pilot', null, null, null, false, false);
+:as_superuser
+select tests.assert((select assessment_policy from centers where id = :'center_a') = 'mentor_approval', 'withdrawing the go-ahead puts the centre back on mentor approval');
 
 -- an admin cannot give themselves an academic role through an invite
 :as_superuser

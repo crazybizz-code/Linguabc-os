@@ -49,8 +49,16 @@ Local stack note: this environment can't pull Supabase images from ghcr.io or EC
    - multi-membership users.
 3. **Owners must act after 0079:** add their own Mentor or Academic manager role if they teach, and allow academic managers to adjust coins. Until then manual coins are off everywhere.
 4. **UI check by the owner** in a `qa-*` centre on the deployed preview. Agents don't sign in to production.
-5. **Open decisions** (not gaps under today's decisions; listed for the founder):
-   - Answer keys are still readable by owners and admins. Narrow them to the academic manager and the work's mentor?
-   - Owners and admins can still send "Comment from the teacher" to parents (`add_student_comment`). Academic roles only?
-   - Hiring an academic manager is still admin work. Owner-only?
+5. **Proposed defaults for review** (founder, 17 December; not built yet, need a go-ahead and a follow-up migration):
+   1. *Answer keys:* owner and admin roles do not see them by default. Academic managers see them for their centre; mentors only for their assigned groups or assessments. An owner who teaches switches into an authorized academic role.
+   2. *Teacher comments to parents:* only authorized academic roles send them (`add_student_comment`). Existing administrative messages (announcements, payment reminders) stay separate.
+   3. *Academic manager appointments:* owner-only to grant or revoke (`invite_member`, `set_member_status`, `reissue_invite` for that role). Admins cannot grant it to themselves or to others.
+7. **Preview deployments are not isolated.** Every push gets a Vercel preview, and the repository has one Supabase project, which is production. The preview's environment could not be inspected from here (the connected Vercel account cannot see the project). Do not use previews for QA until they point to a separate Supabase project; use the local stack (`docs/ASSESSMENT-E2E.md`).
 6. **A1 engine is not finished:** calibration study, staging against the live AI provider, and the second AI path (A2.6). See `docs/A2-RUBRIC-PLAN.md`.
+
+## Calibration gate for automatic release (checked 17 December)
+A centre cannot switch on automatic release without Jamy:
+- `set_assessment_settings` refuses `auto_release` unless `center_ai_limits.auto_release_allowed` is true. Only a platform admin sets that flag (`set_center_ai_limits`); clients have no grant on `center_ai_limits`, `platform_admins` or `centers` updates.
+- The worker checks the flag again at release time (`assessment_save`). A policy left on after the flag is withdrawn releases nothing automatically.
+- Withdrawing the flag puts the centre back on mentor approval.
+- Tested in SQL §77d: owner, admin and academic manager are refused by the RPC and by direct writes; withdrawal resets the policy.
