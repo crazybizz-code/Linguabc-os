@@ -3862,11 +3862,11 @@ select tests.assert((select plan_code = 'pilot' and per_day = 200 and per_month 
                      from app.ai_limits(:'center_a')), 'limits come from the plan');
 select tests.assert(not (select configured from app.ai_limits(:'center_b')), 'centre B has no plan');
 :as_ownerA
-select set_ai_limit_defaults('open', 0.05, 3::smallint, 365, 730, 6, 8);
+select set_ai_limit_defaults('open', 0.05, 3::smallint, null, 730, 6, 8);
 :as_superuser
 select tests.assert((select plan_code = 'open' and budget_usd is null and per_day = 50 and configured from app.ai_limits(:'center_b')), 'default plan applies');
 :as_ownerA
-select set_ai_limit_defaults(null, 0.05, 3::smallint, 365, 730, 6, 8);
+select set_ai_limit_defaults(null, 0.05, 3::smallint, null, 730, 6, 8);
 select tests.assert((assessment_settings(:'center_a')->>'plan_name') = 'Pilot', 'owner sees the plan');
 :as_superuser
 update assessment_jobs set run_after = now() where submission_id = :'ais';
@@ -4249,6 +4249,34 @@ select tests.assert(not exists (select 1 from information_schema.role_table_gran
 :as_ownerB
 select tests.expect_fail($$select platform_ai_usage(current_date - 30, current_date)$$, 'forbidden');
 :as_superuser
+
+\echo '76g. speaking recordings are kept when audio retention is null (the default)'
+:as_superuser
+select tests.assert((select audio_retention_days is null and text_retention_days = 730 from ai_limit_defaults where id),
+                    'defaults: audio kept (null), text 730 days');
+insert into assignments (center_id, title, skill, level, source, content, status, created_by, approved_by, approved_at)
+values (:'center_a', 'Old speaking task', 'speaking', 'B1', 'upload',
+        '{"questions":[{"id":"sp1","type":"speak","prompt":"Describe your town"}]}', 'approved', :'m_acad', :'m_acad', now() - interval '4 years')
+returning id as ret_a \gset
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+values (:'center_a', :'ret_a', :'group1', :'m_acad', now() - interval '4 years') returning id as ret_h \gset
+insert into students (center_id, full_name) values (:'center_a', 'Retention Kid') returning id as ret_st \gset
+insert into submissions (center_id, homework_id, student_id, status, submitted_at, reviewed_at, score, answers)
+values (:'center_a', :'ret_h', :'ret_st', 'reviewed', now() - interval '4 years', now() - interval '3 years', 70,
+        jsonb_build_object('sp1', :'center_a' || '/old/recording-3y.webm')) returning id as ret_s \gset
+:as_service_role
+select tests.assert(not exists (select 1 from speaking_audio_due(200) where submission_id = :'ret_s'),
+                    'a graded recording 3 years old is not selected for deletion when audio retention is null');
+select tests.expect_count('select * from speaking_audio_due(200)', 0);
+-- the same row is selected once a retention period is set (the check is sensitive), then back to keep
+:as_superuser
+update ai_limit_defaults set audio_retention_days = 30 where id;
+:as_service_role
+select tests.assert(exists (select 1 from speaking_audio_due(200) where submission_id = :'ret_s'), 'with 30 days it would be selected');
+:as_superuser
+update ai_limit_defaults set audio_retention_days = null where id;
+select tests.assert((select score = 70 and status = 'reviewed' from submissions where id = :'ret_s'), 'grading untouched');
+select tests.assert((select count(*) from speaking_audio_purges where submission_id = :'ret_s') = 0, 'nothing purged');
 
 \echo '77. P2: one active role, academic permissions, invigilation and coins (0079)'
 -- -------------------------------------------------------------- setup

@@ -101,7 +101,8 @@ create table public.ai_limit_defaults (
   minutes_per_spoken_review  numeric(5,1) not null default 8 check (minutes_per_spoken_review >= 0),
   updated_at                timestamptz not null default now()
 );
-insert into public.ai_limit_defaults (id, audio_retention_days, text_retention_days) values (true, 365, 730);
+-- audio: null = recordings are kept and never deleted automatically (founder, 17 Dec 2026)
+insert into public.ai_limit_defaults (id, audio_retention_days, text_retention_days) values (true, null, 730);
 
 -- A centre's plan and its own values; a null column means "from the plan".
 create table public.center_ai_limits (
@@ -1398,7 +1399,8 @@ end $$;
 
 -- Speaking recordings older than audio_retention_days after the work was
 -- marked. The server deletes the files through the Storage API (SQL cannot)
--- and then records them here.
+-- and then records them here. With audio_retention_days null (the default)
+-- nothing is ever selected: recordings are kept.
 create function public.speaking_audio_due(p_limit int default 50)
 returns table (submission_id uuid, paths text[])
 language sql stable security definer set search_path = '' as $$
@@ -1408,6 +1410,7 @@ language sql stable security definer set search_path = '' as $$
   join public.assignments a on a.id = h.assignment_id
   cross join lateral jsonb_array_elements(coalesce(a.content->'questions', '[]'::jsonb)) q
   where s.status = 'reviewed'
+    and (select audio_retention_days from public.ai_limit_defaults where id) is not null
     and s.reviewed_at < now() - make_interval(days => (select audio_retention_days from public.ai_limit_defaults where id))
     and q->>'type' = 'speak' and jsonb_typeof(s.answers->(q->>'id')) = 'string'
     and not exists (select 1 from public.speaking_audio_purges p where p.submission_id = s.id)
