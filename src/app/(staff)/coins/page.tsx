@@ -11,13 +11,16 @@ export const metadata = { title: "Coins" };
 /**
  * Coins (migration 0052). Staff see prize requests, the shop and recent
  * coins; teachers see their own groups' rankings. Coins come automatically;
- * only the academic manager gives or takes them back by hand, with a reason
- * (founder decision, migration 0079). The owner switches coins on and sets the
+ * only an academic manager the owner has authorized (Staff page) gives or
+ * takes them back by hand, with a reason of at least 10 characters (founder
+ * decision, migration 0079). The owner switches coins on and sets the
  * amounts. The database checks every role.
  */
 export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
   const { supabase, workspace, isAdmin, isStaff, can, t, locale } = await requireAccess("/coins");
-  const adjust = can("adjust_coins");
+  // the role is not enough: the owner must also have authorized this membership (0079 C1)
+  const adjust = can("adjust_coins") && !!(await supabase.from("coin_adjusters").select("membership_id")
+    .eq("membership_id", workspace.membershipId).maybeSingle()).data;
   const L = intlLocale(locale);
   const owner = workspace.role === "owner";
   const sp = await searchParams;
@@ -33,7 +36,7 @@ export default async function CoinsPage({ searchParams }: PageProps<"/coins">) {
           <h2 className="text-[16px] font-semibold">{t("Coins are switched off")}</h2>
           <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[13px] text-muted-foreground">
             <li>{t("The largest awards are for a new personal best in a mock, so a student moving from 5.0 to 5.5 earns as much as one moving from 7.0 to 7.5.")}</li>
-            <li>{t("Coins come only from things the system checks: attendance, homework marking and released mock results. Only the academic manager can add or take away coins by hand, always with a reason, and every change is kept.")}</li>
+            <li>{t("Coins come only from things the system checks: attendance, homework marking and released mock results. Only an academic manager the owner has allowed can add or take away coins by hand, always with a reason, and every change is kept.")}</li>
             <li>{t("Students see their rank inside their own group only, and only first names of classmates. There is no list of the lowest scores.")}</li>
           </ul>
           <div className="mt-5">{owner ? <CoinRulesForm enabled={false} rules={rules} primary /> : <p className="text-[12.5px] text-muted-foreground">{t("The owner can switch coins on here.")}</p>}</div>

@@ -2623,6 +2623,16 @@ select tests.assert((select count(*) from coin_ledger where student_id = :'st1')
 :as_mentor
 select tests.expect_fail(format($$select give_coins(%L, 10, 'good answer')$$, :'st1'), 'forbidden');
 :as_acad
+select tests.expect_fail(format($$select give_coins(%L, 10, 'good answer')$$, :'st1'), 'forbidden');   -- not authorized yet (0079 C1)
+select tests.expect_count('select * from coin_adjusters', 0);
+select tests.expect_fail(format($$select set_coin_adjuster(%L, true, 'I would like to give coins')$$, :'m_acad'), 'forbidden');
+:as_admin
+select tests.expect_fail(format($$select set_coin_adjuster(%L, true, 'Runs the speaking club rewards')$$, :'m_acad'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select set_coin_adjuster(%L, true, 'Runs the speaking club rewards')$$, :'m_mentor'), 'Only an academic manager');
+select tests.expect_fail(format($$select set_coin_adjuster(%L, true, 'short')$$, :'m_acad'), 'at least 10 characters');
+select set_coin_adjuster(:'m_acad', true, 'Runs the speaking club rewards');
+:as_acad
 select tests.expect_fail(format($$select give_coins(%L, 10, 'good answer')$$, :'st1'), 'switched off');
 -- only the owner sets the rules
 :as_admin
@@ -2663,11 +2673,18 @@ select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where stud
 select tests.assert((select skill = 'reading' from coin_ledger where kind = 'personal_best' and ref_id = :'cmr2'), 'best is per skill');
 insert into mock_results (center_id, mock_session_id, student_id, status, reading_band, released_at) values (:'center_a', :'cms3', :'ck', 'completed', 7.0, now());
 select tests.assert((select coalesce(sum(amount), 0) from coin_ledger where student_id = :'ck') = 50, 'same version again: +10, no best');
--- manual coins (0079): the academic manager only, always with a reason
+-- manual coins (0079): only an academic manager the owner authorized, always with a reason
 :as_mentor
 select tests.expect_fail(format($$select give_coins(%L, 10, 'great answer')$$, :'st1'), 'forbidden');
+:as_ownerA
+select set_coin_adjuster(:'m_acad', true, 'Runs the speaking club rewards');   -- again: no second row
+:as_superuser
+select tests.assert((select count(*) from coin_adjusters where membership_id = :'m_acad') = 1, 'one authorization row');
+select tests.assert((select count(*) from audit_log where table_name = 'coin_adjusters' and row_id = :'m_acad' and action = 'insert') = 1, 'the authorization is audited once');
 :as_acad
+select tests.expect_count(format('select * from coin_adjusters where membership_id = %L', :'m_acad'), 1);   -- sees their own right
 select tests.expect_fail(format($$select give_coins(%L, 10, '')$$, :'st1'), 'give a reason');
+select tests.expect_fail(format($$select give_coins(%L, 10, 'good')$$, :'st1'), 'at least 10 characters');
 select give_coins(:'st1', 30, 'best speaking answer');
 :as_student
 select tests.expect_fail(format($$select give_coins(%L, 10, 'myself')$$, :'st1'), 'forbidden');
@@ -2680,6 +2697,7 @@ select tests.expect_fail(format($$select give_coins(%L, -5, 'phone in class')$$,
 :as_acad
 select give_coins(:'st1', -5, 'phone in class') as cdeduct \gset
 select tests.expect_fail(format($$select reverse_coins(%L, '')$$, :'cdeduct'), 'give a reason');
+select tests.expect_fail(format($$select reverse_coins(%L, 'oops')$$, :'cdeduct'), 'at least 10 characters');
 select reverse_coins(:'cdeduct', 'teacher allowed it');
 select tests.expect_fail(format($$select reverse_coins(%L, 'again')$$, :'cdeduct'), 'already reversed');
 :as_mentor
@@ -3013,7 +3031,7 @@ select tests.assert((select coalesce(sum(l.amount), 0) from coin_ledger l
                       where (l.kind = 'attendance' and l.ref_id = :'rl')
                          or l.reverses in (select id from coin_ledger where kind = 'attendance' and ref_id = :'rl')) = 0, 'cancelled lesson: taken back');
 :as_acad
-select tests.expect_fail(format($$select give_coins(%L, -1000, 'too much')$$, :'ck'), 'has only');
+select tests.expect_fail(format($$select give_coins(%L, -1000, 'too much taken away')$$, :'ck'), 'has only');
 -- expiry: a reversed recent award does not save old coins
 :as_superuser
 insert into students (center_id, full_name) values (:'center_a', 'Expiry Two') returning id as ex2 \gset
@@ -4013,6 +4031,9 @@ select tests.expect_fail(format($$select set_assessment_settings(%L, true, 'auto
 select set_center_ai_limits(:'center_a', 'pilot', null, null, null, false, true);
 :as_mentor
 select tests.expect_fail(format($$select set_assessment_settings(%L, true, 'auto_release')$$, :'center_a'), 'forbidden');
+:as_admin                                    -- an academic decision (0079 C3): not the admin's
+select tests.expect_fail(format($$select set_assessment_settings(%L, true, 'auto_release')$$, :'center_a'), 'forbidden');
+select tests.expect_fail(format($$select set_assessment_settings(%L, false, null)$$, :'center_a'), 'forbidden');
 select tests.expect_fail(format($$select set_center_ai_limits(%L, 'x', 1, 1, 1, false, true)$$, :'center_a'), 'forbidden');
 :as_ownerA
 select set_assessment_settings(:'center_a', true, 'auto_release');
@@ -4387,6 +4408,11 @@ select set_active_membership(:'m_owner_a');
 select tests.expect_fail(format($$select save_mock_results(%L, '[]')$$, :'omm'), 'forbidden');           -- as owner again: no marking
 
 -- ------------------------------------- mock invigilation
+-- two students known to be active in the group, whatever earlier sections did to group1
+:as_superuser
+insert into students (center_id, full_name) values (:'center_a', 'Invig A') returning id as inv_sa \gset
+insert into students (center_id, full_name) values (:'center_a', 'Invig B') returning id as inv_sb \gset
+insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'inv_sa', :'group1', 0), (:'center_a', :'inv_sb', :'group1', 0);
 :as_admin
 select create_mock_session(:'center_a', 'Invigilated mock', :'group1', now() - interval '1 hour', :'m_admin') as imk \gset
 select tests.assert((select examiner_id from mock_sessions where id = :'imk') = :'m_admin', 'an admin can be the invigilator');
@@ -4449,6 +4475,90 @@ select set_active_membership(:'m_owner_mentor');
 select tests.expect_fail(format($$select give_coins(%L, 5, 'mentor gift')$$, :'st3'), 'forbidden');        -- even for their own group
 select tests.expect_fail(format($$select reverse_coins(%L, 'mentor undo')$$, :'p2coin'), 'forbidden');
 select set_active_membership(:'m_owner_a');
+
+-- ------------------------------------- 77d. gaps closed in the P2 review
+-- security_invoker views do not open a way round the revoked tables
+:as_admin
+select tests.expect_fail(format($$update mock_result_scores set writing_band = 9 where mock_session_id = %L$$, :'imk'), 'permission denied');
+select tests.expect_fail(format($$insert into mock_result_scores (center_id, mock_session_id, student_id) values (%L, %L, %L)$$, :'center_a', :'imk', :'st3'), 'permission denied');
+:as_mentor
+select tests.expect_fail(format($$update mock_result_scores set writing_band = 9 where mock_session_id = %L$$, :'imk'), 'permission denied');
+update group_overview set mentor_id = :'m_mentor' where id = :'group2';   -- security_invoker view: RLS matches no row
+-- a mentor cannot make another group theirs (groups, lessons and timetable are managers' tables)
+update groups set mentor_id = :'m_mentor' where id = :'group2';   -- RLS: matches no row
+:as_superuser
+select tests.assert((select mentor_id from groups where id = :'group2') = :'m_mentor2', 'group2 still belongs to its mentor');
+:as_mentor
+select tests.expect_fail(format($$insert into lessons (center_id, group_id, mentor_id, starts_at, ends_at) values (%L, %L, %L, now(), now() + interval '1 hour')$$, :'center_a', :'group2', :'m_mentor'), 'row-level security');
+-- academic settings: the academic manager may set them
+:as_acad
+select set_assessment_settings(:'center_a', true, null);
+
+-- an admin cannot give themselves an academic role through an invite
+:as_superuser
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000e1', 'admin2@a.uz');
+:as_ownerA
+select set_active_membership(:'m_owner_a');
+select membership_id as m_admin2, invite_code as code_admin2 from invite_member(:'center_a', 'admin', 'Admin Two') \gset
+reset role; select tests.login('e1'); set role authenticated;
+select accept_invite(:'code_admin2');
+select tests.assert(app.is_admin(:'center_a'), 'Admin Two is an admin');
+select invite_code as code_self_m from invite_member(:'center_a', 'mentor', 'Admin Two') \gset
+select invite_code as code_self_am from invite_member(:'center_a', 'academic_manager', 'Admin Two') \gset
+select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_self_m'), 'only the owner');
+select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_self_am'), 'only the owner');
+select tests.expect_fail(format($$select set_active_membership(m.id) from memberships m where m.invite_code = %L$$, :'code_self_am'), 'forbidden');
+:as_superuser
+select tests.assert((select count(*) from memberships where user_id = '00000000-0000-0000-0000-0000000000e1') = 1, 'still only the admin membership');
+select tests.assert((select status from memberships where invite_code = :'code_self_m') = 'invited', 'the invite is unused');
+-- the same mentor invite still works for someone who is not an admin here
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000e2', 'newmentor@a.uz');
+reset role; select tests.login('e2'); set role authenticated;
+select accept_invite(:'code_self_m') as m_e2 \gset
+select tests.assert(app.has_role(:'center_a', '{mentor}'), 'a real new mentor joins from an admin''s invite');
+-- with the owner's invite, an admin may also teach (owner's decision)
+:as_ownerA
+select invite_code as code_own_m from invite_member(:'center_a', 'mentor', 'Admin Two') \gset
+reset role; select tests.login('e1'); set role authenticated;
+select accept_invite(:'code_own_m') as m_admin2_mentor \gset
+select tests.assert(app.acting_membership() = :'m_admin2', 'two memberships: acts as the admin until switched');
+select tests.expect_fail(format($$select review_submission(%L, 10, 'x')$$, :'p2s'), 'forbidden');
+
+-- tenant isolation across centres for one person
+:as_ownerB
+select invite_code as code_e1_b from invite_member(:'center_b', 'mentor', 'Admin Two in B') \gset
+reset role; select tests.login_session('e1', '55555555-5555-4555-8555-555555555555'); set role authenticated;
+select accept_invite(:'code_e1_b') as m_e1_b \gset
+select tests.assert((select count(*) from students where center_id = :'center_a') > 0, 'acting as Centre A admin: sees A');
+select tests.expect_count(format('select * from students where center_id = %L', :'center_b'), 0);
+select set_active_membership(:'m_e1_b');
+select tests.expect_count(format('select * from students where center_id = %L', :'center_a'), 0);
+select tests.expect_count(format('select * from payments where center_id = %L', :'center_a'), 0);
+select tests.expect_count(format('select * from mock_incidents where center_id = %L', :'center_a'), 0);
+select tests.expect_fail(format($$select set_mock_attendance(%L, %L, true)$$, :'imk', :'ib'), 'forbidden');
+select tests.expect_fail(format($$select record_mock_incident(%L, null, 'other', 'from centre B')$$, :'imk'), 'forbidden');
+select tests.expect_fail(format($$select invite_member(%L, 'mentor', 'x')$$, :'center_a'), 'forbidden');
+select set_active_membership(:'m_admin2');
+select tests.assert((select count(*) from students where center_id = :'center_a') > 0, 'back to A');
+
+-- coin authorization follows the membership, stays in its centre, and can be withdrawn
+:as_acad
+select tests.expect_fail(format($$select give_coins(%L, 5, 'reward from another centre')$$, :'kid_b'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select set_coin_adjuster(%L, false, 'not my academic manager')$$, :'m_acad'), 'forbidden');
+:as_ownerA
+select tests.expect_fail(format($$select set_coin_adjuster(%L, false, 'no')$$, :'m_acad'), 'at least 10 characters');
+select set_coin_adjuster(:'m_acad', false, 'Speaking club ended this term');
+:as_acad
+select tests.expect_fail(format($$select give_coins(%L, 5, 'after the right was withdrawn')$$, :'st3'), 'forbidden');
+select tests.expect_fail(format($$select reverse_coins(%L, 'after the right was withdrawn')$$, :'p2coin'), 'forbidden');
+:as_superuser
+select tests.assert((select old_data->>'withdrawn_reason' = 'Speaking club ended this term' from audit_log
+                      where table_name = 'coin_adjusters' and row_id = :'m_acad' and action = 'delete'), 'the withdrawal and its reason are audited');
+:as_acad
+select tests.expect_fail(format($$insert into coin_adjusters (membership_id, center_id, reason, granted_by) values (%L, %L, 'direct insert attempt', %L)$$, :'m_acad', :'center_a', :'m_acad'), 'permission denied');
+:as_ownerA
+select tests.expect_fail(format($$delete from coin_adjusters where membership_id = %L$$, :'m_acad'), 'permission denied');
 
 -- ------------------------------------- Jamy platform admin without a centre membership
 :as_platform

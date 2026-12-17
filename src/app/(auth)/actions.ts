@@ -177,7 +177,12 @@ export async function acceptInviteSignedIn(_: FormState, form: FormData): Promis
   const code = String(form.get("code") ?? "");
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_invite", { p_code: code });
-  if (error) return { error: "This invitation is no longer valid. Ask your centre to send a new one." };
+  if (error) {
+    if (/only the owner can give an administrator/i.test(error.message)) {
+      return { error: "An administrator can't take a teaching or academic role from an administrator's invitation. Ask the owner to invite you." };
+    }
+    return { error: "This invitation is no longer valid. Ask your centre to send a new one." };
+  }
   redirect("/");
 }
 

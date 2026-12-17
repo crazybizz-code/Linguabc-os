@@ -20,13 +20,18 @@ const ACCESS: [string, boolean[]][] = [
   ["Payments, invoices and reports", [true, true, false, false]],
   ["Add and edit students and parents", [true, true, false, false]],
   ["Groups, courses and schedules", [true, true, true, false]],
-  ["Homework, mocks and progress — all groups", [true, true, true, false]],
+  ["Homework, mocks and progress — all groups (owner and administrator read only)", [true, true, true, false]],
+  ["Mark work and enter mock scores (mentors: own groups)", [false, false, true, true]],
+  ["Approve homework written by mentors", [false, false, true, false]],
+  ["AI marking settings", [true, false, true, false]],
+  ["Run mocks on the day: attendance and incidents (mentors: own groups)", [false, true, true, true]],
+  ["Give or take coins by hand (when the owner allows)", [false, false, true, false]],
   ["Student records, homework and attendance — own groups", [true, true, true, true]],
 ];
 
 /** Centre identity, roles and the defaults every module inherits. */
 export default async function SettingsPage() {
-  const { supabase, workspace, isAdmin, t } = await requireAccess("/settings");
+  const { supabase, workspace, isAdmin, can, t } = await requireAccess("/settings");
   const { data: centre } = await supabase.from("centers").select("name, slug, timezone, currency, created_at, weekly_report, phone, address").eq("id", workspace.centerId).single();
   const owner = workspace.role === "owner";
   const adminish = workspace.role === "owner" || workspace.role === "admin";
@@ -82,7 +87,7 @@ export default async function SettingsPage() {
         <h2 className="text-[15px] font-semibold">{t("AI homework checking")}</h2>
         <p className="mb-3 text-[12px] text-muted-foreground">{t("Written and spoken answers are marked with IELTS-style bands, criteria and corrections. Multiple-choice answers are always marked by the answer key.")}</p>
         <div className="grid gap-5 lg:grid-cols-2">
-          <AssessmentSwitch enabled={!!ai.enabled} policy={ai.policy ?? "mentor_approval"} autoAllowed={!!ai.auto_release_allowed} canChange={adminish} />
+          <AssessmentSwitch enabled={!!ai.enabled} policy={ai.policy ?? "mentor_approval"} autoAllowed={!!ai.auto_release_allowed} canChange={can("assessment_settings")} />
           <dl className="divide-y divide-border/60 text-[12.5px]">
             {([
               [t("Checked by AI (30 days)"), st.ai_assessed ?? 0],

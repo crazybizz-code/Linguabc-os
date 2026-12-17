@@ -8,7 +8,7 @@ import { setAssessmentSettings } from "./ai-actions";
 
 type Policy = "mentor_approval" | "auto_release";
 
-/** Owner or administrator: automatic assessment on or off, and how results reach students. */
+/** Owner or academic manager (0079 C3): automatic assessment on or off, and how results reach students. Others see it read-only. */
 export function AssessmentSwitch({ enabled, policy, autoAllowed, canChange }: { enabled: boolean; policy: Policy; autoAllowed: boolean; canChange: boolean }) {
   const t = useT();
   const [on, setOn] = useState(enabled);

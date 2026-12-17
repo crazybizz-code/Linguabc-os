@@ -155,6 +155,16 @@ Both are drafts waiting for the owner's review before publishing.
   - on a local Supabase stack: real-JWT session check `tests/e2e/active-role.mjs`, signed-in assessment E2E 36/36, roles E2E 20/20.
 - **Before applying:** the read-only production check in `docs/ROLE-SEPARATION.md` (owners who mark, centres without an academic manager, multi-membership users). Founder approval is needed.
 
+## P2 completed on `claude/tender-wright-k23eg6` (2026-12-17, not merged, not applied)
+Built on `modest-wozniak` (P2 draft) → `stoic-curie` (A1 baseline). Founder decisions of 17 December: coins automatic, manual only by **authorized** academic managers with a documented reason and audit; admins supervise mocks and attendance but never grade; database-level active role is mandatory.
+- 0079 gains section C (still one migration, one reserved number):
+  - **C1** `coin_adjusters` + `set_coin_adjuster` (owner only, reason, audited); `can_adjust_coins` needs the role *and* the authorization; manual reasons ≥ 10 characters.
+  - **C2** `accept_invite` stops an admin taking a mentor or academic manager role from an admin's invite (privilege escalation found in review).
+  - **C3** `set_assessment_settings` (AI auto-release) moves from owner/admin to owner/academic manager.
+- App: owner control on the Staff page, coins page checks the authorization, AI settings switch for owner/AM only, messages in uz/ru.
+- Tests: SQL §77d (views, self-promotion, multi-centre isolation, coin authorization and withdrawal), 77e/77f races, rollback still equals 0078; `tests/e2e/p2-qa.mjs` (21 browser + API steps).
+- Sprint A2 plan: `docs/A2-RUBRIC-PLAN.md`. Report and blockers: `docs/P2-REPORT.md`.
+
 ## Exact next task
 1. **V1 step 4, in-app notifications:** built on the branch (0022 triggers; a bell in the student and parent portals; translated text). With the owner's go-ahead: apply 0022, then merge.
 2. Then V1 step 5: Click payments (with a provider interface so Payme and Uzum can follow). This needs Click merchant credentials and a sandbox.

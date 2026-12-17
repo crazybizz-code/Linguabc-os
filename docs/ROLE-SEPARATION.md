@@ -73,8 +73,8 @@ Note: in development, a redirect from a page that has already started streaming 
 
 ## P2: database enforcement (migration 0079, this branch; not applied to production)
 
-Founder decisions (16 December 2026):
-1. Coins come automatically. Only the academic manager adjusts them by hand, always with a reason; history is immutable.
+Founder decisions (16 December 2026, confirmed and sharpened 17 December):
+1. Coins come automatically by default. Manual adjustments are allowed only for **authorized** academic managers, with a documented reason and audit history.
 2. Admins invigilate mocks, manage attendance and record incidents. They never enter or change academic scores or subjective assessments.
 3. The database enforces the active role before the V1 launch.
 
@@ -100,7 +100,8 @@ Founder decisions (16 December 2026):
 | Book mocks (`create_mock_session`, `set_mock_exam`) | – | yes | yes | own groups (0037), then they are the examiner |
 | Mock scores, online tests, release (`save_mock_results`, `set_mock_tests`, `release_mock_results`) | – | – | yes | as the session's examiner |
 | Invigilate (`set_mock_attendance`, `record_mock_incident`, `close_expired_attempts`) | – | yes | yes | as examiner or the group's mentor |
-| Manual coins (`give_coins`, `reverse_coins`) | – | – | yes, with a reason | – |
+| Manual coins (`give_coins`, `reverse_coins`) | authorizes (`set_coin_adjuster`) | – | only if the owner authorized this membership; reason ≥ 10 characters | – |
+| AI marking settings (`set_assessment_settings`) | yes | – | yes | – |
 | Attendance, timetable, students, leads, payments, payroll, KPIs | unchanged | unchanged | unchanged | unchanged |
 
 - **Direct table writes are closed.** The policies `assignments_insert`, `assignments_update`, `assignment_keys_write`, `mock_sessions_write` and `mock_results_write` were dropped, and insert, update and delete were revoked. The app never used them; everything goes through the RPCs above.
@@ -109,9 +110,27 @@ Founder decisions (16 December 2026):
 - **New: `mock_incidents`.** It holds the session, an optional student, a kind (`late_arrival`, `left_early`, `technical`, `misconduct`, `other`), a note and the recorder. It is append-only (trigger) and audited. It is readable by owner, admin and academic manager, and by the session's invigilators.
 - **New: `set_mock_attendance`.** It marks absent or present only. It is refused once a student has scores or an online attempt, or once results are sent.
 
+### Section C: gaps closed in the P2 review (17 December)
+A fresh audit of every write policy, table grant, updatable view and `security definer` RPC on the final schema found three gaps. They are fixed in the same migration (0079 is unapplied and unmerged, so it keeps one number):
+
+| | Gap | Fix | Test |
+|---|---|---|---|
+| C1 | Every academic manager could adjust coins; the decision says *authorized* ones | `coin_adjusters` (one row per academic manager membership, with reason and grantor). Only the owner writes it, through `set_coin_adjuster(membership, allowed, reason)`. Grant and withdrawal (with its reason) go to `audit_log`. `app.can_adjust_coins` needs the role **and** the row for the *acting* membership. `give_coins` and `reverse_coins` need a reason of 10+ characters. | §52, §77d, 77e (racing grants), `p2-qa.mjs` |
+| C2 | **Privilege escalation:** an admin could invite a mentor or academic manager, accept it with their own account, switch to it and mark work, defeating decision 2 | `accept_invite` refuses a mentor or academic manager invite for someone with an admin membership in that centre, unless the owner created the invite. Hiring mentors and academic managers stays admin work. | §77d, 77f (racing for one code), `p2-qa.mjs` |
+| C3 | Admins could switch AI marking to automatic release (results reach students with no mentor) | `set_assessment_settings` is owner or academic manager | §76, `p2-qa.mjs` |
+
+Checked and found closed (tests added where none existed):
+- **Updatable views** (`mock_result_scores`, `group_overview`) are `security_invoker`, so the revoked table grants and RLS still apply. An update as admin is refused; as a mentor it matches no row.
+- **Groups, lessons and the timetable** are written by owner, admin and academic manager (`is_staff`). A mentor cannot take over another group, which would have opened its students and marking.
+- **Coin ledger, submissions, attendance, mock attempts**: no client write policy; the RPCs are the only path.
+- **Tenant isolation for one person in two centres:** acting in centre B shows nothing of centre A and cannot invigilate or invite there (§77d). A signed-in owner of a second centre sees 0 rows of the first in 6 academic tables (`p2-qa.mjs`).
+- **`app` schema functions** are executable by `authenticated` but the schema is not exposed by PostgREST (only `public` and `graphql_public`). Not reachable from the API.
+
 ### Screens changed
 - `/mocks/[id]`: the results sheet is editable only for the academic manager, or for the mentor who is the examiner. Owners and admins read it. A new **Invigilation** card offers attendance and incidents (`docs/p2-screens/admin-invigilation.png`).
-- `/coins`: the Give and Reverse buttons appear for the academic manager only. The explanatory text is updated.
+- `/coins`: the Give and Correct buttons appear only for an academic manager the owner has authorized. The explanatory text is updated.
+- `/staff`: the owner sees **Allow manual coins** / **Stop manual coins** on each active academic manager, with a reason; authorized ones show "May adjust coins" (`docs/p2-screens/p2-02-owner-allows-coins.png`).
+- `/settings`: the AI marking switch is editable by the owner and the academic manager; the admin sees it read-only. The role table on the page lists marking, invigilation, AI settings and manual coins.
 - Server actions: mock scores, tests and release need `grade`; coins need `adjust_coins`; invigilation needs `invigilate` (`src/lib/auth/access.ts`).
 - Uzbek and Russian are provided for every new string.
 
@@ -132,7 +151,11 @@ Founder decisions (16 December 2026):
    - centres with no academic manager;
    - owners or admins who authored, approved, marked, entered mock results or gave coins in the last 90 days;
    - mentors who gave coins by hand;
-   - people with more than one active membership.
+   - people with more than one active membership;
+   - admins who already hold a mentor or academic manager membership in the same centre (C2 does not remove existing ones; the owner decides);
+   - centres where AI auto-release is on and was last set by an admin (C3 keeps the setting; only who may change it moves).
+
+   After applying, **no academic manager may adjust coins until the owner allows them** (Staff page). Tell owners before the release.
 
    Owners who teach need their own Mentor or Academic manager membership first (Staff page, "I teach classes too"). Otherwise approvals and marking stop in their centre.
 2. Apply in a quiet hour. Then verify as roles in SQL, in a `qa-*` centre (`docs/SECURITY.md`).
@@ -142,4 +165,4 @@ Founder decisions (16 December 2026):
 1. **Answer keys for owners and admins.** They can still read `assignment_keys` (kept so the homework results page works). Should that narrow to the academic manager and the work's mentor?
 2. **Teacher comments to parents** (`add_student_comment`) are still allowed for owners and admins (`is_staff`). They are sent as "Comment from the teacher". Should that be academic manager and mentor only?
 3. **Owners and mocks.** The owner role neither books nor invigilates mocks (as in P1). An owner who runs mocks does so from an Admin or Academic manager membership.
-4. **"Authorized" academic managers.** Today every academic manager may adjust coins. If only some should, a per-membership flag is a small follow-up.
+4. ~~"Authorized" academic managers~~: **decided 17 December** and built (C1).

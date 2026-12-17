@@ -115,8 +115,13 @@ export function homePath(role: Role): string {
  * - invigilate: attendance at a mock and incidents, never scores (admin and
  *   academic manager for any session; a mentor as the session's examiner or
  *   the group's mentor — the database decides). Founder decision, P2.
- * - adjust_coins: give or take back coins by hand, with a reason (academic
- *   manager only; coins otherwise come automatically). Founder decision, P2.
+ * - adjust_coins: give or take back coins by hand, with a reason of at least
+ *   10 characters (an academic manager the owner has authorized; coins
+ *   otherwise come automatically). The role is necessary, not sufficient: the
+ *   coins page also checks the owner's authorization (coin_adjusters), and
+ *   the database checks both. Founder decision, P2.
+ * - assessment_settings: switch AI marking on or off and choose who releases
+ *   results (owner or academic manager, not the admin; 0079 C3).
  * - teach_self: add one's own mentor or academic manager membership (an owner
  *   who teaches or leads the academic side; founder decision 2).
  * A centre without an academic manager: the owner adds an academic manager
@@ -131,6 +136,7 @@ export const CAPABILITY = {
   schedule_mocks: ["admin", "academic_manager"],
   invigilate: ["admin", "academic_manager", "mentor"],
   adjust_coins: ["academic_manager"],
+  assessment_settings: ["owner", "academic_manager"],
   teach_self: ["owner"],
 } satisfies Record<string, StaffRole[]>;
 export type Capability = keyof typeof CAPABILITY;

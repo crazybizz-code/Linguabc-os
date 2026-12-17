@@ -33,11 +33,14 @@ Confirmed by the owner on 2026-11-19. Both must be fixed before V1 goes live.
 | `is_staff` | Owner, admin, academic manager. Reading academic results, and centre operations. |
 | `is_academic_manager`, `can_author`, `can_teach_group`, `can_mark_submission`, `can_run_mock` | Academic writes: the academic manager, or the group's mentor (0079). Never owner or admin. |
 | `can_schedule_mocks`, `can_invigilate` | Booking and invigilating mocks: admin, academic manager, the session's examiner or the group's mentor (0079). |
-| `can_adjust_coins` | Manual coins: the academic manager (0079). |
+| `can_adjust_coins` | Manual coins: an academic manager the owner has authorized (`coin_adjusters`, `set_coin_adjuster`; 0079 C1). A reason of 10+ characters; granting, withdrawing and every adjustment are audited. |
+| `set_assessment_settings` | AI marking on/off and auto-release: owner or academic manager, not the admin (0079 C3). |
 | Mentor | Own groups and their active students only (`is_mentor_of_group`, `is_mentor_of_student`) |
 | Owner only | Invite or change owners and admins (`invite_member`, `set_member_status`); refunds |
 
 **One active role (0079).** Every check above uses the caller's *acting* membership (`app.acting_membership()`), never the union of all their memberships. The choice is stored per signed-in session (the JWT's `session_id`) by `set_active_membership`, which accepts only the caller's own active memberships. With no choice, the most senior membership acts. The cookie in the app is only a preference. Details and the full table: `docs/ROLE-SEPARATION.md`.
+
+**No self-promotion (0079 C2).** An admin can invite mentors and academic managers, but `accept_invite` refuses a mentor or academic manager invite for a person who holds an admin membership in that centre unless the owner created the invite. Otherwise an admin could invite themselves, switch roles and mark work.
 
 A few specific rules:
 - **Mentor drafts:** AI and upload drafts from a mentor need approval by a manager.

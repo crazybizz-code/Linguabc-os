@@ -124,6 +124,25 @@ test("manual coins: the academic manager only", () => {
   assert.ok(can("academic_manager", "adjust_coins"));
 });
 
+test("manual coins also need the owner's authorization, checked on the page and in the database", () => {
+  const page = readFileSync(join(STAFF_DIR, "coins", "page.tsx"), "utf8");
+  assert.ok(/can\("adjust_coins"\) && [\s\S]{0,80}from\("coin_adjusters"\)/.test(page), "coins page checks coin_adjusters");
+  const actions = readFileSync(join(STAFF_DIR, "actions.ts"), "utf8");
+  const body = actions.slice(actions.indexOf("export async function setCoinAdjuster(")).split("\nexport ")[0];
+  assert.ok(body.includes(`workspace.role !== "owner"`) && body.includes(`rpc("set_coin_adjuster"`), "only the owner authorizes");
+  for (const fn of ["giveCoins", "reverseCoins", "setCoinAdjuster"]) {
+    const b = actions.slice(actions.indexOf(`export async function ${fn}(`)).split("\nexport ")[0];
+    assert.ok(/length < 10\)/.test(b), `${fn} asks for a documented reason (10+ characters)`);
+  }
+});
+
+test("AI marking settings: owner and academic manager, not the admin", () => {
+  assert.ok(can("owner", "assessment_settings") && can("academic_manager", "assessment_settings"));
+  for (const r of ["admin", "mentor", "student", "parent"]) assert.ok(!can(r, "assessment_settings"), `${r} cannot change AI marking`);
+  const src = readFileSync(join(STAFF_DIR, "settings", "ai-actions.ts"), "utf8");
+  assert.ok(src.includes(`staffWith("assessment_settings")`));
+});
+
 test("academic server actions check a capability before calling the database", () => {
   const src = readFileSync(join(STAFF_DIR, "actions.ts"), "utf8");
   const body = (name) => src.slice(src.indexOf(`export async function ${name}(`)).split("\nexport ")[0];

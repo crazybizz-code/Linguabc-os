@@ -903,7 +903,7 @@ export async function giveCoins(_: ActionState, form: FormData): Promise<ActionS
   const note = str(form.get("note"));
   if (!UUID.test(student)) return { error: "Choose a student." };
   if (!Number.isInteger(amount) || amount === 0) return { error: "Enter a whole number of coins (minus to take away)." };
-  if (note.length < 3) return { error: "Give a reason." };
+  if (note.length < 10) return { error: "Give a reason of at least 10 characters." };
   const { error } = await supabase.rpc("give_coins", { p_student: student, p_amount: amount, p_note: note });
   if (error) {
     const cap = error.message.match(/weekly limit reached: (\d+) of (\d+)/i);
@@ -912,6 +912,8 @@ export async function giveCoins(_: ActionState, form: FormData): Promise<ActionS
     const left = error.message.match(/has only (\d+) coins/i);
     if (left) return { error: "The student has only {n} coins.", errorVars: { n: left[1] } };
     if (/switched off/i.test(error.message)) return { error: "Coins are switched off for this centre." };
+    if (/at least 10 characters/i.test(error.message)) return { error: "Give a reason of at least 10 characters." };
+    if (/forbidden/i.test(error.message)) return { error: COINS_NOT_ALLOWED };
     return { error: friendly(error.message) };
   }
   revalidatePath("/coins");
@@ -923,11 +925,35 @@ export async function reverseCoins(_: ActionState, form: FormData): Promise<Acti
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase } = ctx;
   const note = str(form.get("note"));
-  if (note.length < 3) return { error: "Give a reason." };
+  if (note.length < 10) return { error: "Give a reason of at least 10 characters." };
   const { error } = await supabase.rpc("reverse_coins", { p_entry: str(form.get("entry_id")), p_note: note });
   if (error) {
     if (/already reversed/i.test(error.message)) return { error: "Already corrected." };
     if (/already spent/i.test(error.message)) return { error: "The student has already spent these coins. Take away a smaller amount with Give coins instead." };
+    if (/at least 10 characters/i.test(error.message)) return { error: "Give a reason of at least 10 characters." };
+    if (/forbidden/i.test(error.message)) return { error: COINS_NOT_ALLOWED };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/coins");
+  return { ok: true };
+}
+
+const COINS_NOT_ALLOWED = "The owner has not allowed you to adjust coins by hand.";
+
+/** Owner: allow or stop an academic manager adjusting coins by hand (0079 C1). Audited. */
+export async function setCoinAdjuster(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  if (workspace.role !== "owner") return { error: ROLE_CANNOT };
+  const membership = str(form.get("membership_id"));
+  const allowed = str(form.get("allowed")) === "1";
+  const reason = str(form.get("reason"));
+  if (!UUID.test(membership)) return { error: "Could not save. Please try again." };
+  if (reason.length < 10) return { error: "Give a reason of at least 10 characters." };
+  const { error } = await supabase.rpc("set_coin_adjuster", { p_membership: membership, p_allowed: allowed, p_reason: reason });
+  if (error) {
+    if (/only an academic manager/i.test(error.message)) return { error: "Only an academic manager can be allowed to adjust coins." };
+    if (/not active/i.test(error.message)) return { error: "This academic manager has not joined yet." };
+    if (/at least 10 characters/i.test(error.message)) return { error: "Give a reason of at least 10 characters." };
     return { error: friendly(error.message) };
   }
   revalidatePath("/coins");

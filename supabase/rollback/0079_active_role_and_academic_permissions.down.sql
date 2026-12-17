@@ -5,7 +5,9 @@
 -- of their memberships, and owners and admins can again do academic writes
 -- through the API. Revert the app to the previous deploy with it.
 --
--- DATA LOSS: role choices (active_roles) and mock incidents are deleted.
+-- DATA LOSS: role choices (active_roles), mock incidents and the list of
+-- academic managers allowed to adjust coins (coin_adjusters; its history
+-- stays in audit_log) are deleted.
 -- Export mock_incidents first if they are needed. Coins, marks, mock results
 -- and attendance written under 0079 stay as they are.
 
@@ -921,7 +923,52 @@ begin
 end $function$
 ;
 
+-- accept_invite (0023) and set_assessment_settings (0078), changed by 0079 section C
+CREATE OR REPLACE FUNCTION public.accept_invite(p_code text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v_id uuid;
+begin
+  if app.current_uid() is null then perform app.forbid('sign in first'); end if;
+  update public.memberships
+     set user_id = app.current_uid(), status = 'active', invite_code = null, invite_expires_at = null
+   where invite_code = upper(trim(p_code)) and status = 'invited'
+     and invite_expires_at > now()
+  returning id into v_id;
+  if v_id is null then raise exception 'invalid or used invite code, or it has expired'; end if;
+  return v_id;
+end $function$
+
+;
+CREATE OR REPLACE FUNCTION public.set_assessment_settings(p_center uuid, p_enabled boolean, p_policy assessment_policy)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if not app.is_admin(p_center) then perform app.forbid(); end if;
+  if p_policy = 'auto_release' and not coalesce((select l.auto_release_allowed from app.ai_limits(p_center) l), false) then
+    raise exception 'Automatic release is not available for this centre yet: Jamy enables it after checking AI marks against your teachers'' marks.';
+  end if;
+  update public.centers set assessment_enabled = coalesce(p_enabled, assessment_enabled),
+                            assessment_policy = coalesce(p_policy, assessment_policy)
+   where id = p_center;
+  insert into public.audit_log (center_id, actor_user_id, table_name, row_id, action, new_data)
+  values (p_center, app.current_uid(), 'centers', p_center, 'assessment_settings',
+          jsonb_build_object('assessment_enabled', p_enabled, 'assessment_policy', p_policy));
+end $function$
+
+;
+
+
 -- ------------------------------------------------------- what 0079 added
+drop table if exists public.coin_adjusters;
+drop function if exists app.coin_adjusters_audit();
+drop function if exists public.set_coin_adjuster(uuid, boolean, text);
 drop table if exists public.mock_incidents;
 drop function if exists app.mock_incidents_never_edited();
 drop function if exists public.record_mock_incident(uuid, uuid, text, text);

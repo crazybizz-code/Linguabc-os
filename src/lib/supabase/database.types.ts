@@ -395,6 +395,12 @@ export type Database = {
         Update: { id?: string }
         Relationships: []
       }
+      coin_adjusters: {
+        Row: { membership_id: string; center_id: string; reason: string; granted_by: string; granted_at: string }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [{ foreignKeyName: "coin_adjusters_membership_id_center_id_fkey"; columns: ["membership_id", "center_id"]; isOneToOne: true; referencedRelation: "memberships"; referencedColumns: ["id", "center_id"] }]
+      }
       coin_ledger: {
         Row: { id: string; center_id: string; student_id: string; amount: number; kind: "attendance" | "homework_on_time" | "homework_score" | "mock_completed" | "personal_best" | "streak" | "expiry" | "manual" | "redemption" | "refund" | "reversal"; ref_id: string | null; skill: "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "grammar" | null; note: string | null; reverses: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string }
@@ -2892,6 +2898,7 @@ export type Database = {
       send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }
+      set_coin_adjuster: { Args: { p_membership: string; p_allowed: boolean; p_reason: string }; Returns: undefined }
       save_shop_item: { Args: { p_center: string; p_item?: string; p_name: string; p_price: number; p_stock?: number; p_description?: string; p_active?: boolean; p_fee_percent?: number }; Returns: string }
       request_prize: { Args: { p_item: string }; Returns: string }
       decide_prize: { Args: { p_redemption: string; p_approve: boolean; p_note?: string }; Returns: undefined }

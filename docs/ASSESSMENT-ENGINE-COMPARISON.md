@@ -11,7 +11,7 @@ Read-only comparison, 16 December 2026. Nothing from `claude/happy-hawking-bl37x
   4. **Provenance on every result:** engine, rubric `id@version`, prompt, scoring policy, model, calibration status, `official: false`.
   5. **A labelled scoring policy:** published facts are kept apart from Jamy policies (Task 2 ×2, rounding), all in one place.
 - **Decide before porting:** band rounding. A1 rounds a criteria mean *down* to the half band, and Postgres enforces it (`validate.ts`, `0078`). `happy-hawking` uses the published overall-score rule (.25 up, .75 up) for task averages too. One rule must apply in TypeScript and SQL. The calibration study (`docs/CALIBRATION.md`) should settle it.
-- **Do not take:** `happy-hawking`'s `engine.ts` metering (it calls `finish_ai_request` from the user session, which A1 revoked on purpose because it was a cost-accounting hole), its rewrite of `ai-actions.ts`, or its deletion of `writing-feedback.ts` / `speaking-feedback.ts`. A1 already routes the manual and automatic paths through one server-side worker.
+- **Do not take:** `happy-hawking`'s `engine.ts` metering (it calls `finish_ai_request` from the user session, which A1 revoked on purpose because it was a cost-accounting hole), its rewrite of `ai-actions.ts`, or its deletion of `writing-feedback.ts` / `speaking-feedback.ts`. Correction (17 December): A1 does **not** yet route both paths through one worker. The review dialog's "Draft with AI" still uses the old `writing-feedback.ts` / `speaking-feedback.ts`. Merging them into A1's queue is item A2.6 in `docs/A2-RUBRIC-PLAN.md`.
 
 ## Side by side
 | Area | A1 (`stoic-curie`, 0078) | `happy-hawking` (`04fb182`) | Verdict |
@@ -27,6 +27,8 @@ Read-only comparison, 16 December 2026. Nothing from `claude/happy-hawking-bl37x
 | **Migration conflicts** | `0078_assessment_engine` | None (no migration) | No SQL conflict. Code conflicts: `ai-actions.ts`, `review.tsx`, the deleted `*-feedback.ts`, and `src/lib/assessment/engine.ts` (same path, different content) |
 
 ## Suggested port (a separate sprint, after P2)
+Superseded by the detailed plan in `docs/A2-RUBRIC-PLAN.md`.
+
 1. Copy `rubrics.ts` (and its tests) into A1 as `src/lib/assessment/rubrics.ts`. Add `Question.task` to the question editors.
 2. Build A1's `writingPrompt` / `speakingPrompt` from the rubric. Drop the "public descriptors" line. Bump `PROMPT_VERSION`.
 3. Extend `validate.ts` and `0078`'s SQL check to the task's criterion set (TA or TR). Agree one rounding rule (see above) in a new migration.

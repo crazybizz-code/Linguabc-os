@@ -428,4 +428,113 @@ drop policy mock_results_write on public.mock_results;
 revoke insert, update, delete on public.assignment_keys, public.assignments, public.mock_sessions, public.mock_results
   from anon, authenticated;
 
+-- =====================================================================
+-- C. Hardening found in the P2 review (17 December 2026)
+-- =====================================================================
+
+-- C1. Manual coins: only academic managers the owner has authorized
+-- (founder decision 1, 17 December). Authorization is one row per
+-- academic manager membership; granting and withdrawing are owner-only,
+-- need a reason, and both are written to audit_log. A manual adjustment
+-- needs a documented reason of at least 10 characters.
+create table public.coin_adjusters (
+  membership_id uuid primary key,
+  center_id     uuid not null references public.centers(id) on delete cascade,
+  reason        text not null check (length(btrim(reason)) between 10 and 300),
+  granted_by    uuid not null,
+  granted_at    timestamptz not null default now(),
+  unique (membership_id, center_id),
+  foreign key (membership_id, center_id) references public.memberships(id, center_id) on delete cascade,
+  foreign key (granted_by, center_id)    references public.memberships(id, center_id)
+);
+alter table public.coin_adjusters enable row level security;
+revoke all on public.coin_adjusters from public, anon, authenticated;
+grant select on public.coin_adjusters to authenticated;
+create policy aal_required on public.coin_adjusters as restrictive to authenticated
+  using ((select app.aal_ok())) with check ((select app.aal_ok()));
+-- managers of the centre see who may adjust; an academic manager sees their own row
+create policy coin_adjusters_select on public.coin_adjusters for select to authenticated
+  using (app.is_staff(center_id) or membership_id = app.acting_membership());
+
+create function app.coin_adjusters_audit() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_row public.coin_adjusters := coalesce(new, old);
+begin
+  insert into public.audit_log (center_id, actor_user_id, table_name, row_id, action, old_data, new_data)
+  values (v_row.center_id, app.current_uid(), 'coin_adjusters', v_row.membership_id, lower(tg_op),
+          case when tg_op = 'DELETE' then to_jsonb(old) || jsonb_build_object('withdrawn_reason', current_setting('app.coin_adjuster_reason', true)) end,
+          case when tg_op <> 'DELETE' then to_jsonb(new) end);
+  return v_row;
+end $$;
+create trigger coin_adjusters_audit after insert or delete on public.coin_adjusters
+  for each row execute function app.coin_adjusters_audit();
+
+create function public.set_coin_adjuster(p_membership uuid, p_allowed boolean, p_reason text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_m public.memberships; v_me uuid; v_reason text := btrim(coalesce(p_reason, ''));
+begin
+  select * into v_m from public.memberships where id = p_membership for update;
+  if v_m.id is null or not app.has_role(v_m.center_id, '{owner}') then perform app.forbid(); end if;
+  if v_m.role <> 'academic_manager' then raise exception 'Only an academic manager can be allowed to adjust coins.'; end if;
+  if length(v_reason) < 10 then raise exception 'give a reason of at least 10 characters'; end if;
+  v_me := app.my_staff_membership(v_m.center_id);
+  if p_allowed then
+    if v_m.status <> 'active' then raise exception 'This academic manager is not active.'; end if;
+    insert into public.coin_adjusters (membership_id, center_id, reason, granted_by)
+    values (v_m.id, v_m.center_id, left(v_reason, 300), v_me)
+    on conflict (membership_id) do nothing;
+  else
+    perform set_config('app.coin_adjuster_reason', left(v_reason, 300), true);
+    delete from public.coin_adjusters where membership_id = v_m.id;
+  end if;
+end $$;
+revoke all on function public.set_coin_adjuster(uuid, boolean, text) from public, anon;
+grant execute on function public.set_coin_adjuster(uuid, boolean, text) to authenticated;
+
+create or replace function app.can_adjust_coins(p_center uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.is_academic_manager(p_center)
+     and exists (select 1 from public.coin_adjusters a
+                 where a.membership_id = app.acting_membership() and a.center_id = p_center);
+$$;
+
+do $p$ begin perform app.p2_patch('public.give_coins(uuid, integer, text)',
+  'if p_note is null or length(trim(p_note)) < 3 then raise exception ''give a reason''; end if;',
+  'if p_note is null or length(trim(p_note)) < 10 then raise exception ''give a reason of at least 10 characters''; end if;'); end $p$;
+do $p$ begin perform app.p2_patch('public.reverse_coins(uuid, text)',
+  'if p_note is null or length(trim(p_note)) < 3 then raise exception ''give a reason''; end if;',
+  'if p_note is null or length(trim(p_note)) < 10 then raise exception ''give a reason of at least 10 characters''; end if;'); end $p$;
+
+-- C2. No self-promotion through invites. An admin can invite mentors and
+-- academic managers (hiring stays administrative work), but could accept
+-- such an invite with their own account, switch to it and mark work. An
+-- academic role for a person who holds an admin membership in the centre
+-- now needs an invite the owner created.
+create or replace function public.accept_invite(p_code text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_m public.memberships;
+begin
+  if app.current_uid() is null then perform app.forbid('sign in first'); end if;
+  select * into v_m from public.memberships
+   where invite_code = upper(trim(p_code)) and status = 'invited' and invite_expires_at > now()
+   for update;
+  if v_m.id is null then raise exception 'invalid or used invite code, or it has expired'; end if;
+  if v_m.role in ('academic_manager', 'mentor')
+     and exists (select 1 from public.memberships a
+                 where a.center_id = v_m.center_id and a.user_id = app.current_uid() and a.role = 'admin')
+     and not exists (select 1 from public.memberships o where o.id = v_m.invited_by and o.role = 'owner') then
+    perform app.forbid('only the owner can give an administrator an academic role');
+  end if;
+  update public.memberships
+     set user_id = app.current_uid(), status = 'active', invite_code = null, invite_expires_at = null
+   where id = v_m.id;
+  return v_m.id;
+end $$;
+
+-- C3. Automatic release of AI marks is an academic decision: the owner or
+-- the academic manager sets it, not the admin (was app.is_admin).
+do $p$ begin perform app.p2_patch('public.set_assessment_settings(uuid, boolean, public.assessment_policy)',
+  'if not app.is_admin(p_center) then perform app.forbid(); end if;',
+  'if not app.has_role(p_center, ''{owner,academic_manager}'') then perform app.forbid(); end if;'); end $p$;
+
 drop function app.p2_patch(regprocedure, text, text);

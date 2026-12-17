@@ -44,7 +44,7 @@ export function GiveCoins({ studentId, name }: { studentId: string; name: string
       submitLabel={t("Give")} action={giveCoins}>
       <input type="hidden" name="student_id" value={studentId} />
       <FieldLabel label={t("Coins")}><input name="amount" required inputMode="numeric" placeholder="10" className={inputClass} /></FieldLabel>
-      <FieldLabel label={t("Reason")}><input name="note" required minLength={3} maxLength={300} placeholder={t("e.g. best speaking answer today")} className={inputClass} /></FieldLabel>
+      <FieldLabel label={t("Reason")}><input name="note" required minLength={10} maxLength={300} placeholder={t("e.g. best speaking answer today")} className={inputClass} /></FieldLabel>
     </FormDialog>
   );
 }
@@ -115,7 +115,7 @@ export function ReverseCoins({ id, label }: { id: string; label: string }) {
       <Dialog open={open && !state?.ok} onClose={() => setOpen(false)} title={t("Take these coins back?")} description={label}>
         <form action={run} className="space-y-4">
           <input type="hidden" name="entry_id" value={id} />
-          <FieldLabel label={t("Reason")}><input name="note" required minLength={3} maxLength={300} autoFocus className={inputClass} /></FieldLabel>
+          <FieldLabel label={t("Reason")}><input name="note" required minLength={10} maxLength={300} autoFocus className={inputClass} /></FieldLabel>
           {state?.error && <p className="text-[12.5px] text-[#B4483D]">{t(state.error)}</p>}
           <Submit label={t("Take back")} />
         </form>
