@@ -7,7 +7,7 @@ const pw = await import(process.env.PW_MODULE ?? "/opt/node22/lib/node_modules/p
 const { chromium } = pw.chromium ? pw : pw.default;
 import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-// read-only check against the LOCAL QA database (never production)
+// SQL against the LOCAL QA database (never production): read-only checks, plus one test-setup update
 // PSQL=psql runs as the current user (macOS Homebrew); otherwise as the postgres user (Linux).
 const localSql = (q) => (process.env.PSQL
   ? execFileSync(process.env.PSQL, ["-qtA", "-d", "linguabc_local", "-c", q], { encoding: "utf8" })
@@ -164,6 +164,10 @@ await step(admin, "admin", "add student with parent and enrol", async () => {
   await expectText(d, /QA B2 Morning/, 10000);   // "Added to QA B2 Morning. The first invoice ... was created."
   await d.getByRole("button", { name: T("Done") }).click();
   await expectText(admin, /Aziz QA/, 10000);
+  // The wizard enrols from today, but the attendance step marks a lesson from
+  // an earlier day, which only lists students enrolled by then. Make Aziz a
+  // student who joined with the group (local QA database only).
+  localSql(`update enrollments set start_date = '${past}' where student_id in (select id from students where full_name = 'Aziz QA') and group_id in (select id from groups where name = 'QA B2 Morning')`);
 });
 
 await step(admin, "admin", "record a partial payment and open the receipt", async () => {
