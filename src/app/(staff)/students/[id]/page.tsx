@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowUpRight, ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 import { Avatar, Badge, Card, Progress, buttonPrimary, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
 import { InviteLink } from "../../staff/invite-staff";
@@ -36,7 +36,7 @@ const METHOD_LABEL: Record<string, string> = { cash: "Cash", card: "Card", bank_
 export default async function StudentPage({ params, searchParams }: PageProps<"/students/[id]">) {
   const { id } = await params;
   const { tab: rawTab } = await searchParams;
-  const { supabase, isAdmin, workspace, t, locale } = await getStaffContext();
+  const { supabase, isAdmin, workspace, t, locale } = await requireAccess("/students/[id]");
   const isOwner = workspace.role === "owner";
   const L = intlLocale(locale);
   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(L, { timeZone: TZ, day: "numeric", month: "short", year: "numeric" });

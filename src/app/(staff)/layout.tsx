@@ -7,12 +7,15 @@ import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { I18nProvider } from "@/i18n/client";
 import { MobileNav, Sidebar } from "@/components/workspace/sidebar";
 import { LanguageSwitch } from "@/components/workspace/language-switch";
+import { RoleSwitcher } from "@/components/workspace/role-switcher";
+import { switchWorkspace } from "@/lib/auth/switch";
 import { signOut } from "../(auth)/actions";
 import { setLocale } from "./actions";
 
 export default async function StaffLayout({ children }: LayoutProps<"/">) {
-  const { supabase, workspace, locale, t } = await getStaffContext();
+  const { supabase, workspace, workspaces, locale, t } = await getStaffContext();
   const roleLabel = t(ROLE_LABEL[workspace.role]);
+  const roles = workspaces.map((w) => ({ membershipId: w.membershipId, label: t(ROLE_LABEL[w.role]), centre: w.centerName }));
   const [platform, notes, centre] = await Promise.all([isPlatformAdmin(), myNotifications(),
     supabase.from("centers").select("payroll_enabled").eq("id", workspace.centerId).maybeSingle()]);
   const payroll = !!centre.data?.payroll_enabled;
@@ -29,6 +32,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
               <span className="font-medium text-[#17211D]">{roleLabel}</span>
             </div>
             <div className="flex items-center gap-2">
+              <RoleSwitcher current={workspace.membershipId} options={roles} onSwitch={switchWorkspace} />
               <NotificationBell initial={notes} audience="staff" load={myNotifications} markAll={markNotificationsRead} />
               <LanguageSwitch locale={locale} onChange={setLocale} />
               <form action={signOut}>

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Jamy assessment calibration dataset",
+  "description": "Anonymised student answers, each marked blind by two mentors. Never commit a filled dataset (see .gitignore). Protocol: docs/CALIBRATION.md.",
+  "type": "object",
+  "required": ["version", "records"],
+  "properties": {
+    "version": { "const": 1 },
+    "collected_by": { "type": "string", "description": "Role, not a name, e.g. 'academic manager, centre A'" },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "split", "type", "prompt", "marks", "anonymised", "consent"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$", "description": "Random code; never a student name or id" },
+          "split": { "enum": ["dev", "holdout"], "description": "dev: used to tune prompts. holdout: only for the final gate; never looked at while tuning" },
+          "type": { "enum": ["open", "speak"] },
+          "task": { "enum": ["writing_task1", "writing_task2", "short_writing", "speaking_part1", "speaking_part2", "speaking_part3", "other"] },
+          "level": { "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+          "prompt": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "passage": { "type": "string", "maxLength": 6000 },
+          "answer": { "type": "string", "maxLength": 20000, "description": "Written answer (type open)" },
+          "audio_file": { "type": "string", "description": "Recording next to the dataset file (type speak): webm, ogg, m4a, mp4, mp3 or wav" },
+          "anonymised": { "const": true },
+          "consent": { "const": true, "description": "The centre confirms the student (or parent) agreed to this use" },
+          "marks": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["rater", "band", "criteria", "blind"],
+              "properties": {
+                "rater": { "type": "string", "description": "Code such as A or B; the same code for the same mentor across records" },
+                "band": { "type": "number", "minimum": 0, "maximum": 9, "multipleOf": 0.5 },
+                "criteria": {
+                  "type": "object",
+                  "description": "Writing: Task Response (or Task Achievement), Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy. Speaking: Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, Pronunciation.",
+                  "additionalProperties": { "type": "number", "minimum": 0, "maximum": 9, "multipleOf": 0.5 }
+                },
+                "blind": { "const": true, "description": "Marked without seeing the AI result or the other mentor's mark" },
+                "minutes": { "type": "number", "minimum": 0, "description": "Optional: time the mentor spent" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

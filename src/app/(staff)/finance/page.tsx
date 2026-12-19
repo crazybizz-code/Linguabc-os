@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Receipt } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, cn, formatUZS } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { todayISO } from "@/lib/dates";
@@ -35,8 +34,7 @@ function range(p: keyof typeof PERIODS, today: string): [string, string] {
  * figures come from the database (cash_operating_result, migration 0034).
  */
 export default async function FinancePage({ searchParams }: PageProps<"/finance">) {
-  const { supabase, workspace, t, locale } = await getStaffContext();
-  if (workspace.role !== "owner") redirect("/dashboard");
+  const { supabase, workspace, t, locale } = await requireAccess("/finance");
   const L = intlLocale(locale);
   const { period: raw } = await searchParams;
   const period = (typeof raw === "string" && raw in PERIODS ? raw : "month") as keyof typeof PERIODS;

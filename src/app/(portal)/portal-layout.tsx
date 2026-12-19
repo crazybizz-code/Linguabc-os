@@ -4,6 +4,9 @@ import { PortalShell } from "@/components/portal/shell";
 import { getPortalContext, type PortalKind } from "@/lib/portal/context";
 import { loadNotes } from "@/lib/notifications";
 import { NotificationBell } from "@/components/workspace/notification-bell";
+import { RoleSwitcher } from "@/components/workspace/role-switcher";
+import { ROLE_LABEL } from "@/lib/auth/workspace";
+import { switchWorkspace } from "@/lib/auth/switch";
 import { markParentNotificationsRead, markStudentNotificationsRead, parentNotifications, studentNotifications } from "./notifications";
 
 const NAV: Record<PortalKind, { key: string; href: string; label: string }[]> = {
@@ -36,11 +39,15 @@ export async function PortalLayout({ kind, children }: { kind: PortalKind; child
   const bell = kind === "parent"
     ? <NotificationBell initial={inbox} audience="parent" load={parentNotifications} markAll={markParentNotificationsRead} compact />
     : <NotificationBell initial={inbox} audience="student" load={studentNotifications} markAll={markStudentNotificationsRead} compact />;
+  const roles = ctx.workspaces.map((w) => ({ membershipId: w.membershipId, label: ctx.t(ROLE_LABEL[w.role]), centre: w.centerName }));
+  const header = roles.length > 1
+    ? <span className="flex items-center gap-2"><RoleSwitcher current={ctx.workspace.membershipId} options={roles} onSwitch={switchWorkspace} />{bell}</span>
+    : bell;
   return (
     <I18nProvider locale={ctx.locale}>
       <Suspense>
         <PortalShell title={kind === "parent" ? "Jamy for parents" : "Jamy"} centerName={ctx.workspace.centerName}
-          base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind]} bell={bell}>
+          base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind]} bell={header}>
           {children}
         </PortalShell>
       </Suspense>

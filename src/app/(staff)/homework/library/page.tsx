@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Headphones, Library, Newspaper, Search } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, cn, EmptyState, inputClass, PageHeader } from "@/components/ui/primitives";
 import { LEVELS, levelRange } from "@/lib/library/render";
 
@@ -15,7 +15,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/homework
   const kind = ["article", "podcast"].includes(one(sp.kind)) ? one(sp.kind) : "";
   const level = (LEVELS as readonly string[]).includes(one(sp.level)) ? one(sp.level) : "";
   const page = Math.max(1, Number(one(sp.page)) || 1);
-  const { supabase, t } = await getStaffContext();
+  const { supabase, t } = await requireAccess("/homework/library");
 
   let query = supabase.from("library_items")
     .select("id, kind, title, summary, description, level_min, level_max, topics, minutes, duration_seconds, source_name, questions", { count: "exact" })

@@ -1,0 +1,159 @@
+# Automatic AI assessment engine (Sprint 1, Sprint A1)
+
+_Branch `claude/stoic-curie-fiw0cm`, migration `0078_assessment_engine`. Not merged, not applied, not deployed._
+
+When a student submits homework that has written (`open`) or spoken (`speak`) answers, the database queues an assessment job. A server worker marks those answers with IELTS-style bands, criteria and corrections. Postgres validates the result and computes the score. Then either a mentor approves or changes it (the default), or, if Jamy has allowed it for the centre, a clean result is released to the student automatically. Multiple-choice and other keyed questions are still marked by the answer key in Postgres, exactly as before.
+
+## How it works
+
+```
+student submits ──► submissions.status = submitted
+                      │ trigger app.enqueue_assessment (one live job per submission)
+                      ▼
+                 assessment_jobs (pending)
+                      │  pg_cron every minute → app.assessment_dispatch_tick → pg_net POST
+                      │  (+ an after() head start from the submit action; ASSESSMENT_HEAD_START=off disables it)
+                      ▼
+      /api/assessments/dispatch  (Bearer ASSESSMENT_DISPATCH_SECRET)
+                      │  runAssessments: claim (≤ 6 items, budget reserved) → input →
+                      │  per answer: AI → assessment_item_save → … → complete, or yield and continue
+                      ▼
+ submission_assessments (immutable version, flags, deterministic score)
+                      │
+      ┌───────────────┴────────────────┐
+ mentor_approval (default)        auto_release (only if allowed by Jamy,
+ mentor: approve / override        no flags, still unreviewed, not a mentor retry)
+      └───────────────┬────────────────┘
+                      ▼
+ assessment_releases (append-only) → submissions reviewed → existing notice,
+ parent Telegram message and coins (once), academic timeline (once)
+```
+
+### Queue reliability
+- **Durable and asynchronous.** Jobs are rows, and pg_cron wakes the app every minute while work is due. Closing the browser changes nothing. The `after()` call on submit only saves up to a minute; nothing depends on it.
+- **Leases.** `assessment_claim` gives a job a random lease token for 240 s. The worker renews it every 60 s. An expired lease is taken back by the next claim: pending again, or `failed` (`lease_expired`) once `max_attempts` is reached.
+- **Fencing.** `assessment_input`, `assessment_renew`, `assessment_complete` and `assessment_fail` all require the current token. A stale worker's result is refused (`reason: stale`). Its AI usage is still recorded, because it was paid for.
+- **Idempotency.**
+  - A partial unique index allows one pending or processing job per submission.
+  - `job_id` is unique on versions, so one result per attempt.
+  - The first release is unique per submission, and `supersedes` is unique.
+  - A double click on approve is a no-op.
+  - A mentor acting on a stale view is told to reload.
+  - Notifications, Telegram messages, coins and the timeline entry fire once (tested).
+- **Retries.** A retryable error waits 1, 5, then 15 minutes, up to `max_attempts` (default 3). Missing AI keys or exhausted credit hold the job for an hour without using an attempt.
+- **Bounded processing.** The dispatch route starts no new job after 50 s, and the function limit is 300 s. A job killed mid-way is recovered when its lease expires.
+- **Large homework (any number of answers).** A claim takes at most 6 answers (fewer if the budget only covers fewer). Each marked answer is saved at once with `assessment_item_save` (fenced by the lease token, validated, usage recorded). When the batch or the job's time budget (150 s) runs out, `assessment_yield` puts the job back to pending **without using an attempt**, provided something was saved since it was claimed; a call that saved nothing counts as a failed attempt (`worker_timeout`), so a job can never loop for free. The next claim continues with the answers not yet saved. Each answer is sent to the AI once.
+- **No partial finals.** `assessment_complete` builds the version only when every answered written or spoken question has a saved result; otherwise the attempt fails (`incomplete`, retried). An answer the AI cannot mark (no recording, recording over 15 MB, `unassessable`) is saved with a flag and no band; the version then has **no final score**, the mentor sees "The AI could not mark every answer… Give the score yourself", and "Approve" is hidden.
+- **Answers changed.** If the answers' hash differs at completion, the job is cancelled (`answers_changed`).
+- **Live student page.** While a submission waits, the student page polls a small server action (`homeworkStatus`) every 10 s (backing off to 60 s, only while the tab is visible, stopping after 30 minutes) and refreshes itself when the status changes. No realtime channel or extra RLS is needed.
+- **Off switch.** When the centre switches assessment off, nothing is queued and queued work is cancelled at the next claim.
+
+### Scoring (deterministic, in Postgres: `app.assessment_score`)
+- A written or spoken question is worth its `marks` (1–100, default 10; set in the question editor). It earns band / 9 of those marks.
+- **No weight, or only one kind of question:** final score = earned marks / total marks.
+- **With a weight W** (assignment page: "Fixed share for auto-marked questions"): W% comes from the keyed part and (100 − W)% from the written and spoken part.
+- The model's numbers are never trusted:
+  - criteria must be the four named IELTS criteria;
+  - bands must be halves from 0 to 9;
+  - the item band must be the criteria mean rounded down to a half;
+  - the overall band is recomputed from the item bands.
+- IELTS bands are stored separately from the homework percentage: `band` on versions and releases, and `score` on submissions.
+
+### Flags that always send work to a mentor
+The flags come from three places: model output (`off_topic`, `not_english`, `unassessable`), server checks (`suspected_injection`, `too_short`, `outlier`, `inconsistent`, `unverified_quotes`, `no_audio`, `audio_too_long`) and the database (an answer saved without a result keeps its own flag, and the final score stays empty). A flagged result is never auto-released, and neither is a result from a mentor's "Ask AI again". The model's self-reported confidence is not used at all.
+
+### Prompt injection
+- Student text is fenced in `<student_answer_NONCE>` tags with a random nonce per request. Look-alike tags and the nonce are removed from the text.
+- The system prompt says the fenced text is never an instruction.
+- A heuristic (`src/lib/assessment/prompt.ts`) flags attempts to steer the marker. A flagged result waits for a mentor.
+
+## Service-role use (least privilege)
+The worker uses the service-role key **only on the server**: `src/lib/assessment/worker.ts`, reached from `/api/assessments/dispatch` (shared secret) and from the submit and retry actions through `after()`. It touches:
+
+| What | Why |
+|---|---|
+| `assessment_claim`, `assessment_renew` | take and keep jobs (limits, budget and retries are decided in SQL) |
+| `assessment_input` | the leased job's written answers and recording paths, never answer keys (tested) |
+| `assessment_complete`, `assessment_fail` | hand in a result or failure, fenced by the lease token; SQL validates, scores and releases |
+| `speaking_audio_due`, `speaking_audio_purged` | recording retention |
+| Storage `speaking-answers` | download a recording at a path the database checked belongs to the student and homework; delete recordings past retention |
+| `finish_ai_usage` (`src/lib/ai/usage.ts`) | record tokens and cost of every AI call, server-side |
+
+All of these functions are granted to `service_role` only (`revoke … from public, anon, authenticated`). The key is never sent to a browser (`server-only`).
+
+**The cost-accounting hole is closed.** Before 0078, any staff user could call `finish_ai_request` with any cost. It is now revoked from `authenticated`. Usage is written by the server through `finish_ai_usage`. An unknown cost is stored as `NULL` with `cost_status = 'unknown'`, never as 0.
+
+## Plans, limits and budget reservation
+- **No universal default.** `ai_plans` (Jamy admins, `/platform/ai`) holds named plans: assessments a day, a month, and a monthly budget in USD or "no budget cap". No plans are created by the migration: Jamy chooses the tiers together with the subscription work.
+- A centre's limits are its `center_ai_limits` overrides, then its plan (`plan_code`), then the platform's default plan (`ai_limit_defaults.default_plan_code`). **A centre with no plan and no default plan gets no AI marking** (`no_plan` hold, rechecked hourly); Settings say "None yet… Ask Jamy to choose a plan."
+- `ai_limit_defaults` keeps the default plan, the per-answer reserve for unpriced models ($0.05), attempts (3), retention (audio: kept, `null`, never deleted automatically; AI texts: 730 days) and the minutes-saved estimate.
+- Limits are counted from a job's first claim (a retry is not a new assessment), in the centre's time zone. A held job waits with `hold_reason`: `no_plan`, `limit_day`, `limit_month`, `budget`, `budget_reserved`, `price_unknown`.
+- **Budget reservation.** A claim runs under a per-centre advisory lock and reserves an estimate for the answers it takes: a generous token count at the model's price (writing 4k in / 3k out; speaking 7.5k in / 4.5k out / 6k audio), or the per-answer reserve when there is no price. It checks *spent this month + other running jobs' reservations + this reservation* against the budget, shrinks the batch to what fits, and holds the job (`budget_reserved`, 15 min) when nothing fits while others are running, or (`budget`, until the month ends) when the budget is used up. The reservation shrinks as each answer is saved and is cleared by a trigger whenever the job leaves `processing`. Concurrent hand-ins therefore cannot overspend by more than the gap between an estimate and a real call (tested with racing claims: `22_assessment_engine.sh` 76f).
+- **Unknown prices are explicit.** With a budget set, a model whose price isn't in `ai_model_prices` and whose provider doesn't report cost is held (`price_unknown`) rather than spending blind. OpenRouter reports cost per call.
+- Tokens tracked per call: input, output, reasoning and audio. Owners see spend and the amount reserved in Settings; Jamy admins see each centre's plan, effective limits, spend and reservation.
+
+## History, release and KPIs
+- `submission_assessments` are immutable versions: AI versions, and mentor versions for overrides and manual marks. `assessment_releases` is append-only; each new release `supersedes` the previous one. The submission's `reviewed_at` changes on each release, while the release records keep the history.
+- `review_submission` keeps its signature; it now records a `manual` release, or an `override` when an AI version exists.
+- **KPIs.** `mentor_kpis` excludes `reviewed_via = 'auto'`, so automatic releases don't inflate mentors' reviews (tested). A mentor's approval or override still counts as their review.
+- `assessment_stats` gives the separate counts: AI-assessed, flagged, failed, released automatically, approved, overridden, manual, overrides after release, processing time (average and p90), and estimated minutes saved. Admins also see tokens and known or unknown cost.
+
+## Retention and access
+- **Who sees what.** Students and parents see nothing until release, then only the released version, through `my_homework_result`. Mentors see their groups' jobs, versions and releases. Owners, admins and academic managers see their centre's. Other centres see nothing (tested). The `aal_required` (MFA) policy applies to every new table.
+- **AI texts.** Comments, corrections, transcripts and AI feedback are redacted after `text_retention_days` by a daily cron. Bands, scores and who did what are kept. Released feedback stays, as the teacher's mark.
+- **Recordings.** Recordings past `audio_retention_days` after marking are deleted through the Storage API by the daily `retention` task, then recorded in `speaking_audio_purges`.
+- **Audit log.** Assessment versions are deliberately not copied to `audit_log`, which keeps rows forever, so student text would never expire. Releases, limit changes, settings and prices are audited.
+
+## Assessment quality: not yet verified
+The unit tests, the SQL suite, the DB end-to-end test and the signed-in E2E use a **fake AI**. They prove the plumbing, not the bands. The calibration protocol, dataset format, adversarial probes, gate and runner are in `docs/CALIBRATION.md`; it needs real anonymised answers and two mentors' blind marks, which have been requested from the founder. No centre gets `auto_release_allowed` before that gate passes. Repeat after any model or prompt change (`PROMPT_VERSION`).
+
+## Estimated AI cost
+The formula is per call, as `app.ai_cost` computes it: tokens × the price per million. Rough sizes per call:
+- **Essay** (250–350 words): about 2–3k input tokens, and up to about 2k output tokens (reasoning capped at 1,024).
+- **Spoken answer** (2 minutes): about 4k audio tokens (about 32 tokens a second on Gemini) plus 1k text, and up to about 2.5k output tokens.
+
+Worked example. The prices are **illustrative, not confirmed**: they are a Gemini Flash-class list price ($0.30/M text in, $1.00/M audio in, $2.50/M out). Enter the real current price in `/platform/ai` before trusting any figure.
+
+| | per answer | 200 a day for a month |
+|---|---|---|
+| Essay | about $0.003–0.006 | about $18–36 |
+| 2-minute spoken answer | about $0.008–0.011 | about $48–66 |
+
+A retry repeats the cost only for answers not yet saved, up to 3 attempts. Once the plan's budget is used or reserved, the centre's jobs wait, and owners see this in Settings.
+
+## Deploying (needs the founder's approval at each step)
+The full plan, prerequisites, staging steps, recovery drills, monitoring and founder actions are in **`docs/ASSESSMENT-STAGING.md`**. In short: **production has no `pg_net`** (as of 2026-11-25), and without it and the two Vault secrets the dispatcher does nothing (`'no pg_net'` or `'not configured'`). On a protected staging deployment two optional Vault entries add Vercel's protection-bypass header for that one host (`'bypass not usable'` if they don't fit; never on production). Only the non-durable `after()` head start would run. 0078 switches **all existing centres off**; new centres start on, in mentor approval, but nothing is marked until a plan is assigned. The signed-in local run is described in `docs/ASSESSMENT-E2E.md`.
+
+### Verification (no staging: throwaway QA centre, as `docs/SECURITY.md` requires)
+- Create centre `qa-assess-*` and users `qa.*@linguabc.test`.
+- **As the student:** submit an essay. Check that a job appears (`select status from assessment_jobs …` as the mentor), and that within about 2 minutes a version exists and the student still sees "Being checked".
+- **As the mentor:** approve. The student sees the score, band and corrections; one notification; coins once.
+- **Override after release:** the student sees the new mark; no second notification.
+- **Stale view:** override from two sessions at once, and the second is told to reload.
+- **Daily limit:** set the centre's daily limit to 0 in `/platform/ai` and submit again. The job is held (`limit_day`), and the Settings page shows "Waiting for a limit".
+- **No cost hole:** `select finish_ai_request(…)` as a mentor is refused.
+- **Clean up:** delete the QA centre (procedure in `docs/SECURITY.md`) and fingerprint the other centres before and after.
+
+### Rollback
+`supabase/rollback/0078_assessment_engine.down.sql`:
+- restores `review_submission`, `my_homework_result`, `claim_ai_request`, `mentor_kpis` and the `finish_ai_request` grant exactly (tested: the pg_dump diff against a clean 0077 database is empty);
+- drops the new tables, unschedules the cron jobs, and deletes `assessment`-kind `ai_requests` rows. **AI assessment history is lost**; export it first if it is needed.
+
+Submissions keep their scores and feedback. Revert the app to the previous deploy before or with the rollback, because the new pages read the new tables.
+
+## Files
+- **Database:** `supabase/migrations/0078_assessment_engine.sql`, `supabase/rollback/0078_assessment_engine.down.sql`.
+- **Engine:** `src/lib/assessment/` (`prompt.ts`, `validate.ts`, `score.ts`, `engine.ts`, `worker.ts`, `view.ts`), `src/lib/ai/usage.ts`, `src/app/api/assessments/dispatch/route.ts`.
+- **Screens:**
+  - `src/app/(staff)/homework/[id]/` (review dialog, `assessment-actions.ts`)
+  - `src/components/assessment/homework-result.tsx` (student)
+  - `src/app/(staff)/settings/ai-*.ts*`
+  - `src/app/(staff)/platform/ai/`
+  - `src/app/(staff)/homework/assignments/[id]/weight*`
+- **Tests:**
+  - `supabase/tests/10_access_and_flows.sql` §76
+  - `supabase/tests/22_assessment_engine.sh` (concurrency and rollback)
+  - `tests/ts/assessment.test.mjs`
+  - `tests/ts/assessment.db.e2e.mjs`
+  - `scripts/assessment-calibration.mjs`
+- **Screenshots:** `docs/sprint1-screens/`. These are the real components rendered with synthetic data in a local harness, not the signed-in app. `6-student.png` was taken before the fix that stops the same feedback showing twice.

@@ -1,6 +1,7 @@
 "use server";
 
-import { getStaffContext } from "@/lib/auth/current";
+import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
+import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { aiConfigured, AiUnavailable } from "@/lib/ai/gemini";
 import { draftAsText, draftWritingFeedback, wordCount, type WritingDraft } from "@/lib/ai/writing-feedback";
 import { draftSpeakingFeedback } from "@/lib/ai/speaking-feedback";
@@ -17,7 +18,9 @@ export type FeedbackDraft = { draft?: WritingDraft & { text: string; transcripts
 export async function draftFeedback(submissionId: string): Promise<FeedbackDraft> {
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return { error: "Could not save. Please try again." };
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: sub } = await supabase.from("submissions")
     .select("id, answers, homework(assignments(level, content))").eq("id", submissionId).maybeSingle();
   if (!sub) return { error: "You don't have permission to do that." };
@@ -33,10 +36,10 @@ export async function draftFeedback(submissionId: string): Promise<FeedbackDraft
   if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
   try {
     const { draft, usage } = await draftWritingFeedback({ level: sub.homework?.assignments?.level, passage: body.passage, items });
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: usage.model, p_prompt: usage.prompt, p_completion: usage.completion, p_cost: usage.cost ?? 0, p_ok: true });
+    await recordAiUsage(id, usage, true);
     return { draft: { ...draft, text: draftAsText(draft) } };
   } catch (e) {
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: "", p_prompt: 0, p_completion: 0, p_cost: 0, p_ok: false });
+    await recordAiUsage(id, usageOf(e), false);
     if (e instanceof AiUnavailable) return { error: e.message };
     console.error(e);
     return { error: "Something went wrong. Try again." };
@@ -54,7 +57,9 @@ const MAX_BYTES = 15 * 1024 * 1024;
 export async function draftSpeakingFeedbackFor(submissionId: string): Promise<FeedbackDraft> {
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return { error: "Could not save. Please try again." };
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: sub } = await supabase.from("submissions")
     .select("id, answers, homework(assignments(level, content))").eq("id", submissionId).maybeSingle();
   if (!sub) return { error: "You don't have permission to do that." };
@@ -81,10 +86,10 @@ export async function draftSpeakingFeedbackFor(submissionId: string): Promise<Fe
   if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
   try {
     const { draft, usage } = await draftSpeakingFeedback({ level: sub.homework?.assignments?.level, items });
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: usage.model, p_prompt: usage.prompt, p_completion: usage.completion, p_cost: usage.cost ?? 0, p_ok: true });
+    await recordAiUsage(id, usage, true);
     return { draft: { ...draft, text: draftAsText(draft) } };
   } catch (e) {
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: "", p_prompt: 0, p_completion: 0, p_cost: 0, p_ok: false });
+    await recordAiUsage(id, usageOf(e), false);
     if (e instanceof AiUnavailable) return { error: e.message };
     console.error(e);
     return { error: "Something went wrong. Try again." };

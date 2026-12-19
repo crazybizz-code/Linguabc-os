@@ -1,11 +1,13 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { finishOnboarding } from "@/lib/auth/workspace";
+import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { siteUrl } from "@/lib/supabase/config";
 
 export type FormState = { error?: string; sent?: string } | undefined;
@@ -175,7 +177,12 @@ export async function acceptInviteSignedIn(_: FormState, form: FormData): Promis
   const code = String(form.get("code") ?? "");
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_invite", { p_code: code });
-  if (error) return { error: "This invitation is no longer valid. Ask your centre to send a new one." };
+  if (error) {
+    if (/only the owner can give an administrator/i.test(error.message)) {
+      return { error: "An administrator can't take a teaching or academic role from an administrator's invitation. Ask the owner to invite you." };
+    }
+    return { error: "This invitation is no longer valid. Ask your centre to send a new one." };
+  }
   redirect("/");
 }
 
@@ -203,5 +210,7 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  // forget the chosen workspace (role switcher), so the next person starts fresh
+  (await cookies()).delete(ACTIVE_MEMBERSHIP_COOKIE);
   redirect("/login");
 }

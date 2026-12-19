@@ -40,7 +40,7 @@ Realtime quota. Those stay on the staging checklist.
 | 13 | Approve | PASS: flagged as question 3 only, approved, attached, reviewer recorded |
 | 14 | Worker failure → Try again | PASS: error shown, retry ran attempt 2 |
 | 15 | Second platform admin | PASS: the first admin's job is not offered to them |
-| 16 | Centre owner (not platform admin) | PASS: `/admin/tests/...` shows the not-found page (streamed, HTTP 200); homework has no engine selector |
+| 16 | Centre owner (not platform admin) | PASS: `/platform/tests/...` shows the not-found page (streamed, HTTP 200); homework has no engine selector |
 | 17 | New podcast (unsaved) recovery | PASS: found again under `podcast:new`, offered when finished |
 | 18 | Answers and script never stored or logged | PASS: no answer or script words in any `audio_jobs` row, the app log or the worker log |
 | 19 | Flags off (`AUDIO_ENGINES` unset) | PASS: no engine selector, no job requests on load, no worker contact; Generate is the existing Fish path |

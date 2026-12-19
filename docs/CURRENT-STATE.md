@@ -118,6 +118,53 @@ Both are drafts waiting for the owner's review before publishing.
 - **Chatterbox Turbo and integration prep (2026-11-22):** Turbo passed every IELTS case and the podcast at ~2x the 0.5B speed (RTF 2.5 on CPU); its tokenizer has 19 official tags: 8 non-verbal ones work (laugh, chuckle, cough, sigh, gasp, sniff, shush, clear throat), whispering/dramatic/narration/advertisement/sarcastic garble the words and are never sent. "Jamy" is respelled per engine in the worker only (`linguabc_tts/lexicon.py`; Fish untouched). Audit of the 0.5B section: no loops, no speaker drift. Ready but not built or deployed: voice registry with consent checks (`VOICES.md`), Chatterbox and Qwen GPU images (`workers/tts/docker/`), Modal configs. Plan: `workers/tts/INTEGRATION-PLAN.md`.
 - **Audio jobs (2026-11-22, not merged):** migration `0030_audio_jobs` (**not applied**), Audio Studio engine choice for platform admins (Fish / Chatterbox Turbo / Chatterbox 0.5B / Qwen; `AUDIO_ENGINES`, default Fish only), async jobs with signed dispatch, signed upload URLs, signed webhook, Realtime progress, QA review and retry. Centres' homework, players and the Fish path are unchanged. Jobs are recovered when the editor is reopened (draft slot per job, attached at most once, no re-recording), and test recordings carry the section's answer key to the worker's ASR check (ids only come back; a recording with an unheard or unchecked answer cannot complete without review). Deployment and rollback: `docs/AUDIO-ENGINES.md`; before production: `docs/STAGING-CHECKLIST-AUDIO.md`; local isolated QA results: `docs/STAGING-QA-AUDIO.md`. No worker is deployed.
 
+## Sprint 1 + A1: automatic AI assessment (branch `claude/stoic-curie-fiw0cm`, 2026-12-15, not merged)
+- Migration `0078_assessment_engine` (**not applied**) and its rollback; worker, dispatch route, mentor, student, settings and Jamy-admin screens; uz and ru texts. Design: `docs/ASSESSMENT-ENGINE.md`.
+- Closes the AI cost hole: staff could call `finish_ai_request` with any cost. It is now server-side `finish_ai_usage`, and unknown costs are recorded as unknown.
+- **A1:**
+  - homework of any size is marked in batches of 6 answers, and there are no partial finals;
+  - AI plans replace the universal $25 default; budget is reserved per claim under a per-centre lock;
+  - the student page updates by itself;
+  - prompt-injection check widened;
+  - calibration kit: `docs/CALIBRATION.md`;
+  - staging plan: `docs/ASSESSMENT-STAGING.md`;
+  - signed-in E2E: `docs/ASSESSMENT-E2E.md`.
+- **Local tests pass:**
+  - SQL suite with §76, both full and `PROD_SHAPE=1`;
+  - concurrency, budget race and rollback (76b–f);
+  - DB e2e with a fake AI (9);
+  - `test:ts` (119), tsc, eslint, build;
+  - signed-in E2E 32/32 on a local Supabase stack, with dispatch through pg_cron and pg_net.
+- **Not verified:**
+  - assessment accuracy: no real mentor-marked data yet. The materials have been requested from the founder (`docs/CALIBRATION.md`);
+  - real model latency and cost;
+  - dispatch from the production project to Vercel, which needs `pg_net`, Vault secrets and the Vercel secret (founder actions in `docs/ASSESSMENT-STAGING.md`).
+- 0078 switches existing centres **off**. New centres start on, in mentor approval, but **nothing is marked until Jamy assigns an AI plan**.
+
+## P2: active role and academic permissions (branch `claude/modest-wozniak-m2ng55`, on top of `stoic-curie`, 2026-12-16, not merged)
+- Migration `0079_active_role_and_academic_permissions` (**not applied**) and its rollback. The design and the full role table are in `docs/ROLE-SEPARATION.md` (P2).
+  - The database enforces **one active role per signed-in session** (`set_active_membership`, keyed on the JWT's `session_id`), never the union of memberships.
+  - Academic writes belong to the academic manager and the group's mentor. Owners and admins read them only.
+  - Admins invigilate mocks (attendance and `mock_incidents`). Manual coins are for the academic manager only.
+  - Direct writes to assignments, keys, mock sessions and mock results are closed.
+- Assessment engines compared read-only: `docs/ASSESSMENT-ENGINE-COMPARISON.md`. A1 stays the only pipeline; port `happy-hawking`'s Jamy rubrics into it later.
+- **Local tests pass:**
+  - SQL suite with §77, both full and `PROD_SHAPE=1`;
+  - racing role switches and the rollback (77b, 77c);
+  - DB e2e (9); `test:ts` (133); tsc and eslint;
+  - on a local Supabase stack: real-JWT session check `tests/e2e/active-role.mjs`, signed-in assessment E2E 36/36, roles E2E 20/20.
+- **Before applying:** the read-only production check in `docs/ROLE-SEPARATION.md` (owners who mark, centres without an academic manager, multi-membership users). Founder approval is needed.
+
+## P2 completed on `claude/tender-wright-k23eg6` (2026-12-17, not merged, not applied)
+Built on `modest-wozniak` (P2 draft) → `stoic-curie` (A1 baseline). Founder decisions of 17 December: coins automatic, manual only by **authorized** academic managers with a documented reason and audit; admins supervise mocks and attendance but never grade; database-level active role is mandatory.
+- 0079 gains section C (still one migration, one reserved number):
+  - **C1** `coin_adjusters` + `set_coin_adjuster` (owner only, reason, audited); `can_adjust_coins` needs the role *and* the authorization; manual reasons ≥ 10 characters.
+  - **C2** `accept_invite` stops an admin taking a mentor or academic manager role from an admin's invite (privilege escalation found in review).
+  - **C3** `set_assessment_settings` (AI auto-release) moves from owner/admin to owner/academic manager.
+- App: owner control on the Staff page, coins page checks the authorization, AI settings switch for owner/AM only, messages in uz/ru.
+- Tests: SQL §77d (views, self-promotion, multi-centre isolation, coin authorization and withdrawal), 77e/77f races, rollback still equals 0078; `tests/e2e/p2-qa.mjs` (21 browser + API steps).
+- Sprint A2 plan: `docs/A2-RUBRIC-PLAN.md`. Report and blockers: `docs/P2-REPORT.md`.
+
 ## Exact next task
 1. **V1 step 4, in-app notifications:** built on the branch (0022 triggers; a bell in the student and parent portals; translated text). With the owner's go-ahead: apply 0022, then merge.
 2. Then V1 step 5: Click payments (with a provider interface so Payme and Uzum can follow). This needs Click merchant credentials and a sandbox.

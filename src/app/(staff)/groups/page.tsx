@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { inChunks } from "@/lib/supabase/paging";
 import { BookOpen, CalendarDays, Layers, Users } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, Progress, buttonSecondary, cn, formatUZS } from "@/components/ui/primitives";
 import { CreateCourse, CreateGroup } from "./create-group";
 
@@ -12,7 +12,7 @@ const hhmm = (t: string) => t.slice(0, 5);
 export default async function GroupsPage({ searchParams }: PageProps<"/groups">) {
   const { tab } = await searchParams;
   const showCourses = tab === "courses";
-  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
+  const { supabase, workspace, isStaff, isAdmin, t } = await requireAccess("/groups");
   const center = workspace.centerId;
 
   const [groups, courses, branches, mentors, rooms, slots] = await Promise.all([

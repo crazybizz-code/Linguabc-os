@@ -1,5 +1,5 @@
 import { Megaphone } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { AnnounceForm } from "./announce-form";
@@ -12,7 +12,7 @@ export const metadata = { title: "Announcements" };
  * and RLS decides which past announcements each person sees.
  */
 export default async function AnnouncementsPage() {
-  const { supabase, workspace, isStaff, t, locale } = await getStaffContext();
+  const { supabase, workspace, isStaff, t, locale } = await requireAccess("/announcements");
   const L = intlLocale(locale);
   let groupsQ = supabase.from("groups").select("id, name").eq("center_id", workspace.centerId).eq("status", "active").order("name");
   if (!isStaff) groupsQ = groupsQ.eq("mentor_id", workspace.membershipId);

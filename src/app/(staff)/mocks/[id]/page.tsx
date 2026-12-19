@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
-import { MOCK_LABEL, MOCK_TONE } from "../labels";
+import { INCIDENT_LABEL, MOCK_LABEL, MOCK_TONE } from "../labels";
 import { ResultsSheet } from "./results-sheet";
 import { OnlineTests, ReleaseBar } from "./online-tests";
+import { Invigilation } from "./invigilation";
 
 export const metadata = { title: "Mock session" };
 const TZ = "Asia/Tashkent";
@@ -15,13 +16,19 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]">) {
   const { id } = await params;
-  const { supabase, workspace, isStaff, t, locale } = await getStaffContext();
+  const { supabase, workspace, can, t, locale } = await requireAccess("/mocks/[id]");
   const { data: s } = await supabase.from("mock_sessions")
-    .select("id, name, version, status, scheduled_at, modules, exam, examiner_id, group_id, reading_test_id, listening_test_id, groups(name), rooms(name)").eq("id", id).maybeSingle();
+    .select("id, name, version, status, scheduled_at, modules, exam, examiner_id, group_id, reading_test_id, listening_test_id, groups(name, mentor_id), rooms(name)").eq("id", id).maybeSingle();
   if (!s) notFound();
-  const canRun = s.status !== "cancelled" && (isStaff || s.examiner_id === workspace.membershipId);
+  // Scores: the academic manager, or the mentor who is the session's examiner
+  // (migration 0079). Owners and admins read them; an admin examiner invigilates.
+  const role = workspace.role;
+  const canRun = s.status !== "cancelled" && (role === "academic_manager" || (role === "mentor" && s.examiner_id === workspace.membershipId));
+  // Invigilation: attendance at the mock and incidents, never scores.
+  const canInvigilate = s.status !== "cancelled" && can("invigilate")
+    && (role !== "mentor" || s.examiner_id === workspace.membershipId || s.groups?.mentor_id === workspace.membershipId);
   // Mark any online attempt whose time ran out before showing results.
-  if (canRun) await supabase.rpc("close_expired_attempts", { p_session: id });
+  if (canRun || canInvigilate) await supabase.rpc("close_expired_attempts", { p_session: id });
 
   const [results, examiner, attempts, tests] = await Promise.all([
     supabase.from("mock_result_scores").select("student_id, status, reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, released_at, students(full_name)").eq("mock_session_id", id),
@@ -29,6 +36,9 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
     supabase.from("mock_attempts").select("student_id, skill, raw_score, total, band, submitted_at, deadline_at, focus_lost, disqualify_reason").eq("mock_session_id", id),
     supabase.from("library_tests").select("id, title, skill, level").eq("status", "published").order("title"),
   ]);
+  const incidents = canInvigilate || role === "owner" || role === "admin" || role === "academic_manager"
+    ? (await supabase.from("mock_incidents").select("id, kind, note, created_at, students(full_name), memberships(full_name)").eq("mock_session_id", id).order("created_at")).data ?? []
+    : [];
   const online = new Map<string, string[]>();
   (attempts.data ?? []).forEach((a) => {
     const label = a.skill === "listening" ? "L" : "R";
@@ -47,7 +57,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
     .sort((a, b) => a.name.localeCompare(b.name));
   const overalls = (results.data ?? []).map((r) => num(r.overall_band)).filter((v): v is number => v != null);
   const avg = overalls.length ? (overalls.reduce((a, b) => a + b, 0) / overalls.length).toFixed(1) : null;
-  const canEdit = s.status !== "cancelled" && (isStaff || s.examiner_id === workspace.membershipId);
+  const canEdit = canRun;
 
   const L = intlLocale(locale);
   const when = new Date(s.scheduled_at);
@@ -78,7 +88,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
         <Card className="overflow-hidden">
           <div className="px-5 pb-1 pt-4">
             <h2 className="text-[15px] font-semibold">{t("Results")}</h2>
-            <p className="text-[12px] text-muted-foreground">{canEdit ? t("Online reading and listening fill in by themselves. Add writing and speaking, save, then send the results — families see nothing until you do.") : t("Only managers and the session's examiner can enter results.")}</p>
+            <p className="text-[12px] text-muted-foreground">{canEdit ? t("Online reading and listening fill in by themselves. Add writing and speaking, save, then send the results — families see nothing until you do.") : t("Only the academic manager and the session's mentor examiner can enter results.")}</p>
           </div>
           {/* keyed on what is released, so the sheet picks up the refresh after "Send results" */}
           <ResultsSheet key={rows.filter((r) => r.released).length} sessionId={s.id} modules={[...modules]} initial={rows} canEdit={canEdit} exam={s.exam === "multilevel" ? "multilevel" : "ielts"} />
@@ -90,6 +100,22 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
               reading={modules.includes("reading") ? { value: s.reading_test_id, options: (tests.data ?? []).filter((x) => x.skill === "reading") } : null}
               listening={modules.includes("listening") ? { value: s.listening_test_id, options: (tests.data ?? []).filter((x) => x.skill === "listening") } : null}
               started={(attempts.data ?? []).length} />
+          )}
+          {(canInvigilate || incidents.length > 0) && (
+            canInvigilate ? (
+              <Invigilation sessionId={s.id} showAttendance={!canRun}
+                students={rows.map((r) => ({ student_id: r.student_id, name: r.name, absent: r.absent,
+                  locked: r.released || (!r.absent && modules.some((m) => r[m] != null)) }))}
+                incidents={incidents.map((i) => ({ id: i.id, kind: i.kind, note: i.note, student: i.students?.full_name ?? null,
+                  by: i.memberships?.full_name ?? "—", at: new Date(i.created_at).toLocaleString(L, { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }))} />
+            ) : (
+              <Card className="p-5">
+                <h2 className="mb-2 text-[15px] font-semibold">{t("Incidents")}</h2>
+                <ul className="space-y-2 text-[12.5px]">
+                  {incidents.map((i) => <li key={i.id}><span className="font-medium">{t(INCIDENT_LABEL[i.kind] ?? "Other")}</span>{i.students?.full_name ? ` · ${i.students.full_name}` : ""} — {i.note}</li>)}
+                </ul>
+              </Card>
+            )
           )}
           <Card className="p-5">
             <h2 className="mb-2 text-[15px] font-semibold">{t("Session detail")}</h2>

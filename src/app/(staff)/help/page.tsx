@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MessageCircle } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, PageHeader } from "@/components/ui/primitives";
 import { InstallApp } from "@/components/install-app";
 
@@ -31,7 +31,7 @@ const QUESTIONS: { q: string; a: string }[] = [
 
 /** Getting started and common questions, plus the support bot (@JamySupportBot unless SUPPORT_TELEGRAM says otherwise). */
 export default async function HelpPage() {
-  const { workspace, t } = await getStaffContext();
+  const { workspace, t } = await requireAccess("/help");
   const support = (process.env.SUPPORT_TELEGRAM || "JamySupportBot").replace(/^@/, "");
   const steps = START.filter((s) => !s.roles || s.roles.includes(workspace.role));
   return (
