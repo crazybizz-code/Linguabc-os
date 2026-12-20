@@ -1,0 +1,2 @@
+# Bash scripts run from Git Bash on Windows too: keep LF line endings.
+supabase/staging/*.sh text eol=lf

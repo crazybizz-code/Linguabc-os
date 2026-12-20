@@ -1,6 +1,6 @@
 # Staging migration runbook: `lgpxwpbaygwlaakajofb` (Jamy Staging)
 
-_Written 20 Dec 2026. Nothing has been run against staging. The local rehearsal (§5) passed. Every staging step needs the founder's go-ahead when it is run._
+_Written 20 Dec 2026. Nothing has been run against staging. The local rehearsal (§5) and the local test of the staging apply script (§6) passed. Every staging step needs the founder's go-ahead when it is run._
 
 **Target:** the Supabase project `lgpxwpbaygwlaakajofb` only. Its `public` schema was empty on 20 Dec 2026, as listed through the read-only staging connector.
 
@@ -118,7 +118,7 @@ Two dependencies make the 0072–0077 question matter:
 ## 3. Staging-only steps: apply 0078 and 0079
 
 ### 3.1 Before 0078
-1. **Baseline done.** §1.2 is applied and checked. `select count(*) from _runbook.applied where kind = 'baseline';` returns 74 (§4). `supabase_migrations.schema_migrations` is not filled by psql.
+1. **Baseline done.** §1.2 is applied and checked. `bash supabase/staging/apply-staging.sh check` reports `ledger: 74 of 76 applied; next pending: 0078_assessment_engine` (§6). `supabase_migrations.schema_migrations` is not filled by psql.
 2. **Extensions.**
    - `select extname from pg_extension where extname in ('pg_cron','pg_net','supabase_vault');`
    - Expected: `pg_cron` (created by 0026) and `supabase_vault` (Supabase default). There is no `pg_net`, because 0033 was skipped.
@@ -212,11 +212,7 @@ The rehearsal script (`supabase/staging/rehearse-local.sh`) keeps two records of
 1. **A ledger in the database, written in the same transaction as the file.** It runs `psql -1 -f <file> -c "insert into _runbook.applied (kind, file, sha256) …"`. With `-1`, the file and the ledger row commit or roll back together. So a ledger row means the file committed, and a failed file leaves no row. `kind` is `baseline`, `forward`, `rollback` or `reapply`. Rollbacks are rows of their own, so the net state is the last row for each migration. The `_runbook` schema sits outside `public` and `app`, and the schema comparisons leave it out.
 2. **A log file** (`ledger.tsv`) with sequence, kind, file, sha256, ok or FAILED, and seconds, plus one psql output file per step. The run stops at the first failure.
 
-**Before the real staging run, the founder decides:**
-- Keep `_runbook.applied` on staging (recommended). It adds a schema that production doesn't have.
-- Or also insert matching rows into `supabase_migrations.schema_migrations`, in the same transaction, so the dashboard shows them. Those rows would be hand-made, and their `version` values would not match production's.
-
-Either way, the sha256 column ties each row to the pinned file.
+**Decided 20 Dec:** staging keeps only the private `_runbook.applied` ledger and the local log file. Nothing is written to `supabase_migrations.schema_migrations`, and `supabase db push` is not used. The staging apply script is `supabase/staging/apply-staging.sh` (§6). Its ledger has `migration`, `action` (`apply` or `rollback`), `file`, `sha256`, `git_commit`, `applied_by` and `applied_at`.
 
 ## 5. Local rehearsal results (20 Dec 2026)
 
@@ -249,7 +245,123 @@ The run passed. All 80 steps committed. These are the results:
 
 The run did confirm one point §1.2 left open: the exact 74-file set applies cleanly.
 
-## 6. Out of scope until asked
+## 6. Staging apply script: `supabase/staging/apply-staging.sh`
+
+This is a separate script from `rehearse-local.sh` and shares no code with it. Nothing has been run against staging.
+
+**What it guarantees:**
+- **No drop, recreate or reset.** It sends only the pinned files and its own ledger statements. It has no `drop database`, `db reset` or `db push`, and it never touches `supabase_migrations`.
+- **Target check before any write**, in three layers:
+  1. **Connection settings.** The host must be `db.lgpxwpbaygwlaakajofb.supabase.co` (user `postgres`), or a `*.pooler.supabase.com` session pooler on port 5432 (user `postgres.lgpxwpbaygwlaakajofb`). Any setting that contains the production ref is refused. Connection strings are refused. Every inherited `PG*` variable (for example `PGHOSTADDR` or `PGSERVICE`) is cleared, so nothing can redirect the connection.
+  2. **Server checks.** The `auth` and `storage` schemas must exist, the server must be Postgres 15 or newer, and the database must carry the marker `jamy-staging:lgpxwpbaygwlaakajofb` as the comment on schema `_runbook`. The one-time `bootstrap` creates the marker, and refuses unless `public` is empty. Production's `public` is not empty, so production can never be bootstrapped.
+  3. **Inside every write transaction.** The marker is checked again, under an advisory lock. The transaction also checks the ledger: the file must not already be applied; the previous file must be applied; 0078 cannot be rolled back while 0079 is applied.
+- **Pinned checksums.** All 78 files (74 baseline, 0078, 0079 and the two rollbacks) are read with `git show <commit>:<path>` from `c0408c1` and `0514889`, and checked against sha256 sums built into the script. One mismatch stops the run before it connects. Reading from git means Windows line-ending settings cannot change the files.
+- **One transaction per file.** The script runs `psql -1 -v ON_ERROR_STOP=1 -f pre.sql -f <migration> -f post.sql`. The migration and its ledger row commit together, or both roll back.
+- **Stops at the first failure.**
+- **Typed confirmation.** Before any write, the operator types the staging ref.
+- **No credentials logged.** The password is typed at a hidden prompt and kept only in the script's environment, and psql never prompts (`-w`). The log records host, port, user and database, but never the password. As a last step the script searches the log for the password and empties the log if it finds it.
+
+**Commands, in order:**
+
+| Step | Command | Writes? |
+|---|---|---|
+| 1 | `check` | no: shows target, marker, ledger, extensions, cron jobs |
+| 2 | `bootstrap` | creates `_runbook` (ledger and marker) once |
+| 3 | `apply --through 0077` | the 74-file baseline; then do the checks in §3.1 |
+| 4 | `apply --through 0078` | 0078; then do the checks in §3.2 |
+| 5 | `apply --through 0079` | 0079; then do the checks in §3.3 |
+| 6 | `rollback 0079`, then `rollback 0078` | rehearsal §3.4; then `apply --through 0079` again |
+
+Running the same command again is safe: files already applied are skipped.
+
+**Local test of the script (20 Dec)**
+
+This used a scratch copy of the script in which only the Supabase host check was patched to allow the local socket. It ran on disposable local Postgres 16.16 with the stub and `pg_cron`. All 20 scenarios passed:
+- `check` before bootstrap is read-only;
+- `apply` before bootstrap is refused;
+- bootstrap is refused when `public` is not empty;
+- a wrong confirmation is refused;
+- bootstrap works once, and a second bootstrap is refused;
+- the 74-file baseline applies, giving 74 ledger rows and no `supabase_migrations` schema;
+- a repeat run has nothing to do;
+- a forced failure in 0078 (a table named like one of 0078's) stops the run, with no ledger row and no 0078 objects left behind;
+- 0078 and 0079 apply;
+- `rollback 0078` while 0079 is applied is refused;
+- rolling back 0079, then 0078, works;
+- a second rollback is refused;
+- after both rollbacks the schema equals the rehearsal baseline;
+- re-applying gives a schema equal to the rehearsal after 0079;
+- a wrong marker is refused;
+- a wrong checksum stops the run before it connects;
+- the test password appears in none of the 14 logs.
+
+The unchanged script's connection guards were also tested. It refuses the production host, the production pooler user, an unknown host, the wrong pooler user, the transaction-pooler port, a connection string and the wrong direct user. It stops before any password prompt, connection or log file.
+
+**Not tested:**
+- **Real Supabase.** The first staging run is also the first time this baseline is applied with psql as the `postgres` role. On Supabase that role is not a superuser. `create extension pg_cron` / `btree_gist`, `storage.buckets` inserts and policies on `storage.objects` are expected to work, but have not been proven this way.
+- **Windows.** The script was not run under Git Bash on Windows. It allows for the Windows-specific parts: it strips CRLF from psql output, Git Bash converts paths for `psql.exe`, and `.gitattributes` keeps LF in `supabase/staging/*.sh`.
+
+### Running it on Windows
+
+Use **Git Bash**, not PowerShell or cmd.
+
+1. **Install the tools (once).**
+   - Git for Windows, which includes Git Bash.
+   - The PostgreSQL client. In the EDB PostgreSQL 17 installer, select only **Command Line Tools**. No local server is needed.
+2. **Open Git Bash in the repository** and get both pinned commits plus the branch with the script:
+   ```bash
+   cd /c/path/to/Linguabc-os
+   ```
+   ```bash
+   git fetch origin main claude/stoic-dijkstra-yjy2um 0514889cc80686baeb9b7f85d2b862c3db2a6d7c
+   ```
+   ```bash
+   git checkout claude/stoic-dijkstra-yjy2um
+   ```
+3. **Put psql on PATH** for this window, then check the version (13 or newer):
+   ```bash
+   export PATH="/c/Program Files/PostgreSQL/17/bin:$PATH"
+   ```
+   ```bash
+   psql --version
+   ```
+4. **Connection settings.** Open the Supabase dashboard of the project whose URL contains `lgpxwpbaygwlaakajofb`, then **Connect**, then **Session pooler**. Copy the host and user. The user must be `postgres.lgpxwpbaygwlaakajofb`. The direct host `db.lgpxwpbaygwlaakajofb.supabase.co` often needs IPv6, so use the session pooler unless you know IPv6 works. Set these values (not the password):
+   ```bash
+   export STAGING_PGHOST="<pooler host from the dashboard, e.g. aws-0-eu-central-1.pooler.supabase.com>"
+   ```
+   ```bash
+   export STAGING_PGUSER="postgres.lgpxwpbaygwlaakajofb"
+   ```
+   Optional, for stricter TLS: download the CA certificate in Database settings, under SSL. Use a Windows-style path:
+   ```bash
+   export STAGING_PGSSLROOTCERT="C:/Users/<you>/Downloads/prod-ca-2021.crt"
+   ```
+5. **Read-only check first:**
+   ```bash
+   bash supabase/staging/apply-staging.sh check
+   ```
+   Type the staging database password at the hidden prompt (if you don't know it, reset it in the staging dashboard). Expected result: `not bootstrapped yet … public relations: 0`.
+6. **Then, one step at a time, each after a go-ahead**, with the checks from §3 between steps:
+   ```bash
+   bash supabase/staging/apply-staging.sh bootstrap
+   ```
+   ```bash
+   bash supabase/staging/apply-staging.sh apply --through 0077
+   ```
+   ```bash
+   bash supabase/staging/apply-staging.sh apply --through 0078
+   ```
+   ```bash
+   bash supabase/staging/apply-staging.sh apply --through 0079
+   ```
+   Each write asks you to type `lgpxwpbaygwlaakajofb` first.
+7. **Logs** are in `C:\Users\<you>\jamy-staging-logs\` (one file per run). They hold no password. Close the Git Bash window when finished, so the password leaves memory.
+
+**If something goes wrong:**
+- `$'\r': command not found` means the script was checked out with CRLF line endings. Run `git checkout -- supabase/staging/apply-staging.sh` after pulling `.gitattributes`.
+- A `STOP:` line means nothing after it ran. The failing file's transaction rolled back, and the log shows psql's error.
+
+## 7. Out of scope until asked
 - Applying anything, to staging or production.
 - Changing the staging connector's permissions.
 - `pg_net`, Vault secrets, Vercel environment variables.
