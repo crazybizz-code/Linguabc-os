@@ -1,6 +1,6 @@
 # Staging migration runbook: `lgpxwpbaygwlaakajofb` (Jamy Staging)
 
-_Written 20 Dec 2026. Nothing in this runbook has been run yet. Every step needs the founder's go-ahead when it is run._
+_Written 20 Dec 2026. Nothing has been run against staging. The local rehearsal (§5) passed. Every staging step needs the founder's go-ahead when it is run._
 
 **Target:** the Supabase project `lgpxwpbaygwlaakajofb` only. Its `public` schema was empty on 20 Dec 2026, as listed through the read-only staging connector.
 
@@ -19,7 +19,7 @@ _Written 20 Dec 2026. Nothing in this runbook has been run yet. Every step needs
 
 | # | Precondition | Status |
 |---|---|---|
-| 0.1 | **A write path to staging.** The connected "Jamy Staging — Read Only" connector (`read_only=true`) cannot apply migrations. Applying needs one of: a second staging connector without `read_only` but still scoped to `project_ref=lgpxwpbaygwlaakajofb`, or `psql` with the staging connection string. The founder sets this up. The agent never widens the existing connector. | **open** |
+| 0.1 | **Write path (decided 20 Dec): local `psql`** with the staging connection string. The founder enters it at run time, and it is never stored in the repo. The "Jamy Staging — Read Only" connector stays read-only and is used only for read checks. | decided; not run |
 | 0.2 | **Confirm the target before every write.** Run `select current_database(), inet_server_addr();` and compare it with the staging project. Also check that `public` is empty, or at the expected step. Production's connector is never used for any step here. | each step |
 | 0.3 | **Pin the files.** Take every migration from one commit. 0001–0077 come from `main` (`c0408c1`). 0078 and 0079 and their rollbacks come from PR #61 head `0514889`. Check them against these sha256 sums: | |
 
@@ -32,7 +32,7 @@ c7824aa4ed2413571c6a8aa1b4f58de5f9bc35ee53474b29ca3eee60f651ddc2  supabase/rollb
 
 | # | Precondition | Status |
 |---|---|---|
-| 0.4 | **Apply the way production was built.** Use one file per transaction (`apply_migration`, or `psql -1 -v ON_ERROR_STOP=1 -f`), named after the file without `.sql`. Never use `supabase db push` (`docs/DEPLOY-TELEGRAM-MIGRATIONS.md`). | rule |
+| 0.4 | **One file per transaction**: `psql -X -1 -v ON_ERROR_STOP=1 -f <file>`. Never use `supabase db push` (`docs/DEPLOY-TELEGRAM-MIGRATIONS.md`). See §4 for how the run records what it applied. | rule |
 | 0.5 | **Data.** Fake data only: `qa-*` centres and `qa.*@linguabc.test` users. No copy of production data. | rule |
 
 ---
@@ -74,7 +74,7 @@ Then come 0078 and 0079 (§3).
 - So leaving it out cannot break a later file.
 - Including it would install `pg_net` and two cron jobs that production (per the docs) does not have.
 
-**What the tests have not proven:** the exact 74-file set has never been run as one sequence. `PROD_SHAPE=1` still includes 0033. Before staging, add `0033_telegram_dispatch.sql` to `NOT_ON_PROD` in a local run and see it pass. That is a local test only, and the evidence for this baseline.
+**What the tests have proven:** the 74-file set applies cleanly on local Postgres 16 with the stub and `pg_cron` (§5, 20 Dec). `PROD_SHAPE=1` in `run.sh` still includes 0033, and the full SQL suite has not been run on the 74-file shape.
 
 ### 1.3 Skipped migrations and why
 
@@ -118,7 +118,7 @@ Two dependencies make the 0072–0077 question matter:
 ## 3. Staging-only steps: apply 0078 and 0079
 
 ### 3.1 Before 0078
-1. **Baseline done.** §1.2 is applied and checked. `select count(*) from supabase_migrations.schema_migrations;` returns 74 (or 76 if 0016 was split into three parts).
+1. **Baseline done.** §1.2 is applied and checked. `select count(*) from _runbook.applied where kind = 'baseline';` returns 74 (§4). `supabase_migrations.schema_migrations` is not filled by psql.
 2. **Extensions.**
    - `select extname from pg_extension where extname in ('pg_cron','pg_net','supabase_vault');`
    - Expected: `pg_cron` (created by 0026) and `supabase_vault` (Supabase default). There is no `pg_net`, because 0033 was skipped.
@@ -204,7 +204,52 @@ select jobname, schedule, command, active from cron.job order by 1;
 
 ---
 
-## 4. Out of scope until asked
+## 4. How the psql run records what it applied
+
+**`psql` writes no migration history.** Supabase's history table, `supabase_migrations.schema_migrations`, is filled only by the Supabase CLI or the MCP `apply_migration` tool. Production's history came from `apply_migration`. A `psql -f` run leaves that table untouched. On a new project the table may not even exist. So on staging, the dashboard and `list_migrations` will **not** show files applied with psql. Don't read an empty list there as "nothing applied".
+
+The rehearsal script (`supabase/staging/rehearse-local.sh`) keeps two records of its own:
+1. **A ledger in the database, written in the same transaction as the file.** It runs `psql -1 -f <file> -c "insert into _runbook.applied (kind, file, sha256) …"`. With `-1`, the file and the ledger row commit or roll back together. So a ledger row means the file committed, and a failed file leaves no row. `kind` is `baseline`, `forward`, `rollback` or `reapply`. Rollbacks are rows of their own, so the net state is the last row for each migration. The `_runbook` schema sits outside `public` and `app`, and the schema comparisons leave it out.
+2. **A log file** (`ledger.tsv`) with sequence, kind, file, sha256, ok or FAILED, and seconds, plus one psql output file per step. The run stops at the first failure.
+
+**Before the real staging run, the founder decides:**
+- Keep `_runbook.applied` on staging (recommended). It adds a schema that production doesn't have.
+- Or also insert matching rows into `supabase_migrations.schema_migrations`, in the same transaction, so the dashboard shows them. Those rows would be hand-made, and their `version` values would not match production's.
+
+Either way, the sha256 column ties each row to the pinned file.
+
+## 5. Local rehearsal results (20 Dec 2026)
+
+**Where it ran:**
+- A disposable local database `jamy_stg_local`: Postgres 16.16, unix socket, with the repo's Supabase stub (`supabase/tests/00_supabase_stub.sql`) and `pg_cron` 1.6.2.
+- No `pg_net`, and no Vault.
+- No connection to staging or production. No secrets.
+
+**Script:** `supabase/staging/rehearse-local.sh`. It takes 0001–0077 from `c0408c1`, and 0078, 0079 and their rollbacks from `0514889`, checked against the sha256 sums in §0.3.
+
+The run passed. All 80 steps committed. These are the results:
+
+| Check | Result |
+|---|---|
+| 74 baseline files (order in §1.2), each in one transaction | 74/74 ok; ledger has 74 `baseline` rows |
+| No 0029, 0030 or 0033 objects; `pg_cron` present, `pg_net` absent; `app.aal_ok()` (0075) present | pass |
+| Baseline cron jobs | exactly the 10 in §3.1 step 3 |
+| 0078: 10 tables with RLS and `aal_required`, no `anon` grants, `assessment-dispatch` and `assessment-retention` active, `finish_ai_request` closed to `authenticated`, enqueue trigger present | pass |
+| 0078 dispatch tick | `'assess'` → `idle` (nothing queued); `'retention'` → `no vault` (stops before any HTTP) |
+| 0079: `active_roles`, `mock_incidents`, `coin_adjusters` with RLS and `aal_required`; `set_active_membership` executable; the four old academic write policies gone; cron jobs unchanged (12) | pass |
+| Roll back 0079 → compare with post-0078 | `pg_dump -s` identical (10,538 lines), cron identical (12 jobs) |
+| Roll back 0078 → compare with the 74-file baseline | `pg_dump -s` identical (9,125 lines), cron identical (10 jobs) |
+| Re-apply 0078, then 0079 | each identical to its first apply (10,538 and 10,835 lines, 12 jobs) |
+| Negative control | baseline vs post-0078 differ by 1,447 dump lines, post-0078 vs post-0079 by 455, so the comparison does catch changes |
+
+**What this does not prove:**
+- Real Supabase on Postgres 17: Auth, Storage, Vault, `pg_net` and the dashboard history are not in the stub.
+- Behaviour by role. The SQL suite `10_access_and_flows.sql` was not run on this shape.
+- Anything about production's actual migration list (§2).
+
+The run did confirm one point §1.2 left open: the exact 74-file set applies cleanly.
+
+## 6. Out of scope until asked
 - Applying anything, to staging or production.
 - Changing the staging connector's permissions.
 - `pg_net`, Vault secrets, Vercel environment variables.
