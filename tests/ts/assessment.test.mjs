@@ -59,6 +59,25 @@ test("word counts and stated minimums", () => {
   assert.equal(minimumWords("Describe the chart."), null);
 });
 
+test("a word range sets the minimum to its lower end", () => {
+  for (const range of ["40-60", "40–60", "40 – 60", "40 to 60"]) {
+    const prompt = `Write ${range} words about your family.`;
+    assert.equal(minimumWords(prompt), 40, range);
+    for (const [words, short] of [[39, true], [40, false], [48, false]]) {
+      const r = checkItem("open", good(), { prompt, answer: essay(words - 6) });   // essay() adds a 6-word sentence
+      assert.equal(r.item.words, words);
+      assert.equal(r.flags.includes("too_short"), short, `${range}: ${words} words`);
+    }
+  }
+  assert.equal(minimumWords("Write at least 250 words. Aim for 40-60 words in the introduction."), 250);
+});
+
+test("a reversed word range is not accepted", () => {
+  for (const range of ["60-40", "60–40", "60 to 40"]) assert.equal(minimumWords(`Write ${range} words.`), null, range);
+  const r = checkItem("open", good(), { prompt: "Write 60-40 words.", answer: essay(43) });
+  assert.ok(r.flags.includes("too_short"), "49 words: the default minimum of 50 applies");
+});
+
 test("a clean result passes with the band recomputed from the criteria", () => {
   const r = checkItem("open", good({ band: 6.5 }), { prompt: "Write at least 250 words.", answer: essay(260) });
   assert.ok("item" in r);

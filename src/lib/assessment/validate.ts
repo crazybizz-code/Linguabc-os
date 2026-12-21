@@ -48,10 +48,18 @@ const ALIASES: Record<string, string> = {
 
 export const wordCount = (text: string) => (text.trim().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
 
-/** The minimum the question asks for ("at least 250 words"), else null. */
+/**
+ * The minimum the question asks for: "at least 250 words", or the lower end
+ * of a range ("40-60 words", "40–60 words", "40 to 60 words"). Null when none
+ * is stated, or when the range is reversed ("60-40 words").
+ */
 export function minimumWords(prompt: string): number | null {
   const m = prompt.match(/\b(?:at\s+least|minimum(?:\s+of)?|no\s+(?:fewer|less)\s+than)\s+(\d{2,4})\s+words\b/i);
-  return m ? Number(m[1]) : null;
+  if (m) return Number(m[1]);
+  const range = prompt.match(/\b(\d{2,4})(?:\s*[-‐‑–—]\s*|\s+to\s+)(\d{2,4})\s+words\b/i);
+  if (!range) return null;
+  const [low, high] = [Number(range[1]), Number(range[2])];
+  return low <= high ? low : null;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[’`]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
