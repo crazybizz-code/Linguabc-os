@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isLocale, translator, type Locale } from "@/i18n";
 import { getWorkspaces, homePath, type Role, type Workspace } from "./workspace";
-import { ACTIVE_MEMBERSHIP_COOKIE, canOpen, can, pickWorkspace, type Capability } from "./access";
+import { ACTIVE_MEMBERSHIP_COOKIE, canOpen, can, pickWorkspace, pickActiveWorkspace, type Capability } from "./access";
 
 export const STAFF_ROLES: Role[] = ["owner", "admin", "academic_manager", "mentor"];
 
@@ -65,8 +65,8 @@ export const getStaffContext = cache(async () => {
     supabase.from("profiles").select("locale").eq("id", userId).maybeSingle(),
     preferredMembership(),
   ]);
-  // The membership the person switched to, if it is a staff one; else the most privileged.
-  const workspace = pickWorkspace(workspaces, preferred, STAFF_ROLES);
+  // Never silently change the selected role when opening a staff page.
+  const workspace = pickActiveWorkspace(workspaces, preferred, STAFF_ROLES);
   if (!workspace) redirect(workspaces[0] ? homePath(pickWorkspace(workspaces, preferred)!.role) : "/");
   // the database acts with this membership only, for every query below (0079)
   await actAs(supabase, workspaces, workspace.membershipId);
