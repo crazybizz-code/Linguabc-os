@@ -135,7 +135,7 @@ test("no source file other than the check itself names the production project", 
   const hits = files(join(ROOT, "src"))
     .filter((f) => !f.endsWith("database.types.ts"))
     .filter((f) => { const s = readFileSync(f, "utf8"); return s.includes(PRODUCTION_PROJECT_REF) || s.includes(PRODUCTION_PUBLISHABLE_KEY); })
-    .map((f) => f.slice(ROOT.length + 1));
+    .map((f) => f.slice(ROOT.length + 1).split(String.fromCharCode(92)).join("/"));
   assert.deepEqual(hits, ["src/lib/supabase/config-check.ts"]);
 });
 
