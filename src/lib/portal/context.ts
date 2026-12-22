@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { translator } from "@/i18n";
 import { actAs, localeFor, preferredMembership, requireSecondStep } from "@/lib/auth/current";
 import { getWorkspaces, homePath, type Role } from "@/lib/auth/workspace";
-import { pickWorkspace } from "@/lib/auth/access";
+import { pickWorkspace, pickActiveWorkspace } from "@/lib/auth/access";
 
 export type PortalKind = "parent" | "student";
 
@@ -26,7 +26,7 @@ export const getPortalContext = cache(async (kind: PortalKind) => {
     supabase.from("profiles").select("locale, full_name, phone").eq("id", userId).maybeSingle(),
     preferredMembership(),
   ]);
-  const workspace = pickWorkspace(workspaces, preferred, [kind as Role]);
+  const workspace = pickActiveWorkspace(workspaces, preferred, [kind as Role]);
   if (!workspace) redirect(workspaces[0] ? homePath(pickWorkspace(workspaces, preferred)!.role) : "/");
   // act as this parent or student membership (0079): a parent who is also
   // staff sees only their own children here, never the whole centre
