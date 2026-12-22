@@ -211,6 +211,12 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   // forget the chosen workspace (role switcher), so the next person starts fresh
-  (await cookies()).delete(ACTIVE_MEMBERSHIP_COOKIE);
+  
+  const cookieStore = await cookies();
+  cookieStore.delete(ACTIVE_MEMBERSHIP_COOKIE);
+  // The login page notifies other open tabs without sharing session data.
+  cookieStore.set("jamy_signout_notice", "1", {
+    path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60,
+  });
   redirect("/login");
 }
