@@ -164,3 +164,12 @@ export function pickWorkspace<W extends { membershipId: string; role: Role }>(
 
 /** Name of the cookie that remembers the chosen membership. */
 export const ACTIVE_MEMBERSHIP_COOKIE = "jamy_membership";
+
+
+/** Keep the selected role when navigating between staff and family pages. */
+export function pickActiveWorkspace<W extends { membershipId: string; role: Role }>(
+  workspaces: W[], preferredId: string | null | undefined, allowed: readonly Role[],
+): W | undefined {
+  const active = pickWorkspace(workspaces, preferredId);
+  return active && allowed.includes(active.role) ? active : undefined;
+}
