@@ -89,7 +89,7 @@ Checked 2026-11-20. None of these can be seen from the agent's environment: the 
 - V1 notifications are in-app.
 - The V1 build order is in `V1-ROADMAP.md`.
 
-**Environment:** there's no staging, so all QA happens on production.
+**Environment:** there was no staging when this was written, so that QA happened on production. Since 2026-12-20 there is one: see "Staging" under the A2 step 2 notes.
 
 **Documentation debt:** `README.md` is out of date. It lists migrations only up to 0008 and an `app/(workspace)/` folder that is now `app/(portal)/`. It hasn't been edited yet.
 
@@ -173,7 +173,11 @@ Built on `fix/signout-cross-tab` plus `main`. TypeScript only: no migration, not
 
 ## Sprint A2 step 2: one assessment engine (same branch, 2026-12-23, not merged)
 - "Draft with AI" is gone; a mentor's request goes through the A1 queue (`request_assessment`). Making assignments with AI is unchanged.
-- **Migration 0080 is required and NOT applied anywhere.** It pins each job to an engine release, adds `request_assessment`, and fixes the lost homework fields (`docs/HOMEWORK-FIELDS-BUG.md`). Order: 0080 first, then the app. Rollback file included.
+- **Migration 0080 is applied to STAGING only (2026-12-23), not to production.** It pins each job to an engine release, adds `request_assessment`, and fixes the lost homework fields (`docs/HOMEWORK-FIELDS-BUG.md`). Order: 0080 first, then the app. Rollback file included.
+- **Staging (2026-12-23):** Supabase `linguabc-staging` (`lgpxwpbaygwlaakajofb`, migrations 0001–0080 without 0029, 0030, 0033) and the app at `https://linguabc-os-staging.vercel.app`, which uses that database.
+  - 0080: stored SQL and function bodies match the repo; no earlier result, release or hand-in changed; the one waiting job (`limit_month`) is pinned to `assess-2026-12.2`. 54 of 54 smoke checks passed in a rolled-back transaction (hand-in, requests, duplicates, budgets, marks, recording limits, task types, approval, no plan = no AI call).
+  - **The staging app is still an older build (cached since about 2026-12-22 12:50 UTC), not `1c77d3b`.** Until it is deployed, AI jobs on staging wait in the queue and the old "Draft with AI" button is refused. Vercel team `crazybizz-codes-projects` is not reachable from the agent's Vercel connection.
+  - **Not done:** the deployment, the browser smoke test, and the controlled real-AI run (latency, tokens, cost). Next task, before step 3.
 - Behaviour change: a mentor's AI request now needs the centre's automatic assessment to be on and an AI plan, because it uses the plan's budget. The old button worked without either.
 - The unexplained SQL suite failure: tests gave the worker a 1 ms time budget, so when the clock ticked before the first look at the queue it rightly claimed nothing. The tests now use a real budget, `run.sh` prints the details of a failure, and the concurrency scripts use private temp folders. No product bug.
 - Checked: `test:ts` 197, tsc, eslint, build, SQL suite in both shapes (telegram 5, assessment 12), the DB test 40 times in a row without a failure (2 of 24 failed before the fix), signed-in E2E 39/39 (fake AI, local stack).
