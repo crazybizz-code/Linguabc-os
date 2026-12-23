@@ -22,12 +22,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   parent: "Parent",
 };
 
-/** Where each role lands after signing in. */
-export function homePath(role: Role): string {
-  if (role === "student") return "/student";
-  if (role === "parent") return "/parent";
-  return "/dashboard";
-}
+export { homePath } from "./access";
 
 const ROLE_ORDER: Role[] = ["owner", "admin", "academic_manager", "mentor", "student", "parent"];
 
@@ -98,7 +93,9 @@ export async function finishOnboarding(supabase: DB, user: User): Promise<string
 
   if (inviteCode) {
     const { error } = await supabase.rpc("accept_invite", { p_code: inviteCode });
-    if (error) message = "This invitation is no longer valid. Ask your centre to send a new one.";
+    if (error) message = /only the owner can give an administrator/i.test(error.message)
+      ? "An administrator can't take a teaching or academic role from an administrator's invitation. Ask the owner to invite you."
+      : "This invitation is no longer valid. Ask your centre to send a new one.";
   }
 
   // An invitation is tried once; a centre is retried on the next sign-in until it exists.

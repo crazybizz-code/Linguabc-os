@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { HeartHandshake } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 import { Avatar, Badge, Card, EmptyState, formatUZS, PageHeader, cn } from "@/components/ui/primitives";
 import { InviteLink } from "../staff/invite-staff";
@@ -21,8 +20,7 @@ export const metadata = { title: "Parents" };
  * unlinked guardian record; names and phone numbers never merge rows.
  */
 export default async function ParentsPage({ searchParams }: PageProps<"/parents">) {
-  const { supabase, workspace, isAdmin, t } = await getStaffContext();
-  if (!isAdmin) redirect("/dashboard");
+  const { supabase, workspace, t } = await requireAccess("/parents");
   const { q, portal } = await searchParams;
   const center = workspace.centerId;
   const [guardians, students, links, healthRes] = await Promise.all([

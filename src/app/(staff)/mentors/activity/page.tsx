@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Activity, ChevronLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 
@@ -23,8 +22,7 @@ const KIND_DOT: Record<string, string> = {
  * and coins. Owner, admin and academic manager only; the database checks it.
  */
 export default async function TeacherActivityPage({ searchParams }: PageProps<"/mentors/activity">) {
-  const { supabase, workspace, isStaff, t, locale } = await getStaffContext();
-  if (!isStaff) redirect("/dashboard");
+  const { supabase, workspace, t, locale } = await requireAccess("/mentors/activity");
   const sp = await searchParams;
   const days = DAYS.find((d) => String(d) === sp.days) ?? 14;
   const L = intlLocale(locale);

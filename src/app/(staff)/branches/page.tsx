@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Building2, GraduationCap, Layers, Users } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card, EmptyState, PageHeader, Progress, StatCard, inputClass } from "@/components/ui/primitives";
 import { FieldLabel } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/workspace/form-dialog";
@@ -11,8 +10,7 @@ import { allRows } from "@/lib/supabase/paging";
 export const metadata = { title: "Branches" };
 
 export default async function BranchesPage() {
-  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
-  if (!isStaff) redirect("/dashboard");
+  const { supabase, workspace, isAdmin, t } = await requireAccess("/branches");
   const center = workspace.centerId;
   const [branches, students, groups] = await Promise.all([
     supabase.from("branches").select("id, name, address, phone").eq("center_id", center).eq("status", "active").order("name"),

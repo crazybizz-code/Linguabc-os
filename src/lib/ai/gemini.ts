@@ -9,7 +9,13 @@ import "server-only";
  *   GEMINI_API_KEY      → Google Gemini API (model GEMINI_MODEL, default gemini-3.7-flash)
  * OPENROUTER_BASE_URL / GEMINI_BASE_URL exist only for local testing.
  */
-export class AiUnavailable extends Error {}
+/** Why a request failed, for the assessment queue (retry, hold or give up). */
+export type AiErrorCode = "ai_unconfigured" | "ai_credits" | "ai_busy" | "ai_timeout" | "ai_auth" | "ai_bad_request"
+  | "ai_too_long" | "ai_unreadable" | "ai_error";
+export class AiUnavailable extends Error {
+  readonly code: AiErrorCode;
+  constructor(message: string, code: AiErrorCode = "ai_error") { super(message); this.code = code; }
+}
 
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 /**
@@ -17,11 +23,26 @@ export type Part = { text: string } | { inlineData: { mimeType: string; data: st
  * call caps it (reasoningBudget) and caps the whole answer (maxOutput).
  */
 type Opts = { system?: string; temperature?: number; maxOutput: number; reasoningBudget?: number };
-export type Usage = { model: string; prompt: number; completion: number; cost: number | null };
+/**
+ * Token counts as the provider reports them. prompt includes audio tokens and
+ * completion includes reasoning tokens. cost is the provider's own figure
+ * (OpenRouter), null when it reports none (Gemini API).
+ */
+export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null };
 export type AiResult<T> = { data: T; usage: Usage };
 
 const provider = () => (process.env.OPENROUTER_API_KEY ? "openrouter" : process.env.GEMINI_API_KEY ? "google" : null);
 export const aiConfigured = () => provider() !== null;
+/** The model requests will go to, and whether the provider reports each request's cost. */
+export const aiModel = () => provider() === "openrouter"
+  ? { model: process.env.OPENROUTER_MODEL || "google/gemini-3.7-flash", costReported: true }
+  : { model: process.env.GEMINI_MODEL || "gemini-3.7-flash", costReported: false };
+
+/** A request the provider answered (and billed) but whose answer was unusable. */
+export class AiFailed extends AiUnavailable {
+  readonly usage: Usage;
+  constructor(message: string, code: AiErrorCode, usage: Usage) { super(message, code); this.usage = usage; }
+}
 
 /** Standard JSON Schema → Gemini's OpenAPI-style schema (upper-case type names). */
 function toGoogleSchema(s: Record<string, unknown>): Record<string, unknown> {
@@ -38,25 +59,27 @@ function toGoogleSchema(s: Record<string, unknown>): Record<string, unknown> {
 }
 
 function parse<T>(text: string | undefined | null): T {
-  if (!text) throw new AiUnavailable("The AI returned nothing. Try again or rephrase.");
+  if (!text) throw new AiUnavailable("The AI returned nothing. Try again or rephrase.", "ai_unreadable");
   const clean = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim();
-  try { return JSON.parse(clean) as T; } catch { throw new AiUnavailable("The AI returned an unreadable answer. Try again."); }
+  try { return JSON.parse(clean) as T; } catch { throw new AiUnavailable("The AI returned an unreadable answer. Try again.", "ai_unreadable"); }
 }
 
 async function post(url: string, headers: Record<string, string>, body: unknown) {
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, signal: AbortSignal.timeout(55_000), body: JSON.stringify(body) })
     .catch((e: unknown) => {
-      throw new AiUnavailable(e instanceof Error && e.name === "TimeoutError" ? "The AI took too long. Try a shorter document or fewer questions." : "Could not reach the AI service.");
+      throw e instanceof Error && e.name === "TimeoutError"
+        ? new AiUnavailable("The AI took too long. Try a shorter document or fewer questions.", "ai_timeout")
+        : new AiUnavailable("Could not reach the AI service.", "ai_busy");
     });
 }
 
 async function failure(res: Response): Promise<never> {
   const detail = (await res.text().catch(() => "")).slice(0, 300);
-  if (res.status === 402) throw new AiUnavailable("AI credits have run out. Top up the AI account and try again.");
-  if (res.status === 429) throw new AiUnavailable("The AI service is busy. Try again in a minute.");
-  if (res.status === 401 || res.status === 403) { console.error("AI auth error", res.status, detail); throw new AiUnavailable("The AI key was rejected. Check the key in the hosting settings."); }
-  if (res.status >= 400 && res.status < 500) { console.error("AI request error", res.status, detail); throw new AiUnavailable("The AI could not process this request. Check the file and try again."); }
-  throw new AiUnavailable("The AI service had a problem. Try again shortly.");
+  if (res.status === 402) throw new AiUnavailable("AI credits have run out. Top up the AI account and try again.", "ai_credits");
+  if (res.status === 429) throw new AiUnavailable("The AI service is busy. Try again in a minute.", "ai_busy");
+  if (res.status === 401 || res.status === 403) { console.error("AI auth error", res.status, detail); throw new AiUnavailable("The AI key was rejected. Check the key in the hosting settings.", "ai_auth"); }
+  if (res.status >= 400 && res.status < 500) { console.error("AI request error", res.status, detail); throw new AiUnavailable("The AI could not process this request. Check the file and try again.", "ai_bad_request"); }
+  throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy");
 }
 
 const AUDIO_FORMAT: Record<string, string> = {
@@ -93,19 +116,26 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
     if (res.ok) {
       const data = (await res.json()) as {
         choices?: { message?: { content?: string }; finish_reason?: string }[]; error?: { message?: string };
-        usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }; model?: string;
+        usage?: {
+          prompt_tokens?: number; completion_tokens?: number; cost?: number;
+          prompt_tokens_details?: { audio_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number };
+        }; model?: string;
       };
-      if (data.error) { console.error("OpenRouter error", data.error.message); throw new AiUnavailable("The AI service had a problem. Try again shortly."); }
-      if (data.choices?.[0]?.finish_reason === "length") throw new AiUnavailable("This is too much for one assignment. Split the document or ask for fewer questions.");
-      return {
-        data: parse<T>(data.choices?.[0]?.message?.content),
-        usage: { model: data.model ?? model, prompt: data.usage?.prompt_tokens ?? 0, completion: data.usage?.completion_tokens ?? 0, cost: data.usage?.cost ?? null },
+      if (data.error) { console.error("OpenRouter error", data.error.message); throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy"); }
+      const u = data.usage ?? {};
+      const usage: Usage = {
+        model: data.model ?? model, prompt: u.prompt_tokens ?? 0, completion: u.completion_tokens ?? 0,
+        reasoning: u.completion_tokens_details?.reasoning_tokens ?? 0, audio: u.prompt_tokens_details?.audio_tokens ?? 0,
+        cost: typeof u.cost === "number" ? u.cost : null,
       };
+      if (data.choices?.[0]?.finish_reason === "length") throw new AiFailed("This is too much for one assignment. Split the document or ask for fewer questions.", "ai_too_long", usage);
+      try { return { data: parse<T>(data.choices?.[0]?.message?.content), usage }; }
+      catch (e) { throw e instanceof AiUnavailable ? new AiFailed(e.message, e.code, usage) : e; }
     }
     if ((res.status === 429 || res.status >= 500) && attempt === 0) { await new Promise((r) => setTimeout(r, 1500)); continue; }
     return failure(res);
   }
-  throw new AiUnavailable("The AI service is busy. Try again in a minute.");
+  throw new AiUnavailable("The AI service is busy. Try again in a minute.", "ai_busy");
 }
 
 async function viaGoogle<T>(parts: Part[], schema: Record<string, unknown>, opts: Opts): Promise<AiResult<T>> {
@@ -124,24 +154,31 @@ async function viaGoogle<T>(parts: Part[], schema: Record<string, unknown>, opts
     if (res.ok) {
       const data = (await res.json()) as {
         candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-        usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+        usageMetadata?: {
+          promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number;
+          promptTokensDetails?: { modality?: string; tokenCount?: number }[];
+        };
       };
-      if (data.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new AiUnavailable("This is too much for one assignment. Split the document or ask for fewer questions.");
       const u = data.usageMetadata ?? {};
-      return {
-        data: parse<T>(data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("")),
-        usage: { model, prompt: u.promptTokenCount ?? 0, completion: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), cost: null },
+      const usage: Usage = {
+        model, prompt: u.promptTokenCount ?? 0, completion: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
+        reasoning: u.thoughtsTokenCount ?? 0,
+        audio: (u.promptTokensDetails ?? []).filter((d) => d.modality === "AUDIO").reduce((n, d) => n + (d.tokenCount ?? 0), 0),
+        cost: null,
       };
+      if (data.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new AiFailed("This is too much for one assignment. Split the document or ask for fewer questions.", "ai_too_long", usage);
+      try { return { data: parse<T>(data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("")), usage }; }
+      catch (e) { throw e instanceof AiUnavailable ? new AiFailed(e.message, e.code, usage) : e; }
     }
     if ((res.status === 429 || res.status >= 500) && attempt === 0) { await new Promise((r) => setTimeout(r, 1500)); continue; }
     return failure(res);
   }
-  throw new AiUnavailable("The AI service is busy. Try again in a minute.");
+  throw new AiUnavailable("The AI service is busy. Try again in a minute.", "ai_busy");
 }
 
 /** Ask the configured model for JSON matching `schema` (standard JSON Schema). */
 export async function generateJson<T>(parts: Part[], schema: Record<string, unknown>, opts: Opts): Promise<AiResult<T>> {
   const p = provider();
-  if (!p) throw new AiUnavailable("AI is not configured yet. Add an AI key in the hosting settings.");
+  if (!p) throw new AiUnavailable("AI is not configured yet. Add an AI key in the hosting settings.", "ai_unconfigured");
   return p === "openrouter" ? viaOpenRouter<T>(parts, schema, opts) : viaGoogle<T>(parts, schema, opts);
 }

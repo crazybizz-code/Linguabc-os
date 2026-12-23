@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { localDateISO, todayISO } from "@/lib/dates";
 import { Card, PageHeader, buttonSecondary } from "@/components/ui/primitives";
 import { DebtorsTable, type DebtorRow } from "./debtors-table";
@@ -13,8 +12,7 @@ const PAGE = 1000; // PostgREST returns at most 1,000 rows per request
 
 /** Every student who owes money on an invoice that is past its due date, across all months. */
 export default async function DebtorsPage() {
-  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
-  if (!isAdmin) redirect("/dashboard");
+  const { supabase, workspace, t, locale } = await requireAccess("/payments/debtors");
   const center = workspace.centerId;
   const today = todayISO();
 

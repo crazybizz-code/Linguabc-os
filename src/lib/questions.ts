@@ -21,6 +21,8 @@ export type Question = {
   select?: number;
   /** "speak": how long the recorder runs (15 to 300 seconds, default 120). */
   max_seconds?: number;
+  /** "open" and "speak": the question's maximum marks in the homework score (1 to 100, default 10). */
+  marks?: number;
 };
 
 export type QuestionGroup = { id: string; instructions?: string; options?: string[] };

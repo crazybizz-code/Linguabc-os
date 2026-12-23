@@ -16,6 +16,7 @@ export function storedQuestions(qs: DraftQuestion[], from = 1, groupId: (id?: st
     ...(q.type === "matching" || q.type === "headings" ? { group: groupId(q.group) } : {}),
     ...(q.type === "gap" ? { max_words: q.max_words } : {}),
     ...(q.type === "speak" ? { max_seconds: q.max_seconds } : {}),
+    ...((q.type === "open" || q.type === "speak") && q.marks && q.marks !== 10 ? { marks: Math.min(Math.max(Math.round(q.marks), 1), 100) } : {}),
   }));
 }
 
@@ -48,6 +49,7 @@ export function toDraftQuestion(q: Question, key: AnswerKey[string] | undefined)
   else if (type === "tfng" || type === "ynng") d.choice = typeof a === "string" ? a : "";
   else if (type === "gap") { d.accepted = key?.accepted?.length ? key.accepted : [""]; d.max_words = q.max_words ?? 3; }
   else if (type === "speak") d.max_seconds = q.max_seconds ?? 120;
+  if ((type === "open" || type === "speak") && typeof q.marks === "number") d.marks = q.marks;
   else if (type !== "open") d.answer = typeof a === "number" ? a : null;
   return d;
 }

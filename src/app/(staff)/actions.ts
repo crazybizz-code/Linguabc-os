@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { kickTelegramDispatch, telegramReadiness } from "@/lib/telegram/server";
 import { z } from "zod";
-import { getStaffContext } from "@/lib/auth/current";
+import { getStaffContext, ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
 
@@ -448,7 +448,9 @@ const MODULES = ["reading", "listening", "writing", "speaking"] as const;
 type Module = (typeof MODULES)[number];
 
 export async function createMockSession(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("schedule_mocks", "grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const date = str(form.get("date"));
   const time = str(form.get("time")) || "09:00";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a date and time." };
@@ -482,7 +484,10 @@ export async function createMockSession(_: ActionState, form: FormData): Promise
 export type MockRow = { student_id: string; absent: boolean } & Partial<Record<Module, number | null>>;
 
 export async function saveMockResults(sessionId: string, rows: MockRow[], exam: "ielts" | "multilevel" = "ielts"): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  // scores are academic: the academic manager or the mentor examiner (0079); admins invigilate
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const ok = exam === "multilevel"
     ? (v: unknown) => v == null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 75)
     : (v: unknown) => v == null || (typeof v === "number" && v >= 0 && v <= 9 && Number.isInteger(v * 2));
@@ -500,7 +505,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Choose the library tests students take online in this session. */
 export async function setMockTests(sessionId: string, reading: string | null, listening: string | null): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const id = (v: string | null) => (v && UUID.test(v) ? v : null);
   const { error } = await supabase.rpc("set_mock_tests", { p_session: sessionId, p_reading: id(reading), p_listening: id(listening) });
   if (error) return { error: friendly(error.message) };
@@ -510,7 +517,9 @@ export async function setMockTests(sessionId: string, reading: string | null, li
 
 /** Send finished results to students and parents. */
 export async function releaseMockResults(sessionId: string): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const { data, error } = await supabase.rpc("release_mock_results", { p_session: sessionId });
   if (error) return { error: friendly(error.message) };
   after(kickTelegramDispatch);   // committed: tell linked parents on Telegram now
@@ -519,9 +528,47 @@ export async function releaseMockResults(sessionId: string): Promise<ActionState
   return data ? { ok: true } : { error: "No finished results to send yet." };
 }
 
+const INCIDENT_KINDS = ["late_arrival", "left_early", "technical", "misconduct", "other"] as const;
+
+/** Invigilation: an incident during a mock (operational, never a score). */
+export async function recordMockIncident(_: ActionState, form: FormData): Promise<ActionState> {
+  const ctx = await staffWith("invigilate");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const session = str(form.get("session_id"));
+  const student = str(form.get("student_id"));
+  const kind = str(form.get("kind"));
+  const note = str(form.get("note"));
+  if (!UUID.test(session)) return { error: "Something went wrong. Reload the page." };
+  if (!(INCIDENT_KINDS as readonly string[]).includes(kind)) return { error: "Choose what happened." };
+  if (note.length < 3) return { error: "Describe what happened." };
+  const { error } = await ctx.supabase.rpc("record_mock_incident", {
+    p_session: session, p_student: UUID.test(student) ? student : null, p_kind: kind, p_note: note,
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/mocks/${session}`);
+  return { ok: true };
+}
+
+/** Invigilation: present or absent at the mock. Refused once scores or an online test exist. */
+export async function setMockAttendance(sessionId: string, studentId: string, absent: boolean): Promise<ActionState> {
+  const ctx = await staffWith("invigilate");
+  if (!ctx) return { error: ROLE_CANNOT };
+  if (!UUID.test(sessionId) || !UUID.test(studentId)) return { error: "Something went wrong. Reload the page." };
+  const { error } = await ctx.supabase.rpc("set_mock_attendance", { p_session: sessionId, p_student: studentId, p_absent: absent });
+  if (error) {
+    if (/scores are already entered/i.test(error.message)) return { error: "Scores are already entered for this student. Ask the academic team." };
+    if (/online test/i.test(error.message)) return { error: "This student started an online test." };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath(`/mocks/${sessionId}`);
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- homework
 export async function assignLibraryItem(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const date = str(form.get("due_date"));
   const time = str(form.get("due_time")) || "23:59";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a due date." };
@@ -540,12 +587,30 @@ export async function assignLibraryItem(_: ActionState, form: FormData): Promise
 }
 
 export async function reviewSubmission(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const score = Number(str(form.get("score")));
   if (!Number.isFinite(score) || score < 0 || score > 100) return { error: "Enter a score from 0 to 100." };
   const feedback = str(form.get("feedback"));
   if (feedback.length > 2000) return { error: "Keep the note under 2000 characters." };
-  const { error } = await supabase.rpc("review_submission", { p_submission: str(form.get("submission_id")), p_score: score, p_feedback: feedback });
+  const assessment = str(form.get("assessment_id"));
+  let error;
+  if (assessment) {
+    // An AI result exists: the mark is recorded as an override of it, and
+    // refused if someone else released a result since this dialog opened.
+    const bandText = str(form.get("band"));
+    const band = bandText === "" ? undefined : Number(bandText);
+    if (band !== undefined && !(Number.isFinite(band) && band >= 0 && band <= 9 && band * 2 === Math.floor(band * 2))) {
+      return { error: "A band is 0 to 9 in steps of 0.5." };
+    }
+    ({ error } = await supabase.rpc("release_assessment", {
+      p_submission: str(form.get("submission_id")), p_assessment: assessment, p_score: score, p_feedback: feedback,
+      p_expected_release: str(form.get("expected_release")) || undefined, p_band: band,
+    }));
+  } else {
+    ({ error } = await supabase.rpc("review_submission", { p_submission: str(form.get("submission_id")), p_score: score, p_feedback: feedback }));
+  }
   if (error) return { error: friendly(error.message) };
   revalidatePath("/homework", "layout");
   revalidatePath("/students", "layout");
@@ -553,7 +618,9 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
 }
 
 export async function assignAssignment(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const date = str(form.get("due_date"));
   const time = str(form.get("due_time")) || "23:59";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a due date." };
@@ -573,7 +640,9 @@ export async function assignAssignment(_: ActionState, form: FormData): Promise<
 }
 
 export async function approveAssignment(id: string): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("approve");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const { error } = await supabase.rpc("approve_assignment", { p_assignment: id });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/homework", "layout");
@@ -824,14 +893,17 @@ export async function saveCoinRules(_: ActionState, form: FormData): Promise<Act
 }
 
 export async function giveCoins(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  // coins come automatically; by hand only the academic manager, with a reason (0079)
+  const ctx = await staffWith("adjust_coins");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const student = str(form.get("student_id"));
   const raw = str(form.get("amount"));
   const amount = Number(raw.replace(/[−–]/, "-"));
   const note = str(form.get("note"));
   if (!UUID.test(student)) return { error: "Choose a student." };
   if (!Number.isInteger(amount) || amount === 0) return { error: "Enter a whole number of coins (minus to take away)." };
-  if (note.length < 3) return { error: "Give a reason." };
+  if (note.length < 10) return { error: "Give a reason of at least 10 characters." };
   const { error } = await supabase.rpc("give_coins", { p_student: student, p_amount: amount, p_note: note });
   if (error) {
     const cap = error.message.match(/weekly limit reached: (\d+) of (\d+)/i);
@@ -840,6 +912,8 @@ export async function giveCoins(_: ActionState, form: FormData): Promise<ActionS
     const left = error.message.match(/has only (\d+) coins/i);
     if (left) return { error: "The student has only {n} coins.", errorVars: { n: left[1] } };
     if (/switched off/i.test(error.message)) return { error: "Coins are switched off for this centre." };
+    if (/at least 10 characters/i.test(error.message)) return { error: "Give a reason of at least 10 characters." };
+    if (/forbidden/i.test(error.message)) return { error: COINS_NOT_ALLOWED };
     return { error: friendly(error.message) };
   }
   revalidatePath("/coins");
@@ -847,13 +921,39 @@ export async function giveCoins(_: ActionState, form: FormData): Promise<ActionS
 }
 
 export async function reverseCoins(_: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase } = await getStaffContext();
+  const ctx = await staffWith("adjust_coins");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase } = ctx;
   const note = str(form.get("note"));
-  if (note.length < 3) return { error: "Give a reason." };
+  if (note.length < 10) return { error: "Give a reason of at least 10 characters." };
   const { error } = await supabase.rpc("reverse_coins", { p_entry: str(form.get("entry_id")), p_note: note });
   if (error) {
     if (/already reversed/i.test(error.message)) return { error: "Already corrected." };
     if (/already spent/i.test(error.message)) return { error: "The student has already spent these coins. Take away a smaller amount with Give coins instead." };
+    if (/at least 10 characters/i.test(error.message)) return { error: "Give a reason of at least 10 characters." };
+    if (/forbidden/i.test(error.message)) return { error: COINS_NOT_ALLOWED };
+    return { error: friendly(error.message) };
+  }
+  revalidatePath("/coins");
+  return { ok: true };
+}
+
+const COINS_NOT_ALLOWED = "The owner has not allowed you to adjust coins by hand.";
+
+/** Owner: allow or stop an academic manager adjusting coins by hand (0079 C1). Audited. */
+export async function setCoinAdjuster(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  if (workspace.role !== "owner") return { error: ROLE_CANNOT };
+  const membership = str(form.get("membership_id"));
+  const allowed = str(form.get("allowed")) === "1";
+  const reason = str(form.get("reason"));
+  if (!UUID.test(membership)) return { error: "Could not save. Please try again." };
+  if (reason.length < 10) return { error: "Give a reason of at least 10 characters." };
+  const { error } = await supabase.rpc("set_coin_adjuster", { p_membership: membership, p_allowed: allowed, p_reason: reason });
+  if (error) {
+    if (/only an academic manager/i.test(error.message)) return { error: "Only an academic manager can be allowed to adjust coins." };
+    if (/not active/i.test(error.message)) return { error: "This academic manager has not joined yet." };
+    if (/at least 10 characters/i.test(error.message)) return { error: "Give a reason of at least 10 characters." };
     return { error: friendly(error.message) };
   }
   revalidatePath("/coins");

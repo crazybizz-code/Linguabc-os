@@ -11,7 +11,7 @@ import { useAudioJob } from "./use-audio-job";
 /** An engine offered in the Jamy Audio Studio (platform admins only; see src/lib/ai/engines.ts). */
 export type StudioEngineOption = { id: string; label: string; voices: Voice[]; async: boolean };
 
-/** Job actions for engines that run on a voice worker (src/app/(staff)/admin/audio-jobs/actions.ts). */
+/** Job actions for engines that run on a voice worker (src/app/(platform)/platform/audio-jobs/actions.ts). */
 export type StudioJobs = {
   start: (engine: string, script: string, cast: Cast) => Promise<{ jobId?: string; error?: string }>;
   result: (jobId: string) => Promise<{ status: string; path?: string; url?: string; seconds?: number; qa?: unknown; error?: string }>;

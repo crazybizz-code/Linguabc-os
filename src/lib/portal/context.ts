@@ -3,8 +3,9 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { translator } from "@/i18n";
-import { localeFor, requireSecondStep } from "@/lib/auth/current";
+import { actAs, localeFor, preferredMembership, requireSecondStep } from "@/lib/auth/current";
 import { getWorkspaces, homePath, type Role } from "@/lib/auth/workspace";
+import { pickWorkspace, pickActiveWorkspace } from "@/lib/auth/access";
 
 export type PortalKind = "parent" | "student";
 
@@ -20,12 +21,16 @@ export const getPortalContext = cache(async (kind: PortalKind) => {
   if (!userId) redirect("/login");
   await requireSecondStep(supabase);
 
-  const [workspaces, profile] = await Promise.all([
+  const [workspaces, profile, preferred] = await Promise.all([
     getWorkspaces(supabase, userId),
     supabase.from("profiles").select("locale, full_name, phone").eq("id", userId).maybeSingle(),
+    preferredMembership(),
   ]);
-  const workspace = workspaces.find((w) => w.role === (kind as Role));
-  if (!workspace) redirect(workspaces[0] ? homePath(workspaces[0].role) : "/");
+  const workspace = pickActiveWorkspace(workspaces, preferred, [kind as Role]);
+  if (!workspace) redirect(workspaces[0] ? homePath(pickWorkspace(workspaces, preferred)!.role) : "/");
+  // act as this parent or student membership (0079): a parent who is also
+  // staff sees only their own children here, never the whole centre
+  await actAs(supabase, workspaces, workspace.membershipId);
 
   const { data: children } = await supabase
     .from("students")
@@ -38,6 +43,7 @@ export const getPortalContext = cache(async (kind: PortalKind) => {
     supabase,
     userId,
     workspace,
+    workspaces,
     children: children ?? [],
     locale,
     t: translator(locale),

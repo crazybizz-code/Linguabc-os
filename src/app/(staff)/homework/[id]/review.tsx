@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Loader2, Sparkles, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { FieldLabel } from "@/components/ui/dialog";
 import { cn, inputClass } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/workspace/form-dialog";
@@ -9,13 +10,17 @@ import { reviewSubmission } from "../../actions";
 import { answerText, correctText, type AnswerKey, type Answers, type Marks, type Question, type QuestionGroup } from "@/lib/questions";
 import { useT } from "@/i18n/client";
 import { draftFeedback, draftSpeakingFeedbackFor, type FeedbackDraft } from "./ai-actions";
+import { approveAssessment, retryAssessment } from "./assessment-actions";
+import { FLAG_LABEL, type AssessmentView } from "@/lib/assessment/view";
 
-export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings }: {
+export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment }: {
   submissionId: string; student: string; questions: Question[]; groups?: QuestionGroup[];
   answers: Answers; keyed: AnswerKey; marks: Marks;
   score: number | null; feedback: string | null; reviewed: boolean; ai?: boolean;
   /** "speak" answers: question id to a signed link. */
   recordings?: Record<string, string>;
+  /** The automatic assessment of this submission, if any. */
+  assessment?: AssessmentView;
 }) {
   const t = useT();
   const manual = (q: Question) => q.type === "open" || q.type === "speak";
@@ -55,7 +60,8 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
           );
         })}
       </ol>
-      <ReviewFields submissionId={submissionId} ai={ai} written={questions.some((q) => q.type === "open" && typeof answers[q.id] === "string" && (answers[q.id] as string).trim() !== "")}
+      {assessment && <AssessmentPanel submissionId={submissionId} view={assessment} questions={questions} reviewed={reviewed} />}
+      <ReviewFields submissionId={submissionId} ai={ai && !assessment?.ai} assessment={assessment} written={questions.some((q) => q.type === "open" && typeof answers[q.id] === "string" && (answers[q.id] as string).trim() !== "")}
         spoken={questions.some((q) => q.type === "speak" && !!recordings?.[q.id])}
         score={score} feedback={feedback} />
     </FormDialog>
@@ -66,12 +72,15 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
  * Score, feedback and the AI draft. A separate component so its state starts
  * fresh each time the dialog opens (FormDialog remounts its children).
  */
-function ReviewFields({ submissionId, ai, written, spoken, score, feedback }: {
+function ReviewFields({ submissionId, ai, written, spoken, score, feedback, assessment }: {
   submissionId: string; ai?: boolean; written: boolean; spoken: boolean; score: number | null; feedback: string | null;
+  assessment?: AssessmentView;
 }) {
   const t = useT();
-  const [scoreVal, setScore] = useState(score != null ? String(Math.round(score)) : "");
-  const [text, setText] = useState(feedback ?? "");
+  const aiv = assessment?.ai;
+  // before release, the AI's result is the starting point; the mentor's save is an override of it
+  const [scoreVal, setScore] = useState(score != null ? String(Math.round(score)) : aiv?.final != null ? String(Math.round(aiv.final)) : "");
+  const [text, setText] = useState(feedback ?? aiv?.feedback ?? "");
   const [draft, setDraft] = useState<FeedbackDraft["draft"]>();
   const [aiError, setAiError] = useState<string>();
   const [pending, start] = useTransition();
@@ -122,6 +131,13 @@ function ReviewFields({ submissionId, ai, written, spoken, score, feedback }: {
             )}
           </div>
         )}
+        {aiv && <>
+          <input type="hidden" name="assessment_id" value={aiv.id} />
+          <input type="hidden" name="expected_release" value={assessment?.release?.id ?? ""} />
+          <FieldLabel label={t("Band")} hint={t("Optional. Change it only if you disagree with the AI.")}>
+            <input name="band" type="number" min={0} max={9} step={0.5} defaultValue={aiv.band ?? ""} className={inputClass} />
+          </FieldLabel>
+        </>}
         <FieldLabel label={t("Score (%)")}>
           <input name="score" type="number" min={0} max={100} step={1} required value={scoreVal} onChange={(e) => setScore(e.target.value)} className={inputClass} />
         </FieldLabel>
@@ -129,5 +145,96 @@ function ReviewFields({ submissionId, ai, written, spoken, score, feedback }: {
           <textarea name="feedback" rows={draft ? 8 : 3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} className={`${inputClass} h-auto py-2`} />
         </FieldLabel>
     </>
+  );
+}
+
+const RELEASED: Record<string, string> = { auto: "released automatically", approved: "approved and released", override: "changed and released", manual: "marked by hand" };
+
+const HOLD: Record<string, string> = {
+  limit_day: "The centre's daily AI limit is reached. It continues tomorrow.",
+  limit_month: "The centre's monthly AI limit is reached.",
+  budget: "The centre's monthly AI budget is spent.",
+  budget_reserved: "Waiting: the rest of this month's AI budget is held by work in progress.",
+  no_plan: "The centre has no AI plan yet. Mark this work yourself.",
+  price_unknown: "Waiting: the AI model's price is not set.",
+  ai_unconfigured: "AI is not configured yet.",
+  ai_credits: "The AI account is out of credit.",
+};
+
+/** The automatic assessment: where it stands, the AI's result, and the mentor's choices. */
+function AssessmentPanel({ submissionId, view, questions, reviewed }: { submissionId: string; view: AssessmentView; questions: Question[]; reviewed: boolean }) {
+  const t = useT();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok?: string; error?: string }>();
+  const live = view.job && (view.job.status === "pending" || view.job.status === "processing");
+  const a = view.ai;
+  const released = view.release && a && view.release.assessmentId === a.id;
+  const run = (fn: () => Promise<{ ok?: boolean; error?: string }>, ok: string) => start(async () => {
+    setMsg(undefined);
+    const r = await fn();
+    if (r.error) setMsg({ error: r.error }); else { setMsg({ ok }); router.refresh(); }
+  });
+  const prompt = (id: string) => questions.find((q) => q.id === id)?.prompt ?? id;
+  return (
+    <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold">
+          {live ? (view.job!.hold ? t(HOLD[view.job!.hold] ?? "AI assessment is waiting.") : t("The AI is checking this work."))
+            : a && a.final == null ? t("The AI could not mark every answer (see the warnings). Give the score yourself.")
+            : a ? t("AI assessment · band {band} · {score}%", { band: a.band != null ? a.band.toFixed(1) : "—", score: a.final != null ? Math.round(a.final) : "—" })
+            : view.job?.status === "failed" ? t("The AI could not check this work. Mark it yourself or ask again.")
+            : t("No AI assessment.")}
+        </span>
+        <span className="flex gap-1.5">
+          {a && a.final != null && !reviewed && !live && (
+            <button type="button" disabled={pending} onClick={() => run(() => approveAssessment(submissionId, a.id, view.release?.id ?? null), t("Released to the student."))}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-[#12392B] px-3 text-[12px] font-medium text-white disabled:opacity-50">
+              {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{t("Approve and release")}
+            </button>
+          )}
+          {!live && (
+            <button type="button" disabled={pending} onClick={() => run(() => retryAssessment(submissionId), t("Asked the AI again. Check back in a minute."))}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#BFAFD9] bg-white px-3 text-[12px] font-medium disabled:opacity-50">
+              <RotateCcw className="h-3.5 w-3.5" />{a ? t("Ask AI again") : t("Assess with AI")}
+            </button>
+          )}
+        </span>
+      </div>
+      {live && <p className="mt-1 text-muted-foreground">{t("You can mark it yourself now; the student then gets your mark.")}</p>}
+      {msg?.error && <p className="mt-2 text-[#B4483D]">{t(msg.error)}</p>}
+      {msg?.ok && <p className="mt-2 text-[#3F6B4A]">{msg.ok}</p>}
+      {a && a.flags.length > 0 && (
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          {a.flags.map((f) => <span key={f} className="rounded-[7px] bg-[#FBEEDC] px-2 py-0.5 text-[11.5px] text-[#9A5B1E]">{t(FLAG_LABEL[f] ?? f)}</span>)}
+        </p>
+      )}
+      {a && released && <p className="mt-1 text-muted-foreground">{view.release!.kind === "auto" ? t("Released automatically. Save a new mark below to override it.") : t("Released. Save a new mark below to override it.")}</p>}
+      {a && !a.redacted && Object.entries(a.items).map(([id, it]) => (
+        <details key={id} className="mt-2 rounded-[8px] bg-white/70 px-2 py-1" open={Object.keys(a.items).length === 1}>
+          <summary className="cursor-pointer font-medium">{prompt(id).slice(0, 80)} · {t("band {band}", { band: it.band?.toFixed(1) ?? "—" })}</summary>
+          <ul className="mt-1 space-y-0.5">
+            {(it.criteria ?? []).map((c) => <li key={c.name}><span className="font-medium">{t(c.name)} {c.band.toFixed(1)}</span>{c.comment ? ` · ${c.comment}` : ""}</li>)}
+          </ul>
+          {(it.corrections ?? []).length > 0 && (
+            <ul className="mt-1 space-y-0.5">
+              {it.corrections!.map((c, i) => <li key={i}><s className="text-[#B4483D]">{c.original}</s> → <span className="text-[#3F6B4A]">{c.better}</span>{c.why ? <span className="text-muted-foreground"> · {c.why}</span> : null}</li>)}
+            </ul>
+          )}
+          {it.transcript && <p className="mt-1 whitespace-pre-line text-muted-foreground">{t("What the AI heard:")} {it.transcript}</p>}
+        </details>
+      ))}
+      {view.history.length > 1 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-muted-foreground">{t("History")}</summary>
+          <ol className="mt-1 space-y-0.5 text-muted-foreground">
+            {view.history.map((h) => (
+              <li key={h.version}>v{h.version} · {h.source === "ai" ? t("AI") : t("Mentor")} · {h.final != null ? `${Math.round(h.final)}%` : "—"}
+                {h.band != null ? ` · ${t("band {band}", { band: h.band.toFixed(1) })}` : ""}{h.released ? ` · ${t(RELEASED[h.released] ?? "released")}` : ""} · {new Date(h.at).toLocaleString("en-GB", { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </div>
   );
 }

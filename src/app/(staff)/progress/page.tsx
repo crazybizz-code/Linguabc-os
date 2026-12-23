@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, TrendingUp } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, cn, EmptyState, formatUZS, PageHeader, type Tone } from "@/components/ui/primitives";
 import { allRows } from "@/lib/supabase/paging";
 
@@ -18,7 +18,7 @@ type Row = {
  */
 export default async function ProgressPage({ searchParams }: PageProps<"/progress">) {
   const { group: rawGroup } = await searchParams;
-  const { supabase, workspace, t } = await getStaffContext();
+  const { supabase, workspace, t } = await requireAccess("/progress");
   const center = workspace.centerId;
   const [overview, enrollments, subs, groups] = await Promise.all([
     allRows((from, to) => supabase.from("student_overview").select("id, full_name, status, attendance_pct, hw_assigned, hw_completed, last_overall_band").eq("center_id", center).eq("status", "active").order("id").range(from, to)),

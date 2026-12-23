@@ -20,7 +20,7 @@ Pages are server components that read through the Supabase client using the **si
 | `app/page.tsx` | Sends each person to their workspace by role |
 | `app/(staff)/` | dashboard, branches, groups, students (+ Student 360), attendance, payments (+ receipts), homework (library, new: upload/AI, assignments, review), mocks, staff |
 | `app/(portal)/student`, `app/(portal)/parent` | Family portals |
-| `lib/supabase/` | `server.ts` and `client.ts` (user session), `admin.ts` (service role), `config.ts` (public defaults), `database.types.ts` (generated) |
+| `lib/supabase/` | `server.ts` and `client.ts` (user session), `admin.ts` (service role), `config.ts` + `config-check.ts` (required URL and key, production guard), `database.types.ts` (generated) |
 | `lib/auth/` | Memberships, home route per role, finishing sign-up |
 | `lib/ai/` | Provider client (`gemini.ts`), drafting prompts and schemas |
 | `lib/questions.ts` | Question types and display helpers only; marking happens in the database |
@@ -95,7 +95,7 @@ Other rules the database enforces:
 - **Full IELTS Academic tests** for every centre: reading (3 passages: 13 + 13 + 14 questions) and listening (4 recorded parts, 10 questions each). All are numbered q1..q40 across sections.
 - **Written by Jamy** with AI drafts (`src/lib/ai/test-draft.ts`, one section per call in the official shape) and Fish Audio recordings. The content is original, so there is no third-party licence.
 - **Who can do what:**
-  - Platform admins (`platform_admins`; there's no UI or grant to change it) use `/admin/tests` to create, edit, record, publish and hide tests.
+  - Platform admins (`platform_admins`; there's no UI or grant to change it) use `/platform/tests` to create, edit, record, publish and hide tests.
   - Publishing checks the shape: 40 questions, 4 recorded parts or 3 passages.
   - A published test is locked and must be unpublished to edit.
 - **Who sees what:**
@@ -152,6 +152,9 @@ Other rules the database enforces:
   - **Release:** writing and speaking are entered by hand. Families and students see a result only after `release_mock_results`, which also writes the timeline entry. Released results can't be edited.
 - **Vocabulary cue cards:** `library_items.vocabulary` is shown as a flip deck on the student homework page, after submission, for library-based homework.
 
+## Automatic assessment (0078, branch, not applied)
+Submitting homework with written or spoken answers queues an `assessment_jobs` row. pg_cron (through pg_net) calls `/api/assessments/dispatch`. The worker leases a job, asks the AI for IELTS-style bands, and hands the result to `assessment_complete`, which validates it, flags it and computes the score in Postgres. Each result is an immutable version in `submission_assessments`. Releases to the student are append-only rows in `assessment_releases`: a mentor approves or overrides, or the result is released automatically where Jamy allowed it. Limits, budgets and model prices are per centre (`center_ai_limits`, `ai_model_prices`). Full design, deployment, verification and rollback: `docs/ASSESSMENT-ENGINE.md`.
+
 ## Integrations
 | Integration | Status | Config |
 |---|---|---|
@@ -183,5 +186,5 @@ Other rules the database enforces:
   - URLs: `linguabc-os.vercel.app`; auth emails use `app.linguabc.xyz`.
 - **Supabase:** one project, `qycffcuuavtlojkxrkiz`, "Jamy", eu-central-1. It's the production database, and there's no staging project.
   - Migrations are applied by hand (`supabase db push`, the SQL editor, or the MCP `apply_migration`).
-- The public Supabase URL and publishable key are defaults in `src/lib/supabase/config.ts`, so builds work without env setup.
+- There are no Supabase defaults. `NEXT_PUBLIC_SUPABASE_URL` and the matching public key must be set, or the build (`next.config.ts`) and every request stop with a configuration error. Only a deployment labelled `NEXT_PUBLIC_APP_STAGE=production` may use the production project, and never a Vercel Preview (`src/lib/supabase/config-check.ts`). A separate staging Vercel project builds in its own "Production" scope, which is why the label is needed and `VERCEL_ENV` alone is not trusted.
 - Server actions accept request bodies up to 5 MB (`next.config.ts`), because Vercel caps them at 4.5 MB.

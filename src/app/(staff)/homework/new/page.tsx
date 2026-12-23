@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check, ChevronLeft, Layers, Sparkles, Upload } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Badge } from "@/components/ui/primitives";
 import { monthStartISO } from "@/lib/dates";
 
@@ -16,7 +16,7 @@ const WAYS: { icon: typeof Upload; title: string; desc: string; points: string[]
 ];
 
 export default async function NewAssignmentPage() {
-  const { t, supabase, workspace, isAdmin } = await getStaffContext();
+  const { t, supabase, workspace, isAdmin } = await requireAccess("/homework/new");
   // Owners and admins see what AI drafting has cost this month (RLS: admins only).
   const { data: usage } = isAdmin
     ? await supabase.from("ai_requests").select("cost_usd, ok, prompt_tokens, completion_tokens").eq("center_id", workspace.centerId).gte("created_at", `${monthStartISO()}T00:00:00+05:00`)

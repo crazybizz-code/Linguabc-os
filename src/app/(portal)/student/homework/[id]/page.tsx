@@ -13,6 +13,9 @@ import { content, type AnswerKey, type Answers, type Marks } from "@/lib/questio
 import { intlLocale } from "@/i18n";
 import { audioUrl } from "@/lib/audio";
 import { Quiz } from "./quiz";
+import { HomeworkResult, type ResultView } from "@/components/assessment/homework-result";
+import { LiveStatus } from "@/components/assessment/live-status";
+import { statusFingerprint } from "@/components/assessment/fingerprint";
 
 export const metadata = { title: "Homework" };
 
@@ -32,7 +35,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   ]);
   const body = content(h.assignments?.content);
   const questions = body.questions ?? [];
-  const res = result as { status: string; score: number | null; feedback: string | null; answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string } | null;
+  const res = result as (ResultView & { answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string }) | null;
   const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
   const vocab = (Array.isArray(item?.vocabulary) ? item.vocabulary : []) as VocabWord[];
@@ -53,12 +56,10 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
 
       {res && (
         <PortalCard title={t("Your result")} action={res.status === "reviewed" ? <Badge tone="green">{t("Reviewed")}</Badge> : <Badge tone="blue">{t("Submitted")}</Badge>}>
-          {res.score != null
-            ? <p className="text-[30px] font-semibold tracking-[-0.03em]">{Math.round(Number(res.score))}%</p>
-            : res.status === "submitted"
-              ? <p className="text-[15px] font-medium text-[#9A5B1E]">{t("Waiting for review")}<span className="mt-1 block text-[12.5px] font-normal text-muted-foreground">{t("Your teacher will mark the written or spoken part and set the score.")}</span></p>
-              : <p className="text-[30px] font-semibold tracking-[-0.03em]">—</p>}
-          {res.feedback && <p className="mt-2 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]"><span className="font-medium">{t("Mentor feedback:")}</span> {res.feedback}</p>}
+          <HomeworkResult res={res} questions={questions} t={t} />
+          {res.status === "submitted" && (
+            <LiveStatus homeworkId={h.id} fingerprint={statusFingerprint(res)} label={t("This page updates by itself when your result is ready.")} />
+          )}
         </PortalCard>
       )}
 

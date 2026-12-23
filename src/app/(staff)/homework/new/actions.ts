@@ -1,8 +1,9 @@
 "use server";
 
 import mammoth from "mammoth";
+import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { revalidatePath } from "next/cache";
-import { getStaffContext } from "@/lib/auth/current";
+import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured, AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
 import { extractDraft, generateDraft, LEVELS, SKILLS, type Draft, type Level, type Skill } from "@/lib/ai/assignment-draft";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
@@ -22,15 +23,17 @@ const MAX_TEXT_CHARS = 30000;
 /** Checks permission and limits, then runs the AI call and records its tokens and cost. */
 async function withAi(kind: "generate" | "extract", run: () => Promise<{ draft: Draft; usage: Usage }>): Promise<DraftResult> {
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: id, error } = await supabase.rpc("claim_ai_request", { p_center: workspace.centerId, p_kind: kind });
   if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
   try {
     const { draft, usage } = await run();
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: usage.model, p_prompt: usage.prompt, p_completion: usage.completion, p_cost: usage.cost ?? 0, p_ok: true });
+    await recordAiUsage(id, usage, true);
     return { draft };
   } catch (e) {
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: "", p_prompt: 0, p_completion: 0, p_cost: 0, p_ok: false });
+    await recordAiUsage(id, usageOf(e), false);
     return { error: aiError(e) };
   }
 }
@@ -100,7 +103,9 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };
 
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   const { data: id, error } = await supabase.rpc("claim_ai_request", { p_center: workspace.centerId, p_kind: "audio" });
   if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
 
@@ -113,20 +118,22 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
       throw new AiUnavailable("The audio could not be saved. Try again.");
     }
     // Billed UTF-8 bytes (turns reused from the segment cache excluded) go in the prompt column.
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: speech.model, p_prompt: speech.bytes, p_completion: 0, p_cost: 0, p_ok: true });
+    await recordAiUsage(id, { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null }, true);
     if (previous && AUDIO_PATH.test(previous) && previous.startsWith(`${workspace.centerId}/`)) {
       await supabase.storage.from(AUDIO_BUCKET).remove([previous]);
     }
     return { path, url: (await audioUrl(supabase, path)) ?? undefined };
   } catch (e) {
-    await supabase.rpc("finish_ai_request", { p_id: id, p_model: "", p_prompt: 0, p_completion: 0, p_cost: 0, p_ok: false });
+    await recordAiUsage(id, usageOf(e), false);
     return { error: aiError(e) };
   }
 }
 
 /** Save an edited draft: questions go to the assignment, answers to the key. */
 export async function saveDraft(draft: Draft, source: "upload" | "ai"): Promise<{ id?: string; error?: string }> {
-  const { supabase, workspace } = await getStaffContext();
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { supabase, workspace } = ctx;
   if (!["upload", "ai"].includes(source)) return { error: "Unsupported source." };
 
   const questions = storedQuestions(draft.questions);

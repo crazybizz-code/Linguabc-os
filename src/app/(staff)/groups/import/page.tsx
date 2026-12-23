@@ -1,15 +1,13 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { PageHeader } from "@/components/ui/primitives";
 import { GroupImport } from "./group-import";
 
 export const metadata = { title: "Import groups" };
 
 export default async function ImportGroupsPage() {
-  const { supabase, workspace, isAdmin, t } = await getStaffContext();
-  if (!isAdmin) redirect("/groups");
+  const { supabase, workspace, t } = await requireAccess("/groups/import");
   const center = workspace.centerId;
   const [groups, branches, mentors] = await Promise.all([
     supabase.from("groups").select("name").eq("center_id", center),

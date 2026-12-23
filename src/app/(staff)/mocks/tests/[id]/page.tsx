@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { Card } from "@/components/ui/primitives";
 import { QuestionList } from "@/components/questions/question-list";
 import { audioUrl, LIBRARY_AUDIO } from "@/lib/audio";
@@ -11,7 +11,7 @@ type Section = { id: string; title?: string; passage?: string; audio_path?: stri
 /** A published Jamy test as staff choose it for a mock: content only, never the key. */
 export default async function TestPreviewPage({ params }: PageProps<"/mocks/tests/[id]">) {
   const { id } = await params;
-  const { supabase, t } = await getStaffContext();
+  const { supabase, t } = await requireAccess("/mocks/tests/[id]");
   const { data: test } = await supabase.from("library_tests").select("title, skill, level, sections").eq("id", id).maybeSingle();
   if (!test) notFound();
   const sections = (Array.isArray(test.sections) ? test.sections : []) as Section[];

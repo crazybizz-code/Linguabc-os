@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { monthStartISO } from "@/lib/dates";
 import { Card, PageHeader, Progress, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
@@ -12,8 +11,7 @@ export const metadata = { title: "Leads report" };
 const RANGES = [3, 6, 12] as const;
 
 export default async function LeadsReportPage({ searchParams }: PageProps<"/leads/report">) {
-  const { supabase, workspace, isAdmin, t, locale } = await getStaffContext();
-  if (!isAdmin) redirect("/dashboard");
+  const { supabase, workspace, t, locale } = await requireAccess("/leads/report");
   const sp = await searchParams;
   const months = RANGES.find((r) => String(r) === sp.months) ?? 6;
   const start = new Date(`${monthStartISO()}T00:00:00Z`);

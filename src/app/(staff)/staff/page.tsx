@@ -1,23 +1,30 @@
-import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { getStaffContext } from "@/lib/auth/current";
+import { requireAccess } from "@/lib/auth/current";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { siteUrl } from "@/lib/supabase/config";
 import { Avatar, Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { InviteLink, InviteStaff } from "./invite-staff";
+import { OwnRoles } from "./own-roles";
+import { CoinRight } from "./coin-right";
 
 export const metadata = { title: "Staff" };
 
 export default async function StaffPage() {
-  const { supabase, workspace, isStaff, isAdmin, t } = await getStaffContext();
-  if (!isStaff) redirect("/dashboard");
+  const { supabase, workspace, workspaces, isAdmin, can, t } = await requireAccess("/staff");
+  const missingOwnRoles = can("teach_self")
+    ? (["mentor", "academic_manager"] as const).filter((r) => !workspaces.some((w) => w.centerId === workspace.centerId && w.role === r))
+    : [];
   const center = workspace.centerId;
-  const [members, groups, branches] = await Promise.all([
+  const isOwner = workspace.role === "owner";
+  const [members, groups, branches, adjusters] = await Promise.all([
     supabase.from("memberships").select("id, full_name, email, phone, role, status, invite_code, invite_expires_at, branch_id").eq("center_id", center)
       .in("role", ["owner", "admin", "academic_manager", "mentor"]).order("created_at"),
     supabase.from("group_overview").select("mentor_id, student_count").eq("center_id", center).eq("status", "active"),
     supabase.from("branches").select("id, name").eq("center_id", center).order("name"),
+    // academic managers the owner allowed to adjust coins by hand (0079 C1)
+    supabase.from("coin_adjusters").select("membership_id").eq("center_id", center),
   ]);
+  const coinRight = new Set((adjusters.data ?? []).map((a) => a.membership_id));
   const branchName = new Map((branches.data ?? []).map((b) => [b.id, b.name]));
   const gr = groups.data ?? [];
   const rows = members.data ?? [];
@@ -30,6 +37,12 @@ export default async function StaffPage() {
         description={t("Who runs the centre, what each role can reach, and which groups they own.")}
         actions={isAdmin && <InviteStaff isOwner={workspace.role === "owner"} branches={branches.data ?? []} />}
       />
+      {missingOwnRoles.length > 0 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="max-w-[560px] text-[12.5px] text-muted-foreground">{t("Do you teach or run the academic side yourself? Add that role to your account; you then switch between Owner and it at the top of the page.")}</p>
+          <OwnRoles missing={[...missingOwnRoles]} />
+        </Card>
+      )}
       <Card className="overflow-hidden">
         {rows.length <= 1 && (
           <EmptyState icon={ShieldCheck} title={t("Only you so far")} description={t("Invite administrators, academic managers and mentors. Each gets a personal link and lands in their own workspace.")} />
@@ -61,7 +74,15 @@ export default async function StaffPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-3"><Badge tone="neutral" dot={false}>{t(ROLE_LABEL[m.role])}</Badge></td>
+                    <td className="px-3 py-3">
+                      <Badge tone="neutral" dot={false}>{t(ROLE_LABEL[m.role])}</Badge>
+                      {m.role === "academic_manager" && (coinRight.has(m.id) || (isOwner && m.status === "active")) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-muted-foreground">
+                          {coinRight.has(m.id) && <span>{t("May adjust coins")}</span>}
+                          {isOwner && m.status === "active" && <CoinRight membershipId={m.id} name={m.full_name ?? ""} allowed={coinRight.has(m.id)} />}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-[12.5px] text-muted-foreground">{m.branch_id ? branchName.get(m.branch_id) : t("All branches")}</td>
                     <td className="px-3 py-3 text-[13px]">{mg.length}</td>
                     <td className="px-3 py-3 text-[13px]">{m.role === "mentor" ? students : "—"}</td>

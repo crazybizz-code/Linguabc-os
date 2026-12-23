@@ -1,9 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/lib/supabase/config";
+import { supabaseConfig } from "@/lib/supabase/config";
 
 // The voice-worker webhook has no session: it is signed (HMAC) and checked per job (see its route).
-const PUBLIC_PATHS = ["/login", "/register", "/join", "/forgot-password", "/auth", "/api/audio-jobs/callback", "/api/telegram/webhook", "/api/telegram/dispatch", "/manifest.webmanifest", "/api/health", "/api/support/webhook"];
+const PUBLIC_PATHS = ["/login", "/register", "/join", "/forgot-password", "/auth", "/api/audio-jobs/callback", "/api/telegram/webhook", "/api/telegram/dispatch", "/api/assessments/dispatch", "/manifest.webmanifest", "/api/health", "/api/support/webhook"];
 
 /**
  * Refreshes the Supabase session cookie on every request and sends
@@ -12,10 +12,11 @@ const PUBLIC_PATHS = ["/login", "/register", "/join", "/forgot-password", "/auth
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
+  const { url, publishableKey } = supabaseConfig();
 
   const supabase = createServerClient(
-    SUPABASE_URL,
-    SUPABASE_PUBLISHABLE_KEY,
+    url,
+    publishableKey,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
