@@ -8,6 +8,16 @@ Confirmed by the owner on 2026-11-19. Both must be fixed before V1 goes live.
 1. ~~**Unused invite codes never expire.**~~ **Fixed in 0023** (applied to production on 2026-11-20): codes last 14 days, `accept_invite` and `invite_preview` refuse expired codes, and `reissue_invite` gives a fresh code and cancels the old one.
 2. **Fixed in 0024** (applied to production on 2026-11-20): a mentor reads a key only for work they wrote or work set for a group they teach, and only owner, admin and academic manager may write the table directly (the homework functions write keys as definer). SQL section 24. ~~**Answer keys are visible too widely.**~~ `assignment_keys` can be read and written by staff and by **every mentor in the centre** (`app.has_role(center_id, '{mentor}')`), not only the mentor of the group the work is set for. Fix: limit mentor access to assignments they created, or that are set for groups they teach. Add a test where a mentor from a different group gets nothing.
 
+### AI cost: production release blockers (2026-12-23)
+Each must be fixed, or accepted in writing by the founder, before 0081 and its app go to production.
+1. **Jamy's own AI tools have no money cap.** `/platform` tests, library audio, podcasts and studio recordings are limited only to 120 requests an hour per Jamy admin (`claim_admin_ai_request`). A mistake or a stolen admin account can spend without a ceiling. Fix: a monthly budget for Jamy's own work, with reservations like the centres'. Until then: a spending limit at OpenRouter and Fish.
+2. **A crash can be billed twice.** If a worker dies in the middle of a marking call, the provider may bill it and the question is asked again, up to 3 attempts. One question's reservation is counted for each lost call, which is an estimate and may be below the real bill. The providers' calls have no idempotency key.
+3. **Real cost can pass the reservation.** Models without a price reserve $0.05 per question or per token block. If the real cost is higher, the budget is passed by the difference, for every request running at that moment. Not seen on staging (19 of 19 were below). Fix: enter the model's real price so the reservation uses its token limits, and set a spending limit at the provider.
+4. **Real audio is untested, and its cost is computed, not reported.** Staging needs a Fish key for one short recording, compared with Fish's usage page. Whether Fish bills failed requests is not documented.
+5. **No alarm.** Nobody is told when a budget is nearly used, when costs are `unknown`, or when our total differs from the provider's bill. Until there is one, compare them weekly.
+
+Not a cost risk, but decide before launch: raising a budget does not wake marking already held until the month ends (`docs/ASSESSMENT-STAGING.md`), and centres without a plan lose AI drafting the moment 0081 is applied.
+
 ## Tenant isolation
 - Every business row has `center_id`.
 - Child tables reference parents with composite `(id, center_id)` foreign keys, so a row can't point into another centre even by mistake.

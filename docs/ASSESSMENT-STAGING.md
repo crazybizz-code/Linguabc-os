@@ -103,12 +103,32 @@ select status, count(*) from cron.job_run_details d join cron.job j using (jobid
 6. P9: create the plans; assign the pilot centre; the centre owner switches AI checking on (mentor approval).
 7. Auto-release stays off for every centre until the calibration gate passes (`docs/CALIBRATION.md`).
 
-## Migration 0081 (AI cost protection): not applied anywhere yet
+## Migration 0081 (AI cost protection): on staging since 2026-12-23
+**Staging** (`lgpxwpbaygwlaakajofb`): migration `20261223200134 0081_ai_cost_protection`, text identical to the file; the 28 functions it creates or relies on match the tested local database. App `62e5d3d` (`dpl_E28iLRddx4auVo2hGuGP1sVYapP4`), deployed after it. App rollback target: `dpl_14LYRysAqADNYCnviQkv1a19oAca` (`1c77d3b`). **Production has neither.**
+
+Results with the real provider (OpenRouter, `google/gemini-3.7-flash`) in `qa-app80-a`, under a temporary plan with a $1 budget; `qa-app80-b` had no plan:
+| Check | Result |
+|---|---|
+| Real cost | **$0.047359** for 19 requests: 12 drafts $0.030376, 2 extractions (text, PDF) $0.002514, 5 marking calls $0.014469. No unknown costs, none above its reservation ($0.05; extraction $0.20) |
+| No plan, ended plan, feature not in plan, used-up budget, unpriced voice models | refused in the browser and by direct database calls; no `ai_requests` row and no charge recorded (the app calls a provider only after a claim; the provider's own log was not checked). Centre B: 0 requests ever; its marking job waited as `no_plan` |
+| Owner or mentor gives themselves a plan, raises the budget, uses or reads the other centre | refused |
+| Room for one draft, five at once (then two at once) | exactly one ran each time |
+| Outcomes in a rolled-back test: real cost, timeout, refused by provider, no answer for 16 minutes | counted as the real cost, the reservation, 0, the reservation |
+| Exact scores | 80.29 released as 80.29, `approved` (one click); 76.7 typed = `approved`; 76.71 = `override`; earlier versions kept |
+| pg_cron, pg_net, dispatch | worked; no runtime errors |
+
+Notes:
+- One draft (3 grammar questions) ran past its answer limit: billed $0.011443, recorded at that cost, and the mentor was asked to make it smaller. The 11 other drafts worked, similar ones included.
+- **Raising a budget or a limit does not wake marking that is already held until the month ends** (`budget`, `limit_month`). On staging the job was released by hand. The mentor can still mark by hand.
+- **Real audio was not tested:** staging has no `FISH_AUDIO_API_KEY`. Without it, "Generate audio" stops before the claim. The gate and the price were tested in the database (2,000 bytes = $0.03).
+- Afterwards the temporary plan was removed, AI marking turned off in both QA centres, and waiting jobs there cancelled. Both centres stay. The `qa_test` plan was not changed.
+
+For production, when approved:
 Order: **0081 first, then the app.** The app before 0081 keeps working on it (its two-argument claim reserves for the largest request). The new app does not work without 0081.
 1. Before: note `ai_plans`, `center_ai_limits`, and the count and cost sum of `ai_requests`.
 2. Apply `0081_ai_cost_protection.sql` in one transaction.
 3. **Centres lose AI drafting at once** until a plan includes it. In `/platform/ai`, add the features to the plans that should have them, before or right after deploying the app.
-4. Check the Fish Audio price it adds ($15 per million bytes, `fish/s2.1-pro`) against the invoice. Another Fish model or the Qwen worker needs its own price row.
+4. Check the Fish Audio price it adds ($15 per million bytes, `fish/s2.1-pro`) against the invoice. Fish's official pricing page lists $15 per million UTF-8 bytes for `s2.1-pro` (read through search results on 2026-12-23, https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits); it does not say whether failed requests are billed. If `FISH_AUDIO_MODEL` or `FISH_AUDIO_PODCAST_MODEL` is set to another model in Vercel (such as `s1`), homework audio is refused under a budget until that model has a price. Another Fish model or the Qwen worker needs its own price row.
 5. Check in `qa-app80-a` and `qa-app80-b`: no plan, ended plan, plan without the feature, small budget, full plan; then approve 80.29-style scores untouched.
 
 Rollback: the app first, then `supabase/rollback/0081_ai_cost_protection.down.sql` (tested: restores the 0080 schema exactly). It loses plan features and end dates, and centres without a plan can spend on drafting again.
