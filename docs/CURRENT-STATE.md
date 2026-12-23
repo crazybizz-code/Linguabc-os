@@ -167,6 +167,7 @@ Built on `modest-wozniak` (P2 draft) → `stoic-curie` (A1 baseline). Founder de
 
 ## Sprint A2 step 1: Jamy rubrics in the A1 engine (branch `claude/optimistic-bardeen-qwe4ae`, 2026-12-23, not merged)
 Built on `fix/signout-cross-tab` plus `main`. TypeScript only: no migration, nothing applied or deployed.
+- Checked 2026-12-23: `test:ts` 191, tsc, eslint, build, SQL suite in both shapes, signed-in assessment E2E 36/36 (fake AI, local stack).
 - Jamy-authored rubrics (bands 0–9) for Academic and General Task 1, Task 2, writing practice and Speaking Parts 1–3; task type in the question editor; checks per task; immutable version stamp. Details: `docs/ASSESSMENT-ENGINE.md`.
 - Every AI band is labelled an uncalibrated estimate for staff and students (uz/ru). **Accuracy is not measured** (`docs/CALIBRATION.md`).
 - **Bug found, not fixed (needs a migration):** `create_custom_assignment` drops a question's custom `marks` and `max_seconds`, so homework always uses 10 marks and 120 seconds.

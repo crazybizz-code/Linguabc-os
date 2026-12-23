@@ -213,6 +213,9 @@ await step(mentor, "mentor", "upload a worksheet with a question and two essays"
     "OPEN: Some people think cities should ban cars from their centres. Give your opinion in at least 50 words.\n") });
   await mentor.getByRole("button", { name: Tin("Extract questions") }).click();
   await expectText(mentor, /capital of Uzbekistan/, 20000);
+  // the second essay's task type is chosen by the mentor; the first is left to be guessed
+  await mentor.locator('select[id^="task-"]').nth(1).selectOption("writing_t2");
+  await mentor.screenshot({ path: `${OUT}/task-type.png`, fullPage: true });
   await mentor.getByRole("button", { name: Tin("Save assignment") }).click();
   await mentor.waitForURL(/\/homework\/assignments\/[0-9a-f-]{36}/, { timeout: 20000 });
   links.assignment = mentor.url();
@@ -274,6 +277,8 @@ await step(mentor, "system", "pg_cron + pg_net dispatch the job; the worker asse
     return s === "completed" || s === "failed" ? s : null;
   }, 150000);
   if (state !== "completed") throw new Error(`job ${state}: ${sql(`select last_error from assessment_jobs where submission_id = '${SUB}'`)}`);
+  const made = sql(`select prompt_version from submission_assessments where submission_id = '${SUB}' and source = 'ai'`);
+  if (!/\+r[\d.]+:wT$/.test(made)) throw new Error(`stamp ${made}: expected a guessed practice task and the chosen Task 2`);
   const net = sql("select count(*) from net._http_response where status_code = 200");
   return `completed ${Math.round((Date.now() - submittedAt) / 1000)} s after submit; ${net} dispatch calls answered 200`;
 });
