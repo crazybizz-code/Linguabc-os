@@ -33,6 +33,15 @@ type Opts = { system?: string; temperature?: number; maxOutput: number; reasonin
  * charge cannot be known, so the request keeps its whole reservation.
  */
 export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean };
+/**
+ * The highest price (US dollars per million tokens) accepted from OpenRouter:
+ * above it the request is refused before it runs, and costs nothing. This is
+ * what makes a reservation a ceiling: 7,500 tokens in and 5,000 out at these
+ * prices are $0.05, the block app.ai_reservation counts in (0082). A dearer
+ * model needs a change here and there. Audio input may have its own price,
+ * which this does not limit.
+ */
+export const MAX_PRICE = { prompt: 2, completion: 7 };
 export type AiResult<T> = { data: T; usage: Usage };
 
 const provider = () => (process.env.OPENROUTER_API_KEY ? "openrouter" : process.env.GEMINI_API_KEY ? "google" : null);
@@ -108,7 +117,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
     max_tokens: opts.maxOutput + budget,
     reasoning: { max_tokens: budget, exclude: true },
     usage: { include: true },
-    provider: { require_parameters: true },
+    provider: { require_parameters: true, max_price: MAX_PRICE },
   };
   const headers = { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "HTTP-Referer": "https://app.linguabc.xyz", "X-Title": "Jamy" };
   for (let attempt = 0; attempt < 2; attempt++) {

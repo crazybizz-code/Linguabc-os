@@ -48,9 +48,9 @@ export type AudioContext = {
   purpose: "homework" | "test" | "podcast";
 };
 
-/** The most a homework recording can use, to reserve before it starts: every byte of the script, at the model's price. */
-export const speechLimit = (script: string) => ({
-  model: audioProvider() === "fish" ? `fish/${speechModel()}` : `${audioProvider()}/worker`, input: Buffer.byteLength(script), output: 0, costReported: false,
+/** The most a recording can use, to reserve before it starts: every byte of the script, at the model's price. */
+export const speechLimit = (script: string, purpose: AudioContext["purpose"] = "homework") => ({
+  model: audioProvider() === "fish" ? `fish/${purpose === "podcast" ? podcastModel() : speechModel()}` : `${audioProvider()}/worker`, input: Buffer.byteLength(script), output: 0, costReported: false,
 });
 
 /** Records a script with the active provider. */

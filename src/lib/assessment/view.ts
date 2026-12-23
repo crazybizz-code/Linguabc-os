@@ -77,7 +77,7 @@ export function assessmentStatus(v: AssessmentView): { state: AssessmentState; l
       ? { state: "unscored", live: false, text: "The AI could not mark every answer (see the warnings). Give the score yourself.", note }
       : { state: "ready", live: false, text: "AI estimate (uncalibrated) · band {band} · {score}%", note };
   }
-  if (ended === "failed") return { state: "failed", live: false, text: "The AI could not check this work. Mark it yourself or ask again." };
+  if (ended === "failed") return { state: "failed", live: false, text: j!.error === "calls_lost" ? "The AI was asked twice and its answer did not arrive. Mark it yourself or ask again." : "The AI could not check this work. Mark it yourself or ask again." };
   if (ended === "cancelled") return { state: "cancelled", live: false, text: j!.error === "already_reviewed" ? "The AI check was stopped: this work was already marked."
     : j!.error === "disabled" ? "The AI check was stopped: automatic assessment was switched off."
     : j!.error === "answers_changed" ? "The AI check was stopped: the answers changed. Ask again to check the new ones."

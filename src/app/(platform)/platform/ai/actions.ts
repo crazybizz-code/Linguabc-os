@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getPlatformContext } from "@/lib/auth/platform";
+import { readOpenRouterBill } from "@/lib/ai/bill";
 import type { ActionState } from "@/app/(staff)/actions";
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
@@ -91,6 +92,24 @@ export async function saveAiDefaults(_: ActionState, form: FormData): Promise<Ac
   if (error) return { error: friendly(error.message) };
   revalidatePath("/platform/ai");
   return { ok: true };
+}
+
+/** Jamy admin: the monthly budget for Jamy's own AI (set_platform_ai_budget). There is always one. */
+export async function savePlatformBudget(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const budget = moneyOrNull(str(form.get("budget_usd")));
+  if (budget === "bad" || budget === null || budget > 100_000) return { error: "Give a monthly budget in US dollars. 0 stops Jamy's own AI." };
+  const { error } = await supabase.rpc("set_platform_ai_budget", { p_budget_usd: budget });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/platform/ai");
+  return { ok: true };
+}
+
+/** Jamy admin: read OpenRouter's monthly figure now (it is also read once a day). */
+export async function checkBill(): Promise<void> {
+  await getPlatformContext();
+  await readOpenRouterBill();
+  revalidatePath("/platform/ai");
 }
 
 /** Jamy admin: a model's price per million tokens from a date (set_ai_model_price). Empty: unknown, never zero. */

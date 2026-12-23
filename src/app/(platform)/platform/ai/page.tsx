@@ -1,9 +1,9 @@
 import { getPlatformContext } from "@/lib/auth/platform";
-import { Badge, Card, inputClass } from "@/components/ui/primitives";
+import { Badge, buttonSecondary, Card, inputClass } from "@/components/ui/primitives";
 import { FieldLabel } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/workspace/form-dialog";
 import { todayISO } from "@/lib/dates";
-import { saveAiDefaults, saveAiPlan, saveCenterAiLimits, saveModelPrice } from "./actions";
+import { checkBill, saveAiDefaults, saveAiPlan, saveCenterAiLimits, saveModelPrice, savePlatformBudget } from "./actions";
 
 export const metadata = { title: "Jamy AI" };
 
@@ -16,6 +16,11 @@ type Row = {
   requests: number; assessment_requests: number; cost: number; unknown_cost_requests: number;
 };
 type Plan = { code: string; name: string; assessments_per_day: number; assessments_per_month: number; monthly_budget_usd: number | null; no_budget_cap: boolean; features: string[] };
+type Costs = {
+  budget_usd: number; spent_usd: number; held_usd: number;
+  bill: { month_usd: number; limit_usd: number | null; checked_at: string; recorded_usd: number } | null;
+  alerts: { message: string; at: string; sent: boolean }[];
+};
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 const FEATURE: Record<string, string> = {
@@ -46,13 +51,15 @@ export default async function PlatformAiPage() {
   const today = todayISO();
   const from = new Date(`${today}T12:00:00Z`);
   from.setUTCDate(from.getUTCDate() - 29);
-  const [{ data: usage }, { data: defaults }, { data: prices }, { data: planRows }] = await Promise.all([
+  const [{ data: usage }, { data: defaults }, { data: prices }, { data: planRows }, { data: costData }] = await Promise.all([
     supabase.rpc("platform_ai_usage", { p_from: from.toISOString().slice(0, 10), p_to: today }),
     supabase.from("ai_limit_defaults").select("*").maybeSingle(),
     supabase.from("ai_model_prices").select("model, effective_from, input_usd_per_mtok, output_usd_per_mtok, reasoning_usd_per_mtok, audio_usd_per_mtok, source")
       .order("model").order("effective_from", { ascending: false }),
     supabase.from("ai_plans").select("code, name, assessments_per_day, assessments_per_month, monthly_budget_usd, no_budget_cap, features").order("code"),
+    supabase.rpc("platform_ai_costs"),
   ]);
+  const costs = costData as Costs | null;
   const plans = (planRows ?? []) as Plan[];
   const rows = (usage ?? []) as Row[];
   const d = defaults as { default_plan_code: string | null; reserve_usd_per_item: number; max_attempts: number;
@@ -67,6 +74,8 @@ export default async function PlatformAiPage() {
           {t("AI plans, and each centre's plan, limits and use. A centre without a plan can use no paid AI. Allow automatic release only after a centre's AI marks were checked against its mentors' marks (scripts/assessment-calibration.mjs).")}
         </p>
       </div>
+
+      {costs && <CostCard t={t} c={costs} />}
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-border/60 px-5 py-4">
@@ -220,6 +229,49 @@ export default async function PlatformAiPage() {
         </table>
       </Card>
     </div>
+  );
+}
+
+/** Jamy's own budget, OpenRouter's figure beside ours, and the alerts of the last week. */
+function CostCard({ t, c }: { t: T; c: Costs }) {
+  const usd = (n: number) => `$${Number(n).toFixed(2)}`;
+  const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  return (
+    <Card className="space-y-4 p-5 text-[12.5px]">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-[15px] font-semibold">{t("Jamy's own AI")}</h2>
+          <p className="mt-1 text-muted-foreground">{t("Tests, podcasts and recordings made on these pages. When the budget is used up they stop until next month.")}</p>
+          <p className="mt-2 tabular-nums">{t("{spent} of {budget} used this month, {held} reserved", { spent: usd(c.spent_usd), budget: usd(c.budget_usd), held: usd(c.held_usd) })}</p>
+        </div>
+        <FormDialog subtle trigger={t("Edit")} title={t("Jamy's own AI")} submitLabel={t("Save")} action={savePlatformBudget}>
+          <FieldLabel label={t("Monthly budget (USD)")} hint={t("0 stops Jamy's own AI. Centres are not affected.")}>
+            <input name="budget_usd" type="number" min={0} max={100000} step="0.01" defaultValue={c.budget_usd} required className={inputClass} />
+          </FieldLabel>
+        </FormDialog>
+      </div>
+      <div className="flex items-start justify-between gap-4 border-t border-border/60 pt-4">
+        <div>
+          <h3 className="font-semibold">{t("OpenRouter's bill")}</h3>
+          {c.bill ? <>
+            <p className="mt-1 tabular-nums">{t("OpenRouter counts {theirs} this month, Jamy recorded {ours} ({time}).", { theirs: usd(c.bill.month_usd), ours: usd(c.bill.recorded_usd), time: when(c.bill.checked_at) })}</p>
+            {c.bill.limit_usd == null
+              ? <p className="mt-1 text-[#9A5B1E]">{t("This OpenRouter key has no spending limit. Set one in OpenRouter.")}</p>
+              : <p className="mt-1 text-muted-foreground">{t("Spending limit on the key: {limit}", { limit: usd(c.bill.limit_usd) })}</p>}
+          </> : <p className="mt-1 text-muted-foreground">{t("Not read yet. It is read once a day.")}</p>}
+          <p className="mt-1 text-muted-foreground">{t("Fish Audio: compare its usage page by hand.")}</p>
+        </div>
+        <form action={checkBill}><button className={buttonSecondary}>{t("Check now")}</button></form>
+      </div>
+      {c.alerts.length > 0 && (
+        <div className="border-t border-border/60 pt-4">
+          <h3 className="font-semibold">{t("Cost alerts (7 days)")}</h3>
+          <ul className="mt-2 space-y-1">
+            {c.alerts.map((a) => <li key={a.at + a.message} className="text-[#9A5B1E]">{when(a.at)} · {a.message}{!a.sent && <span className="text-muted-foreground"> ({t("not sent to Telegram")})</span>}</li>)}
+          </ul>
+        </div>
+      )}
+    </Card>
   );
 }
 

@@ -126,7 +126,7 @@ A plan now covers **all** paid AI of a centre, not only marking. It has a list o
 |---|---|
 | Assignment draft, question extraction, homework audio (`homework/new/actions.ts`) | `claim_ai_request`: role, plan, feature, 20 an hour, 200 a day, budget |
 | Written and spoken marking (worker) | `assessment_claim`: plan, feature, plan limits, budget |
-| Jamy's own tests, library audio, podcasts, studio recordings (`/platform`) | `claim_admin_ai_request`: Jamy admins only, 120 an hour, **no money cap** (no centre pays) |
+| Jamy's own tests, library audio, podcasts, studio recordings (`/platform`) | `claim_admin_ai_request`: Jamy admins only, 120 an hour, Jamy's own monthly budget (0082; no centre pays) |
 | Studio worker for a centre | refused in the app; `enqueue_audio_job` also checks the plan |
 
 - **Reserve, call, settle.** The claim runs under the same per-centre lock as marking and stores `reserved_usd`: the most the request can cost (its token limits, or the bytes of the script) at the model's price. An unpriced model is refused under a budget unless the provider reports its cost. `finish_ai_usage` then replaces the reservation with the real cost.
@@ -144,7 +144,15 @@ One `pg_net` request to the dispatch route failed with `Error in the HTTP2 frami
 - one live job per submission, one result per job, and each answer is saved once under the lease token;
 - a worker that lost its lease cannot save, complete or release (`stale`).
 
-**What remains:** if a worker dies in the middle of a call, that one question may be billed by the provider and asked again. It is limited by the attempts (3), and since 0081 one question's reservation stays counted for it (`cost_status = 'unknown'`). If that worker was only slow and reports later, the real cost replaces it.
+**What remains:** if a worker dies in the middle of a call, that one question may be billed by the provider and asked again, once (0082).
+
+### Every marking call is registered before it is sent (migration 0082)
+- `assessment_call_start` checks the lease, the question and the budget for this call's real size, and writes its `ai_requests` row. No row, no call: if the database does not answer, nothing is sent.
+- The answer's cost fills that row. A crash leaves it `unknown` at its reservation; if the worker was only slow, the real cost replaces it, once.
+- Two lost calls for one question end the job (`calls_lost`), and the mentor marks it or asks again. Unusable answers and busy providers still follow the 3 attempts.
+- A call larger than what the budget has left puts the job on hold. It uses no attempt, and answers already marked are kept.
+- **Reservations are ceilings.** `app.ai_reservation` counts $0.05 for each 7,500 tokens in or 5,000 out. `MAX_PRICE` in `src/lib/ai/gemini.ts` is the price OpenRouter may not pass; a test checks that the two agree. Change them together.
+- `src/lib/ai/bill.ts` reads OpenRouter's monthly figure; `app.ai_cost_watch` compares and writes `ai_alerts`.
 
 To look for it: `select created, error_msg from net._http_response where error_msg is not null order by created desc` (kept about 6 hours).
 

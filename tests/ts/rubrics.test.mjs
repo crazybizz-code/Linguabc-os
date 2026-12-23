@@ -281,6 +281,7 @@ function harness({ items, audio = 4000, reply, passage = null, version = PROMPT_
     rpc: async (fn, a) => {
       if (fn === "assessment_claim") { seen.claim ??= a; if (claimed) return { data: [], error: null }; claimed = true; return { data: [{ job: "j", token: "t", items: 6 }], error: null }; }
       if (fn === "assessment_input") return { data: { center_id: "c1", submission_id: "s1", level: "B2", skill: "writing", passage, answers_hash: "h", engine_version: version, items, done: [] }, error: null };
+      if (fn === "assessment_call_start") return { data: { ok: true, call: 1 }, error: null };
       if (fn === "assessment_item_save") seen.saved.push(a);
       if (fn === "assessment_complete") seen.complete = a;
       if (fn === "assessment_fail") seen.fail = a;

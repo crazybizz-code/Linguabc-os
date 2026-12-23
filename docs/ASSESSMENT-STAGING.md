@@ -119,7 +119,7 @@ Results with the real provider (OpenRouter, `google/gemini-3.7-flash`) in `qa-ap
 
 Notes:
 - One draft (3 grammar questions) ran past its answer limit: billed $0.011443, recorded at that cost, and the mentor was asked to make it smaller. The 11 other drafts worked, similar ones included.
-- **Raising a budget or a limit does not wake marking that is already held until the month ends** (`budget`, `limit_month`). On staging the job was released by hand. The mentor can still mark by hand.
+- **Raising a budget or a limit does not wake marking that is already held until the month ends** (`budget`, `limit_month`). On staging the job was released by hand. The mentor can still mark by hand. (Fixed in 0082.)
 - **Real audio was not tested:** staging has no `FISH_AUDIO_API_KEY`. Without it, "Generate audio" stops before the claim. The gate and the price were tested in the database (2,000 bytes = $0.03).
 - Afterwards the temporary plan was removed, AI marking turned off in both QA centres, and waiting jobs there cancelled. Both centres stay. The `qa_test` plan was not changed.
 
@@ -132,6 +132,17 @@ Order: **0081 first, then the app.** The app before 0081 keeps working on it (it
 5. Check in `qa-app80-a` and `qa-app80-b`: no plan, ended plan, plan without the feature, small budget, full plan; then approve 80.29-style scores untouched.
 
 Rollback: the app first, then `supabase/rollback/0081_ai_cost_protection.down.sql` (tested: restores the 0080 schema exactly). It loses plan features and end dates, and centres without a plan can spend on drafting again.
+
+## Migration 0082 (AI cost blockers): not applied anywhere yet
+What it fixes is in `docs/SECURITY.md`. Order: **0082 first, then the app** (it needs 0081). The app of 0081 keeps working on 0082: tested in SQL for its claims, and its marking calls are counted the old way. The new app cannot mark or draft tests without 0082.
+1. Apply `0082_ai_cost_blockers.sql` in one transaction, then deploy the app.
+2. On `/platform/ai`: check Jamy's own budget ($20 at first), press "Check now", and compare the two figures.
+3. Mark one written and one spoken answer with the real AI. Look at `reserved_usd` beside `cost_usd`, and that the price ceiling does not refuse the model.
+4. Check that cron job `ai-cost-alerts` ran (`17 * * * *`), and that the operations Telegram secrets of 0074 exist if alerts should arrive there.
+
+OpenRouter counts by key: if staging and production share one key, or it is used elsewhere, its figure will differ from ours and the alert will say so. Use one key per environment.
+
+Rollback: the app first, then `supabase/rollback/0082_ai_cost_blockers.down.sql` (tested: restores the 0081 schema exactly). It loses Jamy's own budget and the alerts; costs stay.
 
 ## Rollback
 - App: redeploy the previous Vercel deployment.

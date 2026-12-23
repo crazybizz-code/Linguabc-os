@@ -13,7 +13,7 @@ import { ENGINES } from "../../src/lib/assessment/engines.ts";
 
 const DB = process.env.DB ?? "linguabc_test";
 const SETOF = new Set(["assessment_claim", "speaking_audio_due"]);
-const WORKER = new Set(["assessment_claim", "assessment_renew", "assessment_input", "assessment_item_save", "assessment_yield",
+const WORKER = new Set(["assessment_claim", "assessment_renew", "assessment_input", "assessment_call_start", "assessment_item_save", "assessment_yield",
   "assessment_complete", "assessment_fail", "speaking_audio_due", "speaking_audio_purged"]);
 const lit = (v) => v === null || v === undefined ? "null"
   : typeof v === "number" || typeof v === "boolean" ? String(v)
@@ -144,7 +144,7 @@ test("provider errors: out of credit holds without using an attempt; busy retrie
   await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   j = job(sub);
   assert.equal(j.status + ":" + j.last_error + ":" + j.attempts, "pending:ai_busy:1");
-  assert.equal(sql(`select cost_status || ':' || ok from ai_requests where job_id = '${j.id}'`), "unknown:false", "an unknown price is not zero");
+  assert.equal(sql(`select string_agg(cost_status || ':' || coalesce(cost_usd::text, '-') || ':' || ok, ' ' order by id) from ai_requests where job_id = '${j.id}'`), "computed:0.000000:false unknown:-:false", "a refused call is free; an unknown price is not zero");
   sql(`update assessment_jobs set status = 'cancelled', finished_at = now() where id = '${j.id}'`);
 });
 
@@ -310,4 +310,52 @@ test("a mentor's request: one job for many clicks, answers already marked are no
   assert.equal(ask().state, "ready", "a click from a stale page buys nothing");
   assert.equal(sql(`select count(*) from submission_assessments where submission_id = '${sub}'`), "1");
   assert.equal(sql(`select status from submissions where id = '${sub}'`), "submitted", "still waits for the mentor");
+});
+
+test("a call whose answer is lost is sent again once, then the job fails; every call stays counted", async () => {
+  sql("update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'");
+  const sub = submit(newHomework(), essay, "a7");
+  prompts.length = 0;
+  // 1: the worker disappears in the middle of the call (nothing is ever reported)
+  let gone, late;
+  behaviour = () => new Promise((_, no) => { late = () => no(Object.assign(new Error("slow"), { code: "ai_timeout", chargeUnknown: true })); gone(); });
+  const sent = new Promise((r) => { gone = r; });
+  const first = runAssessments(deps, { budgetMs: 1, maxJobs: 1, renewEveryMs: 1e9 });
+  await sent;
+  const id = job(sub).id;
+  assert.equal(sql(`select count(*) from ai_requests where job_id = '${id}' and finished_at is null and question_id is not null`), "1", "registered before it was sent");
+  sql(`update assessment_jobs set lease_until = now() - interval '1 second' where id = '${id}'`);
+  // 2: the second call times out
+  behaviour = async () => { throw Object.assign(new Error("slow"), { code: "ai_timeout", chargeUnknown: true }); };
+  assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).retried, 1);
+  // 3: no third call
+  sql(`update assessment_jobs set run_after = now() where id = '${id}'`);
+  assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).failed, 1);
+  assert.equal(prompts.length, 2);
+  assert.equal(job(sub).last_error, "calls_lost");
+  // the first worker was only slow, and says at last that it does not know either: still two calls
+  late();
+  assert.equal((await first).stale, 1);
+  assert.equal(sql(`select count(*) || ' ' || count(*) filter (where cost_status = 'unknown' and reserved_usd >= 0.05) from ai_requests where job_id = '${id}'`), "2 2");
+});
+
+test("no registration, no call: a database error, or a call too large for the budget", async () => {
+  sql("update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'");
+  const sub = submit(newHomework(), essay);
+  prompts.length = 0;
+  behaviour = async () => ({ data: { band: 6, criteria: crit(6), corrections: [], feedback: "Good.", words: 0, flags: [] }, usage: usage() });
+  const broken = { ...deps, rpc: async (fn, a) => (fn === "assessment_call_start" ? { data: null, error: { message: "x" } } : rpc(fn, a)) };
+  await runAssessments(broken, { budgetMs: 60_000, maxJobs: 1 });
+  assert.equal(prompts.length, 0);
+  sql(`update assessment_jobs set lease_until = now() - interval '1 second' where submission_id = '${sub}'`);
+  // room for the estimate, not for this call's real size
+  sql(`update ai_requests set created_at = created_at - interval '40 days' where center_id = '${CENTER}'`);   // (the race tests before this leave open reservations)
+  const spent = Number(sql(`select spent from app.ai_spend('${CENTER}')`)) + 0.05;   // (the vanished worker's reservation)
+  sql(`update center_ai_limits set monthly_budget_usd = ${(Math.ceil(spent * 100) / 100 + 0.06).toFixed(2)} where center_id = '${CENTER}'`);
+  const long = { ...deps, engines: [{ ...ENGINES.at(-1), writingPrompt: () => ({ system: "x".repeat(60_000), user: "u" }) }] };
+  await runAssessments(long, { budgetMs: 60_000, maxJobs: 1 });
+  assert.equal(prompts.length, 0);
+  assert.equal(job(sub).hold_reason, "budget");
+  sql(`update center_ai_limits set monthly_budget_usd = null where center_id = '${CENTER}'`);
+  assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).completed, 1, "the raised budget woke it");
 });

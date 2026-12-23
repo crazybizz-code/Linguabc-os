@@ -1,5 +1,6 @@
 import "server-only";
-import { generateJson, type Usage } from "./gemini";
+import { aiModel, generateJson, type Usage } from "./gemini";
+import type { AiLimit } from "./assignment-draft";
 import { normalize, SCHEMA, SYSTEM, type Raw } from "./assignment-draft";
 import type { Level } from "./draft";
 import type { SectionDraft, TestSkill } from "./test-store";
@@ -54,6 +55,11 @@ const PART_RULES = `This is one section of a full IELTS Academic test, not homew
 - Listening Parts 1-3: put a line "[break]" alone where the information for the second half of the questions begins. Part 4 has no break.
 - Listening: a real part lasts several minutes. Reach the full word count: natural turns, small talk, corrections and second thoughts that the questions test ("No, sorry, it's the fifteenth, not the fifth").`;
 
+const REASONING = 2048;
+const sectionOutput = (count: number) => 2400 + count * 170;
+/** The most a section's draft can use (our instructions rounded up). */
+export const sectionLimit = (skill: TestSkill, part: number): AiLimit => ({ ...aiModel(), input: 6000, output: sectionOutput(SPECS[skill][part].count) + REASONING });
+
 export async function generateSection(input: { skill: TestSkill; part: number; level: Level; topic: string }): Promise<{ section: SectionDraft; usage: Usage }> {
   const spec = SPECS[input.skill][input.part];
   if (!spec) throw new Error("unknown part");
@@ -65,9 +71,8 @@ export async function generateSection(input: { skill: TestSkill; part: number; l
     `Question types: ${spec.types}.`,
     `Title: a short name for the topic.`,
   ].filter(Boolean).join("\n");
-  const maxOutput = 2400 + spec.count * 170;
   const { data, usage } = await generateJson<Raw>([{ text: prompt }], SCHEMA, {
-    system: `${SYSTEM}\n${PART_RULES}`, temperature: 0.8, maxOutput, reasoningBudget: 2048,
+    system: `${SYSTEM}\n${PART_RULES}`, temperature: 0.8, maxOutput: sectionOutput(spec.count), reasoningBudget: REASONING,
   });
   const draft = normalize(data, input.skill, input.level);
   // Listening: wrap the script in the exam's spoken instructions and reading time.

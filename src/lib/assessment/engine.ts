@@ -12,6 +12,7 @@
  *   assessment_renew     keep the lease while working
  *   assessment_input     the open answers and recording paths of a leased job (never
  *                        answer keys), and the questions already marked
+ *   assessment_call_start register a question's AI call right before it is sent (0082)
  *   assessment_item_save save one question's result the moment the AI returns it
  *   assessment_yield     stop after a batch; the job goes back to the queue
  *   assessment_complete  hand in once every question is saved (SQL scores it)
@@ -57,7 +58,7 @@ const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai
 
 type InputItem = { id: string; type: "open" | "speak"; task?: string | null; prompt: string; answer?: string; audio_path?: string };
 type Input = { center_id: string; submission_id: string; level: string | null; skill: string | null; passage: string | null; answers_hash: string; engine_version?: string | null; items: InputItem[]; done?: string[] };
-type UsageRow = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; ok: boolean; unknown?: boolean };
+type UsageRow = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; ok: boolean; unknown?: boolean; call: number };
 
 export type RunSummary = { claimed: number; completed: number; released: number; retried: number; yielded: number; failed: number; stale: number; reason?: string };
 type RunOpts = { budgetMs: number; maxJobs?: number; renewEveryMs?: number; jobBudgetMs?: number };
@@ -67,7 +68,14 @@ class JobError extends Error {
   constructor(code: string) { super(code); this.code = code; }
 }
 
-const usageRow = (u: Usage, ok: boolean): UsageRow => ({ ...u, ok });
+const usageRow = (u: Usage, ok: boolean, call: number): UsageRow => ({ ...u, ok, call });
+const NOTHING = { prompt: 0, completion: 0, reasoning: 0, audio: 0, cost: null };
+
+/** The database refused to let a call be sent (assessment_call_start). */
+class NotSent extends Error {
+  reason: string;
+  constructor(reason: string) { super(reason); this.reason = reason; }
+}
 
 /**
  * Processes due jobs until `budgetMs` has passed (no new job starts after
@@ -102,6 +110,7 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
   const usage: UsageRow[] = [];   // AI calls not yet recorded with a save
   const started = Date.now();
   let lost = false;
+  let open: number | null = null;   // the registered AI call whose outcome is not known yet
   const renew = setInterval(async () => {
     const { data } = await deps.rpc("assessment_renew", { p_job: job, p_token: token, p_lease_seconds: LEASE_SECONDS });
     if (data !== true) lost = true;
@@ -120,7 +129,19 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
     let marked = 0;
     for (const it of todo) {
       if (lost || marked >= allowed || Date.now() - started >= jobBudgetMs) break;
-      const r = await assessItem(deps, engine, inp, it, tasks.get(it.id)!.task, usage);
+      const r = await assessItem(deps, engine, inp, it, tasks.get(it.id)!.task, async (maxInput, maxOutput, send) => {
+        const { model, costReported } = deps.ai.model();
+        const { data: s, error: cErr } = await deps.rpc("assessment_call_start", {
+          p_job: job, p_token: token, p_question: it.id, p_model: model, p_max_input: maxInput, p_max_output: maxOutput, p_cost_reported: costReported,
+        });
+        const start = (s ?? {}) as { ok?: boolean; reason?: string; call?: number };
+        if (cErr || !start.ok || start.call == null) throw new NotSent(cErr ? "error" : start.reason ?? "error");
+        open = start.call;
+        const r = await send();
+        usage.push(usageRow(r.usage, true, open));
+        open = null;
+        return r.data;
+      });
       const { data: saved, error: sErr } = await deps.rpc("assessment_item_save", {
         p_job: job, p_token: token, p_question: it.id, p_item: r.item, p_flags: r.flags, p_usage: usage,
       });
@@ -146,11 +167,19 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
     if (!d.ok) return d.reason ?? "stale";
     return d.released ? "released" : "completed";
   } catch (e) {
+    if (e instanceof NotSent) {
+      if (e.reason === "error") deps.log?.("assessment call not registered");
+      if (e.reason !== "calls_lost") return e.reason;   // stale, or held: the database already put the job back
+      return report(deps, job, token, "calls_lost", usage);
+    }
     const err = e as { code?: unknown; usage?: Usage; chargeUnknown?: unknown };
     const code = typeof err?.code === "string" && /^[a-z_]{1,40}$/.test(err.code) ? err.code : "ai_error";
-    if (err?.usage && typeof err.usage === "object") usage.push(usageRow(err.usage, false));
-    // a timeout or lost connection: the provider may have charged, so it is recorded as unknown, not as free
-    else if (err?.chargeUnknown === true) usage.push(usageRow({ model: deps.ai.model().model, prompt: 0, completion: 0, reasoning: 0, audio: 0, cost: null, unknown: true }, false));
+    // the call that failed: billed; or, after a timeout or lost connection, perhaps billed (unknown, never free); or refused (free)
+    if (open != null) {
+      const u = err?.usage && typeof err.usage === "object" ? err.usage
+        : { model: deps.ai.model().model, ...NOTHING, unknown: err?.chargeUnknown === true || typeof err?.code !== "string" };
+      usage.push(usageRow(u, false, open));
+    }
     if (code === "ai_error") deps.log?.("assessment job error");   // fixed text: no student data in logs
     return report(deps, job, token, code, usage);
   } finally {
@@ -164,13 +193,20 @@ async function report(deps: EngineDeps, job: string, token: string, code: string
   return d.ok ? (d.state ?? "failed") : "stale";
 }
 
+type Ask = (maxInput: number, maxOutput: number, send: () => Promise<{ data: unknown; usage: Usage }>) => Promise<unknown>;
+/** Rounded up: English is about four letters a token, Uzbek and Russian about two and a half. */
+const textTokens = (system: string, part: Part, schema: unknown) =>
+  Math.ceil((system.length + ("text" in part ? part.text.length : 0) + JSON.stringify(schema).length) / 2.5);
+/** 32 tokens a second; a second of recorded speech is at least 1,500 bytes (12 kbit/s), and the recorder stops at 5 minutes at most. */
+const audioTokens = (part?: Part) => (part && "inlineData" in part ? Math.ceil(Math.min((part.inlineData.data.length * 0.75) / 1500, 300) * 32) : 0);
+
 /**
  * Asks the AI about one question. Returns the checked item and its flags,
  * or a null item with the reason when the question cannot be assessed (no
- * recording, or a criterion the AI could not judge). The AI call is added to `usage`; an output that breaks the
- * rules throws invalid_output (retried by SQL).
+ * recording, or a criterion the AI could not judge). `ask` registers the call with its largest size, sends it
+ * and records it; an output that breaks the rules throws invalid_output (retried by SQL).
  */
-async function assessItem(deps: EngineDeps, engine: Engine, input: Input, it: InputItem, task: TaskKind, usage: UsageRow[]): Promise<{ item: CleanItem | null; flags: Flag[] }> {
+async function assessItem(deps: EngineDeps, engine: Engine, input: Input, it: InputItem, task: TaskKind, ask: Ask): Promise<{ item: CleanItem | null; flags: Flag[] }> {
   const flags = new Set<Flag>();
   const nonce = newNonce();
   let parts: Part[];
@@ -190,10 +226,10 @@ async function assessItem(deps: EngineDeps, engine: Engine, input: Input, it: In
     system = p.system;
     parts = [{ text: p.user }, { inlineData: { mimeType: MIME[ext] ?? "audio/webm", data: Buffer.from(file).toString("base64") } }];
   }
-  const { data, usage: u } = await deps.ai.generateJson(parts, engine.outputSchema(task), {
-    system, temperature: 0.1, maxOutput: it.type === "open" ? 2000 : 3500, reasoningBudget: 1024,
-  });
-  usage.push(usageRow(u, true));
+  const maxOutput = it.type === "open" ? 2000 : 3500, reasoningBudget = 1024;
+  const schema = engine.outputSchema(task);
+  const data = await ask(textTokens(system, parts[0], schema) + audioTokens(parts[1]), maxOutput + reasoningBudget,
+    () => deps.ai.generateJson(parts, schema, { system, temperature: 0.1, maxOutput, reasoningBudget }));
   const checked = engine.checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null, task, audio: it.type === "speak", material: !!input.passage?.trim() });
   if ("error" in checked) throw new JobError("invalid_output");
   if (it.type === "speak" && injectionSuspected(checked.item?.transcript ?? "")) flags.add("suspected_injection");

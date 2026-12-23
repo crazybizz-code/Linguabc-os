@@ -22,6 +22,7 @@ const S = ["Fluency and Coherence", "Lexical Resource", "Grammatical Range and A
 
 createServer((req, res) => {
   if (req.method === "GET" && req.url === "/calls") { res.end(JSON.stringify({ calls })); return; }
+  if (req.method === "GET" && req.url === "/api/v1/key") { res.end(JSON.stringify({ data: { usage_monthly: calls * 0.0012, limit: 5 } })); return; }
   if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) { res.statusCode = 404; res.end("{}"); return; }
   let body = "";
   req.on("data", (c) => { body += c; });

@@ -482,6 +482,22 @@ await step(owner, "jamy", "the plan's last day passes: uploads and marking stop"
   if (v !== "plan_expired,plan_expired,plan_expired") throw new Error(v);
   if (NOT_PAID() !== before || await aiCalls() !== calls) throw new Error("something was paid for");
 });
+await step(owner, "jamy", "Jamy's own AI: budget changed, OpenRouter's bill read, alerts shown", async () => {
+  sql("insert into ai_alerts (key, message) values ('qa:e2e', 'QA cost alert') on conflict do nothing");
+  await owner.goto(`${BASE}/platform/ai`);
+  const card = owner.locator("div").filter({ has: owner.getByRole("heading", { name: Tin("OpenRouter's bill") }) }).filter({ has: owner.getByRole("button", { name: Tin("Edit") }) }).last();
+  await card.getByRole("button", { name: Tin("Edit") }).first().click();
+  await dialog(owner).locator('input[name="budget_usd"]').fill("12.5");
+  await submitDialog(owner, "Save");
+  await expectText(owner, /\$12\.50/);
+  await owner.getByRole("button", { name: Tin("Check now") }).click();
+  const line = uz["Spending limit on the key: {limit}"].replace("{limit}", "$5.00");   // the limit the fake key reports
+  await expectText(owner, new RegExp(`${esc(line)}|${esc("Spending limit on the key: $5.00")}`));
+  await expectText(owner, /QA cost alert/);
+  await owner.screenshot({ path: `${OUT}/jamy-costs.png`, fullPage: true });
+  const v = sql("select platform_budget_usd || ':' || (select limit_usd::float from ai_provider_bills) from ai_limit_defaults");
+  if (v !== "12.50:5") throw new Error(v);
+});
 await step(owner, "owner", "settings show this month's AI use and cost", async () => {
   await owner.goto(`${BASE}/settings`);
   await expectText(owner, Tin("AI spend this month"));

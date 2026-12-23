@@ -23,8 +23,11 @@ const STUBS = {
     const bucket = { upload: async () => { d.uploads++; return { error: d.uploadError }; }, remove: async () => ({}), createSignedUrl: async () => ({ data: { signedUrl: "x" } }) };
     export const staffWith = async () => ({ workspace: { centerId: "11111111-1111-4111-8111-111111111111" },
       supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_ai_request") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
+  "@/lib/auth/platform": `const d = globalThis.__aiCostDb;
+    const bucket = { upload: async () => ({ error: null }), remove: async () => ({}), getPublicUrl: () => ({ data: { publicUrl: "x" } }), createSignedUrl: async () => ({ data: { signedUrl: "x" } }) };
+    export const getPlatformContext = async () => ({ userId: "u", supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_admin_ai_request") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
   "@/lib/supabase/admin": `export const createAdminClient = () => ({ rpc: async (fn, a) => { globalThis.__aiCostDb.finished.push({ fn, ...a }); return { error: null }; } });`,
-  "@/lib/audio": `export const AUDIO_BUCKET = "b"; export const audioUrl = async () => "x";`,
+  "@/lib/audio": `export const AUDIO_BUCKET = "b"; export const LIBRARY_AUDIO = "l"; export const audioUrl = async () => "x";`,
 };
 registerHooks({
   resolve(spec, ctx, next) {
@@ -146,6 +149,50 @@ test("audio: spoken turns are paid for even when the recording fails or is not s
   assert.equal(last().p_charge_unknown, true, "one turn lost: the reservation stays");
 });
 
+test("every OpenRouter request has a price ceiling that fits the reservation's block", async () => {
+  const { MAX_PRICE } = await import("../../src/lib/ai/gemini.ts");
+  await (await actions()).draftWithAI(form({ skill: "reading" }));
+  assert.deepEqual(JSON.parse(calls[0].body).provider.max_price, MAX_PRICE);
+  assert.ok((7500 * MAX_PRICE.prompt + 5000 * MAX_PRICE.completion) / 1e6 <= 0.05, "app.ai_reservation (0082) counts $0.05 for 7,500 in and 5,000 out");
+});
+
+test("Jamy's own AI: no call without room in its budget, and the claim carries the size", async () => {
+  const tests = await import("../../src/app/(platform)/platform/tests/actions.ts");
+  const pods = await import("../../src/app/(platform)/platform/podcasts/actions.ts");
+  const ID = "22222222-2222-4222-8222-222222222222";
+  const runs = [() => tests.draftSection("reading", 0, "B2", ""), () => tests.recordSection(ID, SCRIPT), () => pods.draftPodcast("C2", "", ""), () => pods.recordPodcast(SCRIPT)];
+  const message = "Jamy's own AI budget for this month is used up. Raise it on the Jamy AI page.";
+  db.claim = async () => ({ data: null, error: { message } });
+  for (const run of runs) assert.equal((await run()).error, message);
+  assert.equal(hit(), 0);
+  db.claims.length = 0;
+  db.claim = async () => ({ data: 9, error: null });
+  for (const i of [0, 2]) {
+    calls = []; db.claims.length = 0;
+    await runs[i]();
+    const sent = JSON.parse(calls[0].body);
+    assert.equal(sent.max_tokens, db.claims[0].p_max_output);
+    assert.ok(calls[0].body.length / 3 < db.claims[0].p_max_input);
+    assert.equal(db.claims[0].p_cost_reported, true);
+  }
+  db.claims.length = 0; reply = (_q, res) => res.end(Buffer.alloc(4000, 1));
+  await runs[1](); await runs[3]();
+  for (const c of db.claims) assert.deepEqual([c.p_kind, c.p_model, c.p_max_input], ["audio", "fish/s2.1-pro", Buffer.byteLength(SCRIPT)]);
+});
+
+test("OpenRouter's bill: stored as it says, and nothing is stored when it cannot be read", async () => {
+  const { readOpenRouterBill } = await import("../../src/lib/ai/bill.ts");
+  const say = (o, code = 200) => { reply = (_q, res) => { res.statusCode = code; res.end(JSON.stringify(o)); }; };
+  say({ data: { usage_monthly: 1.25, limit: 30 } });
+  assert.equal(await readOpenRouterBill(), "ok");
+  assert.equal(calls[0].url, "/api/v1/key");
+  assert.deepEqual(db.finished[0], { fn: "record_ai_bill", p_provider: "openrouter", p_month_usd: 1.25, p_limit_usd: 30 });
+  say({ data: { usage_monthly: 0, limit: null } });
+  assert.equal(await readOpenRouterBill(), "ok"); assert.equal(db.finished[1].p_limit_usd, null);
+  for (const [o, code] of [[{}, 200], [{ data: {} }, 200], [{ data: { usage_monthly: 1 } }, 500]]) { say(o, code); assert.equal(await readOpenRouterBill(), "failed"); }
+  assert.equal(db.finished.length, 2);
+});
+
 test("saving an assignment written by hand asks for no AI", async () => {
   await (await actions()).saveDraft({ title: "Mine", skill: "reading", level: "B1", passage: "", groups: [], questions: [] }, "upload");
   assert.equal(hit() + db.claims.length + db.finished.length, 0);
@@ -157,7 +204,7 @@ test("only the reviewed files reach a paid provider", () => {
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : []; });
   const files = walk(join(ROOT, "src")).map((p) => [relative(ROOT, p), readFileSync(p, "utf8")]);
   const using = (re) => files.filter(([p, s]) => !p.startsWith("src/components/") && re.test(s)).map(([p]) => p).sort();   // (components run in the browser and hold no keys)
-  assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/audio-jobs.ts"]);
+  assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/bill.ts", "src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/audio-jobs.ts"]);
   assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/worker.ts"]);
   const admin = ["src/app/(platform)/platform/podcasts/actions.ts", "src/app/(platform)/platform/tests/actions.ts"];
   const centre = "src/app/(staff)/homework/new/actions.ts";

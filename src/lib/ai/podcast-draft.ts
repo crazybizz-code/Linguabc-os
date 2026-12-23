@@ -1,5 +1,6 @@
 import "server-only";
-import { generateJson, type Usage } from "./gemini";
+import { aiModel, generateJson, type Usage } from "./gemini";
+import type { AiLimit } from "./assignment-draft";
 import { normalize, SCHEMA, SYSTEM, type Raw } from "./assignment-draft";
 import type { Level } from "./draft";
 import { FORMATS, PODCAST_TYPES, type PodcastDraft, type VocabWord } from "./podcast";
@@ -48,6 +49,11 @@ const RULES = `This is an episode of "The Jamy English Podcast" for learners of 
 - Questions: only types mc, multi, tfng and gap; in the order the information is heard; every answer must be clearly heard in the script.
 - "description": one sentence for the library card. "topics": 1-3 lowercase topic words. "vocabulary": 5-8 useful words or phrases from the script, each with part of speech, a simple definition and a new example sentence.`;
 
+const REASONING = 1536;
+const podcastOutput = (level: Level) => 3000 + LEVEL_SPEC[level].questions * 150;
+/** The most an episode's draft can use (our instructions rounded up). */
+export const podcastLimit = (level: Level): AiLimit => ({ ...aiModel(), input: 6000, output: podcastOutput(level) + REASONING });
+
 export async function generatePodcast(input: { level: Level; topic: string; format: string }): Promise<{ draft: PodcastDraft; usage: Usage }> {
   const spec = LEVEL_SPEC[input.level];
   const prompt = [
@@ -58,7 +64,7 @@ export async function generatePodcast(input: { level: Level; topic: string; form
   ].join("\n");
   const { data, usage } = await generateJson<Raw & { description?: string; topics?: string[]; vocabulary?: Partial<VocabWord>[] }>(
     [{ text: prompt }], PODCAST_SCHEMA,
-    { system: `${SYSTEM}\n${RULES}`, temperature: 0.9, maxOutput: 3000 + spec.questions * 150, reasoningBudget: 1536 },
+    { system: `${SYSTEM}\n${RULES}`, temperature: 0.9, maxOutput: podcastOutput(input.level), reasoningBudget: REASONING },
   );
   const d = normalize(data, "listening", input.level);
   const allowed = new Set<string>(PODCAST_TYPES);

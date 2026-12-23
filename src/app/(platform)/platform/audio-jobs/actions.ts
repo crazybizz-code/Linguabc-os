@@ -18,6 +18,8 @@ import {
  * A test section's answer key (gap questions' accepted answers) comes with
  * the request, is validated here and goes only to the worker's ASR check.
  */
+// Our own voice worker sends no bill: each job keeps the smallest reservation ($0.05), for the rented machine.
+const WORKER_JOB = { model: "worker/job", input: 1, output: 0, costReported: true };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The draft slot a recording is for: a test's section (its stored id, s1..s4), or a podcast (new = not saved yet). */
@@ -50,7 +52,7 @@ export async function startStudioJob(engine: string, script: string, cast: Cast,
   const jobTarget = jobTargetOf(target);
   const { supabase } = await getPlatformContext();
   // Counted as admin voice usage (no Fish bytes); the job itself runs on the worker.
-  const r = await withAdminAi("audio", async () => {
+  const r = await withAdminAi("audio", WORKER_JOB, async () => {
     const started = await startAudioJob(supabase, { engine, script: text, cast: cast && typeof cast === "object" ? cast : {}, target: jobTarget, draftKey, answers: checks });
     return { value: started, model: `${engine}/job`, prompt: 0, completion: 0, cost: null };
   });
@@ -75,7 +77,7 @@ export async function retryStudioJob(jobId: string, script: string, cast: Cast, 
   if (!checks) return { error: "The answer key could not be checked. Fix the answers and try again." };
   const { supabase } = await getPlatformContext();
   // A retry runs the worker again, so it counts like a new recording.
-  const r = await withAdminAi("audio", async () => ({
+  const r = await withAdminAi("audio", WORKER_JOB, async () => ({
     value: await retryAudioJob(supabase, jobId, String(script ?? "").trim(), cast && typeof cast === "object" ? cast : {}, checks),
     model: "worker/retry", prompt: 0, completion: 0, cost: null,
   }));

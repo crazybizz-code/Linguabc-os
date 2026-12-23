@@ -1,4 +1,5 @@
 import { dispatchAuthorized } from "@/lib/assessment/dispatch-auth";
+import { readOpenRouterBill } from "@/lib/ai/bill";
 import { purgeSpeakingAudio, runAssessments } from "@/lib/assessment/worker";
 
 export const maxDuration = 300;
@@ -6,7 +7,7 @@ export const maxDuration = 300;
 /**
  * Runs the automatic assessment queue. Called by pg_cron through pg_net
  * (migration 0078) once a minute while jobs are due, and once a day for
- * recording retention, with `Authorization: Bearer <ASSESSMENT_DISPATCH_SECRET>`.
+ * recording retention and the OpenRouter bill, with `Authorization: Bearer <ASSESSMENT_DISPATCH_SECRET>`.
  * That check is always required; a Vercel protection-bypass header (protected
  * staging only) never replaces it (src/lib/assessment/dispatch-auth.ts).
  *
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
   }
   const body = (await request.json().catch(() => ({}))) as { task?: unknown };
   try {
-    if (body.task === "retention") return Response.json(await purgeSpeakingAudio(100));
+    if (body.task === "retention") return Response.json({ ...(await purgeSpeakingAudio(100)), bill: await readOpenRouterBill() });
     return Response.json(await runAssessments({ budgetMs: 50_000 }));
   } catch {
     console.error("assessment dispatch failed");   // fixed text: errors can carry student data

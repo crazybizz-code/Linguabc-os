@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getPlatformContext } from "@/lib/auth/platform";
 import { AiFailed } from "@/lib/ai/gemini";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
-import { audioConfigured, notConfiguredMessage, speak } from "@/lib/ai/voice";
-import { generatePodcast } from "@/lib/ai/podcast-draft";
+import { audioConfigured, notConfiguredMessage, speak, speechLimit } from "@/lib/ai/voice";
+import { generatePodcast, podcastLimit } from "@/lib/ai/podcast-draft";
 import { FORMATS, scriptToTranscript, type PodcastDraft } from "@/lib/ai/podcast";
 import { storedAnswers, storedQuestions } from "@/lib/ai/draft-store";
 import { LEVELS, type Level } from "@/lib/ai/draft";
@@ -19,7 +19,7 @@ const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't ha
 
 export async function draftPodcast(lvl: string, topic: string, format: string): Promise<{ draft?: PodcastDraft; error?: string }> {
   const f = (FORMATS as readonly string[]).includes(format) ? format : FORMATS[Math.floor(Math.random() * FORMATS.length)];
-  const r = await withAdminAi("test", async () => {
+  const r = await withAdminAi("test", podcastLimit(level(lvl)), async () => {
     const { draft, usage } = await generatePodcast({ level: level(lvl), topic: String(topic ?? "").slice(0, 200), format: f });
     return { value: draft, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost };
   });
@@ -33,7 +33,7 @@ export async function recordPodcast(script: string, previous?: string, cast?: Ca
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };
   const { supabase } = await getPlatformContext();
-  const r = await withAdminAi("audio", async () => {
+  const r = await withAdminAi("audio", speechLimit(text, "podcast"), async () => {
     const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: null, purpose: "podcast" });
     const path = `podcasts/${crypto.randomUUID()}.mp3`;
     const { error } = await supabase.storage.from(BUCKET).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });

@@ -187,13 +187,19 @@ Built on `fix/signout-cross-tab` plus `main`. TypeScript only: no migration, not
 
 ## Sprint A2 step 2.1: AI cost protection and exact scores (same branch, 2026-12-23, not merged)
 - **Migration 0081 and app `62e5d3d` are on staging since 2026-12-23, not on production.** Tested there with the real AI for $0.047359 (results in `docs/ASSESSMENT-STAGING.md`). Real audio was not tested: staging has no Fish key.
-- **Before production:** the AI cost blockers in `docs/SECURITY.md`.
+- **Before production:** the AI cost blockers in `docs/SECURITY.md` (next section).
 - Every paid AI call of a centre needs an active plan with that feature, and reserves its largest cost from one monthly budget before the provider is called (`docs/ASSESSMENT-ENGINE.md`). Only Jamy admins set plans, features and end dates.
 - Approving without a change keeps the exact score and is `approved`; `override` only when the score or band changed.
 - New: "Write it yourself" (`/homework/new/write`), because the assignment editor used to open only after an AI draft.
 - For the founder: which plans include drafting, uploads and audio; the Fish price; whether Jamy's own AI (`/platform`) needs a money cap.
 - Two old SQL tests failed between 19:00 and 24:00 UTC (Tashkent is already on the next day). Tests only, fixed.
 - Checked: `test:ts` 204, tsc, eslint, build, SQL suite in both shapes (section 79; races, rollback and re-apply in `25_ai_cost_protection.sh`; telegram 5, assessment 12), signed-in E2E 45/45 (fake AI, local stack).
+
+## AI cost blockers (same branch, 2026-12-23, not merged)
+- **Migration 0082 is on no server.** Next: the founder's approval to put 0082 and its app on staging, with one written and one spoken answer marked by the real AI (`docs/ASSESSMENT-STAGING.md`).
+- Fixed: Jamy's own AI budget ($20 a month at first), at most one repeat of a lost marking call, a price ceiling on every OpenRouter request, hourly cost alerts with OpenRouter's figure beside ours, raised budgets wake waiting marking.
+- **Open:** real audio (staging needs a Fish key), spending limits at OpenRouter and Fish, the Telegram secrets for alerts.
+- Checked: `test:ts` 207, tsc, eslint, build, SQL suite in both shapes (section 80; races, rollback and re-apply in `26_ai_cost_blockers.sh`; telegram 5, assessment 14), signed-in E2E 46/46 (fake AI, local stack). The real AI and the real OpenRouter figure have not been tried with 0082.
 - Next in this sprint, after approval: step 3, Full Writing (Task 1 with its chart, Task 2 counted twice).
 
 ## Exact next task

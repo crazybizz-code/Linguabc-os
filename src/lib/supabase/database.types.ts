@@ -238,6 +238,7 @@ export type Database = {
           text_retention_days: number | null
           minutes_per_written_review: number
           minutes_per_spoken_review: number
+          platform_budget_usd: number
           updated_at: string
         }
         Insert: {
@@ -3060,7 +3061,14 @@ export type Database = {
       leave_mock_module: { Args: { p_attempt: string; p_reason: string }; Returns: undefined }
       mark_my_notifications_read: { Args: { p_center: string }; Returns: undefined }
       am_platform_admin: { Args: never; Returns: boolean }
-      claim_admin_ai_request: { Args: { p_kind: string }; Returns: number }
+      claim_admin_ai_request: { Args: { p_kind: string; p_model?: string; p_max_input?: number; p_max_output?: number; p_cost_reported?: boolean }; Returns: number }
+      set_platform_ai_budget: { Args: { p_budget_usd: number }; Returns: undefined }
+      platform_ai_costs: { Args: never; Returns: Json }
+      record_ai_bill: { Args: { p_provider: string; p_month_usd: number; p_limit_usd: number | null }; Returns: undefined }
+      assessment_call_start: {
+        Args: { p_job: string; p_token: string; p_question: string; p_model: string; p_max_input: number; p_max_output: number; p_cost_reported?: boolean }
+        Returns: Json
+      }
       new_library_test: {
         Args: { p_level?: Database["public"]["Enums"]["cefr_level"]; p_skill: Database["public"]["Enums"]["skill"]; p_title: string }
         Returns: string

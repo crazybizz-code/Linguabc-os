@@ -36,6 +36,7 @@ bash tests/22_assessment_engine.sh
 bash tests/23_active_role.sh
 bash tests/24_assessment_versions.sh
 bash tests/25_ai_cost_protection.sh
+bash tests/26_ai_cost_blockers.sh
 # The bot and the assessment engine against the real functions (needs Node
 # 22+). A pass prints the counts; a failure prints everything.
 node_suite() {

@@ -3897,6 +3897,10 @@ select set_ai_model_price('test/model-x', current_date, 1, 4, null, 2, 'test pri
 :as_mentor
 select tests.expect_fail($$select set_ai_model_price('x', current_date, 1, 1, null, null, 'x')$$, 'forbidden');
 
+-- (a new price wakes what waited for it, 0082; the other job stays out of this test)
+:as_superuser
+select tests.assert((select bool_and(run_after <= now()) from assessment_jobs where hold_reason = 'price_unknown' and status = 'pending'), 'a price wakes them');
+update assessment_jobs set hold_reason = null, run_after = now() + interval '1 hour' where status = 'pending' and submission_id <> :'ais';
 -- ---------------------------------------------------------------- claim, lease, fencing
 :as_service_role
 select job as aij, token as tok1 from assessment_claim('test/model-x', false, 1, 60, '{assess-2026-12.2}') \gset
@@ -4999,7 +5003,7 @@ select claim_ai_request(:'center_a', 'generate') as r7 \gset
 :as_service_role
 select finish_ai_usage(:r6, 'fish/s2.1-pro', 4000, 0, 0, 0, null, true);
 :as_superuser
-select tests.assert((select reserved_usd = 0.2 from ai_requests where id = :r5), 'no price: the per-question figure for each 7,500 in or 4,500 out');
+select tests.assert((select reserved_usd = 0.2 from ai_requests where id = :r5), 'no price: the per-question figure for each 7,500 in or 5,000 out');
 select tests.assert((select reserved_usd = 0.18 and cost_usd = 0.06 and cost_status = 'computed' from ai_requests where id = :r6), 'audio is priced by the byte');
 select tests.assert((select reserved_usd = 0.1 from ai_requests where id = :r7), 'an older app reserves for the largest request');
 
@@ -5133,5 +5137,139 @@ select review_submission(:'x1', 56, 'By hand');
 select tests.assert(tests.rel(:'x1') like 'override 56.00%', 'another score');
 :as_superuser
 drop function tests.approve_all(uuid), tests.rel(uuid), tests.rel_id(uuid);
+
+\echo '80. AI cost blockers: Jamy''s own budget, registered calls, ceilings, alarm, waking (0082)'
+-- ------------------------------------------------ 80a. Jamy's own AI has a budget
+:as_superuser
+update ai_requests set created_at = created_at - interval '40 days' where created_at > now() - interval '1 day';
+update assessment_jobs set status = 'cancelled', finished_at = now() where status in ('pending', 'processing');
+select tests.assert((select platform_budget_usd = 20 from ai_limit_defaults), 'capped from the start');
+:as_ownerA
+select tests.expect_fail($$select claim_admin_ai_request('test')$$, 'forbidden');
+select tests.expect_fail($$select set_platform_ai_budget(99)$$, 'forbidden');
+select tests.expect_fail($$select platform_ai_costs()$$, 'forbidden');
+select tests.expect_fail($$select * from ai_alerts$$, 'permission denied');
+select tests.expect_fail($$select record_ai_bill('openrouter', 0, 1)$$, 'permission denied');
+select tests.expect_fail($$select assessment_call_start(gen_random_uuid(), gen_random_uuid(), 'q', 'm', 1, 1)$$, 'permission denied');
+:as_platform
+select tests.expect_fail($$select set_platform_ai_budget(null)$$, 'monthly budget');
+select tests.expect_fail($$select set_platform_ai_budget(-1)$$, 'platform_budget_usd_check');
+select set_platform_ai_budget(0.12);
+select claim_admin_ai_request('test', 'test/draft', 10000, 5000) as p1 \gset
+select tests.expect_fail($$select claim_admin_ai_request('audio', 'fish/new-model', 100, 0)$$, 'price of this AI service');
+select claim_admin_ai_request('test', 'maker/reports-cost', 7500, 5000, true) as p2 \gset
+select tests.expect_fail($$select claim_admin_ai_request('test', 'maker/reports-cost', 7500, 5000, true)$$, 'Other AI work');
+select tests.expect_fail($$select claim_admin_ai_request('test')$$, 'Other AI work');
+:as_service_role
+select finish_ai_usage(:p1, 'test/draft', 0, 0, 0, 0, null, false, true);     -- timed out: stays counted
+select finish_ai_usage(:p2, 'maker/reports-cost', 900, 900, 0, 0, 0.031, true);
+:as_superuser
+select tests.assert((select spent = 0.091 and held = 0 from app.ai_platform_spend()), 'real cost and lost call');
+:as_platform
+select tests.expect_fail($$select claim_admin_ai_request('test', 'maker/reports-cost', 100, 100, true)$$, 'own AI budget for this month is used up');
+select tests.assert((select (x->>'budget_usd')::numeric = 0.12 and (x->>'spent_usd')::numeric = 0.091 from platform_ai_costs() x), 'the page sees it');
+select set_platform_ai_budget(20);
+select tests.assert(claim_admin_ai_request('test') > 0, 'an older app still works');
+:as_superuser
+select tests.assert((select count(*) = 0 from ai_requests where center_id is not null and id >= :p1), 'no centre pays');
+
+-- ------------------------------------------------ 80b. a reservation is a ceiling
+insert into ai_model_prices (model, effective_from, input_usd_per_mtok, output_usd_per_mtok) values ('maker/cheap', '2026-01-01', 0.1, 0.1);
+select tests.assert(app.ai_reservation('generate', 'maker/cheap', 7500, 5000, 0.05, true) = 0.05, 'the provider bills its own price: the ceiling');
+select tests.assert(app.ai_reservation('generate', 'maker/cheap', 7500, 5000, 0.05, false) = 0.00125, 'our price list is the bill');
+select tests.assert(app.ai_reservation('generate', 'no/price', 7501, 5001, 0.01, true) = 0.1, 'never below the ceiling, whatever the setting');
+
+-- ------------------------------------------------ 80c. a call is registered before it is sent
+select id as v80 from submission_assessments where submission_id = :'v78sub' and source = 'ai' order by version desc limit 1 \gset
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, 1, false, false, null, null);
+:as_mentor
+select request_assessment(:'v78sub', :'v80')->>'job' as j80 \gset
+:as_service_role
+select token as t80 from assessment_claim('maker/reports-cost', true, p_versions => '{assess-2026-12.2}') \gset
+:as_superuser
+select q.id as q80 from assessment_jobs j, app.assessment_questions(j.submission_id) q where j.id = :'j80' order by q.ord limit 1 \gset
+select held as h80 from app.ai_spend(:'center_a') \gset
+:as_service_role
+select tests.assert(assessment_call_start(:'j80', gen_random_uuid(), :'q80', 'maker/reports-cost', 3000, 3024, true)->>'reason' = 'stale', 'another token');
+select tests.assert(assessment_call_start(:'j80', :'t80', 'nope', 'maker/reports-cost', 3000, 3024, true)->>'reason' = 'unknown_question', 'another question');
+select assessment_call_start(:'j80', :'t80', :'q80', 'maker/reports-cost', 3000, 3024, true)->>'call' as c1 \gset
+:as_superuser
+select tests.assert((select held = :h80 and spent = 0 from app.ai_spend(:'center_a')), 'inside the job''s reservation, not counted twice');
+-- the worker dies: exactly that call is lost, and stays counted
+update assessment_jobs set lease_until = now() - interval '1 second' where id = :'j80';
+:as_service_role
+select token as t81 from assessment_claim('maker/reports-cost', true, p_versions => '{assess-2026-12.2}') \gset
+:as_superuser
+select tests.assert((select count(*) = 1 and bool_and(id = :c1 and cost_status = 'unknown' and reserved_usd = 0.05) from ai_requests where job_id = :'j80'), 'one lost call');
+select tests.assert((select spent = 0.05 from app.ai_spend(:'center_a')), 'counted at its reservation');
+-- it was only slow: its real cost replaces the reservation, once
+:as_service_role
+select assessment_fail(:'j80', :'t80', 'ai_error', true, jsonb_build_array(jsonb_build_object('call', :c1, 'model', 'maker/reports-cost', 'prompt', 900, 'completion', 300, 'cost', 0.002, 'ok', true)));
+select assessment_fail(:'j80', :'t80', 'ai_error', true, jsonb_build_array(jsonb_build_object('call', :c1, 'model', 'maker/reports-cost', 'prompt', 900, 'completion', 300, 'cost', 0.9, 'ok', true)));
+:as_superuser
+select tests.assert((select count(*) = 1 and sum(cost_usd) = 0.002 from ai_requests where job_id = :'j80'), 'the real cost, once');
+-- two lost calls for one question: no third
+:as_service_role
+select assessment_call_start(:'j80', :'t81', :'q80', 'maker/reports-cost', 3000, 3024, true)->>'ok' = 'true' as ok \gset
+:as_superuser
+update assessment_jobs set lease_until = now() - interval '1 second' where id = :'j80';
+:as_service_role
+select token as t82 from assessment_claim('maker/reports-cost', true, p_versions => '{assess-2026-12.2}') \gset
+select assessment_call_start(:'j80', :'t82', :'q80', 'maker/reports-cost', 3000, 3024, true)->>'call' as c3 \gset
+select assessment_fail(:'j80', :'t82', 'ai_timeout', true, jsonb_build_array(jsonb_build_object('call', :c3, 'model', 'maker/reports-cost', 'prompt', 0, 'completion', 0, 'ok', false, 'unknown', true)));
+:as_superuser
+update assessment_jobs set status = 'processing', lease_token = :'t82', lease_until = now() + interval '1 minute', finished_at = null where id = :'j80';
+:as_service_role
+select tests.assert(assessment_call_start(:'j80', :'t82', :'q80', 'maker/reports-cost', 3000, 3024, true)->>'reason' = 'calls_lost', 'a crash and a timeout: no third call');
+
+-- ------------------------------------------------ 80d. a call larger than the budget is not sent; more budget wakes it
+:as_superuser
+update assessment_jobs set status = 'cancelled', lease_token = null, lease_until = null, finished_at = now() where id = :'j80';
+update ai_requests set created_at = created_at - interval '40 days' where created_at > now() - interval '1 day';
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, 0.12, false, false, null, null);
+:as_mentor
+select request_assessment(:'v78sub', :'v80')->>'job' as j83 \gset
+:as_service_role
+select token as t83 from assessment_claim('maker/reports-cost', true, p_versions => '{assess-2026-12.2}') \gset
+select tests.assert(assessment_call_start(:'j83', :'t83', :'q80', 'maker/reports-cost', 40000, 3024, true)->>'reason' = 'held', 'a call of $0.30');
+:as_superuser
+select tests.assert((select status = 'pending' and hold_reason = 'budget' and attempts = 0 and run_after > now()
+                     from assessment_jobs where id = :'j83'), 'held, no attempt used');
+select tests.assert((select count(*) = 0 from ai_requests where job_id = :'j83'), 'nothing registered, nothing sent');
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, 5, false, false, null, null);
+:as_superuser
+select tests.assert((select run_after <= now() from assessment_jobs where id = :'j83'), 'a raised budget wakes it');
+update assessment_jobs set hold_reason = 'limit_month', run_after = now() + interval '9 days' where id = :'j83';
+:as_platform
+select save_ai_plan('full', 'Full', 70, 700, 1, false, '{assessment,generate,extract,audio,test}');
+:as_superuser
+select tests.assert((select run_after <= now() from assessment_jobs where id = :'j83'), 'so does a changed plan');
+update assessment_jobs set hold_reason = 'ai_credits', run_after = now() + interval '1 hour' where id = :'j83';
+update center_ai_limits set monthly_budget_usd = 6 where center_id = :'center_a';
+select tests.assert((select run_after > now() from assessment_jobs where id = :'j83'), 'other waits are left alone');
+update assessment_jobs set status = 'cancelled', finished_at = now() where id = :'j83';
+
+-- ------------------------------------------------ 80e. the alarm
+delete from ai_alerts;
+update ai_requests set created_at = created_at - interval '40 days' where created_at > now() - interval '3 days';
+select tests.assert(app.ai_cost_watch() = 0, 'nothing to say');
+insert into ai_requests (center_id, kind, reserved_usd, cost_usd, cost_status, ok, finished_at) values
+  (:'center_a', 'generate', 5, 4.9, 'provider', true, now()), (null, 'test', 0.05, 19.5, 'provider', true, now());
+insert into ai_requests (center_id, kind, reserved_usd, cost_status, ok, finished_at) select :'center_a', 'generate', 0.01, 'unknown', false, now() from generate_series(1, 3);
+:as_service_role
+select record_ai_bill('openrouter', 40, null);
+:as_superuser
+select tests.assert(app.ai_cost_watch() = 5, 'a centre at 80%, Jamy at 95%, unknown costs, above its reservation, the bill');
+select tests.assert(app.ai_cost_watch() = 0, 'each only once');
+select tests.assert((select count(*) = 1 from ai_alerts where key like 'budget:c:%:80') and (select count(*) = 1 from ai_alerts where key like 'budget:jamy:%:95'), 'levels');
+select tests.assert(app.ai_alert_tick() in ('no vault', 'not configured') and (select count(*) = 5 from ai_alerts where sent_at is null), 'no chat set: they wait');
+:as_platform
+select tests.assert((select jsonb_array_length(x->'alerts') = 5 and x->'bill'->>'limit_usd' is null and (x->'bill'->>'recorded_usd')::numeric = 24.4 from platform_ai_costs() x), 'shown on the page');
+:as_superuser
+delete from ai_alerts; delete from ai_provider_bills;
+delete from assessment_jobs where id in (:'j80', :'j83');   -- (the race tests ask for this work again)
 
 \echo 'ALL TESTS PASSED'
