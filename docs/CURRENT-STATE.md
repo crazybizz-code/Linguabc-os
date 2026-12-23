@@ -170,8 +170,14 @@ Built on `fix/signout-cross-tab` plus `main`. TypeScript only: no migration, not
 - Checked 2026-12-23: `test:ts` 191, tsc, eslint, build, SQL suite in both shapes, signed-in assessment E2E 36/36 (fake AI, local stack).
 - Jamy-authored rubrics (bands 0–9) for Academic and General Task 1, Task 2, writing practice and Speaking Parts 1–3; task type in the question editor; checks per task; immutable version stamp. Details: `docs/ASSESSMENT-ENGINE.md`.
 - Every AI band is labelled an uncalibrated estimate for staff and students (uz/ru). **Accuracy is not measured** (`docs/CALIBRATION.md`).
-- **Bug found, not fixed (needs a migration):** `create_custom_assignment` drops a question's custom `marks` and `max_seconds`, so homework always uses 10 marks and 120 seconds.
-- Next in this sprint: send "Draft with AI" through the A1 queue (A2.6), then migration 0080.
+
+## Sprint A2 step 2: one assessment engine (same branch, 2026-12-23, not merged)
+- "Draft with AI" is gone; a mentor's request goes through the A1 queue (`request_assessment`). Making assignments with AI is unchanged.
+- **Migration 0080 is required and NOT applied anywhere.** It pins each job to an engine release, adds `request_assessment`, and fixes the lost homework fields (`docs/HOMEWORK-FIELDS-BUG.md`). Order: 0080 first, then the app. Rollback file included.
+- Behaviour change: a mentor's AI request now needs the centre's automatic assessment to be on and an AI plan, because it uses the plan's budget. The old button worked without either.
+- The unexplained SQL suite failure: tests gave the worker a 1 ms time budget, so when the clock ticked before the first look at the queue it rightly claimed nothing. The tests now use a real budget, `run.sh` prints the details of a failure, and the concurrency scripts use private temp folders. No product bug.
+- Checked: `test:ts` 197, tsc, eslint, build, SQL suite in both shapes (telegram 5, assessment 12), the DB test 40 times in a row without a failure (2 of 24 failed before the fix), signed-in E2E 39/39 (fake AI, local stack).
+- Next in this sprint: step 3, Full Writing (Task 1 with its chart, Task 2 counted twice).
 
 ## Exact next task
 1. **V1 step 4, in-app notifications:** built on the branch (0022 triggers; a bell in the student and parent portals; translated text). With the owner's go-ahead: apply 0022, then merge.

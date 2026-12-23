@@ -8,7 +8,8 @@ import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { ReviewDialog } from "./review";
 import { aiConfigured } from "@/lib/ai/gemini";
-import { assessmentBadge, buildViews } from "@/lib/assessment/view";
+import { assessmentBadge, buildViews, jobsFingerprint } from "@/lib/assessment/view";
+import { LiveAssessments } from "@/components/assessment/live-status";
 
 export const metadata = { title: "Homework" };
 const TZ = "Asia/Tashkent";
@@ -56,8 +57,11 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   const fmt = (iso: string) => new Date(iso).toLocaleString(L, { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const nq = questions.length;
 
+  const checking = can("grade") && (jobs ?? []).some((j) => j.status === "pending" || j.status === "processing");
+
   return (
     <div className="space-y-5">
+      {checking && <LiveAssessments homeworkId={id} fingerprint={jobsFingerprint(jobs ?? [])} />}
       <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <div>
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{h.assignments?.title}</h1>

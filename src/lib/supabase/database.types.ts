@@ -35,6 +35,7 @@ export type Database = {
           first_claimed_at: string | null
           started_at: string | null
           finished_at: string | null
+          engine_version: string | null
         }
         Insert: {
           id?: string
@@ -2794,7 +2795,7 @@ export type Database = {
         Returns: undefined
       }
       assessment_claim: {
-        Args: { p_model: string; p_cost_reported?: boolean; p_limit?: number; p_lease_seconds?: number }
+        Args: { p_model: string; p_cost_reported?: boolean; p_limit?: number; p_lease_seconds?: number; p_versions?: string[] }
         Returns: { job: string; token: string; attempt: number; items: number }[]
       }
       assessment_renew: {
@@ -2819,6 +2820,10 @@ export type Database = {
       }
       assessment_fail: {
         Args: { p_job: string; p_token: string; p_code: string; p_retryable: boolean; p_usage?: Json }
+        Returns: Json
+      }
+      request_assessment: {
+        Args: { p_submission: string; p_seen?: string }
         Returns: Json
       }
       retry_assessment: {

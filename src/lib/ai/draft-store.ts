@@ -4,7 +4,7 @@
  * homework and library-test editors; no server-only imports.
  */
 import type { AnswerKey, Question, QuestionGroup } from "@/lib/questions";
-import { authoredTask, storedTask } from "@/lib/assessment/tasks";
+import { authoredTask, taskOf } from "@/lib/assessment/tasks";
 import { emptyQuestion, type DraftGroup, type DraftQuestion } from "./draft";
 
 /** Questions as stored (no answers), numbered from `from`. */
@@ -18,7 +18,7 @@ export function storedQuestions(qs: DraftQuestion[], from = 1, groupId: (id?: st
     ...(q.type === "gap" ? { max_words: q.max_words } : {}),
     ...(q.type === "speak" ? { max_seconds: q.max_seconds } : {}),
     ...((q.type === "open" || q.type === "speak") && q.marks && q.marks !== 10 ? { marks: Math.min(Math.max(Math.round(q.marks), 1), 100) } : {}),
-    ...storedTask(q.type, q.task),
+    ...(taskOf(q.type, q.task) ? { task: q.task } : {}),
   }));
 }
 
@@ -52,7 +52,7 @@ export function toDraftQuestion(q: Question, key: AnswerKey[string] | undefined)
   else if (type === "gap") { d.accepted = key?.accepted?.length ? key.accepted : [""]; d.max_words = q.max_words ?? 3; }
   else if (type === "speak") d.max_seconds = q.max_seconds ?? 120;
   if (type === "open" || type === "speak") {
-    d.options = [];   // may carry the task tag, never real options
+    d.options = [];   // older homework may carry a task tag here, never real options
     d.task = authoredTask(q);
   }
   if ((type === "open" || type === "speak") && typeof q.marks === "number") d.marks = q.marks;

@@ -34,6 +34,15 @@ bash tests/30_migration_order.sh
 bash tests/21_transfer_concurrency.sh
 bash tests/22_assessment_engine.sh
 bash tests/23_active_role.sh
-# The bot code against the real tg_* functions (needs Node 22+).
-if command -v node >/dev/null; then (cd .. && node --no-warnings --test tests/ts/telegram.db.e2e.mjs | grep -E '^(#|ℹ) (pass|fail)'); fi
-if command -v node >/dev/null; then (cd .. && node --no-warnings --test tests/ts/assessment.db.e2e.mjs | grep -E '^(#|ℹ) (pass|fail)'); fi
+bash tests/24_assessment_versions.sh
+# The bot and the assessment engine against the real functions (needs Node
+# 22+). A pass prints the counts; a failure prints everything.
+node_suite() {
+  local out; out=$(mktemp)
+  if (cd .. && node --no-warnings --test "$1") > "$out" 2>&1; then grep -E '^(#|ℹ) (pass|fail)' "$out"; rm -f "$out"
+  else cat "$out"; rm -f "$out"; echo "FAIL: $1"; return 1; fi
+}
+if command -v node >/dev/null; then
+  node_suite tests/ts/telegram.db.e2e.mjs
+  node_suite tests/ts/assessment.db.e2e.mjs
+fi

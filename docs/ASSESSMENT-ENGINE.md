@@ -63,7 +63,7 @@ student submits ──► submissions.status = submitted
 Marking uses **Jamy-authored rubrics** in the prompt. This is prompt and rubric engineering with deterministic checks, not model fine-tuning. The official IELTS descriptors are not in the prompts, the app or the repo.
 - **Rubrics** (`rubrics.ts`, set `1.1.0`): Academic Task 1, General Task 1, Task 2, writing practice (ordinary homework that is not an IELTS task) and Speaking Parts 1–3. Every criterion has an anchor for bands 0–9. All are `uncalibrated`.
 - **Task type** (`tasks.ts`): the author picks it in the question editor. Without one the engine guesses from the wording, and the mentor sees "guessed". Older homework is always guessed; wording that doesn't look like an IELTS task is marked as writing practice.
-  - `create_custom_assignment` drops unknown question fields, so the choice is also stored as a tag in `options` (`storedTask` / `authoredTask`). Let `task` through in the next migration.
+  - Stored as `task` on the question (0080). Homework saved between step 1 and 0080 has it as a tag in `options`; `authoredTask` and `app.question_task` still read that. Nothing writes the tag any more.
 - **Criteria** must be exactly the rubric's: Task Achievement for Task 1, Task Response otherwise.
 - **Band 0 is a non-attempt.** It is kept only for writing with no English in it (all four criteria 0, flag `not_english`). Any other 0, or a mix of 0 and other bands, gives no result: `unassessable`, and the mentor marks it.
 - **Nothing missing is filled in.** The model returns `null` for a criterion it cannot judge, and that answer gets no band. A spoken answer with no recording, an empty file or an empty transcript gets no band, so there is never a pronunciation score without audio.
@@ -71,6 +71,20 @@ Marking uses **Jamy-authored rubrics** in the prompt. This is prompt and rubric 
 - **Rounding** is one named policy, `jamy-scoring-1.0.0` (`policy.ts`): the criteria mean, rounded down to a half band. Postgres enforces the same rule, so changing it needs a migration too.
 - **Version stamp** (`release.ts`): `submission_assessments.prompt_version` stores, for example, `assess-2026-12.2+r1.1.0:Gw`: prompt version, rubric set, and one letter per answered question (small letter = guessed). The table is immutable. Results made before this keep `assess-2026-12.1` and show "no rubric recorded".
 - **Published versions are never edited.** A change to a rubric, prompt, schema or policy needs a new version and a new line in `RELEASES`. `tests/ts/rubrics.test.mjs` pins a fingerprint of each.
+
+### One engine, pinned releases (Sprint A2, step 2, migration 0080)
+- **One path for marking.** A hand-in and a mentor's click both create a row in `assessment_jobs`. The old "Draft with AI" / "Speaking feedback with AI" buttons, their prompts and their `feedback` / `speaking` request kinds are gone; `claim_ai_request` refuses those kinds. Old `ai_requests` rows stay.
+- **Making assignments is separate.** Generate, extract and audio keep using `claim_ai_request('generate' | 'extract' | 'audio')` and never touch the queue (`tests/ts/assessment.test.mjs` checks this).
+- **`request_assessment(submission, seen)`** is the mentor's request:
+  - `running`: a job is already waiting or running. `ready`: a newer result than the one on the mentor's screen exists. Neither starts or charges anything.
+  - `queued`: a new job. If the last one failed or was cancelled with the same answers and release, the answers it had marked move over and are not paid for again.
+  - The row lock on the submission and the one-live-job index make racing clicks one job. The 5-request limit, permissions and the centre's switch are unchanged.
+- **Pinning.** `assessment_jobs.engine_version` is set by a trigger when the job is created and can't be changed. It names a row of `assessment_engines` (prompt version, rubric set, scoring policy), whose rows are never edited.
+  - The worker sends the releases it has (`engines.ts`); the queue gives it only those jobs. Every batch and retry uses the job's release.
+  - `assessment_complete` refuses a result stamped with another release (`version_mismatch`: the job fails and the mentor is told).
+- **Publishing a new release:** keep the old prompt in the app, add the new one to `engines.ts` and `release.ts`, deploy, then insert the row and move `is_current` in a migration. Remove an old release from the app only when no live job is pinned to it.
+- **Deploy 0080 before the app.** Between the two, jobs wait in the queue: the old app claims nothing after 0080, and the new app claims nothing before it. Hand-ins are never blocked. Work already in the queue is pinned to the current release and marked again from the start.
+- **The staff page** follows running checks by itself (the same polling as the student page) and has a message for each state: waiting, running, trying again, on hold (with the reason), ready, no score, failed, cancelled. When a second opinion fails, it says the result shown is the earlier one. What the mentor has typed is never replaced.
 
 ### Flags that always send work to a mentor
 The flags come from three places: model output (`off_topic`, `not_english`, `unassessable`), server checks (`suspected_injection`, `too_short`, `outlier`, `inconsistent`, `unverified_quotes`, `no_audio`, `audio_too_long`) and the database (an answer saved without a result keeps its own flag, and the final score stays empty). A flagged result is never auto-released, and neither is a result from a mentor's "Ask AI again". The model's self-reported confidence is not used at all.
@@ -87,7 +101,6 @@ The worker uses the service-role key **only on the server**: `src/lib/assessment
 |---|---|
 | `assessment_claim`, `assessment_renew` | take and keep jobs (limits, budget and retries are decided in SQL) |
 | `assessment_input` | the leased job's written answers and recording paths, never answer keys (tested) |
-| `submissions` → `homework` → `assignments.content` (read only) | the task type of each question, filtered by the leased job's submission **and** centre; never answer keys. If it can't be read, the job is retried |
 | `assessment_complete`, `assessment_fail` | hand in a result or failure, fenced by the lease token; SQL validates, scores and releases |
 | `speaking_audio_due`, `speaking_audio_purged` | recording retention |
 | Storage `speaking-answers` | download a recording at a path the database checked belongs to the student and homework; delete recordings past retention |

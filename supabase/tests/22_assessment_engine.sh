@@ -50,7 +50,7 @@ JOBS=$(q "select count(*) from assessment_jobs where submission_id = '$SUB'")
 echo "76b. a double-clicked submit queues one job"
 
 # ---------------------------------------------------------------- 76c
-claim() { svc "begin; select count(*) from assessment_claim('x', true, 5, 120); select pg_sleep(1.5); commit;"; }
+claim() { svc "begin; select count(*) from assessment_claim('x', true, 5, 120, '{assess-2026-12.2}'); select pg_sleep(1.5); commit;"; }
 claim > "$OUT/c1" & P1=$!
 sleep 0.3
 claim > "$OUT/c2" & P2=$!
@@ -90,14 +90,14 @@ q "update center_ai_limits set monthly_budget_usd = $SPENT + 0.07 where center_i
 HW2=$(q "insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('$CENTER', '$ASSIGN', '$GROUP', '$MENTOR', now() + interval '2 days') returning id" | head -1)
 as a5 "select save_submission('$HW2', '{\"q1\":0,\"e1\":\"Budget race one.\"}', true);" >/dev/null
 as a7 "select save_submission('$HW2', '{\"q1\":0,\"e1\":\"Budget race two.\"}', true);" >/dev/null
-claim2() { svc "begin; select count(*) from assessment_claim('x', true, 1, 120); select pg_sleep(1.5); commit;"; }
+claim2() { svc "begin; select count(*) from assessment_claim('x', true, 1, 120, '{assess-2026-12.2}'); select pg_sleep(1.5); commit;"; }
 claim2 > "$OUT/b1" & P1=$!
 sleep 0.3
 claim2 > "$OUT/b2" & P2=$!
 wait $P1 $P2 || true
 GOT=$(cat "$OUT/b1" "$OUT/b2" | grep -E '^[0-9]+$' | awk '{n += $1} END {print n + 0}')
 LIVE=$(q "select count(*) from assessment_jobs j join submissions s on s.id = j.submission_id where s.homework_id = '$HW2' and j.status = 'processing'")
-svc "select count(*) from assessment_claim('x', true, 5, 120)" >/dev/null
+svc "select count(*) from assessment_claim('x', true, 5, 120, '{assess-2026-12.2}')" >/dev/null
 HELD=$(q "select string_agg(coalesce(j.hold_reason, j.status::text), ',' order by j.hold_reason nulls first) from assessment_jobs j join submissions s on s.id = j.submission_id where s.homework_id = '$HW2'")
 RES=$(q "select sum(j.reserved_usd) from assessment_jobs j join submissions s on s.id = j.submission_id where s.homework_id = '$HW2'")
 [ "$GOT" = 1 ] && [ "$LIVE" = 1 ] && [ "$HELD" = "processing,budget_reserved" ] && [ "$RES" = "0.050000" ] || fail "budget race: got=$GOT live=$LIVE held=$HELD reserved=$RES"

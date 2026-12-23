@@ -215,10 +215,17 @@ await step(mentor, "mentor", "upload a worksheet with a question and two essays"
   await expectText(mentor, /capital of Uzbekistan/, 20000);
   // the second essay's task type is chosen by the mentor; the first is left to be guessed
   await mentor.locator('select[id^="task-"]').nth(1).selectOption("writing_t2");
+  await mentor.locator('input[id^="marks-"]').nth(1).fill("20");
   await mentor.screenshot({ path: `${OUT}/task-type.png`, fullPage: true });
   await mentor.getByRole("button", { name: Tin("Save assignment") }).click();
   await mentor.waitForURL(/\/homework\/assignments\/[0-9a-f-]{36}/, { timeout: 20000 });
   links.assignment = mentor.url();
+  // the task type and the custom marks are really stored (0080); drafting was metered as drafting
+  const q = JSON.parse(sql(`select content->'questions' from assignments where id = '${mentor.url().split("/").pop()}'`)).filter((x) => x.type === "open");
+  if (q[1].task !== "writing_t2" || q[1].marks !== 20 || q[0].task || q[0].marks) throw new Error(`stored ${JSON.stringify(q)}`);
+  const kinds = sql(`select string_agg(distinct kind, ',') from ai_requests where center_id = '${CENTER}'`);
+  if (kinds !== "extract") throw new Error(`metered as ${kinds}`);
+  if (sql(`select count(*) from assessment_jobs where center_id = '${CENTER}'`) !== "0") throw new Error("making an assignment touched the marking queue");
 });
 await step(admin, "admin", "cannot approve: no Approve button (role separation P1)", async () => {
   await admin.goto(links.assignment);
@@ -309,7 +316,11 @@ await step(mentor, "system", "mentor asks the AI again; pg_cron + pg_net run the
   const before = Number(sql("select count(*) from net._http_response where status_code = 200"));
   const v0 = Number(sql(`select max(version) from submission_assessments where submission_id = '${SUB}'`));
   const d = dialog(mentor);
+  if (await d.getByRole("button", { name: /Draft feedback with AI|Speaking feedback with AI/ }).count()) throw new Error("the old draft button is still there");
+  await d.locator('textarea[name="feedback"]').fill("My own words, typed while the AI works.");
   await d.getByRole("button", { name: Tin("Ask AI again") }).first().click();
+  await d.getByText(Tin("Asked the AI. The result appears here by itself.")).first().waitFor({ timeout: 15000 });
+  if (await d.getByRole("button", { name: Tin("Ask AI again") }).and(d.locator(":enabled")).count()) throw new Error("the AI can be asked again while it is working");
   await waitFor("a new pending job", () => sql(`select count(*) from assessment_jobs where submission_id = '${SUB}' and status in ('pending','processing')`) !== "0"
     || Number(sql(`select max(version) from submission_assessments where submission_id = '${SUB}'`)) > v0, 15000, 500);
   const t0 = Date.now();
@@ -318,6 +329,49 @@ await step(mentor, "system", "mentor asks the AI again; pg_cron + pg_net run the
   if (after <= before) throw new Error("no dispatch call answered 200; the job was not run by pg_net");
   const runs = sql("select count(*) from cron.job_run_details d join cron.job j on j.jobid = d.jobid where j.jobname = 'assessment-dispatch' and d.status = 'succeeded'");
   return `new AI version after ${Math.round((Date.now() - t0) / 1000)} s; dispatch calls answered 200: ${before} → ${after}; cron runs succeeded: ${runs}`;
+});
+await step(mentor, "mentor", "the open dialog gets the new result by itself and keeps what the mentor typed", async () => {
+  const d = dialog(mentor);
+  const want = sql(`select id from submission_assessments where submission_id = '${SUB}' and source = 'ai' order by version desc limit 1`);
+  const t0 = Date.now();
+  let have;
+  while (Date.now() - t0 < 90000) { have = await d.locator('input[name="assessment_id"]').inputValue(); if (have === want) break; await mentor.waitForTimeout(500); }
+  if (have !== want) throw new Error("the dialog still shows the earlier result");
+  await d.getByRole("button", { name: Tin("Ask AI again") }).first().waitFor({ timeout: 5000 });
+  if (await d.locator('textarea[name="feedback"]').inputValue() !== "My own words, typed while the AI works.") throw new Error("the mentor's text was replaced");
+  const n = sql(`select count(*) || ':' || count(distinct engine_version) from assessment_jobs where submission_id = '${SUB}'`);
+  if (n !== "2:1") throw new Error(`jobs:releases ${n}`);
+  return `shown ${Math.round((Date.now() - t0) / 1000)} s later, without a reload`;
+});
+await step(mentor, "mentor", "a click from a page that has not seen the latest result buys nothing", async () => {
+  const uid = sql("select user_id from memberships where id = (select mentor_id from groups g join homework h on h.group_id = g.id join submissions s on s.homework_id = h.id where s.id = '" + SUB + "')");
+  const calls = () => sql(`select (select count(*) from assessment_jobs where submission_id = '${SUB}') || ':' || (select count(*) from ai_requests where center_id = '${CENTER}')`);
+  const before = calls();
+  const out = sql(`begin; select set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', true); set local role authenticated; select request_assessment('${SUB}')->>'state'; commit;`);
+  if (!/^ready$/m.test(out)) throw new Error(out);
+  if (calls() !== before) throw new Error("something was started");
+});
+await step(mentor, "mentor", "failed, cancelled, waiting and held checks are each explained", async () => {
+  const add = (status, extra) => sql(`insert into assessment_jobs (center_id, submission_id, input_hash, status, run_after, finished_at, last_error, hold_reason)
+    select center_id, id, md5(answers::text), '${status}', now() + interval '1 day', ${status === "pending" ? "null" : "now()"}, ${extra.error ? `'${extra.error}'` : "null"}, ${extra.hold ? `'${extra.hold}'` : "null"} from submissions where id = '${SUB}' returning id`);
+  const seen = [];
+  for (const [status, extra, text, ask] of [
+    ["failed", { error: "ai_timeout" }, "The new AI check failed. This is the earlier result.", true],
+    ["cancelled", { error: "disabled" }, "The new AI check was stopped. This is the earlier result.", true],
+    ["pending", {}, "Waiting for the AI to start.", false],
+    ["pending", { error: "ai_busy" }, "The last AI try did not work. It tries again by itself in a few minutes.", false],
+    ["pending", { hold: "budget" }, "The centre's monthly AI budget is spent.", false],
+  ]) {
+    const id = add(status, extra);
+    try {
+      const d = await openReview();
+      await d.getByText(Tin(text)).first().waitFor({ timeout: 10000 });
+      if ((await d.getByRole("button", { name: Tin("Ask AI again") }).count() > 0) !== ask) throw new Error(`${status}: ask button ${ask ? "missing" : "shown"}`);
+      await mentor.screenshot({ path: `${OUT}/state-${status}-${extra.hold ?? extra.error ?? "new"}.png` });
+      seen.push(status + (extra.hold ? "/hold" : extra.error ? `/${extra.error}` : ""));
+    } finally { sql(`delete from assessment_jobs where id = '${id.split("\n")[0]}'`); }
+  }
+  return seen.join(", ");
 });
 await step(mentor, "mentor", "overrides the score and releases", async () => {
   const before = sql(`select final_score from submission_assessments where submission_id = '${SUB}' and source = 'ai' order by version desc limit 1`);
@@ -337,11 +391,12 @@ await step(student, "student", "the open page updates by itself to the released 
   // the page from before is still open; LiveStatus polls and refreshes
   const t0 = Date.now();
   try {
-    await expectText(student, /Check articles/, 120000);   // the mentor's feedback, shown only once released
+    // the score on the page itself: the bell's toast shows the feedback text up to a minute before the page's next poll
+    await expectText(student, /^\s*80\s*%\s*$/, 120000);
   } catch (e) {
     throw new Error(`still showing: ${(await student.locator("main, body").first().innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
   }
-  await expectText(student, /^\s*80\s*%\s*$/);
+  await expectText(student, /Check articles/);
   await expectText(student, /band \d\.\d/i); // per-question bands from the AI
   return `updated ${Math.round((Date.now() - t0) / 1000)} s after the release, without a reload`;
 });

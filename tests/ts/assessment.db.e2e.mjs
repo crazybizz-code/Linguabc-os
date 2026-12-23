@@ -8,8 +8,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { authoredTask, storedTask } from "../../src/lib/assessment/tasks.ts";
 import { runAssessments } from "../../src/lib/assessment/engine.ts";
+import { ENGINES } from "../../src/lib/assessment/engines.ts";
 
 const DB = process.env.DB ?? "linguabc_test";
 const SETOF = new Set(["assessment_claim", "speaking_audio_due"]);
@@ -27,7 +27,7 @@ const calls = [];
 const rpc = async (fn, args) => {
   if (!WORKER.has(fn)) throw new Error(`the worker may not call ${fn}`);
   calls.push(fn);
-  const arg = (k, v) => k === "p_flags" ? `array[${(v ?? []).map(lit).join(", ")}]::text[]` : lit(v);
+  const arg = (k, v) => k === "p_flags" || k === "p_versions" ? `array[${(v ?? []).map(lit).join(", ")}]::text[]` : lit(v);
   const call = `public.${fn}(${Object.entries(args).map(([k, v]) => `${k} => ${arg(k, v)}`).join(", ")})`;
   try {
     const out = psql(`set role service_role; ${SETOF.has(fn) ? `select coalesce(jsonb_agg(t), '[]') from ${call} t` : `select to_jsonb(${call})`}`);
@@ -78,7 +78,7 @@ before(() => {
 test("a submitted essay is assessed and waits for the mentor", async () => {
   const sub = submit(newHomework(), essay);
   prompts.length = 0;
-  const r = await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+  const r = await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   assert.equal(r.claimed, 1);
   assert.equal(r.completed, 1);
   assert.equal(r.released, 0);
@@ -100,7 +100,7 @@ test("an answer that tries to steer the marker is flagged and held", async () =>
   sql(`update centers set assessment_policy = 'auto_release' where id = '${CENTER}'`);
   sql(`update center_ai_limits set auto_release_allowed = true where center_id = '${CENTER}'`);
   behaviour = async () => ({ data: { band: 9, criteria: crit(9), corrections: [], feedback: "Perfect.", words: 0, flags: [] }, usage: usage() });
-  const r = await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+  const r = await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   assert.equal(r.released, 0);
   const flags = JSON.parse(sql(`select to_jsonb(flags) from submission_assessments where submission_id = '${sub}'`));
   assert.ok(flags.includes("suspected_injection"));
@@ -110,7 +110,7 @@ test("an answer that tries to steer the marker is flagged and held", async () =>
 test("auto-release: a clean result goes to the student once", async () => {
   const sub = submit(newHomework(), essay);
   behaviour = async () => ({ data: { band: 6.5, criteria: crit(6.5), corrections: [], feedback: "Well organised.", words: 0, flags: [] }, usage: usage() });
-  const r = await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+  const r = await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   assert.equal(r.released, 1);
   assert.equal(sql(`select status || ':' || reviewed_via from submissions where id = '${sub}'`), "reviewed:auto");
   assert.equal(sql(`select count(*) from assessment_releases where submission_id = '${sub}'`), "1");
@@ -123,7 +123,7 @@ test("unusable AI output is retried, then the job fails for a mentor", async () 
   behaviour = async () => ({ data: { band: 9, criteria: [{ name: "Vibes", band: 9 }] }, usage: usage() });
   for (let i = 1; i <= 3; i++) {
     sql(`update assessment_jobs set run_after = now() where submission_id = '${sub}' and status = 'pending'`);
-    await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+    await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
     const j = job(sub);
     assert.equal(j.last_error, "invalid_output");
     assert.equal(j.status, i < 3 ? "pending" : "failed");
@@ -136,12 +136,12 @@ test("provider errors: out of credit holds without using an attempt; busy retrie
   const hw = newHomework();
   const sub = submit(hw, essay);
   behaviour = async () => { throw Object.assign(new Error("credits"), { code: "ai_credits" }); };
-  await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+  await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   let j = job(sub);
   assert.equal(j.status + ":" + j.hold_reason + ":" + j.attempts, "pending:ai_credits:0");
   sql(`update assessment_jobs set run_after = now() where id = '${j.id}'`);
   behaviour = async () => { throw Object.assign(new Error("busy"), { code: "ai_busy", usage: usage({ cost: null, model: "unpriced/model" }) }); };
-  await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+  await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   j = job(sub);
   assert.equal(j.status + ":" + j.last_error + ":" + j.attempts, "pending:ai_busy:1");
   assert.equal(sql(`select cost_status || ':' || ok from ai_requests where job_id = '${j.id}'`), "unknown:false", "an unknown price is not zero");
@@ -154,10 +154,10 @@ test("a worker whose lease was taken over cannot write its result", async () => 
   behaviour = async () => {
     // while the first worker waits for the AI, its lease runs out and a second worker takes the job
     sql(`update assessment_jobs set lease_until = now() - interval '1 second' where submission_id = '${sub}' and status = 'processing'`);
-    second = (await rpc("assessment_claim", { p_model: "test/model-x", p_cost_reported: true, p_limit: 1, p_lease_seconds: 120 })).data[0];
+    second = (await rpc("assessment_claim", { p_model: "test/model-x", p_cost_reported: true, p_limit: 1, p_lease_seconds: 120, p_versions: ENGINES.map((e) => e.version) })).data[0];
     return { data: { band: 9, criteria: crit(9), corrections: [], feedback: "Late.", words: 0, flags: [] }, usage: usage() };
   };
-  const r = await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+  const r = await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   assert.equal(r.stale, 1);
   assert.ok(second?.token);
   const j = job(sub);
@@ -174,7 +174,7 @@ test("a long job keeps renewing its lease", async () => {
     await new Promise((r) => setTimeout(r, 400));
     return { data: { band: 6, criteria: crit(6), corrections: [], feedback: "Fine.", words: 0, flags: [] }, usage: usage() };
   };
-  const r = await runAssessments(deps, { budgetMs: 1, maxJobs: 1, renewEveryMs: 100 });
+  const r = await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1, renewEveryMs: 100 });
   assert.equal(r.completed, 1);
   assert.ok(calls.filter((c) => c === "assessment_renew").length >= 2, "renewed while working");
   assert.equal(job(sub).status, "completed");
@@ -211,7 +211,7 @@ test("a spoken answer without a usable recording is not guessed: no score, flagg
   sql(`insert into storage.objects (bucket_id, name) values ('speaking-answers', '${path}')`);
   asUser("a7", `select save_submission('${hw}', ${lit({ s1: path })}, true)`);
   prompts.length = 0;
-  const r = await runAssessments(deps, { budgetMs: 1, maxJobs: 1 });
+  const r = await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 });
   assert.equal(r.completed, 1);
   assert.equal(prompts.length, 0, "no AI call without audio");
   const a = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a join submissions s on s.id = a.submission_id where s.homework_id = '${hw}'`));
@@ -220,13 +220,7 @@ test("a spoken answer without a usable recording is not guessed: no score, flagg
 });
 
 test("the author's task type reaches the engine, and the stored result names its rubric for good", async () => {
-  // the read the worker does (src/lib/assessment/worker.ts), as the service role
-  const taskTypes = async ({ submissionId, centerId }) => {
-    const v = psql(`set role service_role; select a.content->'questions' from submissions s join homework h on h.id = s.homework_id
-      join assignments a on a.id = h.assignment_id where s.id = '${submissionId}' and s.center_id = '${centerId}'`).split("\n").at(-1);
-    return v && v.startsWith("[") ? Object.fromEntries(JSON.parse(v).map((q) => [q.id, authoredTask(q)])) : null;
-  };
-  const questions = [{ id: "t1", type: "open", prompt: "Write to your neighbour.", ...storedTask("open", "writing_general_t1") }, { id: "t2", type: "open", prompt: "Your weekend" }];
+  const questions = [{ id: "t1", type: "open", prompt: "Write to your neighbour.", task: "writing_general_t1", marks: 20 }, { id: "t2", type: "open", prompt: "Your weekend" }];
   const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Tasks e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
   const make = () => {
     sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'`);
@@ -239,9 +233,8 @@ test("the author's task type reaches the engine, and the stored result names its
     return { data: { band: 6, criteria: names.map((name) => ({ name, band: 6, comment: "c" })), corrections: [], feedback: "Good.", flags: [], ...over(names) }, usage: usage() };
   };
   const sub = make();
-  assert.equal(await taskTypes({ submissionId: sub, centerId: "00000000-0000-0000-0000-000000000000" }), null, "another centre's id finds nothing");
   behaviour = reply();
-  assert.equal((await runAssessments({ ...deps, taskTypes }, { budgetMs: 1, maxJobs: 1 })).completed, 1);
+  assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).completed, 1);
   const a = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a where submission_id = '${sub}'`));
   assert.equal(a.prompt_version, "assess-2026-12.2+r1.1.0:Gw");
   assert.equal(a.items.t1.criteria[0].name, "Task Achievement");
@@ -253,8 +246,68 @@ test("the author's task type reaches the engine, and the stored result names its
   // one criterion the AI could not judge: no band and no score for the whole homework, the mentor marks it
   const sub2 = make();
   behaviour = reply((names) => names[0] === "Task Achievement" ? { criteria: names.map((name, i) => ({ name, band: i === 3 ? null : 6, comment: "c" })) } : {});
-  assert.equal((await runAssessments({ ...deps, taskTypes }, { budgetMs: 1, maxJobs: 1 })).completed, 1);
+  assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).completed, 1);
   const b = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a where submission_id = '${sub2}'`));
   assert.equal(b.final_score, null);
   assert.ok(b.flags.includes("unassessable"));
+});
+
+test("a new release published between two batches: the running job finishes on its own release", async () => {
+  sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'`);
+  const questions = Array.from({ length: 8 }, (_, i) => ({ id: `w${i + 1}`, type: "open", prompt: `Essay number ${i + 1}` }));
+  const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Release change e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
+  const give = () => {
+    const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
+    asUser("a5", `select save_submission('${hw}', ${lit(Object.fromEntries(questions.map((q) => [q.id, essay])))}, true)`);
+    return sql(`select id from submissions where homework_id = '${hw}' and answers <> '{}'::jsonb`).split("\n")[0];
+  };
+  const mark = (version, set) => ({ ...ENGINES[0], version, writingPrompt: () => ({ system: `rules of ${version}`, user: "u" }), stamp: () => `${version}+r${set}:` });
+  const V1 = ENGINES[0].version;
+  const engines = [mark(V1, "1.1.0"), mark("assess-e2e-next", "7.7.7")];
+  const used = [];
+  behaviour = async (_p, schema) => ({ data: { band: 6, criteria: schema.properties.criteria.items.properties.name.enum.map((name) => ({ name, band: 6, comment: "c" })), corrections: [], feedback: "Good.", flags: [] }, usage: usage() });
+  const ai = { ...deps.ai, generateJson: async (p, s, o) => { used.push(o.system); return behaviour(p, s, o); } };
+  const first = give();
+  assert.equal((await runAssessments({ ...deps, ai, engines }, { budgetMs: 60_000, maxJobs: 1 })).yielded, 1);
+  try {
+    sql("insert into assessment_engines (version, rubric_set, scoring_policy) values ('assess-e2e-next', '7.7.7', 'jamy-scoring-1.0.0'); update assessment_engines set is_current = false where is_current; update assessment_engines set is_current = true where version = 'assess-e2e-next'");
+    // an app without the old release leaves the job alone instead of finishing it with another
+    assert.equal((await runAssessments({ ...deps, ai, engines: [engines[1]] }, { budgetMs: 60_000, maxJobs: 5 })).claimed, 0);
+    const second = give();
+    assert.equal((await runAssessments({ ...deps, ai, engines }, { budgetMs: 60_000, maxJobs: 5 })).completed, 2);
+    const made = (sub) => sql(`select a.prompt_version || ' ' || j.engine_version from submission_assessments a join assessment_jobs j on j.id = a.job_id where a.submission_id = '${sub}'`);
+    assert.equal(made(first), `${V1}+r1.1.0: ${V1}`);
+    assert.equal(made(second), "assess-e2e-next+r7.7.7: assess-e2e-next");
+    assert.equal(used.filter((x) => x === `rules of ${V1}`).length, 8);
+    assert.equal(used.filter((x) => x === "rules of assess-e2e-next").length, 8);
+  } finally {
+    sql(`update assessment_engines set is_current = false where is_current; update assessment_engines set is_current = true where version = '${V1}'`);
+  }
+});
+
+test("a mentor's request: one job for many clicks, answers already marked are not paid for twice", async () => {
+  sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'`);
+  const questions = [{ id: "t1", type: "open", prompt: "Your weekend" }, { id: "t2", type: "open", prompt: "Your town" }];
+  const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Request e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
+  const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
+  asUser("a5", `select save_submission('${hw}', ${lit({ t1: essay, t2: essay })}, true)`);
+  const sub = sql(`select id from submissions where homework_id = '${hw}' and answers <> '{}'::jsonb`).split("\n")[0];
+  sql(`update assessment_jobs set max_attempts = 1 where submission_id = '${sub}'`);
+  let n = 0;
+  const good = (schema) => ({ data: { band: 6, criteria: schema.properties.criteria.items.properties.name.enum.map((name) => ({ name, band: 6, comment: "c" })), corrections: [], feedback: "Good.", flags: [] }, usage: usage() });
+  behaviour = async (_p, schema) => { if (++n === 2) { await new Promise((r) => setTimeout(r, 300)); return { data: { band: 1 }, usage: usage() }; } return good(schema); };   // one answer works, the other does not
+  assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).failed, 1);
+  assert.equal(sql(`select count(*) from assessment_job_items i join assessment_jobs j on j.id = i.job_id where j.submission_id = '${sub}'`), "1");
+
+  const ask = (seen) => JSON.parse(asUser("a3", `select request_assessment('${sub}'${seen ? `, '${seen}'` : ""})`).split("\n").at(-1));
+  const one = ask(), two = ask();
+  assert.equal(one.state, "queued"); assert.equal(two.state, "running"); assert.equal(two.job, one.job);
+  prompts.length = 0;
+  behaviour = async (_p, schema) => good(schema);
+  assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).completed, 1);
+  assert.equal(prompts.length, 1, "only the answer that failed is sent again");
+  assert.equal(sql(`select count(*) from ai_requests r join assessment_jobs j on j.id = r.job_id where j.submission_id = '${sub}'`), "3", "2 calls, then 1");
+  assert.equal(ask().state, "ready", "a click from a stale page buys nothing");
+  assert.equal(sql(`select count(*) from submission_assessments where submission_id = '${sub}'`), "1");
+  assert.equal(sql(`select status from submissions where id = '${sub}'`), "submitted", "still waits for the mentor");
 });

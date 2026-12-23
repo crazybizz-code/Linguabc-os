@@ -7,13 +7,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { CURRENT_RUBRIC_SET, PART_NOTE, RUBRIC_SETS, rubricFor, rubricRef } from "../../src/lib/assessment/rubrics.ts";
-import { SPEAKING_PARTS, WRITING_TASKS, authoredTask, guessTask, resolveTask, storedTask, taskOf } from "../../src/lib/assessment/tasks.ts";
+import { SPEAKING_PARTS, WRITING_TASKS, authoredTask, guessTask, resolveTask, taskOf } from "../../src/lib/assessment/tasks.ts";
 import { PROMPT_VERSION, RELEASES, STAMP_MAX, readStamp, stamp, tasksByQuestion } from "../../src/lib/assessment/release.ts";
 import { SCORING_POLICY, bandFromCriteria, snapBand } from "../../src/lib/assessment/policy.ts";
 import { injectionSuspected, outputSchema, speakingPrompt, writingPrompt } from "../../src/lib/assessment/prompt.ts";
 import { checkItem } from "../../src/lib/assessment/validate.ts";
 import { buildViews } from "../../src/lib/assessment/view.ts";
 import { runAssessments } from "../../src/lib/assessment/engine.ts";
+import { ENGINES } from "../../src/lib/assessment/engines.ts";
 import { toGoogleSchema } from "../../src/lib/ai/google-schema.ts";
 
 const TASKS = [...WRITING_TASKS, ...SPEAKING_PARTS];
@@ -91,13 +92,11 @@ test("the author's task is used; otherwise a labelled guess", () => {
   assert.equal(guessTask("speak", "Describe your town"), "speaking_p1");
 });
 
-test("the author's choice survives a save that keeps only the known question fields", () => {
-  const kept = ({ id, type, prompt, options }) => ({ id, type, prompt, options });   // as create_custom_assignment does
+test("the author's choice is read from the question, and from the tag older homework has", () => {
   for (const [type, tasks] of [["open", WRITING_TASKS], ["speak", SPEAKING_PARTS]]) for (const t of tasks) {
-    assert.equal(authoredTask(kept({ id: "q", type, prompt: "p", ...storedTask(type, t) })), t);
+    assert.equal(authoredTask({ type, task: t }), t);
+    assert.equal(authoredTask({ type, options: [`jamy-task:${t}`] }), t);
   }
-  assert.deepEqual(storedTask("open", undefined), {});
-  assert.deepEqual(storedTask("mc", "writing_t2"), {}, "real options are never touched");
   assert.equal(authoredTask({ type: "open" }), undefined);
   assert.equal(authoredTask({ type: "open", options: ["jamy-task:speaking_p1"] }), undefined);
   assert.equal(authoredTask({ type: "mc", options: ["jamy-task:writing_t2", "b"] }), undefined);
@@ -272,16 +271,16 @@ test("Academic Task 1 without its data, and short answers per task, go to a ment
 });
 
 // ------------------------------------------------------------ the engine
-function harness({ items, authored = {}, audio = 4000, reply, passage = null }) {
-  const seen = { saved: [], ai: [], complete: null, fail: null, lookups: [] };
+function harness({ items, audio = 4000, reply, passage = null, version = PROMPT_VERSION, engines }) {
+  const seen = { saved: [], ai: [], complete: null, fail: null, claim: null };
   let claimed = false;
   const deps = {
     log: () => {}, remove: async () => true,
     download: async () => (audio ? new Uint8Array(audio) : null),
-    taskTypes: async (of) => { seen.lookups.push(of); return authored; },
+    ...(engines ? { engines } : {}),
     rpc: async (fn, a) => {
-      if (fn === "assessment_claim") { if (claimed) return { data: [], error: null }; claimed = true; return { data: [{ job: "j", token: "t", items: 6 }], error: null }; }
-      if (fn === "assessment_input") return { data: { center_id: "c1", submission_id: "s1", level: "B2", skill: "writing", passage, answers_hash: "h", items, done: [] }, error: null };
+      if (fn === "assessment_claim") { seen.claim ??= a; if (claimed) return { data: [], error: null }; claimed = true; return { data: [{ job: "j", token: "t", items: 6 }], error: null }; }
+      if (fn === "assessment_input") return { data: { center_id: "c1", submission_id: "s1", level: "B2", skill: "writing", passage, answers_hash: "h", engine_version: version, items, done: [] }, error: null };
       if (fn === "assessment_item_save") seen.saved.push(a);
       if (fn === "assessment_complete") seen.complete = a;
       if (fn === "assessment_fail") seen.fail = a;
@@ -290,7 +289,7 @@ function harness({ items, authored = {}, audio = 4000, reply, passage = null }) 
     ai: { configured: () => true, model: () => ({ model: "m", costReported: true }),
       generateJson: async (parts, schema, opts) => { seen.ai.push({ parts, schema, opts }); return { data: reply(schema), usage: { model: "m", prompt: 1, completion: 1, reasoning: 0, audio: 0, cost: 0 } }; } },
   };
-  return { seen, run: () => runAssessments(deps, { budgetMs: 1, maxJobs: 1 }) };
+  return { seen, run: () => runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 }) };
 }
 const byschema = (band) => (schema) => ({
   band, criteria: schema.properties.criteria.items.properties.name.enum.map((name) => ({ name, band, comment: "c" })), corrections: [], feedback: "Good.", flags: [],
@@ -299,14 +298,14 @@ const byschema = (band) => (schema) => ({
 
 test("engine: each answer is marked with its task's rubric and the result is stamped", async () => {
   const items = [
-    { id: "q1", type: "open", prompt: "The chart below shows sales.", answer: essay(160) },
-    { id: "q2", type: "open", prompt: "Essay number 1", answer: essay(260) },
-    { id: "q3", type: "speak", prompt: "Describe a book", audio_path: "p" },
+    { id: "q1", type: "open", task: "writing_academic_t1", prompt: "The chart below shows sales.", answer: essay(160) },
+    { id: "q2", type: "open", task: null, prompt: "Essay number 1", answer: essay(260) },
+    { id: "q3", type: "speak", task: "speaking_p2", prompt: "Describe a book", audio_path: "p" },
   ];
-  const h = harness({ items, authored: { q1: "writing_academic_t1", q3: "speaking_p2" }, reply: byschema(6), passage: "Sales: 2010 5, 2020 9" });
+  const h = harness({ items, reply: byschema(6), passage: "Sales: 2010 5, 2020 9" });
   await h.run();
   assert.equal(h.seen.fail, null);
-  assert.deepEqual(h.seen.lookups, [{ submissionId: "s1", centerId: "c1" }], "task types are read once, for this job's submission and centre");
+  assert.deepEqual(h.seen.claim.p_versions, ENGINES.map((e) => e.version), "the worker says which releases it has");
   assert.equal(h.seen.complete.p_result.prompt_version, `${PROMPT_VERSION}+r${CURRENT_RUBRIC_SET}:AwL`);
   const sys = h.seen.ai.map((c) => c.opts.system).sort();
   assert.equal(sys.filter((s) => s.includes("Task type: Writing Task 1 (Academic)")).length, 1);
@@ -314,13 +313,39 @@ test("engine: each answer is marked with its task's rubric and the result is sta
   assert.equal(h.seen.saved.length, 3);
 });
 
-test("engine: no task types readable means retry, not a silent guess; no AI is called", async () => {
-  const h = harness({ items: [{ id: "q1", type: "open", prompt: "x", answer: "y" }], authored: null, reply: byschema(6) });
-  await h.run();
-  assert.equal(h.seen.ai.length, 0);
-  assert.equal(h.seen.complete, null);
-  assert.equal(h.seen.fail.p_code, "task_lookup");
-  assert.equal(h.seen.fail.p_retryable, true);
+test("engine: a job is marked with the release it was created with, not the newest one", async () => {
+  const mark = (version, letter) => ({ ...ENGINES[0], version, writingPrompt: () => ({ system: `rules of ${version}`, user: "u" }), stamp: () => `${version}+r1.1.0:${letter}` });
+  const engines = [mark("v-old", "t"), mark("v-new", "t")];
+  const items = [1, 2, 3, 4].map((n) => ({ id: `q${n}`, type: "open", prompt: "Discuss both views and give your opinion", answer: essay(260) }));
+  for (const version of ["v-old", "v-new"]) {
+    const h = harness({ items, engines, version, reply: byschema(6) });
+    await h.run();
+    assert.deepEqual(h.seen.claim.p_versions, ["v-old", "v-new"]);
+    assert.deepEqual([...new Set(h.seen.ai.map((c) => c.opts.system))], [`rules of ${version}`]);
+    assert.equal(h.seen.complete.p_result.prompt_version, `${version}+r1.1.0:t`);
+  }
+});
+
+test("engine: a job of a release this app does not have (or none) is never marked with another", async () => {
+  for (const version of ["assess-2099-01.1", null, undefined]) {
+    const h = harness({ items: [{ id: "q1", type: "open", prompt: "x", answer: "y" }], version: version === undefined ? null : version, reply: byschema(6) });
+    await h.run();
+    assert.equal(h.seen.ai.length, 0);
+    assert.equal(h.seen.complete, null);
+    assert.equal(h.seen.fail.p_code, "engine_missing");
+    assert.equal(h.seen.fail.p_retryable, true);
+  }
+});
+
+test("engine: once its time budget is spent the worker claims nothing (why the tests must not use a 1 ms budget)", async (t) => {
+  let now = 1000;
+  t.mock.method(Date, "now", () => now++);   // the clock ticks between any two looks
+  let claims = 0;
+  const deps = { rpc: async () => { claims++; return { data: [], error: null }; }, ai: { model: () => ({ model: "m", costReported: true }) } };
+  assert.equal((await runAssessments(deps, { budgetMs: 1 })).claimed, 0);
+  assert.equal(claims, 0);
+  await runAssessments(deps, { budgetMs: 60_000 });
+  assert.equal(claims, 1);
 });
 
 test("engine: a missing or empty recording costs nothing and scores nothing; a silent one scores nothing", async () => {

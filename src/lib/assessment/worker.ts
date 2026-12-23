@@ -1,16 +1,13 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aiConfigured, aiModel, generateJson } from "@/lib/ai/gemini";
-import { questionsOf } from "@/lib/questions";
-import { authoredTask } from "./tasks";
 import { SPEAKING_BUCKET } from "@/lib/speaking";
 import { purgeSpeakingAudio as purge, runAssessments as run, type EngineDeps, type RunSummary } from "./engine";
 
 /**
  * The assessment worker, wired to the service-role client and the
  * configured AI (logic: ./engine.ts). Service-role use is limited to the
- * worker functions listed there, the task types of a leased submission's
- * questions, and the speaking-answers bucket. The key
+ * worker functions listed there and the speaking-answers bucket. The key
  * stays in the server environment; browsers reach this only through
  * /api/assessments/dispatch (shared secret) or a student's own submit.
  */
@@ -29,13 +26,6 @@ function deps(): EngineDeps | null {
       return error || !data ? null : new Uint8Array(await data.arrayBuffer());
     },
     remove: async (paths) => !(await bucket().remove(paths)).error,
-    // the one table read: task types only, for the leased job's submission in its own centre
-    taskTypes: async ({ submissionId, centerId }) => {
-      const { data, error } = await admin.from("submissions").select("homework(assignments(content))")
-        .eq("id", submissionId).eq("center_id", centerId).maybeSingle();
-      if (error || !data?.homework?.assignments) return null;
-      return Object.fromEntries(questionsOf(data.homework.assignments.content).map((q) => [q.id, authoredTask(q)]));
-    },
     ai: { configured: aiConfigured, model: aiModel, generateJson: (p, s, o) => generateJson<unknown>(p, s, o) },
     log: (m) => console.error(m),
   };

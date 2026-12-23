@@ -2,6 +2,7 @@
 # Two admins transfer the same enrolment at the same moment. Exactly one
 # move may happen and the student is billed once for the month.
 set -euo pipefail
+OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 DB=${DB:-linguabc_test}
 q() { psql -qtA -v ON_ERROR_STOP=1 -d "$DB" -c "$1"; }
 E=$(q "select e.id from enrollments e join students s on s.id = e.student_id where s.full_name = 'Transfer Race' and e.status = 'active'")
@@ -18,15 +19,15 @@ select pg_sleep(1.5);
 commit;
 SQL
 }
-move "$B" > /tmp/tr_a.out & A=$!
+move "$B" > $OUT/tr_a.out & A=$!
 sleep 0.3
-move "$C" > /tmp/tr_b.out & Bp=$!
+move "$C" > $OUT/tr_b.out & Bp=$!
 wait $A $Bp || true
-OK=$(cat /tmp/tr_a.out /tmp/tr_b.out | grep -c '^t$' || true)
-REFUSED=$(cat /tmp/tr_a.out /tmp/tr_b.out | grep -c 'not active' || true)
+OK=$(cat $OUT/tr_a.out $OUT/tr_b.out | grep -c '^t$' || true)
+REFUSED=$(cat $OUT/tr_a.out $OUT/tr_b.out | grep -c 'not active' || true)
 ACTIVE=$(q "select count(*) from enrollments where student_id = '$S' and status = 'active'")
 INV=$(q "select count(*) from invoices where student_id = '$S' and status = 'open' and period = date_trunc('month', current_date)")
-rm -f /tmp/tr_a.out /tmp/tr_b.out
+rm -f $OUT/tr_a.out $OUT/tr_b.out
 if [ "$OK" != 1 ] || [ "$REFUSED" != 1 ] || [ "$ACTIVE" != 1 ] || [ "$INV" != 1 ]; then
   echo "FAIL: concurrent transfers: ok=$OK refused=$REFUSED active=$ACTIVE invoices=$INV"; exit 1
 fi

@@ -31,18 +31,11 @@ export function taskOf(type: string, value: unknown): TaskKind | undefined {
 }
 
 /**
- * How the author's choice is stored. create_custom_assignment (0017) rebuilds
- * each question from a fixed list of fields and drops `task`, but keeps
- * `options`, which nothing else reads on a written or spoken question. So the
- * choice is written to both: `task`, and one tagged option. Once a migration
- * lets `task` through, the tag can go; authoredTask() must keep reading it.
+ * Before migration 0080, create_custom_assignment dropped `task`, so the
+ * choice was also kept as a tagged option. Nothing writes the tag any more;
+ * homework saved with it still reads correctly (here and app.question_task).
  */
 const TASK_TAG = "jamy-task:";
-
-export function storedTask(type: string, value: unknown): { task?: TaskKind; options?: string[] } {
-  const task = taskOf(type, value);
-  return task ? { task, options: [TASK_TAG + task] } : {};
-}
 
 /** The task the author chose for a stored question, if any. */
 export function authoredTask(q: { type: string; task?: unknown; options?: unknown }): TaskKind | undefined {

@@ -7,7 +7,7 @@ _Prepared 17 December 2026, after P2._
 - Provenance is **not** in `items`: `app.clean_assessment_item` (0078) drops unknown keys. It is encoded in `prompt_version`.
 - Criterion bands stay in halves (D2 not applied), and rounding stays as it was (D1a).
 - `create_custom_assignment` drops `task`, and also `marks` and `max_seconds`. **0080 must keep all three.** Until then `task` is also stored as a tag in `options`.
-- Not built: the Task 1 picture (A2.3), migration 0080 (A2.5), one engine for "Draft with AI" (A2.6), calibration (A2.8).
+- Not built: the Task 1 picture (A2.3), calibration (A2.8). Built in step 2: one engine for "Draft with AI" (A2.6) and migration 0080 (written and tested, **not applied**). 0080 pins releases and fixes homework fields; the separate provenance columns of A2.5 were not needed (the stamp and the pin carry them), and its per-task criterion check in SQL is still open.
 
 **Baseline:** `claude/stoic-curie-fiw0cm`, the A1 engine (0078). It is the only pipeline with a database, a durable queue, budgets, batching, release history and tests at every level.
 **Source of improvements:** `claude/happy-hawking-bl37xq` (`04fb182`). It has Jamy-authored rubrics, task-aware criteria and labelled scoring policies, but no queue, schema or budget.

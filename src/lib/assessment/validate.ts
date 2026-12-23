@@ -63,6 +63,8 @@ export type CheckContext = {
   answer: string | null;
   /** The task it was marked as. Without one: homework writing, or a spoken answer. */
   task?: TaskKind;
+  /** The rubric set of the release being run (engines.ts); the current one when absent. */
+  set?: string;
   /** Spoken answers: whether a recording really was sent to the model. Without it nothing is scored. */
   audio?: boolean;
   /** Writing: whether the task material (passage or data) was sent. */
@@ -76,7 +78,7 @@ export function checkItem(type: "open" | "speak", value: unknown, ctx: CheckCont
   const r = parsed.data;
   const flags = new Set<Flag>();
   const task = ctx.task ?? (type === "speak" ? "speaking_p1" : "writing_practice");
-  const rubric = rubricFor(task);
+  const rubric = rubricFor(task, ctx.set);
   if ((rubric.skill === "speaking") !== (type === "speak")) return { error: "task" };
 
   const byName = new Map<string, { band: number | null; comment: string }>();

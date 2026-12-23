@@ -5,6 +5,11 @@
 // against mentor-marked work.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { assessmentBadge, assessmentStatus, buildViews, jobsFingerprint } from "../../src/lib/assessment/view.ts";
+import { uz } from "../../src/i18n/uz.ts";
+import { ru } from "../../src/i18n/ru.ts";
 import { fenceSafe, injectionSuspected, newNonce, speakingPrompt, writingPrompt } from "../../src/lib/assessment/prompt.ts";
 import { checkItem, minimumWords, wordCount } from "../../src/lib/assessment/validate.ts";
 import { bandFromCriteria, bandPercent, finalScore, subjectiveMarks } from "../../src/lib/assessment/score.ts";
@@ -157,4 +162,71 @@ test("score mirror matches the database cases (SQL section 76)", () => {
   // marks, not question count: a 20-mark essay outweighs a 5-mark one
   assert.equal(finalScore({ objectiveEarned: 0, objectiveTotal: 0, subjective: [{ marks: 20, percent: 100 }, { marks: 5, percent: 0 }], objectiveWeight: null }), 80);
   assert.equal(finalScore({ objectiveEarned: 0, objectiveTotal: 0, subjective: [], objectiveWeight: null }), null);
+});
+
+// ------------------------------------------------------------ what the mentor sees
+const jobRow = (status, over = {}) => ({ submission_id: "s", status, hold_reason: null, last_error: null, requested_by: null, created_at: "2026-12-01T10:00:00Z", ...over });
+const aiRow = (over = {}) => ({ id: "a1", submission_id: "s", version: 1, source: "ai", band: 6, final_score: 70, flags: [], feedback: "f", items: {}, created_at: "2026-12-01T10:01:00Z", redacted_at: null, ...over });
+const viewOf = (jobs, versions = []) => buildViews(jobs, versions, []).get("s");
+
+test("every job state has its own message, badge and translation", () => {
+  const cases = [
+    [[jobRow("pending")], [], "waiting", true, "AI checking"],
+    [[jobRow("pending", { last_error: "ai_busy" })], [], "retrying", true, "AI checking"],
+    [[jobRow("pending", { hold_reason: "budget" })], [], "held", true, "AI on hold"],
+    [[jobRow("pending", { hold_reason: "no_plan" })], [], "held", true, "AI on hold"],
+    [[jobRow("processing")], [], "running", true, "AI checking"],
+    [[jobRow("completed")], [aiRow()], "ready", false, "AI result ready"],
+    [[jobRow("completed")], [aiRow({ final_score: null, flags: ["no_audio"] })], "unscored", false, "Needs your check"],
+    [[jobRow("failed", { last_error: "version_mismatch" })], [], "failed", false, "AI could not check"],
+    [[jobRow("cancelled", { last_error: "already_reviewed" })], [], "cancelled", false, "AI check stopped"],
+    [[jobRow("cancelled", { last_error: "disabled" })], [], "cancelled", false, "AI check stopped"],
+    [[jobRow("cancelled", { last_error: "answers_changed" })], [], "cancelled", false, "AI check stopped"],
+    [[jobRow("cancelled")], [], "cancelled", false, "AI check stopped"],
+  ];
+  const texts = new Set();
+  for (const [jobs, versions, state, live, badge] of cases) {
+    const v = viewOf(jobs, versions), s = assessmentStatus(v), b = assessmentBadge("submitted", v);
+    assert.equal(s.state, state); assert.equal(s.live, live, state); assert.equal(b.label, badge);
+    texts.add(s.text);
+    for (const x of [s.text, b.label]) for (const d of [uz, ru]) assert.ok(d[x], `no translation: ${x}`);
+  }
+  assert.equal(texts.size, cases.length, "no two states read the same");
+  assert.equal(assessmentStatus({ job: null, ai: null, release: null, history: [] }).state, "none");
+  assert.equal(assessmentBadge("reviewed", viewOf([jobRow("cancelled")])), null, "marked work needs no AI badge");
+});
+
+test("a newer request without a result does not hide or pass off the earlier result", () => {
+  const first = jobRow("completed");
+  for (const status of ["failed", "cancelled"]) {
+    const s = assessmentStatus(viewOf([jobRow(status, { created_at: "2026-12-02T10:00:00Z" }), first], [aiRow()]));
+    assert.equal(s.state, "ready");
+    assert.match(s.note, /This is the earlier result/);
+    for (const d of [uz, ru]) assert.ok(d[s.note]);
+  }
+  assert.equal(assessmentStatus(viewOf([first], [aiRow()])).note, undefined);
+  assert.equal(assessmentStatus(viewOf([first, jobRow("processing", { created_at: "2026-12-02T10:00:00Z" })], [aiRow()])).state, "running");
+});
+
+test("the open page notices every change of the latest job, and only that", () => {
+  const p = jobsFingerprint([jobRow("pending")]);
+  for (const j of [jobRow("processing"), jobRow("completed"), jobRow("failed"), jobRow("cancelled"), jobRow("pending", { hold_reason: "budget" }), jobRow("pending", { last_error: "ai_busy" })]) assert.notEqual(jobsFingerprint([j]), p);
+  const old = jobRow("failed", { created_at: "2026-11-01T10:00:00Z" }), other = jobRow("pending", { submission_id: "z" });
+  assert.equal(jobsFingerprint([old, jobRow("pending")]), p);
+  assert.equal(jobsFingerprint([jobRow("pending"), other]), jobsFingerprint([other, jobRow("pending")]), "row order does not matter");
+});
+
+// ------------------------------------------------------------ one path
+test("marking has one path: no code outside the engine marks work or meters it as drafting", () => {
+  const files = readdirSync("src", { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && /\.tsx?$/.test(e.name)).map((e) => join(e.parentPath, e.name));
+  const kinds = new Set();
+  for (const f of files) {
+    if (f.endsWith("database.types.ts")) continue;
+    const src = readFileSync(f, "utf8");
+    for (const m of src.matchAll(/p_kind:\s*"(\w+)"/g)) kinds.add(m[1]);
+    assert.ok(!/writing-feedback|speaking-feedback|draftFeedback|draftSpeakingFeedback/.test(src), `${f} uses the old marking path`);
+    if (/assessment_(claim|item_save|complete)"/.test(src)) assert.ok(f.endsWith(join("assessment", "engine.ts")), `${f} drives the marking queue`);
+    if (/homework.new|library/.test(f)) assert.ok(!/request_assessment|retry_assessment|runAssessments|headStart/.test(src), `${f} makes assignments; it must not touch the marking queue`);
+  }
+  assert.ok(!kinds.has("feedback") && !kinds.has("speaking") && !kinds.has("assessment"), [...kinds].join());
 });

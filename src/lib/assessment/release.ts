@@ -1,8 +1,9 @@
 /**
  * What produced a stored result, exactly. Each release ties one prompt
  * version to one rubric set and one scoring policy. Releases are never
- * edited: a change to any of the three is a new prompt version and a new
- * entry here.
+ * edited: a change to any of the three, or to how a task type is guessed
+ * (tasks.ts), is a new prompt version and a new entry here. The database
+ * holds the same list (assessment_engines, 0080) and pins each job to one.
  *
  * The stamp is written once, to submission_assessments.prompt_version, which
  * the database never lets anyone change (assessment_history_guard, 0078):
@@ -38,8 +39,8 @@ const CODE: Readonly<Record<TaskKind, string>> = {
 };
 const TASK_BY_CODE = new Map(Object.entries(CODE).map(([t, c]) => [c, t as TaskKind]));
 
-export function stamp(tasks: ResolvedTask[]): string {
-  const head = `${PROMPT_VERSION}+r${CURRENT_RUBRIC_SET}:`;
+export function stamp(tasks: ResolvedTask[], of: Pick<Release, "prompt" | "rubrics"> = { prompt: PROMPT_VERSION, rubrics: CURRENT_RUBRIC_SET }): string {
+  const head = `${of.prompt}+r${of.rubrics}:`;
   const codes = tasks.map((t) => (t.guessed ? CODE[t.task].toLowerCase() : CODE[t.task]));
   const room = STAMP_MAX - head.length;
   return head + (codes.length <= room ? codes.join("") : `*${[...new Set(codes)].sort().join("")}`);

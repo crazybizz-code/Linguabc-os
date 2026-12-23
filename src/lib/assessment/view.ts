@@ -41,6 +41,57 @@ export const FLAG_LABEL: Record<string, string> = {
   audio_too_long: "Recordings too long for AI",
 };
 
+const HOLD: Record<string, string> = {
+  limit_day: "The centre's daily AI limit is reached. It continues tomorrow.",
+  limit_month: "The centre's monthly AI limit is reached.",
+  budget: "The centre's monthly AI budget is spent.",
+  budget_reserved: "Waiting: the rest of this month's AI budget is held by work in progress.",
+  no_plan: "The centre has no AI plan yet. Mark this work yourself.",
+  price_unknown: "Waiting: the AI model's price is not set.",
+  ai_unconfigured: "AI is not configured yet.",
+  ai_credits: "The AI account is out of credit.",
+};
+
+export type AssessmentState = "none" | "waiting" | "held" | "retrying" | "running" | "ready" | "unscored" | "failed" | "cancelled";
+
+/**
+ * What the mentor is told, for every state of the latest job (translated in
+ * the UI). `note`: a newer request that ended without a result, so the
+ * result on screen is the earlier one.
+ */
+export function assessmentStatus(v: AssessmentView): { state: AssessmentState; live: boolean; text: string; note?: string } {
+  const j = v.job;
+  if (j?.status === "processing") return { state: "running", live: true, text: "The AI is checking this work." };
+  if (j?.status === "pending") {
+    if (j.hold) return { state: "held", live: true, text: HOLD[j.hold] ?? "AI assessment is waiting." };
+    if (j.error) return { state: "retrying", live: true, text: "The last AI try did not work. It tries again by itself in a few minutes." };
+    return { state: "waiting", live: true, text: "Waiting for the AI to start." };
+  }
+  const ended = j?.status === "failed" ? "failed" : j?.status === "cancelled" ? "cancelled" : null;
+  if (v.ai) {
+    const note = ended === "failed" ? "The new AI check failed. This is the earlier result."
+      : ended === "cancelled" ? "The new AI check was stopped. This is the earlier result." : undefined;
+    return v.ai.final == null
+      ? { state: "unscored", live: false, text: "The AI could not mark every answer (see the warnings). Give the score yourself.", note }
+      : { state: "ready", live: false, text: "AI estimate (uncalibrated) · band {band} · {score}%", note };
+  }
+  if (ended === "failed") return { state: "failed", live: false, text: "The AI could not check this work. Mark it yourself or ask again." };
+  if (ended === "cancelled") return { state: "cancelled", live: false, text: j!.error === "already_reviewed" ? "The AI check was stopped: this work was already marked."
+    : j!.error === "disabled" ? "The AI check was stopped: automatic assessment was switched off."
+    : j!.error === "answers_changed" ? "The AI check was stopped: the answers changed. Ask again to check the new ones."
+    : "The AI check was stopped. Mark it yourself or ask again." };
+  return { state: "none", live: false, text: "No AI assessment." };
+}
+
+type JobRow = { submission_id: string; status: string; hold_reason: string | null; last_error: string | null; created_at: string };
+
+/** Changes whenever the latest AI check of any submission does; the open page compares it to know when to reload. */
+export function jobsFingerprint(jobs: JobRow[]): string {
+  const last = new Map<string, JobRow>();
+  for (const j of jobs) { const p = last.get(j.submission_id); if (!p || p.created_at.localeCompare(j.created_at) <= 0) last.set(j.submission_id, j); }
+  return [...last.values()].map((j) => [j.submission_id, j.created_at, j.status, j.hold_reason ?? "", j.last_error ?? ""].join("|")).sort().join(";");
+}
+
 /** The row badge: where the automatic assessment of this submission stands. */
 export function assessmentBadge(status: string, v: AssessmentView | undefined): { label: string; tone: "blue" | "amber" | "green" | "neutral" } | null {
   if (!v) return null;
@@ -51,6 +102,7 @@ export function assessmentBadge(status: string, v: AssessmentView | undefined): 
   if (live) return { label: "AI checking", tone: "blue" };
   if (v.ai) return v.ai.flags.length ? { label: "Needs your check", tone: "amber" } : { label: "AI result ready", tone: "green" };
   if (v.job?.status === "failed") return { label: "AI could not check", tone: "amber" };
+  if (v.job?.status === "cancelled") return { label: "AI check stopped", tone: "neutral" };
   return null;
 }
 
