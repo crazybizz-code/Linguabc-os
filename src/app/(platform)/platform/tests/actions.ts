@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getPlatformContext } from "@/lib/auth/platform";
-import { AiUnavailable } from "@/lib/ai/gemini";
+import { AiFailed } from "@/lib/ai/gemini";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
 import { audioConfigured, notConfiguredMessage, speak } from "@/lib/ai/voice";
 import { generateSection, SPECS, type TestSkill } from "@/lib/ai/test-draft";
@@ -51,7 +51,7 @@ export async function recordSection(testId: string, script: string, previous?: s
     const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: null, purpose: "test" });
     const path = `tests/${testId}/${crypto.randomUUID()}.mp3`;
     const { error } = await supabase.storage.from(LIBRARY_AUDIO).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });
-    if (error) { console.error("Library audio upload failed", error.message); throw new AiUnavailable("The audio could not be saved. Try again."); }
+    if (error) { console.error("Library audio upload failed", error.message); throw new AiFailed("The audio could not be saved. Try again.", "ai_error", { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null }); }
     return { value: path, model: speech.model, prompt: speech.bytes, completion: 0, cost: null };
   });
   if (!r.value) return { error: r.error };

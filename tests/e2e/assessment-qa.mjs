@@ -176,6 +176,31 @@ await step(owner, "jamy", "a centre with no plan: settings say so", async () => 
   await owner.goto(`${BASE}/settings`);
   await expectText(owner, Tin("None yet: written and spoken work goes to teachers. Ask Jamy to choose a plan."));
 });
+const aiCalls = async () => (await (await fetch(`${process.env.QA_FAKE_AI ?? "http://127.0.0.1:54399"}/calls`)).json()).calls;
+const NOT_PAID = () => sql(`select count(*) from ai_requests where center_id = '${CENTER}'`);
+await step(mentor, "mentor", "no plan: the AI pages say why, and offer to write by hand", async () => {
+  for (const p of ["ai", "upload"]) {
+    await mentor.goto(`${BASE}/homework/new/${p}`);
+    await expectText(mentor, Tin("Your centre has no AI plan yet. Ask Jamy to add one."));
+    if (await mentor.locator('select[name="skill"]').count()) throw new Error(`${p}: the AI form is shown`);
+    await mentor.getByRole("link", { name: Tin("Write it yourself") }).first().waitFor();
+  }
+  await mentor.goto(`${BASE}/homework/new`);
+  if (await mentor.getByText(Tin("Not in your plan")).count() !== 2) throw new Error("the two AI cards are not marked");
+});
+await step(mentor, "mentor", "no plan: an assignment written by hand is saved, with no AI call", async () => {
+  const before = await aiCalls();
+  await mentor.goto(`${BASE}/homework/new/write`);
+  await mentor.locator('input[maxlength="200"]').first().fill("By hand");
+  await mentor.locator('textarea[maxlength="2000"]').first().fill("Which city is the capital of Uzbekistan?");
+  const rows = mentor.locator('input[type="radio"]');
+  for (let i = 0; i < await rows.count(); i++) await rows.nth(i).locator("xpath=..").locator('input[maxlength="500"]').fill(["Tashkent", "Bukhara", "Khiva", "Nukus"][i] ?? `Option ${i}`);
+  await rows.first().check();
+  await mentor.screenshot({ path: `${OUT}/write-it-yourself.png`, fullPage: true });
+  await mentor.getByRole("button", { name: Tin("Save assignment") }).click();
+  await mentor.waitForURL(/\/homework\/assignments\/[0-9a-f-]{36}/, { timeout: 20000 });
+  if (NOT_PAID() !== "0" || await aiCalls() !== before) throw new Error("something was paid for");
+});
 await step(owner, "jamy", "create an AI plan", async () => {
   await owner.goto(`${BASE}/platform/ai`);
   await owner.getByRole("button", { name: Tin("Add plan") }).first().click();
@@ -185,6 +210,7 @@ await step(owner, "jamy", "create an AI plan", async () => {
   await d.locator('input[name="per_day"]').fill("50");
   await d.locator('input[name="per_month"]').fill("500");
   await d.locator('input[name="budget_usd"]').fill("5");
+  await d.locator('input[name="feature_extract"]').check();   // marking is on by default; drafting is not
   await submitDialog(owner, "Save");
   await owner.locator("td").filter({ hasText: /^qa-pilot/ }).first().waitFor({ timeout: 10000 });
 });
@@ -201,6 +227,13 @@ await step(owner, "owner", "settings: AI checking on, mentor approval, plan show
   await expectText(owner, /QA Pilot/);
   const v = sql(`select assessment_enabled || ':' || assessment_policy from centers where id = '${CENTER}'`);
   if (v !== "true:mentor_approval") throw new Error(`centre is ${v}`);
+});
+
+await step(mentor, "mentor", "a plan with uploads but no drafting: only drafting is refused", async () => {
+  await mentor.goto(`${BASE}/homework/new/ai`);
+  await expectText(mentor, Tin("This AI feature is not in your centre's plan. Ask Jamy to add it."));
+  await mentor.goto(`${BASE}/homework/new/upload`);
+  await mentor.locator('input[name="file"]').waitFor({ timeout: 10000 });
 });
 
 // ------------------------------------------------------------------ mentor writes an assignment; the academic manager approves; mentor assigns
@@ -301,16 +334,16 @@ const openReview = async () => {
   await mentor.goto(`${BASE}/homework`);
   await mentor.locator('a[href^="/homework/"]').filter({ hasText: /QA Writing B2|Untitled assignment/i }).first().click();
   await expectText(mentor, /Aziz QA/);
-  await mentor.getByRole("button", { name: T("Review") }).first().click();
+  await mentor.getByRole("button", { name: T("Review") }).or(mentor.getByRole("button", { name: T("Edit review") })).first().click();
   return dialog(mentor);
 };
 await step(mentor, "mentor", "sees the AI assessment with bands and criteria", async () => {
   const d = await openReview();
   // "AI estimate (uncalibrated) · band 5.5 · 66%" in whichever language the mentor uses
-  await d.getByText(/\d\.\d\s*·\s*\d{1,3}\s*%/).first().waitFor({ timeout: 15000 });
+  await d.getByText(/\d\.\d\s*·\s*\d{1,3}(\.\d+)?\s*%/).first().waitFor({ timeout: 15000 });
   await d.locator("details > summary").first().click();
   await d.getByText(Tin("Task Response")).first().waitFor({ timeout: 5000 });
-  return (await d.getByText(/\d\.\d\s*·\s*\d{1,3}\s*%/).first().innerText()).trim();
+  return (await d.getByText(/\d\.\d\s*·\s*\d{1,3}(\.\d+)?\s*%/).first().innerText()).trim();
 });
 await step(mentor, "system", "mentor asks the AI again; pg_cron + pg_net run the new job (head start off)", async () => {
   const before = Number(sql("select count(*) from net._http_response where status_code = 200"));
@@ -373,32 +406,52 @@ await step(mentor, "mentor", "failed, cancelled, waiting and held checks are eac
   }
   return seen.join(", ");
 });
-await step(mentor, "mentor", "overrides the score and releases", async () => {
+await step(mentor, "mentor", "saves the AI result untouched: approved, exactly", async () => {
+  // a fractional score, as real answers give (the fake AI's bands give round ones too often)
+  const ai = sql(`select id from submission_assessments where submission_id = '${SUB}' and source = 'ai' order by version desc limit 1`);
+  sql(`begin; set local session_replication_role = replica; update submission_assessments set final_score = 80.29, feedback = E'Good ideas.\n\nCheck your articles.' where id = '${ai}'; commit`);
+  const d = await openReview();
+  const shown = await d.locator('input[name="score"]').inputValue();
+  if (shown !== "80.29") throw new Error(`the form shows ${shown}`);
+  await expectText(mentor, /80\.29\s*%/);
+  await mentor.screenshot({ path: `${OUT}/exact-score.png` });
+  await submitDialog(mentor, "Save review");
+  await waitFor("the release", () => sql(`select status from submissions where id = '${SUB}'`) === "reviewed", 15000, 500);
+  const r = sql(`select r.kind || ':' || r.score || ':' || (r.assessment_id = '${ai}') || ':' || s.score from assessment_releases r join submissions s on s.id = r.submission_id where r.submission_id = '${SUB}'`);
+  if (r !== "approved:80.29:true:80.29") throw new Error(`release ${r}`);
+  return r;
+});
+await step(student, "student", "the open page updates by itself to the released result", async () => {
+  // the page from before is still open; LiveStatus polls and refreshes
+  const t0 = Date.now();
+  try {
+    // the score on the page itself: the bell's toast shows the feedback text up to a minute before the page's next poll
+    await expectText(student, /^\s*80(\.29)?\s*%\s*$/, 120000);
+  } catch (e) {
+    throw new Error(`still showing: ${(await student.locator("main, body").first().innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
+  }
+  await expectText(student, /Check your articles/);
+  await expectText(student, /band \d\.\d/i); // per-question bands from the AI
+  return `updated ${Math.round((Date.now() - t0) / 1000)} s after the release, without a reload`;
+});
+await step(mentor, "mentor", "then changes the score: an override, and the approval stays in the history", async () => {
   const before = sql(`select final_score from submission_assessments where submission_id = '${SUB}' and source = 'ai' order by version desc limit 1`);
   const d = await openReview();
   if (await d.locator('input[name="assessment_id"]').count() !== 1) throw new Error("the review form does not carry the AI version");
   await d.locator('input[name="score"]').fill("80");
   await d.locator('textarea[name="feedback"]').fill("Good ideas. Check articles in the second essay.");
   await submitDialog(mentor, "Save review");
-  await waitFor("the release", () => sql(`select status from submissions where id = '${SUB}'`) === "reviewed", 15000, 500);
-  const r = sql(`select kind || ':' || score from assessment_releases where submission_id = '${SUB}'`);
-  if (r !== "override:80.00") throw new Error(`release ${r} (AI score ${before})`);
+  await waitFor("the second release", () => sql(`select count(*) from assessment_releases where submission_id = '${SUB}'`) === "2", 15000, 500);
+  const r = sql(`select string_agg(kind || ':' || score, ' ' order by created_at) from assessment_releases where submission_id = '${SUB}'`);
+  if (r !== "approved:80.29 override:80.00") throw new Error(`release ${r} (AI score ${before})`);
   return `AI final ${before} → mentor 80 (override)`;
 });
 
 // ------------------------------------------------------------------ student and parent see it
-await step(student, "student", "the open page updates by itself to the released result", async () => {
-  // the page from before is still open; LiveStatus polls and refreshes
-  const t0 = Date.now();
-  try {
-    // the score on the page itself: the bell's toast shows the feedback text up to a minute before the page's next poll
-    await expectText(student, /^\s*80\s*%\s*$/, 120000);
-  } catch (e) {
-    throw new Error(`still showing: ${(await student.locator("main, body").first().innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
-  }
+await step(student, "student", "sees the changed score", async () => {
+  await student.reload();
+  await expectText(student, /^\s*80\s*%\s*$/);
   await expectText(student, /Check articles/);
-  await expectText(student, /band \d\.\d/i); // per-question bands from the AI
-  return `updated ${Math.round((Date.now() - t0) / 1000)} s after the release, without a reload`;
 });
 await step(parent, "parent", "gets a notification and sees the score", async () => {
   await parent.goto(`${BASE}/parent/notifications`);
@@ -414,6 +467,21 @@ await step(student, "student", "one notification, coins at most once", async () 
 });
 
 // ------------------------------------------------------------------ usage and isolation
+await step(owner, "jamy", "the plan's last day passes: uploads and marking stop", async () => {
+  await owner.goto(`${BASE}/platform/ai`);
+  const row = owner.locator("tr").filter({ hasText: "QA Assess Centre" });
+  await row.getByRole("button", { name: Tin("Limits") }).click();
+  await dialog(owner).locator('input[name="valid_until"]').fill(new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10));
+  await owner.screenshot({ path: `${OUT}/plan-dialog.png` });
+  await submitDialog(owner, "Save");
+  await row.filter({ hasText: Tin("Ended") }).first().waitFor({ timeout: 10000 });
+  const before = NOT_PAID(), calls = await aiCalls();
+  await mentor.goto(`${BASE}/homework/new/upload`);
+  await expectText(mentor, Tin("Your centre's AI plan has ended. Ask Jamy to renew it."));
+  const v = sql(`select string_agg(value, ',') from jsonb_each_text((select jsonb_object_agg(f, app.ai_blocked('${CENTER}', f)) from unnest(array['assessment', 'extract', 'audio']) f))`);
+  if (v !== "plan_expired,plan_expired,plan_expired") throw new Error(v);
+  if (NOT_PAID() !== before || await aiCalls() !== calls) throw new Error("something was paid for");
+});
 await step(owner, "owner", "settings show this month's AI use and cost", async () => {
   await owner.goto(`${BASE}/settings`);
   await expectText(owner, Tin("AI spend this month"));

@@ -119,8 +119,38 @@ All of these functions are granted to `service_role` only (`revoke … from publ
 - **Unknown prices are explicit.** With a budget set, a model whose price isn't in `ai_model_prices` and whose provider doesn't report cost is held (`price_unknown`) rather than spending blind. OpenRouter reports cost per call.
 - Tokens tracked per call: input, output, reasoning and audio. Owners see spend and the amount reserved in Settings; Jamy admins see each centre's plan, effective limits, spend and reservation.
 
+### One gate for every paid AI call (migration 0081)
+A plan now covers **all** paid AI of a centre, not only marking. It has a list of features (`assessment`, `generate`, `extract`, `audio`, `test`), a centre can have its own list and an end date (`valid_until`), and there is one monthly budget for everything. Existing plans keep `assessment` only: Jamy adds the others in `/platform/ai`.
+
+| Paid call | Gate in the database |
+|---|---|
+| Assignment draft, question extraction, homework audio (`homework/new/actions.ts`) | `claim_ai_request`: role, plan, feature, 20 an hour, 200 a day, budget |
+| Written and spoken marking (worker) | `assessment_claim`: plan, feature, plan limits, budget |
+| Jamy's own tests, library audio, podcasts, studio recordings (`/platform`) | `claim_admin_ai_request`: Jamy admins only, 120 an hour, **no money cap** (no centre pays) |
+| Studio worker for a centre | refused in the app; `enqueue_audio_job` also checks the plan |
+
+- **Reserve, call, settle.** The claim runs under the same per-centre lock as marking and stores `reserved_usd`: the most the request can cost (its token limits, or the bytes of the script) at the model's price. An unpriced model is refused under a budget unless the provider reports its cost. `finish_ai_usage` then replaces the reservation with the real cost.
+- **What a failed call costs** is recorded as it was: refused by the provider = 0; answered but unusable = the real cost; timeout, lost connection, broken-off answer or gateway timeout (504, 524) = **unknown**, and the reservation stays counted until the month ends. Turns of a recording that were spoken are counted even if the recording fails or cannot be saved. A request whose server died is held for 15 minutes, then counted at its reservation.
+- **No blind repeats.** Within one request only 429 and plain 5xx answers are tried again (once). A call that may already have been billed is not.
+- **Who can change it.** Plans, features, end dates, prices and defaults: Jamy admins only (`save_ai_plan`, `save_center_ai_plan`). An owner cannot write these tables or call the functions (tested). `ai_access` tells a page what to show; it is not the gate.
+- **Without a plan** everything that is not AI still works: "Write it yourself" (`/homework/new/write`), the Jamy Library, assigning, marking by hand.
+- `tests/ts/ai-cost.test.mjs` fails when a new file starts calling a paid provider, until it is reviewed.
+
+### The scheduler's failed call (staging, 2026-12-23 19:17 UTC)
+One `pg_net` request to the dispatch route failed with `Error in the HTTP2 framing layer`. That is the connection between Supabase and Vercel breaking, not an answer from the app. The next minute's request worked. The cause was not found; it happened once.
+
+`pg_net` does not repeat a request. pg_cron sends a new one every minute while work is due, so a lost request costs about a minute. If the request arrived and only the *answer* was lost, the work goes on and the next request is harmless:
+- a job that is running is not claimable, and claims skip locked rows, so the second request finds nothing (tested);
+- one live job per submission, one result per job, and each answer is saved once under the lease token;
+- a worker that lost its lease cannot save, complete or release (`stale`).
+
+**What remains:** if a worker dies in the middle of a call, that one question may be billed by the provider and asked again. It is limited by the attempts (3), and since 0081 one question's reservation stays counted for it (`cost_status = 'unknown'`). If that worker was only slow and reports later, the real cost replaces it.
+
+To look for it: `select created, error_msg from net._http_response where error_msg is not null order by created desc` (kept about 6 hours).
+
 ## History, release and KPIs
 - `submission_assessments` are immutable versions: AI versions, and mentor versions for overrides and manual marks. `assessment_releases` is append-only; each new release `supersedes` the previous one. The submission's `reviewed_at` changes on each release, while the release records keep the history.
+- **Approved or override (0081).** The form shows the AI score exactly (80.29). A release is `approved` when the score and band are the AI's, also when only the note to the student changed (the note is then stored in a mentor version; the AI version is never edited). It is an `override` only when the score or band changed. Releases before 0081 keep their label, so some old `override` rows are rounding only.
 - `review_submission` keeps its signature; it now records a `manual` release, or an `override` when an AI version exists.
 - **KPIs.** `mentor_kpis` excludes `reviewed_via = 'auto'`, so automatic releases don't inflate mentors' reviews (tested). A mentor's approval or override still counts as their review.
 - `assessment_stats` gives the separate counts: AI-assessed, flagged, failed, released automatically, approved, overridden, manual, overrides after release, processing time (average and p90), and estimated minutes saved. Admins also see tokens and known or unknown cost.

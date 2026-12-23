@@ -20,7 +20,7 @@ export type AssessmentVersion = {
 export type AssessmentView = {
   job: { status: string; hold: string | null; error: string | null; byMentor: boolean } | null;
   ai: AssessmentVersion | null;               // the latest AI version
-  release: { id: string; kind: string; assessmentId: string; at: string } | null;   // the current release
+  release: { id: string; kind: string; assessmentId: string; band: number | null; at: string } | null;   // the current release
   history: { version: number; source: string; final: number | null; band: number | null; at: string; released?: string }[];
 };
 
@@ -47,6 +47,8 @@ const HOLD: Record<string, string> = {
   budget: "The centre's monthly AI budget is spent.",
   budget_reserved: "Waiting: the rest of this month's AI budget is held by work in progress.",
   no_plan: "The centre has no AI plan yet. Mark this work yourself.",
+  plan_expired: "The centre's AI plan has ended. Mark this work yourself.",
+  not_in_plan: "AI marking is not in the centre's plan. Mark this work yourself.",
   price_unknown: "Waiting: the AI model's price is not set.",
   ai_unconfigured: "AI is not configured yet.",
   ai_credits: "The AI account is out of credit.",
@@ -119,8 +121,9 @@ export function buildViews(
     view(j.submission_id).job = { status: j.status, hold: j.hold_reason, error: j.last_error, byMentor: j.requested_by != null };
   }
   const superseded = new Set(releases.map((r) => r.supersedes).filter(Boolean));
+  const bandOf = new Map(versions.map((a) => [a.id, num(a.band)]));
   const releasedAs = new Map(releases.map((r) => [r.assessment_id, r.kind]));
-  for (const r of releases) if (!superseded.has(r.id)) view(r.submission_id).release = { id: r.id, kind: r.kind, assessmentId: r.assessment_id, at: r.created_at };
+  for (const r of releases) if (!superseded.has(r.id)) view(r.submission_id).release = { id: r.id, kind: r.kind, assessmentId: r.assessment_id, band: bandOf.get(r.assessment_id) ?? null, at: r.created_at };
   for (const a of [...versions].sort((x, y) => x.version - y.version)) {
     const v = view(a.submission_id);
     v.history.push({ version: a.version, source: a.source, final: num(a.final_score), band: num(a.band), at: a.created_at, released: releasedAs.get(a.id) });

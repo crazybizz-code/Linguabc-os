@@ -85,7 +85,7 @@ echo "76d. two mentors release at once: one wins, the other is told to reload; o
 # with no price). Two workers claim two jobs of the centre at the same time:
 # one job is taken with its reservation; the other is not taken while the
 # first claim holds the centre, and afterwards waits for the reservation.
-SPENT=$(q "select coalesce(sum(r.cost_usd), 0) from ai_requests r, centers c where c.id = '$CENTER' and r.center_id = c.id and r.created_at >= date_trunc('month', now() at time zone coalesce(c.timezone, 'Asia/Tashkent')) at time zone coalesce(c.timezone, 'Asia/Tashkent')")
+SPENT=$(q "select spent + held from app.ai_spend('$CENTER')")
 q "update center_ai_limits set monthly_budget_usd = $SPENT + 0.07 where center_id = '$CENTER'" >/dev/null
 HW2=$(q "insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('$CENTER', '$ASSIGN', '$GROUP', '$MENTOR', now() + interval '2 days') returning id" | head -1)
 as a5 "select save_submission('$HW2', '{\"q1\":0,\"e1\":\"Budget race one.\"}', true);" >/dev/null

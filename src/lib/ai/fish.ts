@@ -1,5 +1,5 @@
 import "server-only";
-import { AiUnavailable } from "./gemini";
+import { AiFailed, AiUnavailable } from "./gemini";
 import { defaultCast, MAX_SCRIPT_CHARS, speakable, splitScript, turnGap, type Cast, type Segment, type Voice } from "./script";
 import { describeStats, expressionsIn, renderSegments, SegmentFailed, type CacheStats, type SegmentStore } from "./segment-cache";
 
@@ -76,7 +76,7 @@ const PARALLEL = 4;
  */
 export type Speech = { audio: Buffer; bytes: number; model: string; segments: number; seconds: number; cache?: CacheStats };
 
-/** Fish S2.1 Pro list price, for the cache savings log only. */
+/** Fish S2.1 Pro list price, for the cache savings log. Budgets use ai_model_prices ('fish/s2.1-pro', migration 0081). */
 const PRICE_PER_MILLION_BYTES = 15;
 
 /** Every request setting that changes the sound, for the segment hash. */
@@ -187,11 +187,11 @@ async function tts(text: string, voice: string | undefined, model: string): Prom
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(90_000),
     }).catch((e: unknown) => {
-      throw new AiUnavailable(e instanceof Error && e.name === "TimeoutError" ? "The voice service took too long. Try a shorter script." : "Could not reach the voice service.");
+      throw new AiUnavailable(e instanceof Error && e.name === "TimeoutError" ? "The voice service took too long. Try a shorter script." : "Could not reach the voice service.", "ai_error", true);
     });
     if (res.ok) {
-      const audio = Buffer.from(await res.arrayBuffer());
-      if (audio.length < 100) throw new AiUnavailable("The voice service returned no audio. Try again.");
+      const audio = Buffer.from(await res.arrayBuffer().catch(() => new ArrayBuffer(0)));
+      if (audio.length < 100) throw new AiUnavailable("The voice service returned no audio. Try again.", "ai_error", true);
       return audio;
     }
     const detail = (await res.text().catch(() => "")).slice(0, 300);
@@ -215,7 +215,7 @@ async function tts(text: string, voice: string | undefined, model: string): Prom
  */
 export async function speakScript(script: string, chosen: Cast = {}, opts: { model?: string; cache?: { store: SegmentStore; scope: string } } = {}): Promise<Speech> {
   if (!fishConfigured()) throw new AiUnavailable("Audio is not configured yet. Add a Fish Audio key in the hosting settings.");
-  const model = opts.model || process.env.FISH_AUDIO_MODEL || DEFAULT_MODEL;
+  const model = opts.model || speechModel();
   const segments = splitScript(script);
   const spoken = segments.filter((s) => !s.pause);
   if (spoken.length === 0) throw new AiUnavailable("Write the script first.");
@@ -243,7 +243,10 @@ export async function speakScript(script: string, chosen: Cast = {}, opts: { mod
     if (e instanceof SegmentFailed) {
       console.warn(describeStats(e.stats, PRICE_PER_MILLION_BYTES));
       const cause = e.causes.find((c) => c instanceof AiUnavailable) ?? e.causes[0];
-      throw cause instanceof AiUnavailable ? cause : new AiUnavailable(cause instanceof Error && /still running/.test(cause.message) ? cause.message : "The voice service had a problem. Try again shortly.");
+      const message = cause instanceof AiUnavailable || (cause instanceof Error && /still running/.test(cause.message)) ? (cause as Error).message : "The voice service had a problem. Try again shortly.";
+      // The turns that were spoken are paid for, even though the recording failed.
+      throw new AiFailed(message, "ai_error", { model: `fish/${model}`, prompt: e.stats.spokenBytes, completion: 0, reasoning: 0, audio: 0, cost: null,
+        unknown: e.causes.some((c) => c instanceof AiUnavailable && c.chargeUnknown) });
     }
     throw e;
   }
@@ -271,6 +274,9 @@ export async function speakScript(script: string, chosen: Cast = {}, opts: { mod
     cache: opts.cache ? rendered.stats : undefined,
   };
 }
+
+/** The model centres' recordings are made with. */
+export const speechModel = () => process.env.FISH_AUDIO_MODEL || DEFAULT_MODEL;
 
 /** The model Jamy podcasts are recorded with (the owner chose S2.1 Pro). */
 export const podcastModel = () => process.env.FISH_AUDIO_PODCAST_MODEL || process.env.FISH_AUDIO_MODEL || DEFAULT_MODEL;

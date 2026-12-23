@@ -21,7 +21,18 @@ const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't ha
   : /monthly budget, or|plan code|assessments a day/i.test(m) ? m.replace(/^.*?ERROR:\s*/, "")
   : "Could not save. Please try again.");
 
-/** Jamy admin: one centre's plan, overrides and the auto-release go-ahead (set_center_ai_limits). */
+const FEATURES = ["assessment", "generate", "extract", "audio", "test"];
+const featuresOf = (form: FormData) => FEATURES.filter((f) => form.get(`feature_${f}`) === "on");
+/** The plan's last day (Tashkent), as the moment it ends. Empty: no end. */
+function endOf(v: string): string | null | "bad" {
+  if (v === "") return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00+05:00`) : new Date(NaN);
+  if (Number.isNaN(d.getTime())) return "bad";
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString();
+}
+
+/** Jamy admin: one centre's plan, features, end date, overrides and the auto-release go-ahead (save_center_ai_plan). */
 export async function saveCenterAiLimits(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase } = await getPlatformContext();
   const center = str(form.get("center_id"));
@@ -32,16 +43,19 @@ export async function saveCenterAiLimits(_: ActionState, form: FormData): Promis
   if (perDay === "bad" || perMonth === "bad") return { error: "Limits are whole numbers, or empty to use the plan." };
   if (budget === "bad") return { error: "The budget is an amount in US dollars, or empty to use the plan." };
   const plan = str(form.get("plan_code")).slice(0, 40);
-  const { error } = await supabase.rpc("set_center_ai_limits", {
+  const until = endOf(str(form.get("valid_until")));
+  if (until === "bad") return { error: "Choose the plan's last day, or leave it empty." };
+  const { error } = await supabase.rpc("save_center_ai_plan", {
     p_center: center, p_plan: plan, p_per_day: perDay, p_per_month: perMonth, p_budget_usd: budget,
     p_no_budget_cap: form.get("no_budget_cap") === "on", p_auto_release_allowed: form.get("auto_release_allowed") === "on",
+    p_features: form.get("own_features") === "on" ? featuresOf(form) : null, p_valid_until: until,
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/platform/ai");
   return { ok: true };
 }
 
-/** Jamy admin: create or edit an AI plan (set_ai_plan). A plan has a budget, or explicitly none. */
+/** Jamy admin: create or edit an AI plan (save_ai_plan). A plan has a budget, or explicitly none. */
 export async function saveAiPlan(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase } = await getPlatformContext();
   const code = str(form.get("code"));
@@ -54,8 +68,8 @@ export async function saveAiPlan(_: ActionState, form: FormData): Promise<Action
   const noCap = form.get("no_budget_cap") === "on";
   const budget = moneyOrNull(str(form.get("budget_usd")));
   if (budget === "bad" || (noCap ? budget !== null : budget === null)) return { error: "Give a monthly budget in US dollars, or tick no money cap (not both)." };
-  const { error } = await supabase.rpc("set_ai_plan", {
-    p_code: code, p_name: name, p_per_day: perDay, p_per_month: perMonth, p_budget_usd: budget, p_no_budget_cap: noCap,
+  const { error } = await supabase.rpc("save_ai_plan", {
+    p_code: code, p_name: name, p_per_day: perDay, p_per_month: perMonth, p_budget_usd: budget, p_no_budget_cap: noCap, p_features: featuresOf(form),
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/platform/ai");

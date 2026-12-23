@@ -178,14 +178,22 @@ Built on `fix/signout-cross-tab` plus `main`. TypeScript only: no migration, not
   - 0080: stored SQL and function bodies match the repo; no earlier result, release or hand-in changed; the one waiting job (`limit_month`) is pinned to `assess-2026-12.2`. 54 of 54 smoke checks passed in a rolled-back transaction (hand-in, requests, duplicates, budgets, marks, recording limits, task types, approval, no plan = no AI call).
   - The staging app is its own Vercel project, `linguabc-os-staging` (not linked to a branch: deploy to it on purpose, target "production" of that project only). It runs `1c77d3b` since 2026-12-23 19:10 UTC. Production (`linguabc-os`) was not touched.
   - **Browser and real-AI check passed** (synthetic data, `google/gemini-3.7-flash`, not a calibration): 5 answers marked in 3 jobs, 4.5 to 7.8 s per answer, 10,394 tokens in and 1,964 out, $0.015162. All results valid, right rubric stamp, marks weighted correctly. No plan: held, no call. Fourth request of the day: held (`limit_day`), no call.
-  - **Open 1 (before production): a centre without an AI plan can still spend on drafting.** `claim_ai_request` checks the role and the 20/hour, 200/day limits, not the plan, for `generate`, `extract`, `audio` and `test`. Needs a decision and a migration.
-  - **Open 2:** the review form rounds the AI score (80.29 → 80), so approving without a change is stored as `override`, not `approved`. Fix before step 5, which compares AI and mentors.
+  - Open points found there (drafting without a plan, 80.29 saved as 80): fixed in step 2.1 below, not on staging yet.
   - One dispatch call failed with `Error in the HTTP2 framing layer`; the next minute's call worked.
-  - QA centres `qa-app80-a` and `qa-app80-b` are still there, AI off and no plan, until the founder agrees to delete them.
+  - QA centres `qa-app80-a` and `qa-app80-b` are still there, AI off and no plan. **Keep them** for the regression checks of 0081 (founder, 2026-12-23).
 - Behaviour change: a mentor's AI request now needs the centre's automatic assessment to be on and an AI plan, because it uses the plan's budget. The old button worked without either.
 - The unexplained SQL suite failure: tests gave the worker a 1 ms time budget, so when the clock ticked before the first look at the queue it rightly claimed nothing. The tests now use a real budget, `run.sh` prints the details of a failure, and the concurrency scripts use private temp folders. No product bug.
 - Checked: `test:ts` 197, tsc, eslint, build, SQL suite in both shapes (telegram 5, assessment 12), the DB test 40 times in a row without a failure (2 of 24 failed before the fix), signed-in E2E 39/39 (fake AI, local stack).
-- Next in this sprint: step 3, Full Writing (Task 1 with its chart, Task 2 counted twice).
+
+## Sprint A2 step 2.1: AI cost protection and exact scores (same branch, 2026-12-23, not merged)
+- **Migration 0081 is NOT applied anywhere** (tested locally, rollback included). Applying it to staging needs the founder's approval; steps in `docs/ASSESSMENT-STAGING.md`.
+- Every paid AI call of a centre needs an active plan with that feature, and reserves its largest cost from one monthly budget before the provider is called (`docs/ASSESSMENT-ENGINE.md`). Only Jamy admins set plans, features and end dates.
+- Approving without a change keeps the exact score and is `approved`; `override` only when the score or band changed.
+- New: "Write it yourself" (`/homework/new/write`), because the assignment editor used to open only after an AI draft.
+- For the founder: which plans include drafting, uploads and audio; the Fish price; whether Jamy's own AI (`/platform`) needs a money cap.
+- Two old SQL tests failed between 19:00 and 24:00 UTC (Tashkent is already on the next day). Tests only, fixed.
+- Checked: `test:ts` 204, tsc, eslint, build, SQL suite in both shapes (section 79; races, rollback and re-apply in `25_ai_cost_protection.sh`; telegram 5, assessment 12), signed-in E2E 45/45 (fake AI, local stack). No real AI was called.
+- Next in this sprint, after approval: step 3, Full Writing (Task 1 with its chart, Task 2 counted twice).
 
 ## Exact next task
 1. **V1 step 4, in-app notifications:** built on the branch (0022 triggers; a bell in the student and parent portals; translated text). With the owner's go-ahead: apply 0022, then merge.

@@ -464,6 +464,12 @@ select tests.expect_fail(format($$select save_submission(%L, %L, false)$$, :'hw_
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Sneaky', 'reading', 'B2', 'ai', null, '[{"id":"q1","type":"open","prompt":"Write"}]', '{}')$$, :'center_a'), 'forbidden');
 select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_a'), 'forbidden');
 :as_mentor
+select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_a'), 'no AI plan yet');
+-- AI drafting needs a plan with the feature (0081; section 79). Removed again before section 76.
+:as_superuser
+insert into center_ai_limits (center_id, assessments_per_day, assessments_per_month, no_budget_cap, features)
+values (:'center_a', 0, 0, true, '{generate,extract,audio}');
+:as_mentor
 select claim_ai_request(:'center_a', 'generate') as ai1 \gset
 -- usage is recorded by the server (service role), never by the user (0078)
 select tests.expect_fail(format($$select finish_ai_request(%L, 'x', 1, 1, 0, true)$$, :'ai1'), 'permission denied');
@@ -2963,7 +2969,7 @@ select tests.assert((select count(*) from invoice_credits where invoice_id = :'f
 \echo '59. making assignments with AI is metered here; marking is not'
 :as_admin
 select claim_ai_request(:'center_a', 'generate') as aif \gset
-select tests.expect_fail(format($$select claim_ai_request(%L, 'essay_magic')$$, :'center_a'), 'ai_requests_kind_check');
+select tests.expect_fail(format($$select claim_ai_request(%L, 'essay_magic')$$, :'center_a'), 'unknown AI request');
 -- marking goes through the assessment queue only (0080)
 select tests.expect_fail(format($$select claim_ai_request(%L, 'feedback')$$, :'center_a'), 'forbidden');
 select tests.expect_fail(format($$select claim_ai_request(%L, 'speaking')$$, :'center_a'), 'forbidden');
@@ -3368,7 +3374,7 @@ select tests.assert(exists (select 1 from students where id = :'st1'), 'new ment
 select e.id as en2 from enrollments e where e.student_id = :'st2' and e.status = 'active' order by start_date desc limit 1 \gset
 select tests.expect_fail(format($$select end_enrollment(%L, current_date, 'moved', null, 'expelled')$$, :'en2'), 'left, finished or');
 select tests.expect_fail(format($$select end_enrollment(%L, '2000-01-01', 'moved')$$, :'en2'), 'before the student joined');
-select end_enrollment(:'en2', current_date, 'moved', 'moved away');
+select end_enrollment(:'en2', (now() at time zone 'Asia/Tashkent')::date, 'moved', 'moved away');
 select tests.assert((select status from students where id = :'st2')
                     = case when exists (select 1 from enrollments where student_id = :'st2' and status = 'active') then 'active' else 'left' end::student_status,
                     'left only when no other group remains (earlier sections may have enrolled st2 elsewhere)');
@@ -3792,6 +3798,10 @@ select tests.expect_fail('select * from support_contacts', 'permission denied');
 select tests.expect_fail('select support_claim(1)', 'permission denied');
 :as_superuser
 
+:as_superuser
+-- the drafting plan of sections 16-59 ends; its open requests are settled
+delete from center_ai_limits where center_id = :'center_a';
+update ai_requests set cost_usd = 0, finished_at = now(), ok = false where center_id = :'center_a' and cost_usd is null;
 \echo '76. automatic AI assessment (0078)'
 -- ---------------------------------------------------------------- setup
 :as_superuser
@@ -3910,7 +3920,7 @@ select count(*) as req_before from ai_requests where job_id = :'aij' \gset
 -- the old worker finishes late: refused, but its AI call is still counted
 select tests.assert((assessment_item_save(:'aij', :'tok1', 'e1', :'item6', '{}',
   '[{"model":"test/model-x","prompt":1000,"completion":500,"reasoning":100,"ok":true}]')->>'reason') = 'stale', 'stale worker refused');
-select tests.assert((select count(*) = :req_before + 1 from ai_requests where job_id = :'aij'), 'stale call still recorded');
+select tests.assert((select count(*) = :req_before and count(*) filter (where cost_status = 'unknown') = 0 from ai_requests where job_id = :'aij'), 'stale call recorded, in place of the row kept for it (0081)');
 select tests.assert((select cost_status = 'computed' and cost_usd = round((1000 * 1 + 400 * 4 + 100 * 4) / 1e6, 6)
                      and user_id is null and kind = 'assessment' from ai_requests where job_id = :'aij' order by id desc limit 1), 'cost computed on the server');
 select tests.assert((select count(*) = 0 from submission_assessments where submission_id = :'ais')
@@ -4082,7 +4092,7 @@ select tests.assert((select status = 'submitted' and score is null from submissi
 :as_ownerA
 select tests.assert((select (k->>'reviews_done')::int = :kpi_done from jsonb_array_elements(mentor_kpis(:'center_a', current_date - 1, current_date + 1)->'mentors') k
                      where (k->>'mentor_id')::uuid = :'m_mentor'), 'KPI ignores automatic releases');
-select assessment_stats(:'center_a', current_date - 1, current_date) as st \gset
+select assessment_stats(:'center_a', current_date - 1, current_date + 1) as st \gset
 select tests.assert((:'st'::jsonb->>'released_auto')::int >= 1 and (:'st'::jsonb->>'released_approved')::int >= 1
                     and (:'st'::jsonb->>'ai_flagged')::int >= 2 and (:'st'::jsonb->>'overrides_after_release')::int >= 2
                     and (:'st'::jsonb->>'released_manual')::int >= 1 and (:'st'::jsonb ? 'ai_cost_known_usd'), 'stats');
@@ -4194,8 +4204,8 @@ select tests.expect_fail(format($$select release_assessment(%L, (select id from 
 
 -- ---------------------------------------------------------------- budget: reservations stop parallel overspending
 :as_superuser
-select coalesce(sum(r.cost_usd), 0) as spent from ai_requests r, centers c where c.id = :'center_a' and r.center_id = c.id
-   and r.created_at >= date_trunc('month', now() at time zone coalesce(c.timezone, 'Asia/Tashkent')) at time zone coalesce(c.timezone, 'Asia/Tashkent') \gset
+select spent + held as spent from app.ai_spend(:'center_a')   -- unknown costs count as their reservation (0081)
+  \gset
 -- budgets are whole cents: top the spend up to a whole cent so the room left is exact
 insert into ai_requests (center_id, user_id, kind, cost_usd, cost_status, ok) values (:'center_a', null, 'assessment', ceil(:spent * 100) / 100 - :spent, 'computed', true);
 select ceil(:spent * 100) / 100 as spent \gset
@@ -4844,5 +4854,284 @@ update centers set assessment_enabled = false where id = :'center_a';
 select tests.expect_fail(format($$select request_assessment(%L, %L)$$, :'v78sub', :'v78v'), 'is off for this centre');
 :as_superuser
 update centers set assessment_enabled = true where id = :'center_a';
+
+\echo '79. AI cost protection and exact scores (0081)'
+-- ------------------------------------------------ 79a. every drafting kind, every plan state
+\set all_kinds 'unnest(array[''generate'', ''extract'', ''audio'', ''test'']) k'
+:as_superuser
+insert into platform_admins (user_id) values ('00000000-0000-0000-0000-0000000000d1') on conflict do nothing;
+update ai_limit_defaults set default_plan_code = null where id;
+delete from center_ai_limits;
+-- earlier use is out of the way: old enough for the hourly and daily counts, and not this month's money
+update ai_requests set created_at = created_at - interval '40 days';
+select count(*) as n79 from ai_requests \gset
+:as_mentor
+select tests.expect_fail(format($$select claim_ai_request(%L, %L)$$, :'center_a', k), 'no AI plan yet') from :all_kinds;
+select tests.assert((select bool_and(value = 'no_plan') and count(*) = 5 from jsonb_each_text(ai_access(:'center_a'))), 'ai_access: no plan');
+:as_platform
+select save_ai_plan('full', 'Full', 50, 500, 1, false, '{assessment,generate,extract,audio,test}');
+select save_ai_plan('marking', 'Marking only', 50, 500, 1, false, '{assessment}');
+select tests.expect_fail($$select save_ai_plan('odd', 'Odd', 1, 1, 1, false, '{everything}')$$, 'ai_plans_features_check');
+select save_center_ai_plan(:'center_a', 'full', null, null, null, false, false, null, now() - interval '1 second');
+:as_mentor
+select tests.expect_fail(format($$select claim_ai_request(%L, %L)$$, :'center_a', k), 'plan has ended') from :all_kinds;
+:as_platform
+select save_center_ai_plan(:'center_a', 'marking', null, null, null, false, false, null, null);
+:as_mentor
+select tests.expect_fail(format($$select claim_ai_request(%L, %L)$$, :'center_a', k), 'not in your centre') from :all_kinds;
+select tests.assert(ai_access(:'center_a') = '{"assessment":null,"generate":"not_in_plan","extract":"not_in_plan","audio":"not_in_plan","test":"not_in_plan"}', 'ai_access: marking only');
+:as_platform
+-- the budget is used up
+select save_center_ai_plan(:'center_a', 'full', null, null, 0.01, false, false, null, null);
+:as_mentor
+select tests.expect_fail(format($$select claim_ai_request(%L, %L)$$, :'center_a', k), 'budget for this month is used up') from :all_kinds;
+:as_superuser
+select tests.assert((select count(*) from ai_requests) = :n79, 'no refusal left a request behind');
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, null, false, false, null, now() + interval '30 days');
+-- the older functions change neither the features nor the end date
+select set_center_ai_limits(:'center_a', 'full', null, null, 5, false, false);
+select set_ai_plan('full', 'Full', 60, 600, 1, false);
+:as_superuser
+select tests.assert((select valid_until is not null and monthly_budget_usd = 5 from center_ai_limits where center_id = :'center_a')
+                    and (select cardinality(features) = 5 and assessments_per_day = 60 from ai_plans where code = 'full'), 'kept');
+:as_mentor
+select tests.assert((select bool_and(claim_ai_request(:'center_a', k) > 0) from :all_kinds), 'a valid plan allows every kind');
+select tests.assert((select bool_and(value is null) from jsonb_each_text(ai_access(:'center_a'))), 'ai_access: all');
+-- one centre's plan is nobody else's
+:as_ownerB
+select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_b'), 'no AI plan yet');
+select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_a'), 'forbidden');
+select tests.expect_fail(format($$select ai_access(%L)$$, :'center_a'), 'forbidden');
+:as_student
+select tests.expect_fail(format($$select ai_access(%L)$$, :'center_a'), 'forbidden');
+:as_anon
+select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_a'), 'permission denied');
+-- the default plan is a plan (platform admins set it), and it covers centre B
+:as_platform
+select set_ai_limit_defaults('full', 0.05, 3::smallint, null, 730, 6, 8);
+:as_ownerB
+select tests.assert(claim_ai_request(:'center_b', 'generate') > 0, 'default plan');
+:as_platform
+select set_ai_limit_defaults(null, 0.05, 3::smallint, null, 730, 6, 8);
+
+-- ------------------------------------------------ 79b. nobody at a centre can grant it
+:as_superuser
+delete from center_ai_limits where center_id = :'center_a';
+select count(*) as n79b, sum(reserved_usd) as r79b from ai_requests \gset
+-- (owner A was made a Jamy admin in section 19)
+delete from platform_admins where user_id = '00000000-0000-0000-0000-0000000000a1';
+:as_ownerA
+select tests.assert(not am_platform_admin(), 'a plain owner');
+select tests.expect_fail(q, e) from (values
+  (format($$select save_center_ai_plan(%L, 'full', 9, 9, 99, false, false, '{generate}', null)$$, :'center_a'), 'forbidden'),
+  (format($$select set_center_ai_limits(%L, 'full', 9, 9, 99, false, false)$$, :'center_a'), 'forbidden'),
+  ($$select save_ai_plan('mine', 'Mine', 9, 9, 99, false, '{generate}')$$, 'forbidden'),
+  ($$select set_ai_limit_defaults('full', 0.05, 3::smallint, null, null, 6, 8)$$, 'forbidden'),
+  (format($$insert into center_ai_limits (center_id, plan_code, features) values (%L, 'full', '{generate}')$$, :'center_a'), 'permission denied'),
+  ($$update ai_plans set features = '{assessment,generate}'$$, 'permission denied'),
+  ($$update center_ai_limits set valid_until = null$$, 'permission denied'),
+  (format($$insert into ai_requests (center_id, user_id, kind, cost_usd) values (%L, auth.uid(), 'generate', -100)$$, :'center_a'), 'row-level security'),
+  ($$insert into ai_model_prices (model, input_usd_per_mtok, output_usd_per_mtok) values ('x', 0, 0)$$, 'permission denied'),
+  ($$select finish_ai_usage(1, 'x', 0, 0, 0, 0, 0, true)$$, 'permission denied'),
+  (format($$select app.ai_limits(%L)$$, :'center_a'), 'permission denied'),
+  (format($$select app.ai_spend(%L)$$, :'center_a'), 'permission denied')) v(q, e);
+-- the money already recorded cannot be edited away (row-level security: nothing matches)
+update ai_requests set reserved_usd = 0, cost_usd = 0;
+delete from ai_requests;
+:as_superuser
+select tests.assert((select count(*) = :n79b and sum(reserved_usd) = :r79b from ai_requests), 'spending records are untouched');
+:as_admin
+select tests.expect_fail(format($$select save_center_ai_plan(%L, 'full', 9, 9, 99, false, false, '{generate}', null)$$, :'center_a'), 'forbidden');
+:as_ownerB
+select tests.expect_fail(format($$select save_center_ai_plan(%L, 'full', 9, 9, 99, false, false, '{generate}', null)$$, :'center_b'), 'forbidden');
+select tests.expect_fail(format($$insert into center_ai_limits (center_id, plan_code) values (%L, 'full')$$, :'center_b'), 'permission denied');
+select tests.expect_fail($$update ai_plans set features = '{assessment,generate}'$$, 'permission denied');
+
+-- ------------------------------------------------ 79c. reservation, then the real cost
+:as_superuser
+insert into ai_model_prices (model, effective_from, input_usd_per_mtok, output_usd_per_mtok) values ('test/draft', '2026-01-01', 1, 10);
+update ai_requests set created_at = created_at - interval '40 days' where created_at > now() - interval '1 day';
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, 0.10, false, false, null, null);
+:as_mentor
+select claim_ai_request(:'center_a', 'generate', 'test/draft', 10000, 5000) as r1 \gset
+:as_superuser
+select tests.assert((select reserved_usd = 0.06 and cost_usd is null from ai_requests where id = :r1), 'reserved: 10,000 in + 5,000 out at its price');
+select tests.assert((select spent = 0 and held = 0.06 from app.ai_spend(:'center_a')), 'held while it runs');
+:as_acad
+select tests.expect_fail(format($$select claim_ai_request(%L, 'generate', 'test/draft', 10000, 5000)$$, :'center_a'), 'Other AI work is using the rest');
+select tests.assert(claim_ai_request(:'center_a', 'generate', 'test/draft', 10000, 3000) > 0, 'a smaller one fits exactly');
+:as_service_role
+select finish_ai_usage(:r1, 'test/draft', 2000, 1000, 0, 0, null, true);
+:as_superuser
+select tests.assert((select cost_usd = 0.012 and cost_status = 'computed' from ai_requests where id = :r1), 'computed from real tokens');
+select tests.assert((select spent = 0.012 and held = 0.04 from app.ai_spend(:'center_a')), 'the unused part is free again');
+-- outcomes of a failed call
+:as_acad
+select claim_ai_request(:'center_a', 'extract', 'test/draft', 1000, 1000) as r2 \gset
+select claim_ai_request(:'center_a', 'extract', 'test/draft', 1000, 1000) as r3 \gset
+select claim_ai_request(:'center_a', 'extract', 'test/draft', 1000, 1000) as r4 \gset
+:as_service_role
+select finish_ai_usage(:r2, '', 0, 0, 0, 0, null, false);                         -- refused by the provider: free
+select finish_ai_usage(:r3, 'test/draft', 0, 0, 0, 0, null, false, true);          -- timed out: nobody knows
+select finish_ai_usage(:r3, 'test/draft', 0, 0, 0, 0, 0, true);                    -- (recorded once)
+select finish_ai_usage(:r4, 'test/draft', 100, 200, 0, 0, 0.0033, false);          -- unusable, but billed
+:as_superuser
+select tests.assert((select array_agg(coalesce(cost_usd::text, '-') || ':' || cost_status order by id) = array['0.000000:computed', '-:unknown', '0.003300:provider']
+                     from ai_requests where id in (:r2, :r3, :r4)), 'free, unknown, billed');
+select tests.assert((select spent = 0.012 + 0.011 + 0.0033 and held = 0.04 from app.ai_spend(:'center_a')), 'an unknown cost counts as its reservation');
+-- the server died in the middle: held for 15 minutes, then counted
+update ai_requests set created_at = now() - interval '16 minutes' where center_id = :'center_a' and finished_at is null and created_at > now() - interval '1 day';
+select tests.assert((select spent = 0.012 + 0.011 + 0.0033 + 0.04 and held = 0 from app.ai_spend(:'center_a')), 'a lost request stays counted');
+:as_ownerA
+select tests.assert((select (x->>'spent_month_usd')::numeric = 0.0153 and (x->>'reserved_usd')::numeric = 0.051 and x->>'blocked' is null
+                     from assessment_settings(:'center_a') x), 'the owner sees known costs and reservations apart');
+-- a model nobody priced: refused under a budget unless the provider reports its cost
+:as_acad
+select tests.expect_fail(format($$select claim_ai_request(%L, 'audio', 'fish/new-model', 100, 0)$$, :'center_a'), 'price of this AI service');
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, 5, false, false, null, null);
+:as_acad
+select claim_ai_request(:'center_a', 'extract', 'maker/reports-cost', 24000, 13536, true) as r5 \gset
+select claim_ai_request(:'center_a', 'audio', 'fish/s2.1-pro', 12000, 0) as r6 \gset
+select claim_ai_request(:'center_a', 'generate') as r7 \gset
+:as_service_role
+select finish_ai_usage(:r6, 'fish/s2.1-pro', 4000, 0, 0, 0, null, true);
+:as_superuser
+select tests.assert((select reserved_usd = 0.2 from ai_requests where id = :r5), 'no price: the per-question figure for each 7,500 in or 4,500 out');
+select tests.assert((select reserved_usd = 0.18 and cost_usd = 0.06 and cost_status = 'computed' from ai_requests where id = :r6), 'audio is priced by the byte');
+select tests.assert((select reserved_usd = 0.1 from ai_requests where id = :r7), 'an older app reserves for the largest request');
+
+-- ------------------------------------------------ 79d. marking: same plan rules, same budget
+:as_superuser
+update ai_requests set created_at = created_at - interval '40 days' where created_at > now() - interval '1 day';
+update assessment_jobs set status = 'cancelled', finished_at = now() where status in ('pending', 'processing');
+:as_mentor
+select request_assessment(:'v78sub', :'v78v')->>'job' as j79 \gset
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, null, false, false, null, now());
+:as_service_role
+select tests.expect_count($$select * from assessment_claim('test/model-x', p_versions => '{assess-2026-12.2}')$$, 0);
+:as_superuser
+select tests.assert((select hold_reason = 'plan_expired' and attempts = 0 from assessment_jobs where id = :'j79'), 'marking: the plan ended');
+update assessment_jobs set run_after = now() where id = :'j79';
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, null, false, false, '{generate}', null);
+:as_service_role
+select tests.expect_count($$select * from assessment_claim('test/model-x', p_versions => '{assess-2026-12.2}')$$, 0);
+:as_superuser
+select tests.assert((select hold_reason = 'not_in_plan' from assessment_jobs where id = :'j79'), 'marking: not in the plan');
+update assessment_jobs set run_after = now() where id = :'j79';
+-- a draft being written holds money that marking may not take (2 questions at $0.016)
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, 0.07, false, false, null, null);
+:as_mentor
+select claim_ai_request(:'center_a', 'generate', 'test/draft', 10000, 5000) as r8 \gset
+:as_service_role
+select tests.expect_count($$select * from assessment_claim('test/model-x', p_versions => '{assess-2026-12.2}')$$, 0);
+:as_superuser
+select tests.assert((select hold_reason = 'budget_reserved' from assessment_jobs where id = :'j79'), 'marking waits for the draft');
+update assessment_jobs set run_after = now() where id = :'j79';
+:as_service_role
+select finish_ai_usage(:r8, 'test/draft', 1000, 1000, 0, 0, null, true);
+select job as j8, token as k8, items as i8 from assessment_claim('test/model-x', false, 1, 240, '{assess-2026-12.2}') \gset
+select tests.assert(:i8 = 2, 'and then runs');
+-- and marking holds money a draft may not take
+:as_mentor
+select tests.expect_fail(format($$select claim_ai_request(%L, 'generate', 'test/draft', 10000, 3000)$$, :'center_a'), 'Other AI work is using the rest');
+-- a timed-out call: counted at its reservation, the question is asked again later
+:as_service_role
+select tests.assert(assessment_fail(:'j8', :'k8', 'ai_timeout', true, '[{"model":"test/model-x","prompt":0,"completion":0,"cost":null,"ok":false,"unknown":true}]')->>'state' = 'retry', 'retried');
+:as_superuser
+select tests.assert((select count(*) = 1 and bool_and(cost_usd is null and cost_status = 'unknown' and reserved_usd = 0.016) from ai_requests where job_id = :'j8'), 'the timeout is not free');
+-- a worker that vanished: one question's reservation stays, whoever takes over
+update assessment_jobs set run_after = now() where id = :'j79';
+:as_platform
+select save_center_ai_plan(:'center_a', 'full', null, null, 5, false, false, null, null);
+:as_service_role
+select token as k9 from assessment_claim('test/model-x', false, 1, 240, '{assess-2026-12.2}') \gset
+:as_superuser
+update assessment_jobs set lease_until = now() - interval '1 second' where id = :'j79';
+:as_service_role
+-- the scheduler's call was lost after the work began, and the next one arrives: one job, one new claim
+select token as k10 from assessment_claim('test/model-x', false, 5, 240, '{assess-2026-12.2}') \gset
+select tests.expect_count($$select * from assessment_claim('test/model-x', false, 5, 240, '{assess-2026-12.2}')$$, 0);
+select tests.assert(:'k9' <> :'k10', 'taken over');
+select tests.assert(assessment_item_save(:'j8', :'k9', 't1', :'ta6')->>'reason' = 'stale', 'the lost worker writes nothing');
+:as_superuser
+select tests.assert((select count(*) from ai_requests where job_id = :'j8' and cost_status = 'unknown') = 2, 'both interrupted calls are counted');
+:as_service_role
+-- it was only slow: its real cost replaces the row kept for it
+select tests.assert(assessment_item_save(:'j8', :'k9', 't1', :'ta6', '{}', '[{"model":"test/model-x","prompt":900,"completion":300,"cost":0.0012,"ok":true}]')->>'reason' = 'stale', 'still stale');
+select tests.assert((assessment_item_save(:'j8', :'k10', 't1', :'ta6')->>'ok')::boolean and (assessment_item_save(:'j8', :'k10', 't2', :'item6')->>'ok')::boolean, 'saved');
+select tests.assert((assessment_complete(:'j8', :'k10', '{}')->>'ok')::boolean, 'done');
+select tests.assert(assessment_complete(:'j8', :'k10', '{}')->>'reason' = 'stale', 'a repeated report changes nothing');
+:as_superuser
+select tests.assert((select count(*) from submission_assessments where job_id = :'j8') = 1, 'one result');
+select tests.assert((select count(*) = 2 and count(*) filter (where cost_status = 'unknown') = 1 and sum(cost_usd) = 0.0012 from ai_requests where job_id = :'j8'),
+  'the lost call has its real cost, the timed-out one stays counted');
+
+-- ------------------------------------------------ 79e. exact scores
+insert into submissions (center_id, homework_id, student_id, status, answers, submitted_at)
+  select s.center_id, h.id, s.student_id, 'submitted', '{}', now() from submissions s cross join lateral (
+    select hw.id from homework hw where hw.center_id = s.center_id and not exists (select 1 from submissions x where x.homework_id = hw.id and x.student_id = s.student_id)
+      and exists (select 1 from groups g where g.id = hw.group_id and g.mentor_id = :'m_mentor') limit 1) h
+  where s.id = :'v78sub' returning id as x1 \gset
+create temp table frac as select n, f, null::uuid as ai from (values (1, 80.29), (2, 66.67), (3, 0.01), (4, 99.99), (5, 80.00), (6, 55.56)) v(n, f);
+grant all on frac to authenticated;
+-- each score in turn is the newest AI result; the note has two paragraphs
+insert into submission_assessments (center_id, submission_id, version, source, answers_hash, items, feedback, band, final_score)
+  select :'center_a', :'x1', n, 'ai', md5('{}'), '{"t1":{"type":"open","band":7}}', E'Good ideas.\n\nCheck your articles.', 7, f from frac;
+update frac set ai = a.id from submission_assessments a where a.submission_id = :'x1' and a.version = frac.n;
+create function tests.rel(p_sub uuid) returns text language sql security definer as $$
+  select r.kind || ' ' || r.score || ' ' || coalesce(r.band::text, '-') from public.assessment_releases r where r.submission_id = p_sub
+    and not exists (select 1 from public.assessment_releases x where x.supersedes = r.id) $$;
+create function tests.rel_id(p_sub uuid) returns uuid language sql security definer as $$
+  select r.id from public.assessment_releases r where r.submission_id = p_sub and not exists (select 1 from public.assessment_releases x where x.supersedes = r.id) $$;
+-- sequential on purpose: each release supersedes the one before
+create function tests.approve_all(p_sub uuid) returns void language plpgsql as $$
+declare x record;
+begin
+  for x in select * from frac order by n loop
+    -- what the form sends when nothing was touched: the score, the band, the note with CR LF
+    perform release_assessment(p_sub, x.ai, x.f, E'Good ideas.\r\n\r\nCheck your articles.\r\n', tests.rel_id(p_sub), 7);
+    perform tests.assert(tests.rel(p_sub) = 'approved ' || x.f || ' 7.0', 'exact: ' || x.f || ' is ' || tests.rel(p_sub));
+  end loop;
+end $$;
+select count(*) as v0 from submission_assessments where submission_id = :'x1' \gset
+:as_mentor
+select tests.approve_all(:'x1');
+:as_superuser
+select tests.assert((select count(*) from submission_assessments where submission_id = :'x1') = :v0, 'approving makes no mentor version');
+select ai as a1 from frac where n = 1 \gset
+select count(*) as r0 from assessment_releases where submission_id = :'x1' \gset
+:as_mentor
+-- the one-click approval, then the same again
+select release_assessment(:'x1', :'a1', null, null, tests.rel_id(:'x1'));
+select release_assessment(:'x1', :'a1', 80.29, E'Good ideas.\r\n\r\nCheck your articles.', null, 7);
+select tests.assert(tests.rel(:'x1') = 'approved 80.29 7.0', 'one click');
+-- only the note changed: still approved, exact, and the AI's own note is kept
+select release_assessment(:'x1', :'a1', 80.29, 'Well done!', tests.rel_id(:'x1'), 7);
+select tests.assert(tests.rel(:'x1') = 'approved 80.29 7.0', 'a new note is not an override');
+-- the score changed, by the least there is; then the band
+select release_assessment(:'x1', :'a1', 80.3, 'Well done!', tests.rel_id(:'x1'), 7);
+select tests.assert(tests.rel(:'x1') = 'override 80.30 7.0', 'a changed score is');
+select release_assessment(:'x1', :'a1', 80.29, 'Well done!', tests.rel_id(:'x1'), 7.5);
+select tests.assert(tests.rel(:'x1') = 'override 80.29 7.5', 'a changed band is');
+:as_superuser
+select tests.assert((select count(*) from assessment_releases where submission_id = :'x1') = :r0 + 4, 'every release is in the history, the repeat is not');
+select tests.assert((select bool_and(a.final_score = f.f and a.band = 7 and a.source = 'ai' and a.feedback = E'Good ideas.\n\nCheck your articles.')
+                     from frac f join submission_assessments a on a.id = f.ai), 'the AI results are untouched');
+select tests.assert((select score = 80.29 and reviewed_via = 'override' from submissions where id = :'x1'), 'the student''s score is exact');
+select tests.expect_fail(format($$update submission_assessments set final_score = 80 where id = %L$$, :'a1'), '');
+-- marked by hand while an AI result existed: judged by the score (newest AI result: 55.56)
+:as_mentor
+select review_submission(:'x1', 55.56, 'By hand');
+select tests.assert(tests.rel(:'x1') like 'approved 55.56%', 'same score');
+select review_submission(:'x1', 56, 'By hand');
+select tests.assert(tests.rel(:'x1') like 'override 56.00%', 'another score');
+:as_superuser
+drop function tests.approve_all(uuid), tests.rel(uuid), tests.rel_id(uuid);
 
 \echo 'ALL TESTS PASSED'

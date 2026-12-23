@@ -1,0 +1,168 @@
+// AI cost protection in the app (0081): no paid call without a claim, and
+// what a call cost is recorded as it was: billed, free, or unknown.
+// The real server actions and provider clients run here against a local
+// stand-in for OpenRouter and Fish Audio that counts every request.
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { join, relative } from "node:path";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const db = { claim: null, claims: [], finished: [], uploads: 0, uploadError: null };
+globalThis.__aiCostDb = db;
+// what the actions import from the framework and the session
+const STUBS = {
+  "server-only": "",
+  "next/cache": "export const revalidatePath = () => {};",
+  mammoth: "export default {};",
+  "@/lib/auth/current": `export const ROLE_CANNOT = "role";
+    const d = globalThis.__aiCostDb;
+    const bucket = { upload: async () => { d.uploads++; return { error: d.uploadError }; }, remove: async () => ({}), createSignedUrl: async () => ({ data: { signedUrl: "x" } }) };
+    export const staffWith = async () => ({ workspace: { centerId: "11111111-1111-4111-8111-111111111111" },
+      supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_ai_request") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
+  "@/lib/supabase/admin": `export const createAdminClient = () => ({ rpc: async (fn, a) => { globalThis.__aiCostDb.finished.push({ fn, ...a }); return { error: null }; } });`,
+  "@/lib/audio": `export const AUDIO_BUCKET = "b"; export const audioUrl = async () => "x";`,
+};
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec in STUBS) return { url: `data:text/javascript,${encodeURIComponent(STUBS[spec])}`, shortCircuit: true, format: "module" };
+    let base = spec.startsWith("@/") ? join(ROOT, "src", spec.slice(2)) : null;
+    if (!base && spec.startsWith(".") && ctx.parentURL?.startsWith("file:") && ctx.parentURL.includes("/src/")) base = fileURLToPath(new URL(spec, ctx.parentURL));
+    if (base && !existsSync(base) && existsSync(`${base}.ts`)) return { url: pathToFileURL(`${base}.ts`).href, shortCircuit: true, format: "module-typescript" };
+    return next(spec, ctx);
+  },
+});
+
+let server, calls, reply;
+const hit = () => calls.length;
+before(async () => {
+  server = createServer((req, res) => {
+    let body = ""; req.on("data", (c) => { body += c; });
+    req.on("end", () => { calls.push({ url: req.url, body }); reply(req, res, calls.length); });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  Object.assign(process.env, { OPENROUTER_API_KEY: "k", OPENROUTER_BASE_URL: base, OPENROUTER_MODEL: "maker/model", FISH_AUDIO_API_KEY: "k", FISH_AUDIO_BASE_URL: base, AUDIO_SEGMENT_CACHE: "off" });
+  delete process.env.AUDIO_PROVIDER; delete process.env.FISH_AUDIO_MODEL;
+});
+after(() => server.close());
+beforeEach(() => {
+  calls = []; db.claims.length = 0; db.finished.length = 0; db.uploads = 0; db.uploadError = null;
+  db.claim = async () => ({ data: 7, error: null });
+  reply = (req, res) => answer(res, { title: "T", questions: [] });
+});
+const answer = (res, content, usage = { prompt_tokens: 900, completion_tokens: 1500, cost: 0.0031 }, finish = "stop") => {
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify({ model: "maker/model", choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) }, finish_reason: finish }], usage }));
+};
+const actions = () => import("../../src/app/(staff)/homework/new/actions.ts");
+const form = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
+const upload = () => form({ skill: "reading", level: "B1", file: new File(["1. Pick one"], "w.txt", { type: "text/plain" }) });
+const SCRIPT = "Anna: Good morning, how can I help you?\nBen: I would like a ticket to Samarkand, please.";
+const last = () => { assert.equal(db.finished.length, 1, "recorded once"); return db.finished[0]; };
+
+test("a refused claim makes no provider call, for every paid action, and says why", async () => {
+  const a = await actions();
+  for (const message of ["Your centre has no AI plan yet. Ask Jamy to add one.", "Your centre's AI plan has ended. Ask Jamy to renew it.",
+    "This AI feature is not in your centre's plan. Ask Jamy to add it.", "Your centre's AI budget for this month is used up."]) {
+    db.claim = async () => ({ data: null, error: { message, hint: "ai_plan" } });
+    for (const run of [() => a.draftWithAI(form({ skill: "reading", level: "B1", count: "6" })), () => a.draftFromUpload(upload()), () => a.generateAudio(SCRIPT)]) {
+      assert.equal((await run()).error, message);
+    }
+  }
+  db.claim = async () => ({ data: null, error: { message: "connection reset", hint: null } });
+  assert.match((await a.draftWithAI(form({ skill: "reading" }))).error, /permission/, "a database error refuses too");
+  assert.equal(hit(), 0);
+  assert.equal(db.finished.length, 0);
+  assert.equal(db.uploads, 0);
+});
+
+test("the claim carries the most the request can cost, and the call stays within it", async () => {
+  const a = await actions();
+  await a.draftWithAI(form({ skill: "reading", level: "B1", count: "15" }));
+  let c = db.claims[0], sent = JSON.parse(calls[0].body);
+  assert.deepEqual([c.p_kind, c.p_model, c.p_cost_reported], ["generate", "maker/model", true]);
+  assert.equal(sent.max_tokens, c.p_max_output);
+  assert.ok(calls[0].body.length / 3 < c.p_max_input, "our prompt fits the input figure");
+  await a.draftFromUpload(upload());
+  c = db.claims[1]; sent = JSON.parse(calls[1].body);
+  assert.equal(c.p_kind, "extract"); assert.equal(sent.max_tokens, c.p_max_output);
+  reply = (_q, res) => res.end(Buffer.alloc(4000, 1));
+  await a.generateAudio(SCRIPT);
+  c = db.claims[2];
+  assert.deepEqual([c.p_kind, c.p_model, c.p_max_input, c.p_max_output], ["audio", "fish/s2.1-pro", Buffer.byteLength(SCRIPT), 0]);
+});
+
+test("a good draft records its real cost", async () => {
+  await (await actions()).draftWithAI(form({ skill: "reading" }));
+  const f = last();
+  assert.deepEqual([f.fn, f.p_id, f.p_prompt, f.p_completion, f.p_provider_cost, f.p_ok, f.p_charge_unknown], ["finish_ai_usage", 7, 900, 1500, 0.0031, true, false]);
+});
+
+test("failed calls: billed, free or unknown, never a guess", async () => {
+  const a = await actions(); const go = () => a.draftWithAI(form({ skill: "reading" }));
+  const cases = [
+    ["unreadable answer: billed", (_q, res) => answer(res, "not json"), 1, [0.0031, false]],
+    ["cut off at the limit: billed", (_q, res) => answer(res, "{", undefined, "length"), 1, [0.0031, false]],
+    ["refused (400): free", (_q, res) => { res.statusCode = 400; res.end("{}"); }, 1, [null, false]],
+    ["busy twice (503): free", (_q, res) => { res.statusCode = 503; res.end("{}"); }, 2, [null, false]],
+    ["gateway gave up (504): unknown, and not sent again", (_q, res) => { res.statusCode = 504; res.end(""); }, 1, [null, true]],
+    ["connection lost: unknown, and not sent again", (q) => q.socket.destroy(), 1, [null, true]],
+    ["answer broken off: unknown", (_q, res) => { res.setHeader("content-type", "application/json"); res.end('{"model":"m","cho'); }, 1, [null, true]],
+  ];
+  for (const [name, r, n, want] of cases) {
+    calls = []; db.finished.length = 0; reply = r;
+    assert.ok((await go()).error, name);
+    const f = last();
+    assert.equal(hit(), n, name);
+    assert.deepEqual([f.p_provider_cost, f.p_charge_unknown], want, name);
+    assert.equal(f.p_ok, false, name);
+  }
+});
+
+test("audio: spoken turns are paid for even when the recording fails or is not saved", async () => {
+  const a = await actions();
+  const good = (_q, res) => res.end(Buffer.alloc(4000, 1));
+  reply = good;
+  assert.ok((await a.generateAudio(SCRIPT)).path);
+  const full = last().p_prompt;
+  assert.ok(full > 0 && full <= Buffer.byteLength(SCRIPT));
+
+  db.finished.length = 0; db.uploadError = { message: "no space" };
+  assert.match((await a.generateAudio(SCRIPT)).error, /could not be saved/);
+  assert.deepEqual([last().p_prompt, last().p_ok, last().p_charge_unknown], [full, false, false], "not saved: billed in full");
+
+  db.finished.length = 0; db.uploadError = null;
+  reply = (q, res) => (/Samarkand/.test(calls.at(-1).body) ? ((res.statusCode = 400), res.end("{}")) : good(q, res));
+  assert.ok((await a.generateAudio(SCRIPT)).error);
+  assert.ok(last().p_prompt > 0 && last().p_prompt < full && !last().p_charge_unknown, "one turn refused: the other is billed");
+
+  db.finished.length = 0;
+  reply = (q, res) => (/Samarkand/.test(calls.at(-1).body) ? q.socket.destroy() : good(q, res));
+  assert.ok((await a.generateAudio(SCRIPT)).error);
+  assert.equal(last().p_charge_unknown, true, "one turn lost: the reservation stays");
+});
+
+test("saving an assignment written by hand asks for no AI", async () => {
+  await (await actions()).saveDraft({ title: "Mine", skill: "reading", level: "B1", passage: "", groups: [], questions: [] }, "upload");
+  assert.equal(hit() + db.claims.length + db.finished.length, 0);
+});
+
+// The audit as a test: a new file that reaches a provider fails here until
+// it is reviewed (does it claim first?) and added.
+test("only the reviewed files reach a paid provider", () => {
+  const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : []; });
+  const files = walk(join(ROOT, "src")).map((p) => [relative(ROOT, p), readFileSync(p, "utf8")]);
+  const using = (re) => files.filter(([p, s]) => !p.startsWith("src/components/") && re.test(s)).map(([p]) => p).sort();   // (components run in the browser and hold no keys)
+  assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/audio-jobs.ts"]);
+  assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/worker.ts"]);
+  const admin = ["src/app/(platform)/platform/podcasts/actions.ts", "src/app/(platform)/platform/tests/actions.ts"];
+  const centre = "src/app/(staff)/homework/new/actions.ts";
+  assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
+  for (const p of admin) assert.match(files.find(([f]) => f === p)[1], /withAdminAi\(/);
+  const src = files.find(([f]) => f === centre)[1];
+  assert.equal((src.match(/await claim\(ctx/g) ?? []).length, 2, "withAi and generateAudio claim first");
+});

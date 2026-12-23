@@ -1,5 +1,5 @@
 import "server-only";
-import { generateJson, type Part, type Usage } from "./gemini";
+import { aiModel, generateJson, type Part, type Usage } from "./gemini";
 import type { QuestionType } from "@/lib/questions";
 
 export * from "./draft";
@@ -156,10 +156,24 @@ Rules: natural English at the requested CEFR level; every answer must be findabl
 
 const passageWords = (level: Level) => (level <= "A2" ? "120-180" : level <= "B1" ? "180-260" : "260-380");
 
+const REASONING = 1536;
+const EXTRACT_OUTPUT = 12000;
+const hasPassage = (skill: Skill) => ["reading", "vocabulary", "grammar", "listening"].includes(skill);
+const draftOutput = (input: { skill: Skill; count: number }) => (hasPassage(input.skill) ? 750 : 150) + input.count * 150 + 250;
+
+/** The most a request can use, to reserve before it starts (claim_ai_request). */
+export type AiLimit = { model: string; input: number; output: number; costReported: boolean };
+const PROMPT_TOKENS = 4000;    // our own instructions and the JSON schema, rounded up
+const FILE_TOKENS = 24000;     // 12 PDF pages (the upload limit) with their page images; a photo is far less
+export const generateLimit = (input: { skill: Skill; count: number }): AiLimit =>
+  ({ ...aiModel(), input: PROMPT_TOKENS, output: draftOutput(input) + REASONING });
+export const extractLimit = (file: Part): AiLimit =>
+  ({ ...aiModel(), input: PROMPT_TOKENS + ("text" in file ? Math.ceil(file.text.length / 2) : FILE_TOKENS), output: EXTRACT_OUTPUT + REASONING });
+
 export async function generateDraft(input: {
   skill: Skill; level: Level; focus: string; topic: string; count: number;
 }): Promise<{ draft: Draft; usage: Usage }> {
-  const needsPassage = ["reading", "vocabulary", "grammar", "listening"].includes(input.skill);
+  const needsPassage = hasPassage(input.skill);
   const prompt = [
     `Skill: ${input.skill}. Level: ${input.level}.`,
     input.focus && `Focus: ${input.focus}.`,
@@ -172,8 +186,7 @@ export async function generateDraft(input: {
       : `Mix two or three question types that suit the skill.`,
     `Short, specific title.`,
   ].filter(Boolean).join("\n");
-  const maxOutput = (needsPassage ? 750 : 150) + input.count * 150 + 250;
-  const { data, usage } = await generateJson<Raw>([{ text: prompt }], SCHEMA, { system: SYSTEM, temperature: 0.7, maxOutput, reasoningBudget: 1536 });
+  const { data, usage } = await generateJson<Raw>([{ text: prompt }], SCHEMA, { system: SYSTEM, temperature: 0.7, maxOutput: draftOutput(input), reasoningBudget: REASONING });
   return { draft: normalize(data, input.skill, input.level), usage };
 }
 
@@ -183,6 +196,6 @@ export async function extractDraft(input: { file: Part; skill: Skill; level: Lev
 - Copy its reading text into "passage" exactly (keep paragraphs); never invent text.
 - Keep the original order, and keep each exercise's own question type: statements to judge become tfng or ynng, gap-fills become gap, lists to match become matching or headings with a group, items with choices become mc or multi, writing tasks become open.
 - Use the worksheet's answer key if present; otherwise work out the answers.`;
-  const { data, usage } = await generateJson<Raw>([input.file, { text: prompt }], SCHEMA, { system: SYSTEM, temperature: 0.2, maxOutput: 12000, reasoningBudget: 1536 });
+  const { data, usage } = await generateJson<Raw>([input.file, { text: prompt }], SCHEMA, { system: SYSTEM, temperature: 0.2, maxOutput: EXTRACT_OUTPUT, reasoningBudget: REASONING });
   return { draft: normalize(data, input.skill, input.level), usage };
 }

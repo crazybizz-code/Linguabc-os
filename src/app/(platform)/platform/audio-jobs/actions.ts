@@ -74,7 +74,12 @@ export async function retryStudioJob(jobId: string, script: string, cast: Cast, 
   const checks = cleanAnswers(answers);
   if (!checks) return { error: "The answer key could not be checked. Fix the answers and try again." };
   const { supabase } = await getPlatformContext();
-  return retryAudioJob(supabase, jobId, String(script ?? "").trim(), cast && typeof cast === "object" ? cast : {}, checks);
+  // A retry runs the worker again, so it counts like a new recording.
+  const r = await withAdminAi("audio", async () => ({
+    value: await retryAudioJob(supabase, jobId, String(script ?? "").trim(), cast && typeof cast === "object" ? cast : {}, checks),
+    model: "worker/retry", prompt: 0, completion: 0, cost: null,
+  }));
+  return r.value ?? { error: r.error };
 }
 
 /** The editor reopened: its slot's running or finished recording, if the draft does not hold it yet. */

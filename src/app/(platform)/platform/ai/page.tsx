@@ -12,15 +12,33 @@ type Row = {
   per_day: number | null; per_month: number | null; budget_usd: number | null; no_budget_cap: boolean; auto_release_allowed: boolean;
   effective_plan: string | null; configured: boolean; effective_per_day: number | null; effective_per_month: number | null;
   effective_budget_usd: number | null; reserved_usd: number;
+  blocked: string | null; features: string[] | null; effective_features: string[]; valid_until: string | null;
   requests: number; assessment_requests: number; cost: number; unknown_cost_requests: number;
 };
-type Plan = { code: string; name: string; assessments_per_day: number; assessments_per_month: number; monthly_budget_usd: number | null; no_budget_cap: boolean };
+type Plan = { code: string; name: string; assessments_per_day: number; assessments_per_month: number; monthly_budget_usd: number | null; no_budget_cap: boolean; features: string[] };
+type T = (k: string, v?: Record<string, string | number>) => string;
+
+const FEATURE: Record<string, string> = {
+  assessment: "AI marking", generate: "Homework drafts", extract: "Worksheet uploads", audio: "Listening audio", test: "Test drafts",
+};
+/** The plan's last day in Tashkent (valid_until is the first moment after it). */
+const lastDay = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date(Date.parse(iso) - 1)) : "");
+
+function Features({ t, on }: { t: T; on: string[] }) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-2 text-[12.5px]">
+      {Object.entries(FEATURE).map(([k, label]) => (
+        <label key={k} className="flex items-center gap-2"><input type="checkbox" name={`feature_${k}`} defaultChecked={on.includes(k)} /> {t(label)}</label>
+      ))}
+    </fieldset>
+  );
+}
 
 /**
  * Jamy admins: AI plans (assessments a day and a month, monthly budget),
  * every centre's plan, overrides and AI use over 30 days, whether it may
  * release AI results automatically, and the model prices costs are computed
- * from. A centre with no plan gets no automatic assessment. Only Jamy
+ * from. A centre with no plan can use no paid AI. Only Jamy
  * admins see this page; the database checks it again on every change.
  */
 export default async function PlatformAiPage() {
@@ -33,7 +51,7 @@ export default async function PlatformAiPage() {
     supabase.from("ai_limit_defaults").select("*").maybeSingle(),
     supabase.from("ai_model_prices").select("model, effective_from, input_usd_per_mtok, output_usd_per_mtok, reasoning_usd_per_mtok, audio_usd_per_mtok, source")
       .order("model").order("effective_from", { ascending: false }),
-    supabase.from("ai_plans").select("code, name, assessments_per_day, assessments_per_month, monthly_budget_usd, no_budget_cap").order("code"),
+    supabase.from("ai_plans").select("code, name, assessments_per_day, assessments_per_month, monthly_budget_usd, no_budget_cap, features").order("code"),
   ]);
   const plans = (planRows ?? []) as Plan[];
   const rows = (usage ?? []) as Row[];
@@ -46,7 +64,7 @@ export default async function PlatformAiPage() {
       <div>
         <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("Jamy AI")}</h1>
         <p className="mt-1 max-w-[720px] text-[13.5px] text-muted-foreground">
-          {t("AI plans, and each centre's plan, limits and use. A centre without a plan gets no automatic assessment. Allow automatic release only after a centre's AI marks were checked against its mentors' marks (scripts/assessment-calibration.mjs).")}
+          {t("AI plans, and each centre's plan, limits and use. A centre without a plan can use no paid AI. Allow automatic release only after a centre's AI marks were checked against its mentors' marks (scripts/assessment-calibration.mjs).")}
         </p>
       </div>
 
@@ -54,20 +72,21 @@ export default async function PlatformAiPage() {
         <div className="flex items-center justify-between border-b border-border/60 px-5 py-4">
           <div>
             <h2 className="text-[15px] font-semibold">{t("AI plans")}</h2>
-            <p className="text-[12px] text-muted-foreground">{t("Assessments a day and a month, and the monthly AI budget. The subscription plans will assign these to centres.")}</p>
+            <p className="text-[12px] text-muted-foreground">{t("What each plan includes, its assessments a day and a month, and one monthly budget for all AI use.")}</p>
           </div>
           <PlanDialog t={t} />
         </div>
         <table className="w-full text-left text-[12.5px]">
           <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
-            {["Plan", "Name", "A day", "A month", "Budget", ""].map((h) => <th key={h} className="px-4 py-3 font-medium">{h ? t(h) : ""}</th>)}
+            {["Plan", "Name", "Features", "A day", "A month", "Budget", ""].map((h) => <th key={h} className="px-4 py-3 font-medium">{h ? t(h) : ""}</th>)}
           </tr></thead>
           <tbody className="divide-y divide-border/50">
-            {plans.length === 0 && <tr><td colSpan={6} className="px-4 py-4 text-muted-foreground">{t("No plans yet. Until a centre has a plan, its work is marked by teachers only.")}</td></tr>}
+            {plans.length === 0 && <tr><td colSpan={7} className="px-4 py-4 text-muted-foreground">{t("No plans yet. Until a centre has a plan, its work is marked by teachers only.")}</td></tr>}
             {plans.map((p) => (
               <tr key={p.code}>
                 <td className="px-4 py-2.5 font-medium">{p.code}{d?.default_plan_code === p.code && <span className="ml-1"><Badge tone="neutral">{t("Default")}</Badge></span>}</td>
                 <td className="px-4 py-2.5">{p.name}</td>
+                <td className="px-4 py-2.5">{p.features.map((f) => t(FEATURE[f] ?? f)).join(", ") || "—"}</td>
                 <td className="px-4 py-2.5 tabular-nums">{p.assessments_per_day}</td>
                 <td className="px-4 py-2.5 tabular-nums">{p.assessments_per_month}</td>
                 <td className="px-4 py-2.5 tabular-nums">{p.no_budget_cap ? t("No cap") : money(p.monthly_budget_usd)}</td>
@@ -124,7 +143,10 @@ export default async function PlatformAiPage() {
                     {r.enabled ? <Badge tone="green">{t(r.policy === "auto_release" ? "Auto-release" : "Mentor approval")}</Badge> : <Badge tone="neutral">{t("Off")}</Badge>}
                     {r.auto_release_allowed && r.policy !== "auto_release" && <span className="ml-1 text-[11px] text-muted-foreground">{t("auto-release allowed")}</span>}
                   </td>
-                  <td className="px-4 py-3">{r.configured ? (r.effective_plan ?? t("Custom")) : <Badge tone="amber">{t("No plan")}</Badge>}</td>
+                  <td className="px-4 py-3">{r.configured ? (r.effective_plan ?? t("Custom")) : <Badge tone="amber">{t("No plan")}</Badge>}
+                    {r.blocked === "plan_expired" && <span className="ml-1"><Badge tone="amber">{t("Ended")}</Badge></span>}
+                    {r.valid_until && <span className="block text-[11px] text-muted-foreground">{t("until {date}", { date: lastDay(r.valid_until) })}</span>}
+                    {r.configured && <span className="block text-[11px] text-muted-foreground">{r.effective_features.map((f) => t(FEATURE[f] ?? f)).join(", ") || "—"}</span>}</td>
                   <td className="px-4 py-3 tabular-nums">{r.requests}</td>
                   <td className="px-4 py-3 tabular-nums">{r.assessment_requests}</td>
                   <td className="px-4 py-3 tabular-nums">{money(r.cost)}</td>
@@ -142,6 +164,11 @@ export default async function PlatformAiPage() {
                           {plans.map((p) => <option key={p.code} value={p.code}>{p.code} · {p.name}</option>)}
                         </select>
                       </FieldLabel>
+                      <FieldLabel label={t("Plan's last day")} hint={t("Empty: no end date. After this day all paid AI stops.")}>
+                        <input name="valid_until" type="date" defaultValue={lastDay(r.valid_until)} className={inputClass} />
+                      </FieldLabel>
+                      <label className="flex items-center gap-2 text-[12.5px]"><input type="checkbox" name="own_features" defaultChecked={r.features != null} /> {t("Use these features instead of the plan's")}</label>
+                      <Features t={t} on={r.effective_features} />
                       <div className="grid grid-cols-2 gap-3">
                         <FieldLabel label={t("Assessments a day")}><input name="per_day" type="number" min={0} defaultValue={r.per_day ?? ""} className={inputClass} /></FieldLabel>
                         <FieldLabel label={t("Assessments a month")}><input name="per_month" type="number" min={0} defaultValue={r.per_month ?? ""} className={inputClass} /></FieldLabel>
@@ -209,6 +236,7 @@ function PlanDialog({ t, plan }: { t: (k: string, v?: Record<string, string | nu
         <FieldLabel label={t("Assessments a day")}><input name="per_day" type="number" min={0} required defaultValue={plan?.assessments_per_day} className={inputClass} /></FieldLabel>
         <FieldLabel label={t("Assessments a month")}><input name="per_month" type="number" min={0} required defaultValue={plan?.assessments_per_month} className={inputClass} /></FieldLabel>
       </div>
+      <Features t={t} on={plan?.features ?? ["assessment"]} />
       <FieldLabel label={t("Monthly budget (USD)")} hint={t("Empty only with no money cap.")}>
         <input name="budget_usd" type="number" min={0} step="0.01" defaultValue={plan?.monthly_budget_usd ?? ""} className={inputClass} />
       </FieldLabel>

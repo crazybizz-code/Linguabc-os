@@ -1,7 +1,7 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { AiUnavailable } from "./gemini";
-import { fishConfigured, podcastModel, speakScript, voiceOptions as fishVoices, type Speech } from "./fish";
+import { fishConfigured, podcastModel, speechModel, speakScript, voiceOptions as fishVoices, type Speech } from "./fish";
 import { qwenConfigured, qwenVoices, speakWithQwen } from "./qwen";
 import type { Cast, Voice } from "./script";
 import { segmentCacheEnabled, supabaseSegmentStore } from "./segment-store";
@@ -47,6 +47,11 @@ export type AudioContext = {
   centerId: string | null;
   purpose: "homework" | "test" | "podcast";
 };
+
+/** The most a homework recording can use, to reserve before it starts: every byte of the script, at the model's price. */
+export const speechLimit = (script: string) => ({
+  model: audioProvider() === "fish" ? `fish/${speechModel()}` : `${audioProvider()}/worker`, input: Buffer.byteLength(script), output: 0, costReported: false,
+});
 
 /** Records a script with the active provider. */
 export async function speak(script: string, cast: Cast, ctx: AudioContext): Promise<Speech> {

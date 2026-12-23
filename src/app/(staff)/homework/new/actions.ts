@@ -5,9 +5,9 @@ import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { revalidatePath } from "next/cache";
 import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured, AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
-import { extractDraft, generateDraft, LEVELS, SKILLS, type Draft, type Level, type Skill } from "@/lib/ai/assignment-draft";
+import { extractDraft, extractLimit, generateDraft, generateLimit, LEVELS, SKILLS, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
-import { audioConfigured, notConfiguredMessage, speak } from "@/lib/ai/voice";
+import { audioConfigured, notConfiguredMessage, speak, speechLimit } from "@/lib/ai/voice";
 import { AUDIO_BUCKET, audioUrl } from "@/lib/audio";
 import type { Cast } from "@/lib/ai/script";
 import { storedAnswers, storedGroups, storedQuestions } from "@/lib/ai/draft-store";
@@ -20,14 +20,28 @@ const pick = <T extends string>(v: string, list: readonly T[], fallback: T): T =
 const MAX_PDF_PAGES = 12;
 const MAX_TEXT_CHARS = 30000;
 
-/** Checks permission and limits, then runs the AI call and records its tokens and cost. */
-async function withAi(kind: "generate" | "extract", run: () => Promise<{ draft: Draft; usage: Usage }>): Promise<DraftResult> {
+type Ctx = NonNullable<Awaited<ReturnType<typeof staffWith>>>;
+
+/**
+ * The only way to a paid call for a centre: the database checks the role,
+ * the centre's AI plan, the feature, the limits and the budget, and reserves
+ * the most this request can cost. No id, no call.
+ */
+async function claim({ supabase, workspace }: Ctx, kind: "generate" | "extract" | "audio", most: AiLimit): Promise<{ id: number; error?: undefined } | { id?: undefined; error: string }> {
+  const { data: id, error } = await supabase.rpc("claim_ai_request", {
+    p_center: workspace.centerId, p_kind: kind, p_model: most.model, p_max_input: most.input, p_max_output: most.output, p_cost_reported: most.costReported,
+  });
+  if (!error && id != null) return { id };
+  return { error: error?.hint === "ai_plan" ? error.message : "You don't have permission to do that." };
+}
+
+/** Claims, runs the AI call, and records what it really cost. */
+async function withAi(kind: "generate" | "extract", most: AiLimit, run: () => Promise<{ draft: Draft; usage: Usage }>): Promise<DraftResult> {
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
-  const { supabase, workspace } = ctx;
-  const { data: id, error } = await supabase.rpc("claim_ai_request", { p_center: workspace.centerId, p_kind: kind });
-  if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
+  const { id, error } = await claim(ctx, kind, most);
+  if (id == null) return { error };
   try {
     const { draft, usage } = await run();
     await recordAiUsage(id, usage, true);
@@ -50,7 +64,7 @@ export async function draftWithAI(form: FormData): Promise<DraftResult> {
   const count = Math.min(15, Math.max(1, Number(str(form.get("count"))) || 6));
   const focus = str(form.get("focus")).slice(0, 300);
   const topic = str(form.get("topic")).slice(0, 200);
-  return withAi("generate", () => generateDraft({ skill, level, focus, topic, count }));
+  return withAi("generate", generateLimit({ skill, count }), () => generateDraft({ skill, level, focus, topic, count }));
 }
 
 export async function draftFromUpload(form: FormData): Promise<DraftResult> {
@@ -84,7 +98,7 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
     return { error: "Upload a PDF, Word (.docx), text file or a photo (PNG/JPG)." };
   }
 
-  return withAi("extract", () => extractDraft({ file: part, skill, level }));
+  return withAi("extract", extractLimit(part), () => extractDraft({ file: part, skill, level }));
 }
 
 export type AudioResult = { path?: string; url?: string; error?: string };
@@ -106,25 +120,27 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase, workspace } = ctx;
-  const { data: id, error } = await supabase.rpc("claim_ai_request", { p_center: workspace.centerId, p_kind: "audio" });
-  if (error || id == null) return { error: error && /AI limit/.test(error.message) ? error.message : "You don't have permission to do that." };
+  const { id, error } = await claim(ctx, "audio", speechLimit(text));
+  if (id == null) return { error };
 
+  // Billed UTF-8 bytes (turns reused from the segment cache excluded) go in the prompt column.
+  let spent: Usage | null = null;
   try {
     const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: workspace.centerId, purpose: "homework" });
+    spent = { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null };
     const path = `${workspace.centerId}/${crypto.randomUUID()}.mp3`;
     const { error: upErr } = await supabase.storage.from(AUDIO_BUCKET).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });
     if (upErr) {
       console.error("Audio upload failed", upErr.message);
       throw new AiUnavailable("The audio could not be saved. Try again.");
     }
-    // Billed UTF-8 bytes (turns reused from the segment cache excluded) go in the prompt column.
-    await recordAiUsage(id, { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null }, true);
+    await recordAiUsage(id, spent, true);
     if (previous && AUDIO_PATH.test(previous) && previous.startsWith(`${workspace.centerId}/`)) {
       await supabase.storage.from(AUDIO_BUCKET).remove([previous]);
     }
     return { path, url: (await audioUrl(supabase, path)) ?? undefined };
   } catch (e) {
-    await recordAiUsage(id, usageOf(e), false);
+    await recordAiUsage(id, spent ?? usageOf(e), false);   // spoken but not saved is still paid for
     return { error: aiError(e) };
   }
 }

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, Check, ChevronLeft, Layers, Sparkles, Upload } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, Layers, PenLine, Sparkles, Upload } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge } from "@/components/ui/primitives";
 import { monthStartISO } from "@/lib/dates";
+import { aiBlocked } from "./ai-blocked";
 
 export const metadata = { title: "Create assignment" };
 
@@ -13,10 +14,14 @@ const WAYS: { icon: typeof Upload; title: string; desc: string; points: string[]
     points: ["Reading and listening", "Filter by level and topic", "Ready to assign in one click"], href: "/homework/library" },
   { icon: Sparkles, title: "Create with AI", desc: "Describe the exact sub-skill you want to drill this week.",
     points: ["Skill and sub-skill targeting", "Choose level and question count", "Edit the result before assigning"], href: "/homework/new/ai" },
+  { icon: PenLine, title: "Write it yourself", desc: "Type or paste your own text and questions. No AI is used.",
+    points: ["Every question type", "Your own answers and marks", "Always available"], href: "/homework/new/write" },
 ];
 
 export default async function NewAssignmentPage() {
   const { t, supabase, workspace, isAdmin } = await requireAccess("/homework/new");
+  const blocked = await aiBlocked(supabase, workspace.centerId);
+  const locked: Record<string, string | null> = { "/homework/new/ai": blocked.generate, "/homework/new/upload": blocked.extract };
   // Owners and admins see what AI drafting has cost this month (RLS: admins only).
   const { data: usage } = isAdmin
     ? await supabase.from("ai_requests").select("cost_usd, ok, prompt_tokens, completion_tokens").eq("center_id", workspace.centerId).gte("created_at", `${monthStartISO()}T00:00:00+05:00`)
@@ -29,15 +34,16 @@ export default async function NewAssignmentPage() {
       <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <div>
         <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("Create assignment")}</h1>
-        <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Three ways in. Pick whichever matches the material you already have.")}</p>
+        <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Pick whichever way matches the material you already have.")}</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {WAYS.map((w) => {
           const inner = (
             <>
               <span className="flex h-10 w-10 items-center justify-center rounded-[11px] bg-[#F5ECE8]"><w.icon className="h-[18px] w-[18px] text-[#3B4A42]" /></span>
               <div className="mt-5 flex items-center gap-2">
                 <h2 className="text-[15px] font-semibold">{t(w.title)}</h2>
+                {w.href && locked[w.href] && <Badge tone="amber">{t("Not in your plan")}</Badge>}
                 {!w.href && <Badge tone="neutral">{t("Coming soon")}</Badge>}
               </div>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">{t(w.desc)}</p>

@@ -57,12 +57,12 @@ export async function speakWithQwen(script: string, chosen: Cast, scope: string)
     body,
     signal: AbortSignal.timeout(280_000),
   }).catch((e: unknown) => {
-    throw new AiUnavailable(e instanceof Error && e.name === "TimeoutError" ? "The voice worker took too long. Try a shorter script." : "Could not reach the voice worker.");
+    throw new AiUnavailable(e instanceof Error && e.name === "TimeoutError" ? "The voice worker took too long. Try a shorter script." : "Could not reach the voice worker.", "ai_error", true);
   });
   const reply = (await res.json().catch(() => ({}))) as WorkerReply;
   if (!res.ok || !reply.audio_mp3_base64) {
     console.error("Qwen worker error", res.status, String(reply.error ?? "").slice(0, 300));
-    throw new AiUnavailable(res.status === 422 ? "Some lines could not be spoken clearly. Check the script and try again." : "The voice worker had a problem. Try again shortly.");
+    throw new AiUnavailable(res.status === 422 ? "Some lines could not be spoken clearly. Check the script and try again." : "The voice worker had a problem. Try again shortly.", "ai_error", true);
   }
   if (reply.report?.unsupported_expressions?.length) console.info("Qwen worker ignored expressions", reply.report.unsupported_expressions.join(", "));
   const audio = Buffer.from(reply.audio_mp3_base64, "base64");

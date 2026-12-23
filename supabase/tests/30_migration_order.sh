@@ -6,6 +6,7 @@
 #  2. The rollback scripts bring the schema back exactly to 0001-0028,
 #     and 0031/0032 can be applied again afterwards.
 set -euo pipefail
+DB=${DB:-linguabc_test}   # database names per run, so two suites can run side by side
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 cd "$(dirname "$0")/.."
 apply() { psql -q -v ON_ERROR_STOP=1 -d "$1" -f "$2" >/dev/null; }
@@ -15,32 +16,32 @@ fresh() {
   # printf, not 00{01..28}: macOS ships bash 3.2, which drops the zero padding.
   for n in $(seq 1 28); do for f in migrations/$(printf '%04d' "$n")_*.sql; do apply "$1" "$f"; done; done
 }
-fresh lg_order
-apply lg_order migrations/0031_telegram_parents.sql
-apply lg_order migrations/0032_telegram_views.sql
-apply lg_order migrations/0033_telegram_dispatch.sql
-apply lg_order migrations/0029_audio_segments.sql
-apply lg_order migrations/0030_audio_jobs.sql
+fresh ${DB}_order
+apply ${DB}_order migrations/0031_telegram_parents.sql
+apply ${DB}_order migrations/0032_telegram_views.sql
+apply ${DB}_order migrations/0033_telegram_dispatch.sql
+apply ${DB}_order migrations/0029_audio_segments.sql
+apply ${DB}_order migrations/0030_audio_jobs.sql
 echo "35. order 0028 -> 0031 -> 0032 -> 0033 -> 0029 -> 0030 applies"
 
-fresh lg_base
-pg_dump -s -d lg_base | grep -v -e '^--' -e '^\\restrict' -e '^\\unrestrict' > $OUT/lg_base.sql
-fresh lg_rb
-apply lg_rb migrations/0031_telegram_parents.sql
-apply lg_rb migrations/0032_telegram_views.sql
-apply lg_rb migrations/0033_telegram_dispatch.sql
-apply lg_rb migrations/0039_telegram_queue_health.sql
-apply lg_rb rollback/0039_telegram_queue_health.down.sql
-apply lg_rb rollback/0033_telegram_dispatch.down.sql
-apply lg_rb rollback/0032_telegram_views.down.sql
-apply lg_rb rollback/0031_telegram_parents.down.sql
-pg_dump -s -d lg_rb | grep -v -e '^--' -e '^\\restrict' -e '^\\unrestrict' > $OUT/lg_rb.sql
-if ! diff -q $OUT/lg_base.sql $OUT/lg_rb.sql >/dev/null; then
-  diff $OUT/lg_base.sql $OUT/lg_rb.sql | head -40; echo "FAIL: rollback leaves schema differences"; exit 1
+fresh ${DB}_base
+pg_dump -s -d ${DB}_base | grep -v -e '^--' -e '^\\restrict' -e '^\\unrestrict' > $OUT/${DB}_base.sql
+fresh ${DB}_rb
+apply ${DB}_rb migrations/0031_telegram_parents.sql
+apply ${DB}_rb migrations/0032_telegram_views.sql
+apply ${DB}_rb migrations/0033_telegram_dispatch.sql
+apply ${DB}_rb migrations/0039_telegram_queue_health.sql
+apply ${DB}_rb rollback/0039_telegram_queue_health.down.sql
+apply ${DB}_rb rollback/0033_telegram_dispatch.down.sql
+apply ${DB}_rb rollback/0032_telegram_views.down.sql
+apply ${DB}_rb rollback/0031_telegram_parents.down.sql
+pg_dump -s -d ${DB}_rb | grep -v -e '^--' -e '^\\restrict' -e '^\\unrestrict' > $OUT/${DB}_rb.sql
+if ! diff -q $OUT/${DB}_base.sql $OUT/${DB}_rb.sql >/dev/null; then
+  diff $OUT/${DB}_base.sql $OUT/${DB}_rb.sql | head -40; echo "FAIL: rollback leaves schema differences"; exit 1
 fi
-apply lg_rb migrations/0031_telegram_parents.sql
-apply lg_rb migrations/0032_telegram_views.sql
-apply lg_rb migrations/0033_telegram_dispatch.sql
+apply ${DB}_rb migrations/0031_telegram_parents.sql
+apply ${DB}_rb migrations/0032_telegram_views.sql
+apply ${DB}_rb migrations/0033_telegram_dispatch.sql
 echo "36. rollback restores the 0028 schema exactly; re-apply works"
-psql -q -d postgres -c "drop database lg_order" -c "drop database lg_base" -c "drop database lg_rb" >/dev/null
-rm -f $OUT/lg_base.sql $OUT/lg_rb.sql
+psql -q -d postgres -c "drop database ${DB}_order" -c "drop database ${DB}_base" -c "drop database ${DB}_rb" >/dev/null
+rm -f $OUT/${DB}_base.sql $OUT/${DB}_rb.sql

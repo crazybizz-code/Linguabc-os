@@ -26,7 +26,7 @@ import { ENGINES, type Engine } from "./engines.ts";
 import { injectionSuspected, newNonce } from "./prompt.ts";
 import type { TaskKind } from "./rubrics.ts";
 
-export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null };
+export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean };
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 type RpcResult = { data: unknown; error: { message: string } | null };
 export type EngineDeps = {
@@ -57,7 +57,7 @@ const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai
 
 type InputItem = { id: string; type: "open" | "speak"; task?: string | null; prompt: string; answer?: string; audio_path?: string };
 type Input = { center_id: string; submission_id: string; level: string | null; skill: string | null; passage: string | null; answers_hash: string; engine_version?: string | null; items: InputItem[]; done?: string[] };
-type UsageRow = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; ok: boolean };
+type UsageRow = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; ok: boolean; unknown?: boolean };
 
 export type RunSummary = { claimed: number; completed: number; released: number; retried: number; yielded: number; failed: number; stale: number; reason?: string };
 type RunOpts = { budgetMs: number; maxJobs?: number; renewEveryMs?: number; jobBudgetMs?: number };
@@ -146,9 +146,11 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
     if (!d.ok) return d.reason ?? "stale";
     return d.released ? "released" : "completed";
   } catch (e) {
-    const err = e as { code?: unknown; usage?: Usage };
+    const err = e as { code?: unknown; usage?: Usage; chargeUnknown?: unknown };
     const code = typeof err?.code === "string" && /^[a-z_]{1,40}$/.test(err.code) ? err.code : "ai_error";
     if (err?.usage && typeof err.usage === "object") usage.push(usageRow(err.usage, false));
+    // a timeout or lost connection: the provider may have charged, so it is recorded as unknown, not as free
+    else if (err?.chargeUnknown === true) usage.push(usageRow({ model: deps.ai.model().model, prompt: 0, completion: 0, reasoning: 0, audio: 0, cost: null, unknown: true }, false));
     if (code === "ai_error") deps.log?.("assessment job error");   // fixed text: no student data in logs
     return report(deps, job, token, code, usage);
   } finally {

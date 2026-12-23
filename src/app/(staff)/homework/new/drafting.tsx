@@ -92,7 +92,15 @@ export function AiFlow({ voices }: { voices: Voice[] }) {
   );
 }
 
-function DraftEditor({ initial, source, voices, onRestart }: { initial: Draft; source: "upload" | "ai"; voices: Voice[]; onRestart: () => void }) {
+const blank = (): Draft => ({ title: "", skill: "reading", level: "B1", passage: "", groups: [], questions: [emptyQuestion("q1", "mc")] });
+
+/** The editor without AI: the teacher writes everything. Needs no AI plan and costs nothing. */
+export function WriteFlow({ voices }: { voices: Voice[] }) {
+  const [round, setRound] = useState(0);
+  return <DraftEditor key={round} initial={blank()} source="upload" heading="Write your assignment" voices={voices} onRestart={() => setRound(round + 1)} />;
+}
+
+function DraftEditor({ initial, source, heading = "Check the draft", voices, onRestart }: { initial: Draft; source: "upload" | "ai"; heading?: string; voices: Voice[]; onRestart: () => void }) {
   const t = useT();
   const router = useRouter();
   const [d, setD] = useState(initial);
@@ -121,7 +129,7 @@ function DraftEditor({ initial, source, voices, onRestart }: { initial: Draft; s
     <div className="space-y-4">
       <Card className="space-y-4 p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[15px] font-semibold">{t("Check the draft")}</h2>
+          <h2 className="text-[15px] font-semibold">{t(heading)}</h2>
           <button type="button" onClick={onRestart} className="text-[12.5px] text-muted-foreground underline">{t("Start again")}</button>
         </div>
         <FieldLabel label={t("Title")}>

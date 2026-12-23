@@ -95,6 +95,7 @@ A few specific rules:
   - allowed types are PDF (`%PDF-` magic bytes checked, 12 pages or fewer), `.docx` (text extracted with mammoth), `.txt`, and PNG/JPEG/WEBP (extension and MIME both checked).
 - Files are sent inline to the AI provider and **not stored**.
 - The prompt tells the model to ignore instructions inside the file. The mentor edits every draft before saving, and `check_questions` validates the structure in the database.
+- **No plan, no paid AI (0081).** Every paid call of a centre needs an active AI plan with that feature and room in the monthly budget, checked and reserved in the database before the provider is called. Only Jamy admins set plans. See `docs/ASSESSMENT-ENGINE.md`, "One gate for every paid AI call".
 - AI limits are enforced in the database: 20 requests per user per hour and 200 per centre per day. Every request is logged in `ai_requests`.
 - Library HTML is sanitised with `sanitize-html`: links get `rel="noopener noreferrer"` and iframes are sandboxed.
 - **Platform admins** (`platform_admins`) can be added only from SQL, as the database owner. They write the Jamy library tests. Test keys and transcripts are readable by them alone, not by centre staff: anyone can register a centre, so staff-readable keys would leak mock answers.

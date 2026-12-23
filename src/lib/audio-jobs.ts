@@ -75,6 +75,8 @@ export async function startAudioJob(supabase: Client, opts: {
   engine: string; script: string; cast: Cast; target: JobTarget; draftKey: string; answers?: AnswerCheck[];
 }): Promise<{ jobId?: string; error?: string }> {
   if (!isWorkerEngine(opts.engine)) return { error: "Unknown voice engine." };
+  // A centre pays through claim_ai_request (homework/new/actions.ts); worker jobs reserve nothing, so they are Jamy's only.
+  if (centerOf(opts.target)) return { error: "This voice engine is not available." };
   const engine = opts.engine;
   if (!workerConfig(engine)) return { error: "This voice engine is not configured." };
   const voices = await workerVoicesFor(engine);
@@ -107,7 +109,7 @@ export async function startAudioJob(supabase: Client, opts: {
 
 export async function retryAudioJob(supabase: Client, jobId: string, script: string, cast: Cast, answers: AnswerCheck[] = []): Promise<{ error?: string }> {
   const { data: job } = await supabase.from("audio_jobs").select("id, provider, purpose, center_id, target_bucket, target_path").eq("id", jobId).maybeSingle();
-  if (!job || !isWorkerEngine(job.provider)) return { error: "Recording not found." };
+  if (!job || job.center_id || !isWorkerEngine(job.provider)) return { error: "Recording not found." };
   const target: JobTarget = job.purpose === "homework" ? { purpose: "homework", centerId: job.center_id! }
     : job.purpose === "test" ? { purpose: "test", testId: job.target_path.split("/")[1] } : { purpose: "podcast" };
   const token = newToken();

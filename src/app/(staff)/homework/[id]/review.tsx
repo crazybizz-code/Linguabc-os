@@ -85,10 +85,12 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
 function ReviewFields({ score, feedback, assessment }: { score: number | null; feedback: string | null; assessment?: AssessmentView }) {
   const t = useT();
   const aiv = assessment?.ai;
-  // before release, the AI's result is the starting point; the mentor's save is an override of it
+  // Before release, the AI's result is the starting point, shown exactly (80.29, not 80): saved as it is, it is
+  // an approval; the database records an override only when the score or band changed.
   const [typedScore, setScore] = useState<string>();
   const [typedText, setText] = useState<string>();
   const start = score ?? aiv?.final;
+  const band = assessment?.release ? assessment.release.band ?? aiv?.band : aiv?.band;   // what the student has now, else the AI's
   const text = typedText ?? feedback ?? aiv?.feedback ?? "";
   return (
     <>
@@ -96,11 +98,11 @@ function ReviewFields({ score, feedback, assessment }: { score: number | null; f
         <input type="hidden" name="assessment_id" value={aiv.id} />
         <input type="hidden" name="expected_release" value={assessment?.release?.id ?? ""} />
         <FieldLabel label={t("Band")} hint={t("Optional. Change it only if you disagree with the AI.")}>
-          <input key={aiv.id} name="band" type="number" min={0} max={9} step={0.5} defaultValue={aiv.band ?? ""} className={inputClass} />
+          <input key={`${aiv.id}:${band}`} name="band" type="number" min={0} max={9} step={0.5} defaultValue={band ?? ""} className={inputClass} />
         </FieldLabel>
       </>}
       <FieldLabel label={t("Score (%)")}>
-        <input name="score" type="number" min={0} max={100} step={1} required value={typedScore ?? (start != null ? String(Math.round(start)) : "")} onChange={(e) => setScore(e.target.value)} className={inputClass} />
+        <input name="score" type="number" min={0} max={100} step="any" required value={typedScore ?? (start != null ? String(start) : "")} onChange={(e) => setScore(e.target.value)} className={inputClass} />
       </FieldLabel>
       <FieldLabel label={t("Feedback for the student")} hint={t("Optional")}>
         <textarea name="feedback" rows={text.length > 200 ? 8 : 3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} className={`${inputClass} h-auto py-2`} />
@@ -133,7 +135,7 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
     <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">
-          {t(text, { band: a?.band != null ? a.band.toFixed(1) : "—", score: a?.final != null ? Math.round(a.final) : "—" })}
+          {t(text, { band: a?.band != null ? a.band.toFixed(1) : "—", score: a?.final ?? "—" })}
         </span>
         <span className="flex gap-1.5">
           {a && a.final != null && !reviewed && !live && (

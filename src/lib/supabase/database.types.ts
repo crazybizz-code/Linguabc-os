@@ -266,6 +266,7 @@ export type Database = {
       }
       ai_plans: {
         Row: {
+          features: string[]
           code: string
           name: string
           assessments_per_day: number
@@ -276,6 +277,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          features?: string[]
           code: string
           name: string
           assessments_per_day: number
@@ -286,6 +288,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          features?: string[]
           code?: string
           name?: string
           assessments_per_day?: number
@@ -335,6 +338,8 @@ export type Database = {
       }
       center_ai_limits: {
         Row: {
+          features: string[] | null
+          valid_until: string | null
           center_id: string
           plan_code: string | null
           assessments_per_day: number | null
@@ -346,6 +351,8 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          features?: string[] | null
+          valid_until?: string | null
           center_id: string
           plan_code?: string | null
           assessments_per_day?: number | null
@@ -357,6 +364,8 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          features?: string[] | null
+          valid_until?: string | null
           center_id?: string
           plan_code?: string | null
           assessments_per_day?: number | null
@@ -684,6 +693,7 @@ export type Database = {
       }
       ai_requests: {
         Row: {
+          reserved_usd: number
           reasoning_tokens: number | null
           audio_tokens: number | null
           cost_status: string | null
@@ -701,6 +711,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          reserved_usd?: number
           reasoning_tokens?: number | null
           audio_tokens?: number | null
           cost_status?: string | null
@@ -718,6 +729,7 @@ export type Database = {
           user_id: string | null
         }
         Update: {
+          reserved_usd?: number
           reasoning_tokens?: number | null
           audio_tokens?: number | null
           cost_status?: string | null
@@ -2791,7 +2803,16 @@ export type Database = {
     }
     Functions: {
       finish_ai_usage: {
-        Args: { p_id: number; p_model: string; p_prompt: number; p_completion: number; p_reasoning: number; p_audio: number; p_provider_cost: number | null; p_ok: boolean }
+        Args: { p_id: number; p_model: string; p_prompt: number; p_completion: number; p_reasoning: number; p_audio: number; p_provider_cost: number | null; p_ok: boolean; p_charge_unknown?: boolean }
+        Returns: undefined
+      }
+      ai_access: { Args: { p_center: string }; Returns: Json }
+      save_ai_plan: {
+        Args: { p_code: string; p_name: string; p_per_day: number; p_per_month: number; p_budget_usd: number | null; p_no_budget_cap: boolean; p_features: string[] }
+        Returns: undefined
+      }
+      save_center_ai_plan: {
+        Args: { p_center: string; p_plan: string | null; p_per_day: number | null; p_per_month: number | null; p_budget_usd: number | null; p_no_budget_cap: boolean; p_auto_release_allowed: boolean; p_features: string[] | null; p_valid_until: string | null }
         Returns: undefined
       }
       assessment_claim: {
@@ -3058,7 +3079,7 @@ export type Database = {
       }
       set_library_test_status: { Args: { p_id: string; p_status: string }; Returns: undefined }
       delete_library_test: { Args: { p_id: string }; Returns: undefined }
-      claim_ai_request: { Args: { p_center: string; p_kind: string }; Returns: number }
+      claim_ai_request: { Args: { p_center: string; p_kind: string; p_model?: string; p_max_input?: number; p_max_output?: number; p_cost_reported?: boolean }; Returns: number }
       finish_ai_request: {
         Args: { p_completion: number; p_cost: number; p_id: number; p_model: string; p_ok: boolean; p_prompt: number }
         Returns: undefined

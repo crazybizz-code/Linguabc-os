@@ -103,6 +103,16 @@ select status, count(*) from cron.job_run_details d join cron.job j using (jobid
 6. P9: create the plans; assign the pilot centre; the centre owner switches AI checking on (mentor approval).
 7. Auto-release stays off for every centre until the calibration gate passes (`docs/CALIBRATION.md`).
 
+## Migration 0081 (AI cost protection): not applied anywhere yet
+Order: **0081 first, then the app.** The app before 0081 keeps working on it (its two-argument claim reserves for the largest request). The new app does not work without 0081.
+1. Before: note `ai_plans`, `center_ai_limits`, and the count and cost sum of `ai_requests`.
+2. Apply `0081_ai_cost_protection.sql` in one transaction.
+3. **Centres lose AI drafting at once** until a plan includes it. In `/platform/ai`, add the features to the plans that should have them, before or right after deploying the app.
+4. Check the Fish Audio price it adds ($15 per million bytes, `fish/s2.1-pro`) against the invoice. Another Fish model or the Qwen worker needs its own price row.
+5. Check in `qa-app80-a` and `qa-app80-b`: no plan, ended plan, plan without the feature, small budget, full plan; then approve 80.29-style scores untouched.
+
+Rollback: the app first, then `supabase/rollback/0081_ai_cost_protection.down.sql` (tested: restores the 0080 schema exactly). It loses plan features and end dates, and centres without a plan can spend on drafting again.
+
 ## Rollback
 - App: redeploy the previous Vercel deployment.
 - Database: `supabase/rollback/0078_assessment_engine.down.sql` (tested to restore the 0077 schema exactly; it unschedules the cron jobs and **drops AI assessment history**, so export first if needed).

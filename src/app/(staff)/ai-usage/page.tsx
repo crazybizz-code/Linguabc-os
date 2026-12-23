@@ -7,7 +7,7 @@ import { Card, PageHeader, StatCard, cn } from "@/components/ui/primitives";
 export const metadata = { title: "AI usage & plan" };
 
 // Drafting limits the database enforces in claim_ai_request (migrations 0014/0015).
-// Automatic assessment has its own plan, limits and budget (0078: ai_plans, assessment_settings).
+// The AI plan, its features and the monthly budget cover drafting and marking together (0078, 0081).
 const PER_USER_HOUR = 20;
 const PER_CENTRE_DAY = 200;
 
@@ -38,7 +38,7 @@ export default async function AiUsagePage() {
     supabase.rpc("assessment_settings", { p_center: center }),
   ]);
   const a = (plan.data ?? null) as null | {
-    enabled: boolean; policy: string; plan_name: string | null; configured: boolean; per_day: number | null; per_month: number | null;
+    enabled: boolean; policy: string; plan_name: string | null; configured: boolean; blocked?: string | null; features?: string[]; valid_until?: string | null; per_day: number | null; per_month: number | null;
     budget_usd: number | null; reserved_usd: number | null; used_today: number; used_month: number; spent_month_usd: number | null; unknown_cost_month: number;
   };
   const list = rows.data ?? [];
@@ -126,9 +126,10 @@ export default async function AiUsagePage() {
             [t("Subscription"), t("Not set up yet: Jamy agrees the plan with each centre directly.")],
             [t("AI limit per person"), t("{n} requests per hour", { n: PER_USER_HOUR })],
             [t("AI limit for the centre"), t("{n} requests per day", { n: PER_CENTRE_DAY })],
-            [t("AI marking plan"), a?.configured ? (a.plan_name ?? "—") : t("None yet: ask Jamy to choose a plan.")],
+            [t("AI plan"), a?.configured ? `${a.plan_name ?? "—"}${a.blocked === "plan_expired" ? ` · ${t("ended")}` : a.valid_until ? ` · ${t("until {date}", { date: dayOf(new Date(Date.parse(a.valid_until) - 1).toISOString()) })}` : ""}` : t("None yet: ask Jamy to choose a plan.")],
+            [t("AI features in the plan"), a?.configured && a.features?.length ? a.features.map((f) => t(KIND[f] ?? f)).join(", ") : "—"],
             [t("AI marking limits"), a?.configured ? `${a.used_today}/${a.per_day ?? "∞"} ${t("today")} · ${a.used_month}/${a.per_month ?? "∞"} ${t("this month")}` : "—"],
-            [t("AI marking budget"), a?.configured ? `${usd(Number(a.spent_month_usd ?? 0))} / ${a.budget_usd == null ? t("no cap") : usd(Number(a.budget_usd))} · ${t("reserved")} ${usd(Number(a.reserved_usd ?? 0))}` : "—"],
+            [t("AI budget this month"), a?.configured ? `${usd(Number(a.spent_month_usd ?? 0))} / ${a.budget_usd == null ? t("no cap") : usd(Number(a.budget_usd))} · ${t("reserved")} ${usd(Number(a.reserved_usd ?? 0))}` : "—"],
             [t("AI marking"), a ? (a.enabled ? t(a.policy === "auto_release" ? "On: released automatically" : "On: a mentor approves each result") : t("Off")) : "—"],
           ].map(([k, v]) => (
             <div key={k} className="flex flex-wrap justify-between gap-2 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
