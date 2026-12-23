@@ -11,6 +11,8 @@
  *   the share of all marks earned. With a weight W, it is W% objective and
  *   (100 - W)% written and spoken.
  */
+export { bandFromCriteria } from "./policy.ts";
+
 export type ScoreInput = {
   objectiveEarned: number;
   objectiveTotal: number;
@@ -28,12 +30,6 @@ export function subjectiveMarks(marks: unknown): number {
 
 /** A band (0-9) as a percentage, rounded to 2 places like app.band_percent. */
 export const bandPercent = (band: number) => round2((Math.min(Math.max(band, 0), 9) / 9) * 100);
-
-/** The criteria's mean, rounded down to a half band (the rule the database enforces). */
-export function bandFromCriteria(bands: number[]): number | null {
-  if (!bands.length) return null;
-  return Math.floor((bands.reduce((a, b) => a + b, 0) / bands.length) * 2) / 2;
-}
 
 function round2(n: number) {
   return Math.round((n + Number.EPSILON) * 100) / 100;

@@ -1,6 +1,6 @@
 import type { T } from "@/i18n";
 import type { Question } from "@/lib/questions";
-import type { AssessmentItem } from "@/lib/assessment/view";
+import { ESTIMATE_NOTE, type AssessmentItem } from "@/lib/assessment/view";
 
 /** What my_homework_result returns about the score and the automatic assessment. */
 export type ResultView = {
@@ -25,11 +25,12 @@ export function HomeworkResult({ res, questions, t }: { res: ResultView; questio
             : <p className="text-[15px] font-medium text-[#9A5B1E]">{t("Waiting for review")}<span className="mt-1 block text-[12.5px] font-normal text-muted-foreground">{t("Your teacher will mark the written or spoken part and set the score.")}</span></p>
           : <p className="text-[30px] font-semibold tracking-[-0.03em]">—</p>}
       {res.assessment?.band != null && <p className="mt-1 text-[13px] font-medium">{t("Estimated IELTS band {band}", { band: res.assessment.band.toFixed(1) })}</p>}
+      {(res.assessment?.band != null || Object.keys(res.assessment?.items ?? {}).length > 0) && <p className="mt-0.5 text-[11.5px] text-[#9A5B1E]">{t(ESTIMATE_NOTE)}</p>}
       {res.feedback && <p className="mt-2 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]"><span className="font-medium">{t(res.assessment && !res.assessment.by_teacher ? "Feedback:" : "Mentor feedback:")}</span> {res.feedback}</p>}
       {res.assessment && !res.assessment.by_teacher && <p className="mt-2 text-[11.5px] text-muted-foreground">{t("Checked automatically. Your teacher can change this result.")}</p>}
       {Object.entries(res.assessment?.items ?? {}).map(([qid, it]) => (
         <details key={qid} className="mt-3 rounded-[11px] border border-border/60 px-3 py-2 text-[13px]">
-          <summary className="cursor-pointer font-medium">{(questions.find((q) => q.id === qid)?.prompt ?? "").slice(0, 70)} · {t("band {band}", { band: it.band?.toFixed(1) ?? "—" })}</summary>
+          <summary className="cursor-pointer font-medium">{(questions.find((q) => q.id === qid)?.prompt ?? "").slice(0, 70)} · {t("estimated band {band}", { band: it.band?.toFixed(1) ?? "—" })}</summary>
           <ul className="mt-1.5 space-y-0.5">
             {(it.criteria ?? []).map((c) => <li key={c.name}><span className="font-medium">{t(c.name)} {c.band.toFixed(1)}</span>{c.comment ? ` · ${c.comment}` : ""}</li>)}
           </ul>

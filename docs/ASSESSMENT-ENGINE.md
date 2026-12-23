@@ -59,11 +59,24 @@ student submits ──► submissions.status = submitted
   - the overall band is recomputed from the item bands.
 - IELTS bands are stored separately from the homework percentage: `band` on versions and releases, and `score` on submissions.
 
+### Rubrics, task types and versions (Sprint A2, step 1)
+Marking uses **Jamy-authored rubrics** in the prompt. This is prompt and rubric engineering with deterministic checks, not model fine-tuning. The official IELTS descriptors are not in the prompts, the app or the repo.
+- **Rubrics** (`rubrics.ts`, set `1.1.0`): Academic Task 1, General Task 1, Task 2, writing practice (ordinary homework that is not an IELTS task) and Speaking Parts 1–3. Every criterion has an anchor for bands 0–9. All are `uncalibrated`.
+- **Task type** (`tasks.ts`): the author picks it in the question editor. Without one the engine guesses from the wording, and the mentor sees "guessed". Older homework is always guessed; wording that doesn't look like an IELTS task is marked as writing practice.
+  - `create_custom_assignment` drops unknown question fields, so the choice is also stored as a tag in `options` (`storedTask` / `authoredTask`). Let `task` through in the next migration.
+- **Criteria** must be exactly the rubric's: Task Achievement for Task 1, Task Response otherwise.
+- **Band 0 is a non-attempt.** It is kept only for writing with no English in it (all four criteria 0, flag `not_english`). Any other 0, or a mix of 0 and other bands, gives no result: `unassessable`, and the mentor marks it.
+- **Nothing missing is filled in.** The model returns `null` for a criterion it cannot judge, and that answer gets no band. A spoken answer with no recording, an empty file or an empty transcript gets no band, so there is never a pronunciation score without audio.
+- **Academic Task 1:** the model gets the passage text only, not pictures. With no passage the result is flagged, because the figures could not be checked.
+- **Rounding** is one named policy, `jamy-scoring-1.0.0` (`policy.ts`): the criteria mean, rounded down to a half band. Postgres enforces the same rule, so changing it needs a migration too.
+- **Version stamp** (`release.ts`): `submission_assessments.prompt_version` stores, for example, `assess-2026-12.2+r1.1.0:Gw`: prompt version, rubric set, and one letter per answered question (small letter = guessed). The table is immutable. Results made before this keep `assess-2026-12.1` and show "no rubric recorded".
+- **Published versions are never edited.** A change to a rubric, prompt, schema or policy needs a new version and a new line in `RELEASES`. `tests/ts/rubrics.test.mjs` pins a fingerprint of each.
+
 ### Flags that always send work to a mentor
 The flags come from three places: model output (`off_topic`, `not_english`, `unassessable`), server checks (`suspected_injection`, `too_short`, `outlier`, `inconsistent`, `unverified_quotes`, `no_audio`, `audio_too_long`) and the database (an answer saved without a result keeps its own flag, and the final score stays empty). A flagged result is never auto-released, and neither is a result from a mentor's "Ask AI again". The model's self-reported confidence is not used at all.
 
 ### Prompt injection
-- Student text is fenced in `<student_answer_NONCE>` tags with a random nonce per request. Look-alike tags and the nonce are removed from the text.
+- The student's text, the question and the passage are each fenced in tags with a random nonce per request. Look-alike tags, hidden characters and the nonce are removed from the text.
 - The system prompt says the fenced text is never an instruction.
 - A heuristic (`src/lib/assessment/prompt.ts`) flags attempts to steer the marker. A flagged result waits for a mentor.
 
@@ -74,6 +87,7 @@ The worker uses the service-role key **only on the server**: `src/lib/assessment
 |---|---|
 | `assessment_claim`, `assessment_renew` | take and keep jobs (limits, budget and retries are decided in SQL) |
 | `assessment_input` | the leased job's written answers and recording paths, never answer keys (tested) |
+| `submissions` → `homework` → `assignments.content` (read only) | the task type of each question, filtered by the leased job's submission **and** centre; never answer keys. If it can't be read, the job is retried |
 | `assessment_complete`, `assessment_fail` | hand in a result or failure, fenced by the lease token; SQL validates, scores and releases |
 | `speaking_audio_due`, `speaking_audio_purged` | recording retention |
 | Storage `speaking-answers` | download a recording at a path the database checked belongs to the student and homework; delete recordings past retention |
@@ -143,7 +157,7 @@ Submissions keep their scores and feedback. Revert the app to the previous deplo
 
 ## Files
 - **Database:** `supabase/migrations/0078_assessment_engine.sql`, `supabase/rollback/0078_assessment_engine.down.sql`.
-- **Engine:** `src/lib/assessment/` (`prompt.ts`, `validate.ts`, `score.ts`, `engine.ts`, `worker.ts`, `view.ts`), `src/lib/ai/usage.ts`, `src/app/api/assessments/dispatch/route.ts`.
+- **Engine:** `src/lib/assessment/` (`rubrics.ts`, `tasks.ts`, `policy.ts`, `release.ts`, `prompt.ts`, `validate.ts`, `score.ts`, `engine.ts`, `worker.ts`, `view.ts`), `src/lib/ai/usage.ts`, `src/app/api/assessments/dispatch/route.ts`.
 - **Screens:**
   - `src/app/(staff)/homework/[id]/` (review dialog, `assessment-actions.ts`)
   - `src/components/assessment/homework-result.tsx` (student)
@@ -153,7 +167,7 @@ Submissions keep their scores and feedback. Revert the app to the previous deplo
 - **Tests:**
   - `supabase/tests/10_access_and_flows.sql` §76
   - `supabase/tests/22_assessment_engine.sh` (concurrency and rollback)
-  - `tests/ts/assessment.test.mjs`
+  - `tests/ts/assessment.test.mjs`, `tests/ts/rubrics.test.mjs`
   - `tests/ts/assessment.db.e2e.mjs`
   - `scripts/assessment-calibration.mjs`
 - **Screenshots:** `docs/sprint1-screens/`. These are the real components rendered with synthetic data in a local harness, not the signed-in app. `6-student.png` was taken before the fix that stops the same feedback showing twice.

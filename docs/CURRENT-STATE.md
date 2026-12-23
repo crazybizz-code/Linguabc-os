@@ -1,6 +1,6 @@
 # Current state
 
-_Last updated: 2026-11-25. Update this file at the end of every working session._
+_Last updated: 2026-12-23. Update this file at the end of every working session._
 
 ## 2026-11-25: final V1 pilot scope (supersedes the older plan below)
 - The founder set the final V1 scope: a 14-day pilot for one centre, 25 Nov → **9 Dec 2026**. Parents use a **Telegram bot** instead of the web portal (the portal stays in the repo). No Click/Payme/Uzum, no new TTS engines, PR #34 not merged, content targets deferred. Audit, readiness matrix, bot design and day-by-day plan: **`docs/V1-PILOT-PLAN.md`** (Uzbek).
@@ -164,6 +164,13 @@ Built on `modest-wozniak` (P2 draft) → `stoic-curie` (A1 baseline). Founder de
 - App: owner control on the Staff page, coins page checks the authorization, AI settings switch for owner/AM only, messages in uz/ru.
 - Tests: SQL §77d (views, self-promotion, multi-centre isolation, coin authorization and withdrawal), 77e/77f races, rollback still equals 0078; `tests/e2e/p2-qa.mjs` (21 browser + API steps).
 - Sprint A2 plan: `docs/A2-RUBRIC-PLAN.md`. Report and blockers: `docs/P2-REPORT.md`.
+
+## Sprint A2 step 1: Jamy rubrics in the A1 engine (branch `claude/optimistic-bardeen-qwe4ae`, 2026-12-23, not merged)
+Built on `fix/signout-cross-tab` plus `main`. TypeScript only: no migration, nothing applied or deployed.
+- Jamy-authored rubrics (bands 0–9) for Academic and General Task 1, Task 2, writing practice and Speaking Parts 1–3; task type in the question editor; checks per task; immutable version stamp. Details: `docs/ASSESSMENT-ENGINE.md`.
+- Every AI band is labelled an uncalibrated estimate for staff and students (uz/ru). **Accuracy is not measured** (`docs/CALIBRATION.md`).
+- **Bug found, not fixed (needs a migration):** `create_custom_assignment` drops a question's custom `marks` and `max_seconds`, so homework always uses 10 marks and 120 seconds.
+- Next in this sprint: send "Draft with AI" through the A1 queue (A2.6), then migration 0080.
 
 ## Exact next task
 1. **V1 step 4, in-app notifications:** built on the branch (0022 triggers; a bell in the student and parent portals; translated text). With the owner's go-ahead: apply 0022, then merge.

@@ -107,9 +107,9 @@ test("criteria: aliases accepted, wrong sets refused", () => {
 });
 
 test("bands are snapped to halves and clamped", () => {
-  const r = checkItem("open", good({ criteria: crit(6.3, 12, -1, 6), band: 6 }), { prompt: "", answer: essay(260) });
-  assert.deepEqual(r.item.criteria.map((c) => c.band), [6.5, 9, 0, 6]);
-  assert.ok(r.flags.includes("inconsistent"));  // off-grid bands and a spread of 9
+  const r = checkItem("open", good({ criteria: crit(6.3, 12, 0.1, 6), band: 6 }), { prompt: "", answer: essay(260) });
+  assert.deepEqual(r.item.criteria.map((c) => c.band), [6.5, 9, 0.5, 6], "a small positive number never becomes band 0");
+  assert.ok(r.flags.includes("inconsistent"));  // off-grid bands and a spread of more than 3
 });
 
 test("corrections must quote the student", () => {
@@ -134,7 +134,7 @@ test("speaking: corrections are checked against the transcript", () => {
     transcript: t, band: 6, feedback: "Good.", flags: [],
     criteria: [{ name: "Fluency and Coherence", band: 6 }, { name: "Lexical Resource", band: 6 }, { name: "Grammatical Range and Accuracy", band: 5.5 }, { name: "Pronunciation", band: 6.5 }],
     corrections: [{ original: "it have many parks", better: "it has many parks", why: "agreement" }],
-  }, { prompt: "Describe your hometown.", answer: null });
+  }, { prompt: "Describe your hometown.", answer: null, audio: true });
   assert.equal(r.item.band, 6);
   assert.equal(r.item.transcript, t);
   assert.equal(r.item.corrections.length, 1);

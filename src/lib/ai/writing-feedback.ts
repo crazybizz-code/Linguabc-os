@@ -74,6 +74,8 @@ export async function draftWritingFeedback(input: { level?: string | null; passa
     system: SYSTEM, temperature: 0.2, maxOutput: 1800, reasoningBudget: 2048,
   });
   const criteria = (Array.isArray(data.criteria) ? data.criteria : []).slice(0, 4)
+      // a band the model left out is not a 0: drop the criterion rather than invent one
+      .filter((c) => c.band != null && Number.isFinite(Number(c.band)))
     .map((c) => ({ name: String(c.name ?? ""), band: round(Number(c.band) || 0), comment: String(c.comment ?? "").slice(0, 400) }));
   const draft: WritingDraft = {
     band: round(Number(data.band) || 0),

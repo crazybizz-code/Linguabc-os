@@ -19,10 +19,14 @@
  *   speaking_audio_due / speaking_audio_purged   recording retention
  *
  * Besides that it reads only the recordings, at paths the database has
- * checked belong to the student and the homework.
+ * checked belong to the student and the homework, and the task types the
+ * author set on the questions (deps.taskTypes: assessment_input does not
+ * return them), for the submission and centre of a job it holds.
  */
 import { checkItem, type CleanItem, type Flag } from "./validate.ts";
-import { PROMPT_VERSION, SPEAKING_SCHEMA, WRITING_SCHEMA, injectionSuspected, newNonce, speakingPrompt, writingPrompt } from "./prompt.ts";
+import { injectionSuspected, newNonce, outputSchema, speakingPrompt, writingPrompt } from "./prompt.ts";
+import { stamp } from "./release.ts";
+import { resolveTask, type ResolvedTask } from "./tasks.ts";
 
 export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null };
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
@@ -31,6 +35,12 @@ export type EngineDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<RpcResult>;
   download: (path: string) => Promise<Uint8Array | null>;
   remove: (paths: string[]) => Promise<boolean>;
+  /**
+   * The `task` of each question in a leased submission's homework, by question
+   * id ({} when none is set). Null when it could not be read: the job is then
+   * retried, never marked with a guess in place of the author's choice.
+   */
+  taskTypes?: (of: { submissionId: string; centerId: string }) => Promise<Record<string, unknown> | null>;
   ai: {
     configured: () => boolean;
     model: () => { model: string; costReported: boolean };
@@ -45,10 +55,11 @@ const RENEW_EVERY_MS = 60_000;
 /** A job stops starting new questions after this long and yields, so one run stays inside the route's time limit. */
 const JOB_BUDGET_MS = 150_000;
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024;   // per recording
+const MIN_AUDIO_BYTES = 1000;               // less is an empty container, not a recording (the recorder refuses under 2000)
 const MIME: Record<string, string> = { m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", webm: "audio/webm", mp3: "audio/mpeg", wav: "audio/wav" };
 
 /** Errors worth another attempt; the rest fail the job (or, for credits and a missing key, hold it in SQL). */
-const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai_error", "invalid_output", "worker_timeout", "storage_error"]);
+const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai_error", "invalid_output", "worker_timeout", "storage_error", "task_lookup"]);
 
 type InputItem = { id: string; type: "open" | "speak"; prompt: string; answer?: string; audio_path?: string };
 type Input = { center_id: string; submission_id: string; level: string | null; skill: string | null; passage: string | null; answers_hash: string; items: InputItem[]; done?: string[] };
@@ -107,10 +118,13 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
     const inp = input as Input;
     const done = new Set(inp.done ?? []);
     const todo = inp.items.filter((it) => !done.has(it.id));
+    const authored = deps.taskTypes ? await deps.taskTypes({ submissionId: inp.submission_id, centerId: inp.center_id }) : {};
+    if (!authored) throw new JobError("task_lookup");
+    const tasks = new Map(inp.items.map((it) => [it.id, resolveTask(it.type, it.prompt, authored[it.id])]));
     let marked = 0;
     for (const it of todo) {
       if (lost || marked >= allowed || Date.now() - started >= jobBudgetMs) break;
-      const r = await assessItem(deps, inp, it, usage);
+      const r = await assessItem(deps, inp, it, tasks.get(it.id)!, usage);
       const { data: saved, error: sErr } = await deps.rpc("assessment_item_save", {
         p_job: job, p_token: token, p_question: it.id, p_item: r.item, p_flags: r.flags, p_usage: usage,
       });
@@ -128,7 +142,7 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
       return d.ok ? (d.state ?? "yielded") : (d.reason ?? "stale");
     }
     const { data: fin, error: cErr } = await deps.rpc("assessment_complete", {
-      p_job: job, p_token: token, p_result: { model: deps.ai.model().model, prompt_version: PROMPT_VERSION }, p_usage: usage,
+      p_job: job, p_token: token, p_result: { model: deps.ai.model().model, prompt_version: stamp([...tasks.values()]) }, p_usage: usage,
     });
     if (cErr) { deps.log?.("assessment complete failed"); return "error"; }
     const d = fin as { ok?: boolean; reason?: string; state?: string; released?: boolean };
@@ -155,10 +169,10 @@ async function report(deps: EngineDeps, job: string, token: string, code: string
 /**
  * Asks the AI about one question. Returns the checked item and its flags,
  * or a null item with the reason when the question cannot be assessed (no
- * recording). The AI call is added to `usage`; an output that breaks the
+ * recording, or a criterion the AI could not judge). The AI call is added to `usage`; an output that breaks the
  * rules throws invalid_output (retried by SQL).
  */
-async function assessItem(deps: EngineDeps, input: Input, it: InputItem, usage: UsageRow[]): Promise<{ item: CleanItem | null; flags: Flag[] }> {
+async function assessItem(deps: EngineDeps, input: Input, it: InputItem, { task }: ResolvedTask, usage: UsageRow[]): Promise<{ item: CleanItem | null; flags: Flag[] }> {
   const flags = new Set<Flag>();
   const nonce = newNonce();
   let parts: Part[];
@@ -166,25 +180,25 @@ async function assessItem(deps: EngineDeps, input: Input, it: InputItem, usage: 
   if (it.type === "open") {
     const answer = it.answer ?? "";
     if (injectionSuspected(answer)) flags.add("suspected_injection");
-    const p = writingPrompt({ prompt: it.prompt, answer, level: input.level, passage: input.passage }, nonce);
+    const p = writingPrompt({ task, prompt: it.prompt, answer, level: input.level, passage: input.passage }, nonce);
     system = p.system;
     parts = [{ text: p.user }];
   } else {
     const file = it.audio_path ? await deps.download(it.audio_path) : null;
-    if (!file) return { item: null, flags: ["no_audio"] };
+    if (!file || file.byteLength < MIN_AUDIO_BYTES) return { item: null, flags: ["no_audio"] };
     if (file.byteLength > MAX_AUDIO_BYTES) return { item: null, flags: ["audio_too_long"] };
     const ext = (it.audio_path ?? "").split(".").pop() ?? "";
-    const p = speakingPrompt({ prompt: it.prompt, level: input.level }, nonce);
+    const p = speakingPrompt({ task, prompt: it.prompt, level: input.level }, nonce);
     system = p.system;
     parts = [{ text: p.user }, { inlineData: { mimeType: MIME[ext] ?? "audio/webm", data: Buffer.from(file).toString("base64") } }];
   }
-  const { data, usage: u } = await deps.ai.generateJson(parts, it.type === "open" ? WRITING_SCHEMA : SPEAKING_SCHEMA, {
+  const { data, usage: u } = await deps.ai.generateJson(parts, outputSchema(task), {
     system, temperature: 0.1, maxOutput: it.type === "open" ? 2000 : 3500, reasoningBudget: 1024,
   });
   usage.push(usageRow(u, true));
-  const checked = checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null });
+  const checked = checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null, task, audio: it.type === "speak", material: !!input.passage?.trim() });
   if ("error" in checked) throw new JobError("invalid_output");
-  if (it.type === "speak" && injectionSuspected(checked.item.transcript ?? "")) flags.add("suspected_injection");
+  if (it.type === "speak" && injectionSuspected(checked.item?.transcript ?? "")) flags.add("suspected_injection");
   checked.flags.forEach((f) => flags.add(f));
   return { item: checked.item, flags: [...flags] };
 }

@@ -1,0 +1,83 @@
+/**
+ * What produced a stored result, exactly. Each release ties one prompt
+ * version to one rubric set and one scoring policy. Releases are never
+ * edited: a change to any of the three is a new prompt version and a new
+ * entry here.
+ *
+ * The stamp is written once, to submission_assessments.prompt_version, which
+ * the database never lets anyone change (assessment_history_guard, 0078):
+ *
+ *   assess-2026-12.2+r1.1.0:AT
+ *   prompt version   rubrics tasks, one letter per answered question in order
+ *
+ * A capital letter is the task the author chose, a small one a guess from
+ * the wording. The column holds 40 characters, so a homework with more than
+ * 16 written and spoken answers stores "*" and the distinct letters instead.
+ * Results made before rubrics carry a plain version ("assess-2026-12.1") and
+ * read as "no rubric recorded". Pure.
+ */
+import { CURRENT_RUBRIC_SET, RUBRIC_SETS, rubricFor, rubricRef, type TaskKind } from "./rubrics.ts";
+import { SCORING_POLICY } from "./policy.ts";
+import type { ResolvedTask } from "./tasks.ts";
+
+export type Release = { prompt: string; rubrics: string | null; scoring: string; calibration: "uncalibrated" | "pilot" | "calibrated" };
+
+export const PROMPT_VERSION = "assess-2026-12.2";
+
+/** Every release that has marked, or may have marked, real work. Add; never edit or remove. */
+export const RELEASES: readonly Release[] = Object.freeze([
+  Object.freeze({ prompt: "assess-2026-12.1", rubrics: null, scoring: "jamy-scoring-1.0.0", calibration: "uncalibrated" }),
+  Object.freeze({ prompt: "assess-2026-12.2", rubrics: "1.1.0", scoring: "jamy-scoring-1.0.0", calibration: "uncalibrated" }),
+] as Release[]);
+
+export const STAMP_MAX = 40;   // submission_assessments.prompt_version
+
+const CODE: Readonly<Record<TaskKind, string>> = {
+  writing_academic_t1: "A", writing_general_t1: "G", writing_t2: "T", writing_practice: "W",
+  speaking_p1: "I", speaking_p2: "L", speaking_p3: "D",
+};
+const TASK_BY_CODE = new Map(Object.entries(CODE).map(([t, c]) => [c, t as TaskKind]));
+
+export function stamp(tasks: ResolvedTask[]): string {
+  const head = `${PROMPT_VERSION}+r${CURRENT_RUBRIC_SET}:`;
+  const codes = tasks.map((t) => (t.guessed ? CODE[t.task].toLowerCase() : CODE[t.task]));
+  const room = STAMP_MAX - head.length;
+  return head + (codes.length <= room ? codes.join("") : `*${[...new Set(codes)].sort().join("")}`);
+}
+
+export type StampInfo = {
+  release: Release | null;
+  /** One entry per answered question, in order; null when only the set of tasks was kept, or nothing was. */
+  tasks: ResolvedTask[] | null;
+  /** The rubrics used, as id@version. */
+  rubrics: string[];
+};
+
+/** Reads a stored prompt_version. Unknown or older values give no rubric rather than a wrong one. */
+export function readStamp(value: string | null | undefined): StampInfo {
+  const m = /^([a-z0-9.-]+?)(?:\+r(\d+\.\d+\.\d+):(\*?)([A-Za-z]*))?$/.exec(value ?? "");
+  const release = m ? RELEASES.find((r) => r.prompt === m[1] && r.rubrics === (m[2] ?? null)) ?? null : null;
+  if (!m || !release || !m[2] || !RUBRIC_SETS[m[2]]) return { release, tasks: null, rubrics: [] };
+  const tasks: ResolvedTask[] = [];
+  for (const c of m[4]) {
+    const task = TASK_BY_CODE.get(c.toUpperCase());
+    if (!task) return { release, tasks: null, rubrics: [] };
+    tasks.push({ task, guessed: c !== c.toUpperCase() });
+  }
+  return { release, tasks: m[3] ? null : tasks, rubrics: [...new Set(tasks.map((t) => rubricRef(rubricFor(t.task, m[2]))))] };
+}
+
+/** Each answered question's task, or an empty map when the stamp does not say (or does not fit). */
+export function tasksByQuestion(info: StampInfo, questions: { id: string; type: string }[], answers: Record<string, unknown>): Record<string, ResolvedTask> {
+  // the same questions, in the same order, as app.assessment_questions (0078)
+  const answered = questions.filter((q) => (q.type === "open" || q.type === "speak")
+    && typeof answers[q.id] === "string" && (answers[q.id] as string).replace(/^ +| +$/g, "") !== "");
+  if (!info.tasks || info.tasks.length !== answered.length) return {};
+  return Object.fromEntries(answered.map((q, i) => [q.id, info.tasks![i]]));
+}
+
+// the current code and its release must agree; caught by the tests and at import
+const current = RELEASES.find((r) => r.prompt === PROMPT_VERSION);
+if (!current || current.rubrics !== CURRENT_RUBRIC_SET || current.scoring !== SCORING_POLICY.version) {
+  throw new Error("release.ts: PROMPT_VERSION, the rubric set and the scoring policy do not match a release");
+}

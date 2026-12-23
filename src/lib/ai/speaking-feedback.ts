@@ -74,6 +74,8 @@ export async function draftSpeakingFeedback(input: { level?: string | null; item
     transcripts,
     band: round(Number(data.band) || 0),
     criteria: (Array.isArray(data.criteria) ? data.criteria : []).slice(0, 4)
+      // a band the model left out is not a 0: drop the criterion rather than invent one
+      .filter((c) => c.band != null && Number.isFinite(Number(c.band)))
       .map((c) => ({ name: String(c.name ?? ""), band: round(Number(c.band) || 0), comment: String(c.comment ?? "").slice(0, 400) })),
     corrections: (Array.isArray(data.corrections) ? data.corrections : []).slice(0, 6)
       .map((c) => ({ original: String(c.original ?? "").slice(0, 300), better: String(c.better ?? "").slice(0, 300), why: String(c.why ?? "").slice(0, 200) }))

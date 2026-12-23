@@ -96,7 +96,7 @@ export function evaluate(records, rows) {
   const errors = [];
   for (const r of records) {
     const row = byId.get(r.id);
-    if (!row || row.error || !row.ai) { errors.push({ id: r.id, error: row?.error ?? "not run" }); continue; }
+    if (!row || row.error || !row.ai) { errors.push({ id: r.id, error: row?.error ?? (row ? "not marked by the AI" : "not run") }); continue; }
     scored.push({ r, row, ref: reference(r) });
   }
   const aiBands = scored.map((x) => x.row.ai.band);

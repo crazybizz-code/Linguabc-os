@@ -294,7 +294,7 @@ const openReview = async () => {
 };
 await step(mentor, "mentor", "sees the AI assessment with bands and criteria", async () => {
   const d = await openReview();
-  // "AI assessment · band 5.5 · 66%" in whichever language the mentor uses
+  // "AI estimate (uncalibrated) · band 5.5 · 66%" in whichever language the mentor uses
   await d.getByText(/\d\.\d\s*·\s*\d{1,3}\s*%/).first().waitFor({ timeout: 15000 });
   await d.locator("details > summary").first().click();
   await d.getByText(Tin("Task Response")).first().waitFor({ timeout: 5000 });

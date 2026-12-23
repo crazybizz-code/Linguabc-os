@@ -23,6 +23,12 @@ export type Question = {
   max_seconds?: number;
   /** "open" and "speak": the question's maximum marks in the homework score (1 to 100, default 10). */
   marks?: number;
+  /**
+   * "open" and "speak": the IELTS task this is, which decides the rubric
+   * (src/lib/assessment/tasks.ts). Read it with authoredTask(); guessed from
+   * the wording when absent.
+   */
+  task?: string;
 };
 
 export type QuestionGroup = { id: string; instructions?: string; options?: string[] };

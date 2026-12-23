@@ -41,7 +41,7 @@ Run this once the dataset exists and an AI key is set. The model comes from `OPE
 node --conditions=react-server scripts/assessment-calibration.mjs check  calibration/data.json
 node --conditions=react-server scripts/assessment-calibration.mjs run    calibration/data.json --split dev
 node --conditions=react-server scripts/assessment-calibration.mjs report calibration/data.json calibration/results-dev.json
-# adjust the prompt on dev only; bump PROMPT_VERSION in src/lib/assessment/prompt.ts after every change
+# adjust the prompt on dev only; add a new PROMPT_VERSION and release in src/lib/assessment/release.ts after every change
 node --conditions=react-server scripts/assessment-calibration.mjs run    calibration/data.json --split holdout
 node --conditions=react-server scripts/assessment-calibration.mjs sheet  calibration/data.json calibration/results-holdout.json
 # two mentors fill correct_1_5 and useful_1_5 in calibration/feedback-sheet.csv (one sheet each; average them)
@@ -51,6 +51,8 @@ node --conditions=react-server scripts/assessment-calibration.mjs report calibra
 ```
 
 The run uses the worker's own prompts, schemas and checks, so the results apply to production. The report records the prompt version, the model the provider names in each response, the latency and the cost. If the results were made with a different prompt version, the gate fails.
+
+Each record's `task` picks the rubric. Use `writing_task1_academic` or `writing_task1_general`; a plain `writing_task1` counts as a letter only if it reads like one. An Academic Task 1 record needs the chart's data in `passage`. An answer the AI declines to mark counts as not scored, never as band 0.
 
 ## 4. After the gate
 

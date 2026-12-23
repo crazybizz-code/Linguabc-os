@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { cn, inputClass } from "@/components/ui/primitives";
 import { optionLabel, TFNG, YNNG, CHOICE_LABEL, type QuestionType } from "@/lib/questions";
 import { emptyQuestion, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
+import { TASK_LABEL, tasksFor } from "@/lib/assessment/tasks";
 import { useT } from "@/i18n/client";
 
 const TYPE_LABEL: Record<QuestionType, string> = {
@@ -189,6 +190,14 @@ export function QuestionEditor({
 
       {(q.type === "open" || q.type === "speak") && (
         <div className="flex flex-wrap items-center gap-2">
+          <label className="text-[12px] text-muted-foreground" htmlFor={`task-${q.id}`}>{t("Task type")}</label>
+          <select id={`task-${q.id}`} value={q.task ?? ""} onChange={(e) => onChange({ task: e.target.value || undefined })}
+            className="h-8 rounded-[8px] border border-border/80 bg-[#FCF8F4] px-2 text-[12px]">
+            <option value="">{t("Guess from the question")}</option>
+            {tasksFor(q.type).map((k) => <option key={k} value={k}>{t(TASK_LABEL[k])}</option>)}
+          </select>
+          <p className="w-full text-[11px] text-muted-foreground">{t("Decides which criteria the AI marks with.")}
+            {q.task === "writing_academic_t1" ? ` ${t("Put the chart or table's data in the passage: the AI cannot see pictures, and a teacher must check the figures without it.")}` : ""}</p>
           <label className="text-[12px] text-muted-foreground" htmlFor={`marks-${q.id}`}>{t("Marks")}</label>
           <input id={`marks-${q.id}`} type="number" min={1} max={100} step={1} value={q.marks ?? 10}
             onChange={(e) => onChange({ marks: Math.min(Math.max(Number(e.target.value) || 10, 1), 100) })}

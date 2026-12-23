@@ -29,6 +29,8 @@ export type DraftQuestion = {
   max_seconds: number;
   /** open and speak: maximum marks (1 to 100); unset means the default, 10. */
   marks?: number;
+  /** open and speak: the IELTS task (src/lib/assessment/tasks.ts); unset means guess from the wording. */
+  task?: string;
   group?: string;
   explanation: string;
 };

@@ -11,9 +11,11 @@ import { answerText, correctText, type AnswerKey, type Answers, type Marks, type
 import { useT } from "@/i18n/client";
 import { draftFeedback, draftSpeakingFeedbackFor, type FeedbackDraft } from "./ai-actions";
 import { approveAssessment, retryAssessment } from "./assessment-actions";
-import { FLAG_LABEL, type AssessmentView } from "@/lib/assessment/view";
+import { ESTIMATE_NOTE, FLAG_LABEL, type AssessmentView } from "@/lib/assessment/view";
+import { tasksByQuestion } from "@/lib/assessment/release";
+import { TASK_LABEL } from "@/lib/assessment/tasks";
 
-export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment }: {
+export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material }: {
   submissionId: string; student: string; questions: Question[]; groups?: QuestionGroup[];
   answers: Answers; keyed: AnswerKey; marks: Marks;
   score: number | null; feedback: string | null; reviewed: boolean; ai?: boolean;
@@ -21,6 +23,8 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
   recordings?: Record<string, string>;
   /** The automatic assessment of this submission, if any. */
   assessment?: AssessmentView;
+  /** The homework has a passage or data the AI could read. */
+  material?: boolean;
 }) {
   const t = useT();
   const manual = (q: Question) => q.type === "open" || q.type === "speak";
@@ -60,7 +64,7 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
           );
         })}
       </ol>
-      {assessment && <AssessmentPanel submissionId={submissionId} view={assessment} questions={questions} reviewed={reviewed} />}
+      {assessment && <AssessmentPanel submissionId={submissionId} view={assessment} questions={questions} answers={answers} material={!!material} reviewed={reviewed} />}
       <ReviewFields submissionId={submissionId} ai={ai && !assessment?.ai} assessment={assessment} written={questions.some((q) => q.type === "open" && typeof answers[q.id] === "string" && (answers[q.id] as string).trim() !== "")}
         spoken={questions.some((q) => q.type === "speak" && !!recordings?.[q.id])}
         score={score} feedback={feedback} />
@@ -118,6 +122,7 @@ function ReviewFields({ submissionId, ai, written, spoken, score, feedback, asse
                   <span className="font-normal text-muted-foreground">· {t("Suggested score {n}%", { n: draft.score })}</span>
                   <button type="button" onClick={() => setScore(String(draft.score))} className="rounded-[7px] border border-[#BFAFD9] bg-white px-2 py-0.5 text-[11.5px] font-medium">{t("Use this score")}</button>
                 </p>
+                <p className="text-[11.5px] text-[#9A5B1E]">{t(ESTIMATE_NOTE)}</p>
                 <ul className="space-y-0.5">
                   {draft.criteria.map((c, i) => <li key={i}><span className="font-medium">{c.name} {c.band.toFixed(1)}</span> · {c.comment}</li>)}
                 </ul>
@@ -162,7 +167,7 @@ const HOLD: Record<string, string> = {
 };
 
 /** The automatic assessment: where it stands, the AI's result, and the mentor's choices. */
-function AssessmentPanel({ submissionId, view, questions, reviewed }: { submissionId: string; view: AssessmentView; questions: Question[]; reviewed: boolean }) {
+function AssessmentPanel({ submissionId, view, questions, answers, material, reviewed }: { submissionId: string; view: AssessmentView; questions: Question[]; answers: Answers; material: boolean; reviewed: boolean }) {
   const t = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -175,6 +180,8 @@ function AssessmentPanel({ submissionId, view, questions, reviewed }: { submissi
     const r = await fn();
     if (r.error) setMsg({ error: r.error }); else { setMsg({ ok }); router.refresh(); }
   });
+  const tasks = a ? tasksByQuestion(a.made, questions, answers) : {};
+  const kinds = Object.values(tasks);
   const prompt = (id: string) => questions.find((q) => q.id === id)?.prompt ?? id;
   return (
     <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">
@@ -182,7 +189,7 @@ function AssessmentPanel({ submissionId, view, questions, reviewed }: { submissi
         <span className="font-semibold">
           {live ? (view.job!.hold ? t(HOLD[view.job!.hold] ?? "AI assessment is waiting.") : t("The AI is checking this work."))
             : a && a.final == null ? t("The AI could not mark every answer (see the warnings). Give the score yourself.")
-            : a ? t("AI assessment · band {band} · {score}%", { band: a.band != null ? a.band.toFixed(1) : "—", score: a.final != null ? Math.round(a.final) : "—" })
+            : a ? t("AI estimate (uncalibrated) · band {band} · {score}%", { band: a.band != null ? a.band.toFixed(1) : "—", score: a.final != null ? Math.round(a.final) : "—" })
             : view.job?.status === "failed" ? t("The AI could not check this work. Mark it yourself or ask again.")
             : t("No AI assessment.")}
         </span>
@@ -209,10 +216,14 @@ function AssessmentPanel({ submissionId, view, questions, reviewed }: { submissi
           {a.flags.map((f) => <span key={f} className="rounded-[7px] bg-[#FBEEDC] px-2 py-0.5 text-[11.5px] text-[#9A5B1E]">{t(FLAG_LABEL[f] ?? f)}</span>)}
         </p>
       )}
+      {a && <p className="mt-1.5 text-[11.5px] text-[#9A5B1E]">{t(ESTIMATE_NOTE)}</p>}
+      {kinds.some((k) => k.guessed) && <p className="mt-1 text-[11.5px] text-muted-foreground">{t("Some task types were guessed from the question. Set the task type on the question to be sure the right criteria are used.")}</p>}
+      {kinds.some((k) => k.task === "writing_academic_t1") && !material && <p className="mt-1 text-[11.5px] text-[#9A5B1E]">{t("The AI had no chart or table data, so check the figures in the Task 1 report yourself.")}</p>}
       {a && released && <p className="mt-1 text-muted-foreground">{view.release!.kind === "auto" ? t("Released automatically. Save a new mark below to override it.") : t("Released. Save a new mark below to override it.")}</p>}
       {a && !a.redacted && Object.entries(a.items).map(([id, it]) => (
         <details key={id} className="mt-2 rounded-[8px] bg-white/70 px-2 py-1" open={Object.keys(a.items).length === 1}>
-          <summary className="cursor-pointer font-medium">{prompt(id).slice(0, 80)} · {t("band {band}", { band: it.band?.toFixed(1) ?? "—" })}</summary>
+          <summary className="cursor-pointer font-medium">{prompt(id).slice(0, 80)} · {t("estimated band {band}", { band: it.band?.toFixed(1) ?? "—" })}</summary>
+          {tasks[id] && <p className="mt-1 text-[11.5px] text-muted-foreground">{t(TASK_LABEL[tasks[id].task])}{tasks[id].guessed ? ` (${t("guessed")})` : ""}</p>}
           <ul className="mt-1 space-y-0.5">
             {(it.criteria ?? []).map((c) => <li key={c.name}><span className="font-medium">{t(c.name)} {c.band.toFixed(1)}</span>{c.comment ? ` · ${c.comment}` : ""}</li>)}
           </ul>
@@ -224,13 +235,18 @@ function AssessmentPanel({ submissionId, view, questions, reviewed }: { submissi
           {it.transcript && <p className="mt-1 whitespace-pre-line text-muted-foreground">{t("What the AI heard:")} {it.transcript}</p>}
         </details>
       ))}
+      {a?.made.release && (
+        <p className="mt-2 break-words text-[11px] text-muted-foreground">
+          {[...(a.made.rubrics.length ? a.made.rubrics : [t("no rubric recorded")]), a.made.release.prompt, a.made.release.scoring].join(" · ")}
+        </p>
+      )}
       {view.history.length > 1 && (
         <details className="mt-2">
           <summary className="cursor-pointer text-muted-foreground">{t("History")}</summary>
           <ol className="mt-1 space-y-0.5 text-muted-foreground">
             {view.history.map((h) => (
               <li key={h.version}>v{h.version} · {h.source === "ai" ? t("AI") : t("Mentor")} · {h.final != null ? `${Math.round(h.final)}%` : "—"}
-                {h.band != null ? ` · ${t("band {band}", { band: h.band.toFixed(1) })}` : ""}{h.released ? ` · ${t(RELEASED[h.released] ?? "released")}` : ""} · {new Date(h.at).toLocaleString("en-GB", { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</li>
+                {h.band != null ? ` · ${t(h.source === "ai" ? "estimated band {band}" : "band {band}", { band: h.band.toFixed(1) })}` : ""}{h.released ? ` · ${t(RELEASED[h.released] ?? "released")}` : ""} · {new Date(h.at).toLocaleString("en-GB", { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</li>
             ))}
           </ol>
         </details>

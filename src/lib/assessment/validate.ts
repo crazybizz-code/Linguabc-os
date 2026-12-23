@@ -2,15 +2,21 @@
  * Checks what the model returned for one written or spoken answer, before
  * it is sent to the database (which checks it again, migration 0078).
  *
- * The model's own numbers are not trusted: criteria are matched to their
- * exact names, bands are snapped to halves, the overall band is recomputed
- * from the criteria, and corrections that do not quote the student are
- * dropped. Anything doubtful becomes a flag, and a flagged result always
- * waits for a mentor, whatever the model's confidence.
+ * The model's own numbers are not trusted: criteria must be exactly the
+ * task's rubric criteria, bands are snapped to halves, the overall band is
+ * recomputed from the criteria, and corrections that do not quote the
+ * student are dropped. Anything doubtful becomes a flag, and a flagged
+ * result always waits for a mentor, whatever the model's confidence.
+ *
+ * Missing is never filled in. A criterion the model could not judge (null),
+ * a recording nobody heard, or a band 0 that is not a non-attempt gives NO
+ * item: the answer goes to the mentor unmarked ("unassessable").
  */
 import { z } from "zod";
-import { MODEL_FLAGS, SPEAKING_CRITERIA, WRITING_CRITERIA } from "./prompt.ts";
-import { bandFromCriteria } from "./score.ts";
+import { MODEL_FLAGS } from "./prompt.ts";
+import { bandFromCriteria, snapBand } from "./policy.ts";
+import { rubricFor, type TaskKind } from "./rubrics.ts";
+import { minimumWords, stripInvisible, wordCount } from "./text.ts";
 
 export type Flag =
   | "too_short" | "off_topic" | "not_english" | "suspected_injection" | "unverified_quotes"
@@ -25,13 +31,13 @@ export type CleanItem = {
   transcript?: string;
 };
 
-const num = z.coerce.number().finite();
+// a number, or a number written as text; null stays null (Number(null) would be 0)
+const num = z.union([z.number(), z.string().trim().regex(/^-?\d+(\.\d+)?$/).transform(Number)]);
 const raw = z.object({
-  band: num,
-  criteria: z.array(z.object({ name: z.string(), band: num, comment: z.string().optional().default("") })).min(1).max(8),
+  band: num.nullish(),
+  criteria: z.array(z.object({ name: z.string(), band: num.nullable(), comment: z.string().nullish().transform((c) => c ?? "") })).min(1).max(8),
   corrections: z.array(z.object({ original: z.string(), better: z.string().optional().default(""), why: z.string().optional().default("") })).optional().default([]),
   feedback: z.string().optional().default(""),
-  words: num.optional(),
   transcript: z.string().optional(),
   flags: z.array(z.string()).optional().default([]),
 });
@@ -46,57 +52,70 @@ const ALIASES: Record<string, string> = {
   p: "Pronunciation", pronunciation: "Pronunciation",
 };
 
-export const wordCount = (text: string) => (text.trim().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
+export { minimumWords, wordCount } from "./text.ts";
 
-/**
- * The minimum the question asks for: "at least 250 words", or the lower end
- * of a range ("40-60 words", "40–60 words", "40 to 60 words"). Null when none
- * is stated, or when the range is reversed ("60-40 words").
- */
-export function minimumWords(prompt: string): number | null {
-  const m = prompt.match(/\b(?:at\s+least|minimum(?:\s+of)?|no\s+(?:fewer|less)\s+than)\s+(\d{2,4})\s+words\b/i);
-  if (m) return Number(m[1]);
-  const range = prompt.match(/\b(\d{2,4})(?:\s*[-‐‑–—]\s*|\s+to\s+)(\d{2,4})\s+words\b/i);
-  if (!range) return null;
-  const [low, high] = [Number(range[1]), Number(range[2])];
-  return low <= high ? low : null;
-}
+const norm = (s: string) => stripInvisible(s).toLowerCase().replace(/[’`]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 
-const norm = (s: string) => s.toLowerCase().replace(/[’`]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
-const snap = (b: number) => Math.min(Math.max(Math.round(b * 2) / 2, 0), 9);
+export type CheckResult = { item: CleanItem | null; flags: Flag[] } | { error: string };
+export type CheckContext = {
+  prompt: string;
+  /** The student's text (written) or null (spoken: quotes are checked against the model's own transcript). */
+  answer: string | null;
+  /** The task it was marked as. Without one: homework writing, or a spoken answer. */
+  task?: TaskKind;
+  /** Spoken answers: whether a recording really was sent to the model. Without it nothing is scored. */
+  audio?: boolean;
+  /** Writing: whether the task material (passage or data) was sent. */
+  material?: boolean;
+};
 
-export type CheckResult = { item: CleanItem; flags: Flag[] } | { error: string };
-
-/**
- * One answer. `answer` is the student's text (written) or null (spoken:
- * corrections are then checked against the model's own transcript).
- */
-export function checkItem(type: "open" | "speak", value: unknown, ctx: { prompt: string; answer: string | null }): CheckResult {
+/** One answer, checked against its task's rubric. */
+export function checkItem(type: "open" | "speak", value: unknown, ctx: CheckContext): CheckResult {
   const parsed = raw.safeParse(value);
   if (!parsed.success) return { error: "shape" };
   const r = parsed.data;
   const flags = new Set<Flag>();
+  const task = ctx.task ?? (type === "speak" ? "speaking_p1" : "writing_practice");
+  const rubric = rubricFor(task);
+  if ((rubric.skill === "speaking") !== (type === "speak")) return { error: "task" };
 
-  const want: readonly string[] = type === "speak" ? SPEAKING_CRITERIA : WRITING_CRITERIA;
-  const byName = new Map<string, { name: string; band: number; comment: string }>();
+  const byName = new Map<string, { band: number | null; comment: string }>();
   for (const c of r.criteria) {
     const name = ALIASES[norm(c.name)] ?? c.name.trim();
     if (byName.has(name)) return { error: "duplicate_criterion" };
-    byName.set(name, { name, band: snap(c.band), comment: c.comment.slice(0, 400) });
-    if (c.band !== snap(c.band)) flags.add("inconsistent");
+    byName.set(name, { band: c.band, comment: c.comment.slice(0, 400) });
   }
-  const criteria: CleanItem["criteria"] = [];
-  for (const w of want) {
-    const c = byName.get(w) ?? (w === "Task Response" ? byName.get("Task Achievement") : undefined);
+  const got: { name: string; band: number | null; comment: string }[] = [];
+  for (const { name } of rubric.criteria) {
+    // homework that is no particular IELTS task may be marked under either name
+    const alt = task === "writing_practice" && name === "Task Response" && !byName.has(name) ? "Task Achievement" : name;
+    const c = byName.get(alt);
     if (!c) return { error: "missing_criterion" };
-    criteria.push(c);
+    got.push({ name: alt, ...c });
   }
-  if (byName.size !== 4) return { error: "criteria_count" };
+  if (byName.size !== rubric.criteria.length) return { error: "criteria_count" };
 
+  for (const f of r.flags) if ((MODEL_FLAGS as readonly string[]).includes(f)) flags.add(f as Flag);
+  const unmarked = (...why: Flag[]): CheckResult => { why.forEach((f) => flags.add(f)); return { item: null, flags: [...flags] }; };
+
+  // nobody heard the student: no pronunciation, so no speaking result, whatever the model says
+  if (type === "speak" && !ctx.audio) return unmarked("no_audio");
+  if (type === "speak" && wordCount(r.transcript ?? "") === 0) return unmarked("unassessable");
+  if (got.some((c) => c.band == null)) return unmarked("unassessable");
+
+  const criteria: CleanItem["criteria"] = got.map((c) => ({ name: c.name, band: snapBand(c.band!), comment: c.comment }));
+  if (got.some((c, i) => c.band !== criteria[i].band)) flags.add("inconsistent");
   const bands = criteria.map((c) => c.band);
+  // band 0 is a non-attempt, all or nothing: only writing with no English in it
+  const zeros = bands.filter((b) => b === 0).length;
+  if (zeros > 0 && zeros < bands.length) return unmarked("unassessable", "inconsistent");
+  if (zeros > 0 && (type === "speak" || !flags.has("not_english"))) return unmarked("unassessable");
+
   const band = bandFromCriteria(bands)!;
-  if (Math.abs(r.band - band) > 0.5) flags.add("inconsistent");
+  if (r.band != null && Math.abs(r.band - band) > 0.5) flags.add("inconsistent");
   if (Math.max(...bands) - Math.min(...bands) >= 3) flags.add("inconsistent");
+  // the figures in a report cannot be checked without the chart: a mentor must
+  if (task === "writing_academic_t1" && !ctx.material) flags.add("unassessable");
 
   const source = type === "speak" ? (r.transcript ?? "") : (ctx.answer ?? "");
   const words = wordCount(source);
@@ -111,13 +130,12 @@ export function checkItem(type: "open" | "speak", value: unknown, ctx: { prompt:
 
   if (type === "open") {
     const min = minimumWords(ctx.prompt);
-    if (words < (min ?? 50)) flags.add("too_short");
+    if (words < (min ?? rubric.minWords ?? 50)) flags.add("too_short");
     if (band >= 7.5 && words < 120) flags.add("outlier");
   } else {
     if (words < 15) flags.add("too_short");
     if (band >= 7.5 && words < 60) flags.add("outlier");
   }
-  for (const f of r.flags) if ((MODEL_FLAGS as readonly string[]).includes(f)) flags.add(f as Flag);
   if (!r.feedback.trim()) flags.add("unassessable");
 
   const item: CleanItem = { band, criteria, corrections, feedback: r.feedback.trim().slice(0, 1500), words };

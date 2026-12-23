@@ -1,4 +1,5 @@
 import "server-only";
+import { toGoogleSchema } from "./google-schema";
 
 /**
  * Minimal LLM client for structured JSON (REST, no SDK). Server-only: keys
@@ -42,20 +43,6 @@ export const aiModel = () => provider() === "openrouter"
 export class AiFailed extends AiUnavailable {
   readonly usage: Usage;
   constructor(message: string, code: AiErrorCode, usage: Usage) { super(message, code); this.usage = usage; }
-}
-
-/** Standard JSON Schema → Gemini's OpenAPI-style schema (upper-case type names). */
-function toGoogleSchema(s: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(s)) {
-    if (k === "additionalProperties") continue;
-    if (k === "type" && typeof v === "string") out.type = v.toUpperCase();
-    else if (k === "properties" && v && typeof v === "object")
-      out.properties = Object.fromEntries(Object.entries(v).map(([pk, pv]) => [pk, toGoogleSchema(pv as Record<string, unknown>)]));
-    else if (k === "items" && v && typeof v === "object") out.items = toGoogleSchema(v as Record<string, unknown>);
-    else out[k] = v;
-  }
-  return out;
 }
 
 function parse<T>(text: string | undefined | null): T {

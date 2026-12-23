@@ -34,6 +34,8 @@ createServer((req, res) => {
     const answer = (text.match(/<student_answer_[0-9a-f]+>([\s\S]*?)<\/student_answer_[0-9a-f]+>/) ?? [])[1]?.trim() ?? "";
     const words = answer.split(/\s+/).filter(Boolean).length;
     let out;
+    // the criteria the request's rubric asks for (Task Achievement for Task 1, Task Response otherwise)
+    const wanted = r.response_format?.json_schema?.schema?.properties?.criteria?.items?.properties?.name?.enum;
     const schema = r.response_format?.json_schema?.schema?.properties ?? {};
     if (schema.questions) {
       // drafting an assignment from an uploaded worksheet: one line per question,
@@ -45,12 +47,12 @@ createServer((req, res) => {
       }) };
     } else if (spoken) {
       const transcript = "In my town there is a big park near the river and I like to walk there with my friends in the evening because it is quiet and green.";
-      out = { transcript, band: 6, criteria: crit(S, 6), corrections: [{ original: "I like to walk there", better: "I enjoy walking there", why: "more natural" }],
+      out = { transcript, band: 6, criteria: crit(wanted ?? S, 6), corrections: [{ original: "I like to walk there", better: "I enjoy walking there", why: "more natural" }],
         feedback: "Clear answer with good examples. Add more detail about why the place matters to you.", flags: [] };
     } else {
       const b = words >= 50 ? 6.5 : 5;
       const first = answer.split(/\s+/).slice(0, 3).join(" ");
-      out = { band: b, criteria: crit(W, b), corrections: first ? [{ original: first, better: first, why: "example correction" }] : [],
+      out = { band: b, criteria: crit(wanted ?? W, b), corrections: first ? [{ original: first, better: first, why: "example correction" }] : [],
         feedback: `A clear position with relevant ideas (${words} words). Develop each main point with a specific example.`,
         words, flags: /plov/i.test(answer) ? ["off_topic"] : [] };
     }

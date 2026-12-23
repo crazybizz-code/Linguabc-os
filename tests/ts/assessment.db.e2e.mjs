@@ -8,6 +8,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { authoredTask, storedTask } from "../../src/lib/assessment/tasks.ts";
 import { runAssessments } from "../../src/lib/assessment/engine.ts";
 
 const DB = process.env.DB ?? "linguabc_test";
@@ -216,4 +217,44 @@ test("a spoken answer without a usable recording is not guessed: no score, flagg
   const a = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a join submissions s on s.id = a.submission_id where s.homework_id = '${hw}'`));
   assert.equal(a.final_score, null);
   assert.deepEqual(a.flags, ["no_audio"]);
+});
+
+test("the author's task type reaches the engine, and the stored result names its rubric for good", async () => {
+  // the read the worker does (src/lib/assessment/worker.ts), as the service role
+  const taskTypes = async ({ submissionId, centerId }) => {
+    const v = psql(`set role service_role; select a.content->'questions' from submissions s join homework h on h.id = s.homework_id
+      join assignments a on a.id = h.assignment_id where s.id = '${submissionId}' and s.center_id = '${centerId}'`).split("\n").at(-1);
+    return v && v.startsWith("[") ? Object.fromEntries(JSON.parse(v).map((q) => [q.id, authoredTask(q)])) : null;
+  };
+  const questions = [{ id: "t1", type: "open", prompt: "Write to your neighbour.", ...storedTask("open", "writing_general_t1") }, { id: "t2", type: "open", prompt: "Your weekend" }];
+  const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Tasks e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
+  const make = () => {
+    sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'`);
+    const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
+    asUser("a5", `select save_submission('${hw}', ${lit({ t1: essay, t2: essay })}, true)`);
+    return sql(`select id from submissions where homework_id = '${hw}' and answers <> '{}'::jsonb`).split("\n")[0];
+  };
+  const reply = (over = () => ({})) => async (_p, schema) => {
+    const names = schema.properties.criteria.items.properties.name.enum;
+    return { data: { band: 6, criteria: names.map((name) => ({ name, band: 6, comment: "c" })), corrections: [], feedback: "Good.", flags: [], ...over(names) }, usage: usage() };
+  };
+  const sub = make();
+  assert.equal(await taskTypes({ submissionId: sub, centerId: "00000000-0000-0000-0000-000000000000" }), null, "another centre's id finds nothing");
+  behaviour = reply();
+  assert.equal((await runAssessments({ ...deps, taskTypes }, { budgetMs: 1, maxJobs: 1 })).completed, 1);
+  const a = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a where submission_id = '${sub}'`));
+  assert.equal(a.prompt_version, "assess-2026-12.2+r1.1.0:Gw");
+  assert.equal(a.items.t1.criteria[0].name, "Task Achievement");
+  assert.equal(a.items.t2.criteria[0].name, "Task Response");
+  assert.equal(Number(a.band), 6);
+  assert.throws(() => sql(`update submission_assessments set prompt_version = 'other' where id = '${a.id}'`), /never edited/);
+  assert.equal(sql(`select status from submissions where id = '${sub}'`), "submitted", "still waits for the mentor");
+
+  // one criterion the AI could not judge: no band and no score for the whole homework, the mentor marks it
+  const sub2 = make();
+  behaviour = reply((names) => names[0] === "Task Achievement" ? { criteria: names.map((name, i) => ({ name, band: i === 3 ? null : 6, comment: "c" })) } : {});
+  assert.equal((await runAssessments({ ...deps, taskTypes }, { budgetMs: 1, maxJobs: 1 })).completed, 1);
+  const b = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a where submission_id = '${sub2}'`));
+  assert.equal(b.final_score, null);
+  assert.ok(b.flags.includes("unassessable"));
 });

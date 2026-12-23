@@ -3,6 +3,8 @@
  * rows RLS lets the mentor read (assessment_jobs, submission_assessments,
  * assessment_releases). Pure: no server imports.
  */
+import { readStamp, type StampInfo } from "./release.ts";
+
 export type AssessmentItem = {
   type?: "open" | "speak"; band?: number; percent?: number;
   criteria?: { name: string; band: number; comment?: string }[];
@@ -12,6 +14,8 @@ export type AssessmentItem = {
 export type AssessmentVersion = {
   id: string; version: number; source: "ai" | "mentor"; band: number | null; final: number | null;
   flags: string[]; feedback: string | null; items: Record<string, AssessmentItem>; at: string; redacted: boolean;
+  /** The rubric, prompt and task types that made it (release.ts). */
+  made: StampInfo;
 };
 export type AssessmentView = {
   job: { status: string; hold: string | null; error: string | null; byMentor: boolean } | null;
@@ -19,6 +23,9 @@ export type AssessmentView = {
   release: { id: string; kind: string; assessmentId: string; at: string } | null;   // the current release
   history: { version: number; source: string; final: number | null; band: number | null; at: string; released?: string }[];
 };
+
+/** Shown wherever an AI band is (translated in the UI). True until a rubric passes docs/CALIBRATION.md. */
+export const ESTIMATE_NOTE = "AI estimate, not calibrated against examiner marks. Not an official IELTS score.";
 
 /** Plain-English labels (translated in the UI) for the flags that send work to a mentor. */
 export const FLAG_LABEL: Record<string, string> = {
@@ -50,7 +57,7 @@ export function assessmentBadge(status: string, v: AssessmentView | undefined): 
 export function buildViews(
   jobs: { submission_id: string; status: string; hold_reason: string | null; last_error: string | null; requested_by: string | null; created_at: string }[],
   versions: { id: string; submission_id: string; version: number; source: string; band: number | string | null; final_score: number | string | null;
-    flags: string[] | null; feedback: string | null; items: unknown; created_at: string; redacted_at: string | null }[],
+    flags: string[] | null; feedback: string | null; items: unknown; created_at: string; redacted_at: string | null; prompt_version?: string | null }[],
   releases: { id: string; submission_id: string; kind: string; assessment_id: string; supersedes: string | null; created_at: string }[],
 ): Map<string, AssessmentView> {
   const out = new Map<string, AssessmentView>();
@@ -67,7 +74,7 @@ export function buildViews(
     v.history.push({ version: a.version, source: a.source, final: num(a.final_score), band: num(a.band), at: a.created_at, released: releasedAs.get(a.id) });
     if (a.source === "ai") v.ai = {
       id: a.id, version: a.version, source: "ai", band: num(a.band), final: num(a.final_score), flags: a.flags ?? [],
-      feedback: a.feedback, items: (a.items ?? {}) as Record<string, AssessmentItem>, at: a.created_at, redacted: a.redacted_at != null,
+      feedback: a.feedback, items: (a.items ?? {}) as Record<string, AssessmentItem>, at: a.created_at, redacted: a.redacted_at != null, made: readStamp(a.prompt_version),
     };
   }
   return out;

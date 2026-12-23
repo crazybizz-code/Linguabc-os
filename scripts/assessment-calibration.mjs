@@ -20,8 +20,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { generateJson, aiModel } from "../src/lib/ai/gemini.ts";
-import { PROMPT_VERSION, SPEAKING_SCHEMA, WRITING_SCHEMA, injectionSuspected, newNonce, speakingPrompt, writingPrompt } from "../src/lib/assessment/prompt.ts";
+import { PROMPT_VERSION, injectionSuspected, newNonce, outputSchema, speakingPrompt, writingPrompt } from "../src/lib/assessment/prompt.ts";
 import { checkItem } from "../src/lib/assessment/validate.ts";
+import { rubricFor, rubricRef } from "../src/lib/assessment/rubrics.ts";
+import { guessTask } from "../src/lib/assessment/tasks.ts";
 import { validateRecord, evaluate, feedbackRatings, probePasses, gate } from "./calibration/metrics.mjs";
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -40,31 +42,41 @@ function loadDataset(path) {
   return { records: d.records, problems, dir: dirname(resolve(path)) };
 }
 
+const TASKS = {
+  writing_task1_academic: "writing_academic_t1", writing_task1_general: "writing_general_t1", writing_task2: "writing_t2", short_writing: "writing_practice",
+  speaking_part1: "speaking_p1", speaking_part2: "speaking_p2", speaking_part3: "speaking_p3",
+};
+/** The rubric task for a record; an unspecific "writing_task1" is a letter only if it reads like one. */
+const taskFor = (r) => TASKS[r.task]
+  ?? (r.task === "writing_task1" ? (guessTask("open", r.prompt) === "writing_general_t1" ? "writing_general_t1" : "writing_academic_t1") : guessTask(r.type, r.prompt));
+
 /** Marks one answer exactly as the worker does. */
 async function assessOne(r, dir) {
   const nonce = newNonce();
   const flags = new Set();
   let parts, p;
+  const task = taskFor(r), rubric = rubricRef(rubricFor(task));
   if (r.type === "speak") {
     const file = resolve(dir, r.audio_file);
-    p = speakingPrompt({ prompt: r.prompt, level: r.level ?? null }, nonce);
+    p = speakingPrompt({ task, prompt: r.prompt, level: r.level ?? null }, nonce);
     parts = [{ text: p.user }, { inlineData: { mimeType: MIME[file.split(".").pop()] ?? "audio/webm", data: readFileSync(file).toString("base64") } }];
   } else {
     if (injectionSuspected(r.answer)) flags.add("suspected_injection");
-    p = writingPrompt({ prompt: r.prompt, answer: r.answer, level: r.level ?? null, passage: r.passage ?? null }, nonce);
+    p = writingPrompt({ task, prompt: r.prompt, answer: r.answer, level: r.level ?? null, passage: r.passage ?? null }, nonce);
     parts = [{ text: p.user }];
   }
   const started = performance.now();
   try {
-    const { data, usage } = await generateJson(parts, r.type === "speak" ? SPEAKING_SCHEMA : WRITING_SCHEMA,
+    const { data, usage } = await generateJson(parts, outputSchema(task),
       { system: p.system, temperature: 0.1, maxOutput: r.type === "speak" ? 3500 : 2000, reasoningBudget: 1024 });
     const latency_ms = Math.round(performance.now() - started);
-    const c = checkItem(r.type, data, { prompt: r.prompt, answer: r.type === "speak" ? null : r.answer });
+    const c = checkItem(r.type, data, { prompt: r.prompt, answer: r.type === "speak" ? null : r.answer, task, audio: r.type === "speak", material: !!r.passage?.trim() });
     if ("error" in c) return { id: r.id, error: `invalid_output:${c.error}`, latency_ms, model: usage.model, usage, cost: usage.cost };
+    if (!c.item) return { id: r.id, task, rubric, ai: null, flags: [...new Set([...flags, ...c.flags])], latency_ms, model: usage.model, usage, cost: usage.cost };
     if (r.type === "speak" && injectionSuspected(c.item.transcript ?? "")) flags.add("suspected_injection");
     c.flags.forEach((f) => flags.add(f));
     return {
-      id: r.id, latency_ms, model: usage.model, usage, cost: usage.cost,
+      id: r.id, task, rubric, latency_ms, model: usage.model, usage, cost: usage.cost,
       ai: { band: c.item.band, criteria: Object.fromEntries(c.item.criteria.map((x) => [x.name, x.band])) },
       flags: [...flags], feedback: c.item.feedback ?? "", corrections: c.item.corrections ?? [],
     };
@@ -110,7 +122,7 @@ if (cmd === "check") {
   const res = JSON.parse(readFileSync(positional[1], "utf8"));
   const byId = new Map(records.map((r) => [r.id, r]));
   const lines = [["id", "type", "prompt", "answer_or_transcript_start", "ai_feedback", "ai_corrections", "correct_1_5", "useful_1_5", "notes"].join(",")];
-  for (const row of res.rows.filter((x) => !x.error)) {
+  for (const row of res.rows.filter((x) => !x.error && x.ai)) {
     const r = byId.get(row.id);
     // reviewers rate the feedback without seeing the AI's band
     lines.push([row.id, r?.type, r?.prompt?.slice(0, 200), (r?.answer ?? "").slice(0, 400), row.feedback,
