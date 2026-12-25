@@ -2,6 +2,7 @@ import Link from "next/link";
 import { HeartHandshake } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
+import { inviteCodes } from "@/lib/invite-codes";
 import { Avatar, Badge, Card, EmptyState, formatUZS, PageHeader, cn } from "@/components/ui/primitives";
 import { InviteLink } from "../staff/invite-staff";
 import { LoginInvite } from "../students/[id]/login-invite";
@@ -23,13 +24,14 @@ export default async function ParentsPage({ searchParams }: PageProps<"/parents"
   const { supabase, workspace, t } = await requireAccess("/parents");
   const { q, portal } = await searchParams;
   const center = workspace.centerId;
-  const [guardians, students, links, healthRes] = await Promise.all([
-    allRows((from, to) => supabase.from("guardians").select("id, student_id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)")
+  const [guardians, students, links, healthRes, codes] = await Promise.all([
+    allRows((from, to) => supabase.from("guardians").select("id, student_id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_expires_at)")
       .eq("center_id", center).order("full_name").order("id").range(from, to)),
     allRows((from, to) => supabase.from("student_overview").select("id, full_name, status, open_balance, overdue_count").eq("center_id", center).order("id").range(from, to)),
     // Status only: chat ids are not read here.
     supabase.from("telegram_links").select("membership_id, linked_at, blocked_at").eq("center_id", center).is("revoked_at", null),
     supabase.rpc("telegram_queue_health", { p_center: center }),
+    inviteCodes(supabase, center),
   ]);
   // Delivery health (0039): counts only. Missing before the migration: hidden.
   const health = healthRes.error ? null : (healthRes.data as { sent: number; waiting: number; failed: number; blocked_parents: number; oldest_waiting_minutes: number | null } | null);
@@ -104,8 +106,8 @@ export default async function ParentsPage({ searchParams }: PageProps<"/parents"
                   </div>
                   <div className="min-w-[260px]">
                     {r.membership?.status === "active" ? <Badge tone="green">{t("Parent portal active")}</Badge>
-                      : r.membership?.status === "invited" && r.membership.invite_code
-                        ? <InviteLink membershipId={r.membership.id} link={`${siteUrl()}/join?code=${r.membership.invite_code}`} expiresAt={r.membership.invite_expires_at} canReissue />
+                      : r.membership && codes.has(r.membership.id)
+                        ? <InviteLink membershipId={r.membership.id} link={`${siteUrl()}/join?code=${codes.get(r.membership.id)}`} expiresAt={r.membership.invite_expires_at} canReissue />
                         : r.membership
                           // Account made for Telegram, no web invite yet (the web portal is optional in the pilot).
                           ? <Badge tone="neutral">{t("No web portal (Telegram account)")}</Badge>

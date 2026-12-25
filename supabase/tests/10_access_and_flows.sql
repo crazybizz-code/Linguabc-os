@@ -96,7 +96,7 @@ select tests.expect_fail(format($$select * from invite_member(%L, 'admin', 'X')$
 select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_mentor'), 'invalid or used');
 :as_mentor
 select tests.expect_fail(format($$select * from invite_member(%L, 'mentor', 'Sneaky')$$, :'center_a'), 'forbidden');
-select tests.expect_count('select * from memberships', 1);
+select tests.expect_count('select id from memberships', 1);
 
 \echo '2. groups, timetable, conflict checks'
 :as_admin
@@ -167,7 +167,7 @@ select tests.expect_count('select * from invoices', 0);
 select tests.expect_count('select * from students', 1);
 select tests.expect_count('select * from invoices', 1);
 select tests.expect_count('select * from attendance_records', 1);
-select tests.expect_count('select * from memberships', 1);
+select tests.expect_count('select id from memberships', 1);
 select tests.expect_count('select * from guardians', 1);
 :as_student2
 select tests.expect_count(format('select * from invoices where student_id = %L', :'st1'), 0);
@@ -181,7 +181,7 @@ select tests.expect_count('select * from students', 0);
 select tests.expect_count('select * from groups', 0);
 select tests.expect_count('select * from courses', 0);
 select tests.expect_count('select * from activities', 0);
-select tests.expect_count('select * from memberships', 1);
+select tests.expect_count('select id from memberships', 1);
 select tests.expect_fail(format($$select * from record_payment((select id from invoices limit 1), 1, 'cash')$$), 'forbidden');
 :as_anon
 select tests.expect_fail('select * from students', 'permission denied');
@@ -305,7 +305,7 @@ insert into notifications (center_id, recipient_id, title) values (:'center_a', 
 :as_student
 update notifications set read_at = now() where id = :'n1';
 select tests.assert((select read_at is not null from notifications where id = :'n1'), 'mark as read');
-select tests.expect_fail(format($$update notifications set title = 'x' where id = %L$$, :'n1'), 'only read_at');
+select tests.expect_fail(format($$update notifications set title = 'x' where id = %L$$, :'n1'), 'permission denied');
 :as_student2
 select tests.expect_count(format('select * from notifications where id = %L', :'n1'), 0);
 
@@ -890,7 +890,9 @@ select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_inv'), 'inv
 insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000c1', 'late@a.uz', '{}');
 reset role; select tests.login('c1'); set role authenticated;
 select accept_invite(:'code_new');
-select tests.assert((select invite_code is null and invite_expires_at is null and status = 'active' from memberships where id = :'m_inv'), 'accepted invite clears its code');
+select tests.assert((select invite_expires_at is null and status = 'active' from memberships where id = :'m_inv'), 'accepted invite is active');
+:as_superuser
+select tests.assert((select invite_code is null from memberships where id = :'m_inv'), 'accepted invite clears its code');
 :as_ownerA
 select tests.expect_fail(format($$select reissue_invite(%L)$$, :'m_inv'), 'already accepted');
 
@@ -3756,7 +3758,7 @@ insert into auth.mfa_factors (user_id, status) values ('00000000-0000-0000-0000-
 -- a password-only session (aal1): signed out as far as the data goes
 reset role; select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal1"}', false); set role authenticated;
 select tests.expect_count('select * from students', 0);
-select tests.expect_count('select * from memberships', 0);
+select tests.expect_count('select id from memberships', 0);
 select tests.expect_count('select * from centers', 0);
 select tests.assert(not app.has_role(:'center_a', '{owner}'), 'no role at aal1');
 select tests.expect_fail(format($$select * from invite_member(%L, 'mentor', 'Sneaky')$$, :'center_a'), 'forbidden|not allowed|permission');
@@ -4646,10 +4648,10 @@ reset role; select tests.login('e1'); set role authenticated;
 select accept_invite(:'code_admin2');
 select tests.assert(app.is_admin(:'center_a'), 'Admin Two is an admin');
 select invite_code as code_self_m from invite_member(:'center_a', 'mentor', 'Admin Two') \gset
-select invite_code as code_self_am from invite_member(:'center_a', 'academic_manager', 'Admin Two') \gset
+select membership_id as m_self_am, invite_code as code_self_am from invite_member(:'center_a', 'academic_manager', 'Admin Two') \gset
 select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_self_m'), 'only the owner');
 select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_self_am'), 'only the owner');
-select tests.expect_fail(format($$select set_active_membership(m.id) from memberships m where m.invite_code = %L$$, :'code_self_am'), 'forbidden');
+select tests.expect_fail(format($$select set_active_membership(%L)$$, :'m_self_am'), 'forbidden');
 :as_superuser
 select tests.assert((select count(*) from memberships where user_id = '00000000-0000-0000-0000-0000000000e1') = 1, 'still only the admin membership');
 select tests.assert((select status from memberships where invite_code = :'code_self_m') = 'invited', 'the invite is unused');

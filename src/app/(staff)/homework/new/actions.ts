@@ -11,6 +11,7 @@ import { audioConfigured, notConfiguredMessage, speak, speechLimit } from "@/lib
 import { AUDIO_BUCKET, audioUrl } from "@/lib/audio";
 import type { Cast } from "@/lib/ai/script";
 import { storedAnswers, storedGroups, storedQuestions } from "@/lib/ai/draft-store";
+import { publicDbError } from "@/lib/db-error";
 
 export type DraftResult = { draft?: Draft; error?: string };
 const MAX_FILE = 4 * 1024 * 1024;
@@ -169,7 +170,7 @@ export async function saveDraft(draft: Draft, source: "upload" | "ai"): Promise<
     // With generated audio, the passage is the transcript; the database keeps it with the key.
     ...(draft.skill === "listening" && draft.audio_path ? { p_audio_path: draft.audio_path } : {}),
   });
-  if (error) return { error: /forbidden|permission/i.test(error.message) ? "You don't have permission to do that." : error.message };
+  if (error) return { error: /forbidden|permission/i.test(error.message) ? "You don't have permission to do that." : publicDbError(error.message) };
   revalidatePath("/homework", "layout");
   return { id: data ?? undefined };
 }

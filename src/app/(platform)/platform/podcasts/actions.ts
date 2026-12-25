@@ -11,11 +11,12 @@ import { storedAnswers, storedQuestions } from "@/lib/ai/draft-store";
 import { LEVELS, type Level } from "@/lib/ai/draft";
 import { withAdminAi } from "@/lib/ai/admin-ai";
 import type { Cast } from "@/lib/ai/script";
+import { publicDbError } from "@/lib/db-error";
 
 const BUCKET = "library-podcasts";
 const PATH = /^podcasts\/[0-9a-f-]{36}\.mp3$/;
 const level = (v: string): Level => ((LEVELS as readonly string[]).includes(v) ? (v as Level) : "B1");
-const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : m);
+const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : publicDbError(m));
 
 export async function draftPodcast(lvl: string, topic: string, format: string): Promise<{ draft?: PodcastDraft; error?: string }> {
   const f = (FORMATS as readonly string[]).includes(format) ? format : FORMATS[Math.floor(Math.random() * FORMATS.length)];

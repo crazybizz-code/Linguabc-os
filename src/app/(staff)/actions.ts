@@ -7,6 +7,7 @@ import { kickTelegramDispatch, telegramReadiness } from "@/lib/telegram/server";
 import { z } from "zod";
 import { getStaffContext, ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
+import { publicDbError } from "@/lib/db-error";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
 
 export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number } | undefined;
@@ -26,7 +27,7 @@ function friendly(message: string): string {
   if (/schedule conflict/i.test(message)) return message.replace(/^.*schedule conflict/i, "Schedule conflict");
   if (/duplicate key.*(name|code)/i.test(message)) return "That name is already used in this centre.";
   if (/group is full/i.test(message)) return message.replace(/^.*group is full/i, "This group is full");
-  return message;
+  return publicDbError(message);
 }
 
 // ------------------------------------------------------------------ branches

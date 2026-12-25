@@ -3185,6 +3185,13 @@ export type Database = {
         Args: { p_from: string; p_group: string; p_to: string }
         Returns: number
       }
+      invite_codes: {
+        Args: { p_center: string }
+        Returns: {
+          invite_code: string
+          membership_id: string
+        }[]
+      }
       invite_member: {
         Args: {
           p_branch?: string

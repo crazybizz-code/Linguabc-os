@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getWorkspaces, homePath } from "@/lib/auth/workspace";
 import { preferredMembership, requireSecondStep } from "@/lib/auth/current";
 import { pickWorkspace } from "@/lib/auth/access";
+import { knownNotice } from "@/lib/auth/notices";
 import { isPlatformAdmin } from "@/lib/auth/platform";
 import { signOut } from "./(auth)/actions";
 import { Landing, isLandingLang } from "@/components/landing/landing";
@@ -16,7 +17,8 @@ export const metadata = {
 
 /** Visitors see the landing page; signed-in people go to the workspace their role belongs to. */
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const { notice, lang } = await searchParams;
+  const { notice: rawNotice, lang } = await searchParams;
+  const notice = knownNotice(rawNotice);
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
@@ -34,9 +36,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     <AuthShell
       title={workspaces.length ? "Almost there" : "No workspace yet"}
       subtitle={
-        typeof notice === "string"
-          ? notice
-          : "Your account isn't linked to a centre yet. Open the invitation link your centre sent you."
+        notice
+          ?? "Your account isn't linked to a centre yet. Open the invitation link your centre sent you."
       }
       footer={
         <form action={signOut}>

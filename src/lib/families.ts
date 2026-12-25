@@ -13,7 +13,7 @@
 export type GuardianIn = {
   id: string; student_id: string; full_name: string; phone: string | null; relationship: string | null;
   membership_id: string | null;
-  membership: { id: string; status: string; invite_code: string | null; invite_expires_at: string | null } | null;
+  membership: { id: string; status: string; invite_expires_at: string | null } | null;
 };
 export type StudentIn = { id: string; full_name: string | null; open_balance: number | null; overdue_count: number | null };
 

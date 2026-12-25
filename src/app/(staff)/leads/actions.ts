@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/current";
 import { Constants } from "@/lib/supabase/database.types";
+import { publicDbError } from "@/lib/db-error";
 import type { ActionState } from "../actions";
 
 type Source = (typeof Constants.public.Enums.lead_source)[number];
@@ -34,7 +35,7 @@ function friendly(message: string): ActionState {
   if (/group is full/i.test(message)) return { error: "This group is full." };
   if (/already (in|enrolled in) (that|this) group/i.test(message)) return { error: "This student is already in that group." };
   if (/already enrolled/i.test(message)) return { error: "This lead is already enrolled." };
-  return { error: message };
+  return { error: publicDbError(message) };
 }
 
 function done(id?: string): ActionState {

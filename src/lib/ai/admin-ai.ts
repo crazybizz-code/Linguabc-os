@@ -3,8 +3,9 @@ import { getPlatformContext } from "@/lib/auth/platform";
 import { recordAiUsage, usageOf } from "./usage";
 import { AiUnavailable } from "./gemini";
 import type { AiLimit } from "./assignment-draft";
+import { publicDbError } from "@/lib/db-error";
 
-const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : m);
+const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : publicDbError(m));
 
 function aiError(e: unknown) {
   if (e instanceof AiUnavailable) return e.message;
