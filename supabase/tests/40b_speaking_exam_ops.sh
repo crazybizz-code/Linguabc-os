@@ -23,13 +23,13 @@ for i in 1 2 3 4 5 6; do
   as a5 "select save_exam('$H', '{\"q1\":\"$C/$H/$S/q1-take00$i.ogg\"}')" > "$OUT/r$i" 2>&1 &
 done; wait
 ok=$(grep -l '"status": "in_progress"' "$OUT"/r* | wc -l); no=$(grep -l 'already saved and cannot be changed' "$OUT"/r* | wc -l)
-[ "$ok" = 1 ] && [ "$no" = 5 ] || { cat "$OUT"/r*; fail "saves: kept=$ok refused=$no"; }
+[ "$ok" -eq 1 ] && [ "$no" -eq 5 ] || { cat "$OUT"/r*; fail "saves: kept=$ok refused=$no"; }
 echo "83r. six takes of one answer at once: the first is final"
 
 # 83c. The browser is closed: the clock hands the test in, once, with what was saved.
 q "update submissions set deadline_at = now() - interval '1 minute' where homework_id = '$H' and status = 'in_progress'"
 for i in 1 2 3; do q "select app.close_expired_exams()" > "$OUT/c$i" & done; wait
-[ "$(cat "$OUT"/c* | paste -sd+ | bc)" = 1 ] || fail "closed more than once: $(cat "$OUT"/c*)"
+[ "$(cat "$OUT"/c* | paste -sd+ - | bc)" = 1 ] || fail "closed more than once: $(cat "$OUT"/c*)"
 [ "$(q "select status || ':' || (answers ? 'q1') || ':' || (select count(*) from assessment_jobs j where j.submission_id = s.id) from submissions s where homework_id = '$H' and student_id = '$S'")" = "submitted:true:1" ] || fail "not handed in with its answer and one job"
 echo "83c. the deadline hands in a test whose browser is closed, once"
 
