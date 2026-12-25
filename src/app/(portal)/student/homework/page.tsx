@@ -13,7 +13,7 @@ export default async function StudentHomeworkList() {
   const me = ctx.children[0];
   // RLS: a student sees homework for their own groups only.
   const [{ data: hw }, { data: subs }] = await Promise.all([
-    supabase.from("homework").select("id, due_at, assignments(title, skill)").eq("center_id", ctx.workspace.centerId).order("due_at", { ascending: false }).limit(60),
+    supabase.from("homework").select("id, due_at, exam_title, assignments(title, skill)").eq("center_id", ctx.workspace.centerId).order("due_at", { ascending: false }).limit(60),
     me ? supabase.from("submissions").select("homework_id, status, score").eq("student_id", me.id) : Promise.resolve({ data: [] }),
   ]);
   const byHw = new Map((subs ?? []).map((s) => [s.homework_id, s]));
@@ -28,7 +28,7 @@ export default async function StudentHomeworkList() {
     <li>
       <Link href={`/student/homework/${r.id}`} className="flex items-center gap-3 py-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13.5px] font-medium">{r.assignments?.title}</p>
+          <p className="truncate text-[13.5px] font-medium">{r.assignments?.title ?? r.exam_title}</p>
           <p className="text-[11.5px] text-muted-foreground">{t("Due {date}", { date: fmt(r.due_at) })}</p>
         </div>
         {right}

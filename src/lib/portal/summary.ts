@@ -11,7 +11,7 @@ export async function loadSummary(ctx: PortalContext, studentId: string) {
     supabase.from("enrollments").select("group_id, start_date, monthly_fee, groups(id, name, room_id, branch_id, courses(name), branches(name), rooms(name))")
       .eq("student_id", studentId).eq("status", "active").order("start_date", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("attendance_records").select("id, status, marked_at, lessons(starts_at)").eq("student_id", studentId).order("marked_at", { ascending: false }).limit(60),
-    supabase.from("submissions").select("status, submitted_at, homework(assignments(title))").eq("student_id", studentId),
+    supabase.from("submissions").select("status, submitted_at, homework(exam_title, assignments(title))").eq("student_id", studentId),
     supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, overall_score, cefr_level, updated_at, mock_sessions(name, scheduled_at, exam)")
       .eq("student_id", studentId).eq("status", "completed").order("updated_at", { ascending: false }).limit(2),
     supabase.from("invoice_balances").select("*").eq("student_id", studentId).order("period", { ascending: false }),
@@ -46,7 +46,7 @@ export async function loadSummary(ctx: PortalContext, studentId: string) {
     attendance: att,
     attendancePct,
     lastFive: att.slice(0, 5).reverse(),
-    homework: { done: hwDone.length, total: subs.length, lastTitle: lastDone?.homework?.assignments?.title ?? null, lastAt: lastDone?.submitted_at ?? null },
+    homework: { done: hwDone.length, total: subs.length, lastTitle: lastDone?.homework?.assignments?.title ?? lastDone?.homework?.exam_title ?? null, lastAt: lastDone?.submitted_at ?? null },
     // one shape for IELTS (bands) and Multilevel (0-75 scores with a CEFR level)
     mocks: (mock.data ?? []).map((m) => {
       const ml = m.mock_sessions?.exam === "multilevel";

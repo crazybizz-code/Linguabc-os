@@ -1,3 +1,156 @@
 /** Translations: Speaking Examiner and Full Writing. English keys; both languages in every entry. */
 export const speaking: Record<string, { uz: string; ru: string }> = {
+  // creating a test
+  "Speaking or writing test": { uz: "Speaking yoki Writing testi", ru: "Тест Speaking или Writing" },
+  "Speaking test": { uz: "Speaking testi", ru: "Тест Speaking" },
+  "Writing test": { uz: "Writing testi", ru: "Тест Writing" },
+  "A whole IELTS-style test, taken under exam conditions.": { uz: "IELTS uslubidagi to'liq test, imtihon sharoitida topshiriladi.", ru: "Полный тест в стиле IELTS в условиях экзамена." },
+  "Speaking Parts 1 to 3, recorded": { uz: "Speaking 1–3-qismlar, ovoz yoziladi", ru: "Speaking, части 1–3, с записью" },
+  "Writing Tasks 1 and 2 in 60 minutes": { uz: "Writing Task 1 va Task 2, 60 daqiqada", ru: "Writing Task 1 и Task 2 за 60 минут" },
+  "Write it, or start from an AI draft": { uz: "O'zingiz yozing yoki AI qoralamasidan boshlang", ru: "Напишите сами или начните с черновика ИИ" },
+  "Parts 1, 2 and 3 in the shape of the IELTS interview. The student hears each question and is recorded; every answer is final.": {
+    uz: "1, 2 va 3-qismlar IELTS suhbati shaklida. O'quvchi har bir savolni eshitadi va javobi yozib olinadi; har bir javob yakuniy.",
+    ru: "Части 1, 2 и 3 в форме собеседования IELTS. Ученик слышит каждый вопрос, ответ записывается; каждый ответ окончательный." },
+  "Task 1 and Task 2 together in 60 minutes. The clock is kept by the server and the test is handed in when it ends.": {
+    uz: "Task 1 va Task 2 birga, 60 daqiqa. Vaqtni server hisoblaydi va u tugaganda test o'zi topshiriladi.",
+    ru: "Task 1 и Task 2 вместе, 60 минут. Время считает сервер; когда оно закончится, тест сдаётся сам." },
+  "Draft with AI": { uz: "AI bilan qoralama", ru: "Черновик с ИИ" },
+  "You can write the test yourself below.": { uz: "Testni quyida o'zingiz yozishingiz mumkin.", ru: "Вы можете написать тест сами ниже." },
+  "Write a draft": { uz: "Qoralama yozish", ru: "Написать черновик" },
+  "Writing the test…": { uz: "Test yozilmoqda…", ru: "Пишем тест…" },
+  "The draft replaces what is below. Check it before you save: you are responsible for the questions.": {
+    uz: "Qoralama quyidagi matn o'rniga qo'yiladi. Saqlashdan oldin tekshiring: savollar uchun siz javobgarsiz.",
+    ru: "Черновик заменит то, что ниже. Проверьте его перед сохранением: за вопросы отвечаете вы." },
+  "Part 1: questions about the student": { uz: "1-qism: o'quvchi haqida savollar", ru: "Часть 1: вопросы об ученике" },
+  "Part 2: the card": { uz: "2-qism: kartochka", ru: "Часть 2: карточка" },
+  "Part 3: discussion questions": { uz: "3-qism: muhokama savollari", ru: "Часть 3: вопросы для обсуждения" },
+  "One question per line.": { uz: "Har qatorda bitta savol.", ru: "Один вопрос в строке." },
+  "The task and its points. The student has 1 minute to prepare and up to 2 minutes to talk.": {
+    uz: "Topshiriq va uning bandlari. O'quvchida tayyorlanish uchun 1 daqiqa, gapirish uchun 2 daqiqagacha vaqt bor.",
+    ru: "Задание и его пункты. У ученика 1 минута на подготовку и до 2 минут на ответ." },
+  "Time for each answer": { uz: "Har bir javob uchun vaqt", ru: "Время на каждый ответ" },
+  "{n} seconds": { uz: "{n} soniya", ru: "{n} секунд" },
+  "Kind of test": { uz: "Test turi", ru: "Вид теста" },
+  "Academic (Task 1 describes figures)": { uz: "Academic (Task 1 — ma'lumotlar tavsifi)", ru: "Academic (Task 1 — описание данных)" },
+  "General Training (Task 1 is a letter)": { uz: "General Training (Task 1 — xat)", ru: "General Training (Task 1 — письмо)" },
+  "Task 1": { uz: "Task 1", ru: "Task 1" },
+  "Task 2": { uz: "Task 2", ru: "Task 2" },
+  "Task {n}": { uz: "Task {n}", ru: "Task {n}" },
+  "Figures for Task 1 (optional)": { uz: "Task 1 uchun raqamlar (ixtiyoriy)", ru: "Данные для Task 1 (необязательно)" },
+  "The student sees them as a table or a simple chart, and the AI checks the student's numbers against them.": {
+    uz: "O'quvchi ularni jadval yoki oddiy diagramma ko'rinishida ko'radi, AI esa o'quvchi yozgan raqamlarni ular bilan solishtiradi.",
+    ru: "Ученик видит их как таблицу или простой график, а ИИ сверяет с ними числа ученика." },
+  "Show as": { uz: "Ko'rinishi", ru: "Показать как" },
+  "Table": { uz: "Jadval", ru: "Таблица" },
+  "Bar chart": { uz: "Ustunli diagramma", ru: "Столбчатая диаграмма" },
+  "Line chart": { uz: "Chiziqli grafik", ru: "Линейный график" },
+  "Title of the figures": { uz: "Raqamlar sarlavhasi", ru: "Заголовок данных" },
+  "Unit": { uz: "O'lchov birligi", ru: "Единица измерения" },
+  "One row per line, cells split by | or pasted from a spreadsheet. The first line is the column names.": {
+    uz: "Har qatorda jadvalning bitta satri, kataklar | bilan ajratiladi yoki elektron jadvaldan nusxalanadi. Birinchi qator — ustun nomlari.",
+    ru: "Одна строка таблицы в строке, ячейки через | или вставлены из электронной таблицы. Первая строка — названия столбцов." },
+  "Show the numbers": { uz: "Raqamlarni ko'rsatish", ru: "Показать числа" },
+  "Save test": { uz: "Testni saqlash", ru: "Сохранить тест" },
+  "Give the test a title.": { uz: "Testga nom bering.", ru: "Дайте тесту название." },
+  "Write at least one Part 1 question.": { uz: "1-qism uchun kamida bitta savol yozing.", ru: "Напишите хотя бы один вопрос части 1." },
+  "Write the Part 2 card.": { uz: "2-qism kartochkasini yozing.", ru: "Напишите карточку части 2." },
+  "Write at least one Part 3 question.": { uz: "3-qism uchun kamida bitta savol yozing.", ru: "Напишите хотя бы один вопрос части 3." },
+  "Keep a speaking test to 14 questions or fewer.": { uz: "Speaking testida 14 tadan ko'p savol bo'lmasin.", ru: "В тесте Speaking должно быть не больше 14 вопросов." },
+  "Keep the answers of a speaking test to 20 minutes in all.": { uz: "Speaking testidagi javoblar jami 20 daqiqadan oshmasin.", ru: "Все ответы теста Speaking вместе — не больше 20 минут." },
+  "Write Task 1.": { uz: "Task 1 ni yozing.", ru: "Напишите Task 1." },
+  "Write Task 2.": { uz: "Task 2 ni yozing.", ru: "Напишите Task 2." },
+  "The table needs 2 to 8 columns and 1 to 20 rows under the column names.": {
+    uz: "Jadvalda 2 tadan 8 tagacha ustun va ustun nomlari ostida 1 tadan 20 tagacha qator bo'lishi kerak.",
+    ru: "В таблице должно быть от 2 до 8 столбцов и от 1 до 20 строк под названиями столбцов." },
+  "Every row of the table needs the same number of filled cells.": { uz: "Jadvalning har bir qatorida to'ldirilgan kataklar soni bir xil bo'lishi kerak.", ru: "В каждой строке таблицы должно быть одинаковое число заполненных ячеек." },
+  "A chart needs numbers in every column after the first, and three data columns at most. Choose the table instead.": {
+    uz: "Diagramma uchun birinchisidan keyingi har bir ustunda raqam bo'lishi va ma'lumot ustunlari 3 tadan oshmasligi kerak. Jadvalni tanlang.",
+    ru: "Для графика во всех столбцах, кроме первого, нужны числа, и столбцов с данными не больше трёх. Выберите таблицу." },
+  "The student takes this in the test screen: each question is read aloud, the answers are recorded and cannot be repeated.": {
+    uz: "O'quvchi buni test ekranida topshiradi: har bir savol ovoz chiqarib o'qiladi, javoblar yozib olinadi va takrorlab bo'lmaydi.",
+    ru: "Ученик проходит его на экране теста: каждый вопрос читается вслух, ответы записываются, повторить их нельзя." },
+  "The student takes this in the test screen, with 60 minutes for both tasks.": {
+    uz: "O'quvchi buni test ekranida topshiradi, ikkala topshiriq uchun 60 daqiqa.", ru: "Ученик проходит его на экране теста: 60 минут на оба задания." },
+
+  // taking a test
+  "Test": { uz: "Test", ru: "Тест" },
+  "Open the test": { uz: "Testni ochish", ru: "Открыть тест" },
+  "Start the test": { uz: "Testni boshlash", ru: "Начать тест" },
+  "Continue the test": { uz: "Testni davom ettirish", ru: "Продолжить тест" },
+  "Time left": { uz: "Qolgan vaqt", ru: "Осталось времени" },
+  "Parts 1 to 3, about 15 minutes. You need a microphone and a quiet room. Each answer is recorded once.": {
+    uz: "1–3-qismlar, taxminan 15 daqiqa. Mikrofon va tinch xona kerak. Har bir javob bir marta yoziladi.",
+    ru: "Части 1–3, около 15 минут. Нужны микрофон и тихая комната. Каждый ответ записывается один раз." },
+  "Task 1 and Task 2, 60 minutes together. The clock does not stop once you start.": {
+    uz: "Task 1 va Task 2, birga 60 daqiqa. Boshlaganingizdan keyin vaqt to'xtamaydi.", ru: "Task 1 и Task 2, вместе 60 минут. После начала время не останавливается." },
+  "Three parts: short questions about you, a card to talk about, and a discussion. It takes about 15 minutes.": {
+    uz: "Uch qism: siz haqingizda qisqa savollar, kartochka bo'yicha gapirish va muhokama. Taxminan 15 daqiqa davom etadi.",
+    ru: "Три части: короткие вопросы о вас, рассказ по карточке и обсуждение. Это займёт около 15 минут." },
+  "You hear each question. The recording starts by itself and stops when the time is up or you press \"Finish answer\".": {
+    uz: "Har bir savolni eshitasiz. Yozib olish o'zi boshlanadi va vaqt tugaganda yoki \"Javobni tugatish\" tugmasini bosganingizda to'xtaydi.",
+    ru: "Вы слышите каждый вопрос. Запись начинается сама и останавливается, когда выйдет время или вы нажмёте «Закончить ответ»." },
+  "Each answer is final: you cannot go back or record it again.": { uz: "Har bir javob yakuniy: orqaga qaytib yoki qayta yozib bo'lmaydi.", ru: "Каждый ответ окончательный: вернуться или записать его снова нельзя." },
+  "If the page closes, open the test again: saved answers stay and you go on with the next question. It closes 45 minutes after you start.": {
+    uz: "Sahifa yopilib qolsa, testni qayta oching: saqlangan javoblar qoladi va keyingi savoldan davom etasiz. Test boshlaganingizdan 45 daqiqa o'tib yopiladi.",
+    ru: "Если страница закроется, откройте тест снова: сохранённые ответы останутся, и вы продолжите со следующего вопроса. Тест закроется через 45 минут после начала." },
+  "Sit in a quiet room. Your teacher and the AI listen to the recordings.": { uz: "Tinch xonada o'tiring. Yozuvlarni o'qituvchingiz va AI tinglaydi.", ru: "Сядьте в тихой комнате. Записи слушают ваш преподаватель и ИИ." },
+  "Check my microphone": { uz: "Mikrofonni tekshirish", ru: "Проверить микрофон" },
+  "Microphone level": { uz: "Mikrofon darajasi", ru: "Уровень микрофона" },
+  "Your microphone works.": { uz: "Mikrofoningiz ishlayapti.", ru: "Микрофон работает." },
+  "Say something: the bar should move.": { uz: "Biror narsa ayting: chiziq harakatlanishi kerak.", ru: "Скажите что-нибудь: полоска должна двигаться." },
+  "Hear the examiner": { uz: "Imtihon oluvchini eshitish", ru: "Послушать экзаменатора" },
+  "Nothing heard? Turn up the volume.": { uz: "Eshitilmadimi? Ovozni balandlating.", ru: "Не слышно? Прибавьте громкость." },
+  "This device has no English voice. The questions will be shown as text.": { uz: "Bu qurilmada inglizcha ovoz yo'q. Savollar matn ko'rinishida chiqadi.", ru: "На этом устройстве нет английского голоса. Вопросы будут показаны текстом." },
+  "Show the question": { uz: "Savolni ko'rsatish", ru: "Показать вопрос" },
+  "The examiner is speaking…": { uz: "Imtihon oluvchi gapirmoqda…", ru: "Экзаменатор говорит…" },
+  "Prepare your answer": { uz: "Javobingizni tayyorlang", ru: "Подготовьте ответ" },
+  "I am ready": { uz: "Tayyorman", ru: "Я готов(а)" },
+  "Your notes (only you see them; they are not saved)": { uz: "Qaydlaringiz (faqat siz ko'rasiz, saqlanmaydi)", ru: "Ваши заметки (видите только вы, они не сохраняются)" },
+  "Recording: speak now": { uz: "Yozilmoqda: gapiring", ru: "Идёт запись: говорите" },
+  "Finish answer": { uz: "Javobni tugatish", ru: "Закончить ответ" },
+  "Saving your answer…": { uz: "Javobingiz saqlanmoqda…", ru: "Сохраняем ваш ответ…" },
+  "Not saved. Check your connection.": { uz: "Saqlanmadi. Internet aloqangizni tekshiring.", ru: "Не сохранено. Проверьте соединение." },
+  "The answer is not uploaded yet. It is kept here: check your connection and try again.": {
+    uz: "Javob hali yuklanmadi. U shu yerda turibdi: aloqani tekshirib, qayta urinib ko'ring.", ru: "Ответ ещё не загружен. Он хранится здесь: проверьте соединение и попробуйте снова." },
+  "This answer is already saved and cannot be changed.": { uz: "Bu javob saqlangan, uni o'zgartirib bo'lmaydi.", ru: "Этот ответ уже сохранён, изменить его нельзя." },
+  "Answer the questions in order.": { uz: "Savollarga tartib bilan javob bering.", ru: "Отвечайте на вопросы по порядку." },
+  "Start the test first.": { uz: "Avval testni boshlang.", ru: "Сначала начните тест." },
+  "Test not found.": { uz: "Test topilmadi.", ru: "Тест не найден." },
+  "You can't take this test.": { uz: "Siz bu testni topshira olmaysiz.", ru: "Вы не можете пройти этот тест." },
+  "Could not start the test.": { uz: "Testni boshlab bo'lmadi.", ru: "Не удалось начать тест." },
+  "Two tasks, 60 minutes together. Plan about 20 minutes for Task 1 and 40 for Task 2.": {
+    uz: "Ikki topshiriq, birga 60 daqiqa. Task 1 ga taxminan 20, Task 2 ga 40 daqiqa ajrating.", ru: "Два задания, вместе 60 минут. Отведите около 20 минут на Task 1 и 40 на Task 2." },
+  "Task 1: at least 150 words. Task 2: at least 250 words. Task 2 counts twice as much.": {
+    uz: "Task 1: kamida 150 so'z. Task 2: kamida 250 so'z. Task 2 ikki baravar ko'p hisoblanadi.", ru: "Task 1: не меньше 150 слов. Task 2: не меньше 250 слов. Task 2 весит вдвое больше." },
+  "The clock starts when you press Start and does not stop, even if you close the page.": {
+    uz: "Vaqt \"Testni boshlash\" bosilganda boshlanadi va sahifani yopsangiz ham to'xtamaydi.", ru: "Время пойдёт, когда вы нажмёте «Начать тест», и не остановится, даже если закрыть страницу." },
+  "Your writing is saved as you go and handed in when the time ends.": { uz: "Yozganlaringiz yo'l-yo'lakay saqlanadi va vaqt tugaganda topshiriladi.", ru: "Текст сохраняется по ходу и сдаётся, когда время закончится." },
+  "Saving…": { uz: "Saqlanmoqda…", ru: "Сохраняем…" },
+  "Not saved. Check your connection; the test keeps trying.": { uz: "Saqlanmadi. Aloqani tekshiring; test o'zi qayta urinadi.", ru: "Не сохранено. Проверьте соединение; тест пробует снова сам." },
+  "{n} words": { uz: "{n} so'z", ru: "слов: {n}" },
+  "at least {n}": { uz: "kamida {n}", ru: "не меньше {n}" },
+  "Hand in": { uz: "Topshirish", ru: "Сдать" },
+  "Hand in both tasks now? You can't change them after this.": { uz: "Ikkala topshiriq hozir topshirilsinmi? Keyin o'zgartirib bo'lmaydi.", ru: "Сдать оба задания сейчас? Изменить их потом нельзя." },
+  "Keep writing": { uz: "Yozishda davom etish", ru: "Писать дальше" },
+  "Less than 5 minutes left. The test hands itself in.": { uz: "5 daqiqadan kam vaqt qoldi. Test o'zi topshiriladi.", ru: "Осталось меньше 5 минут. Тест сдастся сам." },
+  "Your test is handed in": { uz: "Testingiz topshirildi", ru: "Ваш тест сдан" },
+  "The time ended, so the answers saved by then were handed in.": { uz: "Vaqt tugadi, shu paytgacha saqlangan javoblar topshirildi.", ru: "Время закончилось, сданы ответы, сохранённые к этому моменту." },
+  "Your teacher releases the result. You will see it on the homework page.": { uz: "Natijani o'qituvchingiz e'lon qiladi. Uni uy vazifasi sahifasida ko'rasiz.", ru: "Результат откроет преподаватель. Вы увидите его на странице домашнего задания." },
+  "Back to homework": { uz: "Uy vazifasiga qaytish", ru: "К домашнему заданию" },
+
+  // results
+  "Speaking test: estimated band {band}": { uz: "Speaking testi: taxminiy ball {band}", ru: "Тест Speaking: примерный балл {band}" },
+  "Writing test: estimated band {band}": { uz: "Writing testi: taxminiy ball {band}", ru: "Тест Writing: примерный балл {band}" },
+  "Not complete: an answer is missing or could not be marked, so there is no band for the whole test.": {
+    uz: "To'liq emas: javob yo'q yoki uni baholab bo'lmadi, shuning uchun butun test uchun ball yo'q.",
+    ru: "Неполный результат: ответа нет или его не удалось оценить, поэтому балла за весь тест нет." },
+  "Something is missing, so there is no band for the whole test": { uz: "Nimadir yetishmaydi, shuning uchun butun test uchun ball yo'q", ru: "Чего-то не хватает, поэтому балла за весь тест нет" },
+  "{a} of {b} marked": { uz: "{b} tadan {a} tasi baholandi", ru: "оценено {a} из {b}" },
+  "Jamy's way of counting: each criterion averaged over all answers, then the four together, rounded down to a half band.": {
+    uz: "Jamy hisoblash usuli: har bir mezon barcha javoblar bo'yicha o'rtacha olinadi, so'ng to'rttasining o'rtachasi yarim ballgacha pastga yaxlitlanadi.",
+    ru: "Как считает Jamy: каждый критерий усредняется по всем ответам, затем берётся среднее четырёх с округлением вниз до половины балла." },
+  "Jamy's way of counting: (Task 1 + 2 × Task 2) ÷ 3, rounded down to a half band.": {
+    uz: "Jamy hisoblash usuli: (Task 1 + 2 × Task 2) ÷ 3, yarim ballgacha pastga yaxlitlanadi.", ru: "Как считает Jamy: (Task 1 + 2 × Task 2) ÷ 3 с округлением вниз до половины балла." },
+  "Optional. The band you give for the whole work.": { uz: "Ixtiyoriy. Butun ish uchun siz beradigan ball.", ru: "Необязательно. Балл, который вы ставите за всю работу." },
+  "A band given by the teacher. Not an official IELTS score.": { uz: "O'qituvchi bergan ball. Rasmiy IELTS natijasi emas.", ru: "Балл поставил преподаватель. Это не официальный результат IELTS." },
 };

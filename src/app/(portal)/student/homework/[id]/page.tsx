@@ -2,10 +2,11 @@ import { readableScript } from "@/lib/ai/script";
 import { recordingLinks } from "@/lib/speaking";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Layers } from "lucide-react";
+import { ChevronLeft, Layers, Mic, PenLine } from "lucide-react";
 import { getPortalContext } from "@/lib/portal/context";
 import { PortalCard } from "@/components/portal/cards";
-import { Badge } from "@/components/ui/primitives";
+import { Badge, buttonPrimary } from "@/components/ui/primitives";
+import { examOf } from "@/lib/exams";
 import { MaterialView } from "@/components/library/material";
 import { CueCards, type VocabWord } from "@/components/library/cue-cards";
 import { QuestionList } from "@/components/questions/question-list";
@@ -23,7 +24,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const { id } = await params;
   const ctx = await getPortalContext("student");
   const { supabase, t } = ctx;
-  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, assignments(title, content, library_item_id)").eq("id", id).maybeSingle();
+  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, exam, exam_title, assignments(title, content, library_item_id)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const me = ctx.children[0];
   const [{ data: item }, { data: sub }, { data: result }] = await Promise.all([
@@ -39,6 +40,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
   const vocab = (Array.isArray(item?.vocabulary) ? item.vocabulary : []) as VocabWord[];
+  const exam = examOf(h.exam);
   const due = new Date(h.due_at);
   const late = due.getTime() < Date.parse(new Date().toISOString());
 
@@ -46,7 +48,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
     <>
       <Link href="/student/homework" className="inline-flex items-center gap-1 px-1 text-[12.5px] text-muted-foreground"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <PortalCard>
-        <h1 className="text-[19px] font-semibold leading-snug tracking-[-0.02em]">{h.assignments?.title}</h1>
+        <h1 className="text-[19px] font-semibold leading-snug tracking-[-0.02em]">{h.assignments?.title ?? h.exam_title}</h1>
         <p className="mt-1 text-[12.5px] text-muted-foreground">
           {t("Due {date}", { date: due.toLocaleString(intlLocale(ctx.locale), { timeZone: "Asia/Tashkent", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })}
           {late && !res && <span className="ml-1.5 text-[#B4483D]">· {t("past due")}</span>}
@@ -81,6 +83,13 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
               answerKey={res.key ?? {}} marks={res.marks} t={t} showMine recordings={recordings} />
           </PortalCard>
         </>
+      ) : exam ? (
+        <PortalCard icon={exam === "speaking" ? Mic : PenLine} title={t(exam === "speaking" ? "Speaking test" : "Writing test")}>
+          <p className="text-[13.5px]">{t(exam === "speaking"
+            ? "Parts 1 to 3, about 15 minutes. You need a microphone and a quiet room. Each answer is recorded once."
+            : "Task 1 and Task 2, 60 minutes together. The clock does not stop once you start.")}</p>
+          <a href={`/exam/homework/${h.id}`} className={`${buttonPrimary} mt-4`}>{t(sub?.status === "in_progress" ? "Continue the test" : "Open the test")}</a>
+        </PortalCard>
       ) : (
         me ? <Quiz homeworkId={h.id} centerId={h.center_id} studentId={me.id} questions={questions} groups={body.groups} initial={(sub?.answers ?? {}) as Answers} /> : null
       )}

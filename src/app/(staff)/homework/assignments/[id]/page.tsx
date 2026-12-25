@@ -11,6 +11,7 @@ import { AssignDialog } from "../../library/[id]/assign";
 import { assignAssignment } from "../../../actions";
 import { ApproveButton } from "./approve";
 import { WeightControl } from "./weight";
+import { EXAM_LABEL, examOf } from "@/lib/exams";
 import { subjectiveMarks } from "@/lib/assessment/score";
 
 export const metadata = { title: "Assignment" };
@@ -38,6 +39,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   // auto-marked questions usually count 1 each (multi: one per correct option); an estimate for the label only
   const objective = qs.filter((q) => q.type !== "open" && q.type !== "speak")
     .reduce((n, q) => n + (q.type === "multi" ? Math.max(2, q.select ?? 2) : 1), 0);
+  const exam = examOf(body.exam);
   const due = new Date(`${todayISO()}T12:00:00Z`);
   due.setUTCDate(due.getUTCDate() + 3);
 
@@ -48,7 +50,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
         <div>
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
             <Badge tone={TONE[a.status]}>{t(LABEL[a.status])}</Badge>
-            {[t(SOURCE[a.source]), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}
+            {[exam && t(EXAM_LABEL[exam]), t(SOURCE[a.source]), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}
           </div>
           <h1 className="mt-2 text-[26px] font-semibold tracking-[-0.03em]">{a.title}</h1>
         </div>
@@ -64,6 +66,8 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
           {body.audio_path && !audio && <p className="mb-4 text-[13px] text-[#B4483D]">{t("The recording could not be loaded.")}</p>}
           {key?.transcript && <p className="mb-2 text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</p>}
           {text ? <div className="library-prose whitespace-pre-line">{text}</div>
+            : exam ? <p className="text-[13px] text-muted-foreground">{t(exam === "speaking" ? "The student takes this in the test screen: each question is read aloud, the answers are recorded and cannot be repeated."
+              : "The student takes this in the test screen, with 60 minutes for both tasks.")}</p>
             : !audio && <p className="text-[13px] text-muted-foreground">{t("No text — questions only.")}</p>}
         </Card>
         <Card className="p-5">

@@ -1,6 +1,7 @@
 import { Check, X } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import type { T } from "@/i18n";
+import { TaskFigure } from "./figure";
 import {
   answerText, blocksOf, choicesFor, correctText, isChosen, optionLabel, optionText, wordLimit,
   type AnswerKey, type Answers, type Marks, type Question, type QuestionGroup,
@@ -59,6 +60,7 @@ export function QuestionList({
                       )}
                       <span className="whitespace-pre-line">{n}. {q.prompt}</span>
                     </p>
+                    {q.data && <TaskFigure figure={q.data} t={t} />}
 
                     {q.type === "speak" ? (
                       <div className="mt-1.5 space-y-1 pl-6">

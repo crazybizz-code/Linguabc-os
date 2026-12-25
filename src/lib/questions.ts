@@ -5,6 +5,8 @@
  * nothing here decides whether an answer is right — these are display types
  * and the small helpers both the student and staff views need.
  */
+import type { Figure } from "./exams.ts";
+
 export const QUESTION_TYPES = ["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open", "speak"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
@@ -29,6 +31,8 @@ export type Question = {
    * the wording when absent.
    */
   task?: string;
+  /** "open", Writing Task 1 (Academic): the figures to describe, also given to the assessor. */
+  data?: Figure;
 };
 
 export type QuestionGroup = { id: string; instructions?: string; options?: string[] };
@@ -40,6 +44,8 @@ export type Content = {
   audio_path?: string | null;
   groups?: QuestionGroup[];
   questions?: Question[];
+  /** A speaking or writing test (src/lib/exams.ts), taken in the test screen. */
+  exam?: string | null;
 };
 
 /** One student answer: option index, several indices, or written text (for "speak", the recording's storage path). */

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, ChevronLeft, Layers, PenLine, Sparkles, Upload } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, Layers, Mic, PenLine, Sparkles, Upload } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge } from "@/components/ui/primitives";
 import { monthStartISO } from "@/lib/dates";
@@ -16,6 +16,8 @@ const WAYS: { icon: typeof Upload; title: string; desc: string; points: string[]
     points: ["Skill and sub-skill targeting", "Choose level and question count", "Edit the result before assigning"], href: "/homework/new/ai" },
   { icon: PenLine, title: "Write it yourself", desc: "Type or paste your own text and questions. No AI is used.",
     points: ["Every question type", "Your own answers and marks", "Always available"], href: "/homework/new/write" },
+  { icon: Mic, title: "Speaking or writing test", desc: "A whole IELTS-style test, taken under exam conditions.",
+    points: ["Speaking Parts 1 to 3, recorded", "Writing Tasks 1 and 2 in 60 minutes", "Write it, or start from an AI draft"], href: "/homework/new/exam" },
 ];
 
 export default async function NewAssignmentPage() {
@@ -36,7 +38,7 @@ export default async function NewAssignmentPage() {
         <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("Create assignment")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Pick whichever way matches the material you already have.")}</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {WAYS.map((w) => {
           const inner = (
             <>

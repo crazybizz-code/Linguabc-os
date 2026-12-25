@@ -22,7 +22,7 @@ export default async function PlanPage() {
   const { data: enr } = await supabase.from("enrollments").select("group_id").eq("student_id", me.id).eq("status", "active");
   const groups = (enr ?? []).map((e) => e.group_id);
   const [hw, subs, lessons, mocks, results] = await Promise.all([
-    groups.length ? supabase.from("homework").select("id, due_at, assignments(title, skill)").in("group_id", groups).gte("due_at", new Date(now.getTime() - 3 * 86_400_000).toISOString()).order("due_at") : Promise.resolve({ data: [] }),
+    groups.length ? supabase.from("homework").select("id, due_at, exam_title, assignments(title, skill)").in("group_id", groups).gte("due_at", new Date(now.getTime() - 3 * 86_400_000).toISOString()).order("due_at") : Promise.resolve({ data: [] }),
     supabase.from("submissions").select("homework_id, status").eq("student_id", me.id),
     groups.length ? supabase.from("lessons").select("id, starts_at, groups(name)").in("group_id", groups).neq("status", "cancelled").gte("starts_at", now.toISOString()).lte("starts_at", weekEnd).order("starts_at") : Promise.resolve({ data: [] }),
     supabase.from("mock_sessions").select("id, name, scheduled_at").gte("scheduled_at", now.toISOString()).order("scheduled_at").limit(3),
@@ -66,7 +66,7 @@ export default async function PlanPage() {
               const a = h.assignments as unknown as { title: string } | null;
               return (
                 <li key={h.id}><Link href={`/student/homework/${h.id}`} className="flex items-center justify-between gap-3 py-2.5">
-                  <span><span className="block text-[13.5px] font-medium">{a?.title ?? "—"}</span><span className="text-[11.5px] text-muted-foreground">{t("due {date}", { date: when(h.due_at) })}</span></span>
+                  <span><span className="block text-[13.5px] font-medium">{a?.title ?? h.exam_title ?? "—"}</span><span className="text-[11.5px] text-muted-foreground">{t("due {date}", { date: when(h.due_at) })}</span></span>
                   {late ? <Badge tone="red">{t("Late")}</Badge> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
                 </Link></li>
               );

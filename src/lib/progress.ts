@@ -44,7 +44,7 @@ export async function loadProgress(supabase: Client, studentId: string) {
   const enrollments = enr.data ?? [];
   const groupIds = [...new Set(enrollments.map((e) => e.group_id))];
   const hwRes = groupIds.length
-    ? await supabase.from("homework").select("id, group_id, assigned_at, due_at, assignments(title, skill)").in("group_id", groupIds).order("due_at", { ascending: false }).limit(300)
+    ? await supabase.from("homework").select("id, group_id, assigned_at, due_at, exam, exam_title, assignments(title, skill)").in("group_id", groupIds).order("due_at", { ascending: false }).limit(300)
     : { data: [] };
   const inGroup = (h: { group_id: string; assigned_at: string }) => enrollments.some((e) =>
     e.group_id === h.group_id && h.assigned_at.slice(0, 10) >= e.start_date && (!e.end_date || h.assigned_at.slice(0, 10) <= e.end_date));
@@ -54,7 +54,7 @@ export async function loadProgress(supabase: Client, studentId: string) {
     const s = subBy.get(h.id);
     const done = s && (s.status === "submitted" || s.status === "reviewed");
     return {
-      id: h.id, title: h.assignments?.title ?? "—", skill: h.assignments?.skill ?? null, due_at: h.due_at,
+      id: h.id, title: h.assignments?.title ?? h.exam_title ?? "—", skill: h.assignments?.skill ?? h.exam ?? null, due_at: h.due_at,
       status: done ? s!.status : h.due_at < now ? "missed" : (s?.status ?? "not_started"),
       score: done && s!.score != null ? Number(s!.score) : null,
       onTime: done && s!.submitted_at ? s!.submitted_at <= h.due_at : null,
