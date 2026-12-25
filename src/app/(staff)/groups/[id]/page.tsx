@@ -34,9 +34,10 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
   ]);
   const studentIds = (enrollments.data ?? []).map((e) => e.student_id);
   const hwIds = (homework.data ?? []).map((h) => h.id);
-  const [roster, subs] = await Promise.all([
+  const [roster, subs, chat] = await Promise.all([
     studentIds.length ? supabase.from("student_overview").select("id, full_name, attendance_pct, hw_assigned, hw_completed, last_overall_band, overdue_count").in("id", studentIds).order("full_name") : Promise.resolve({ data: [] }),
     hwIds.length ? supabase.from("submissions").select("homework_id, status").in("homework_id", hwIds) : Promise.resolve({ data: [] as { homework_id: string; status: string }[] }),
+    supabase.from("chat_threads").select("id").eq("group_id", id).maybeSingle(),   // when this role is in it (0086)
   ]);
   const done = new Map<string, number>();
   (subs.data ?? []).forEach((s) => ["submitted", "reviewed"].includes(s.status) && done.set(s.homework_id, (done.get(s.homework_id) ?? 0) + 1));
@@ -61,6 +62,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {chat.data && <Link href={`/chat/${chat.data.id}`} className={buttonSecondary}>{t("Chat")}</Link>}
             {isStaff && <EditGroup g={{ id, name: g.name!, mentor_id: g.mentor_id, capacity: g.capacity }} room={room.data?.name ?? null}
               mentors={(mentorList.data ?? []).map((m) => ({ id: m.id, name: m.full_name }))} />}
             {isStaff && <EditTimetable groupId={id} days={(slots.data ?? []).map((s) => s.weekday)}

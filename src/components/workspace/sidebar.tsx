@@ -30,10 +30,12 @@ import {
   Coins,
   Megaphone,
   Cpu,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react";
 import { Avatar, cn } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
+import { ChatBadge } from "@/components/chat/unread";
 import { menuFor, PLATFORM_NAV, type NavIcon } from "@/lib/auth/nav";
 import { canOpen, type StaffRole } from "@/lib/auth/access";
 
@@ -47,6 +49,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   analytics: BarChart3, academic: GraduationCap, ai: Cpu, payments: Wallet, parents: HeartHandshake,
   announcements: Megaphone, reports: BarChart3, finance: Receipt, payroll: Banknote, coins: Coins, staff: ShieldCheck,
   mentors: GraduationCap, notifications: Bell, library: Library, podcast: Mic, platform: ShieldCheck,
+  chat: MessageCircle,
 };
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
@@ -90,6 +93,7 @@ export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false, payrol
                     <>
                       <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.7} />
                       <span className="flex-1">{t(i.label)}</span>
+                      {i.href === "/chat" && <ChatBadge />}
                       {soon && <span className="rounded-full bg-[#FCF8F4]/[0.08] px-1.5 py-0.5 text-[9.5px] text-[#8FAA9C]">{t("Soon")}</span>}
                     </>
                   );
@@ -149,7 +153,7 @@ export function MobileNav({ role, isPlatformAdmin = false, payroll = false }: { 
       {items.map((i) => (
         <Link key={i.href + i.label} href={i.href}
           className={cn("whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px]", isActive(pathname, i.href) ? "bg-[#12392B] text-[#FAF5EF]" : "bg-[#FCF8F4] text-[#3B4A42]")}>
-          {t(i.label)}
+          {t(i.label)}{i.href === "/chat" && <ChatBadge className="ml-1.5" />}
         </Link>
       ))}
     </nav>

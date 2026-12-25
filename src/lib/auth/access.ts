@@ -66,6 +66,8 @@ export const ROUTE_ACCESS: Record<string, StaffRole[]> = {
   "/announcements": STAFF,
   "/attendance": STAFF,
   "/coins": STAFF,
+  // chat (0086): not the owner, who is in no conversation
+  "/chat": ["admin", "academic_manager", "mentor"],
   "/groups": STAFF,
   "/help": STAFF,
   "/homework": STAFF,

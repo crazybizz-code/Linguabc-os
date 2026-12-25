@@ -424,6 +424,24 @@ export type Database = {
         Update: { student_id?: string }
         Relationships: []
       }
+      chat_threads: {
+        Row: { id: string; center_id: string; kind: string; group_id: string | null; student_id: string | null; announcements_only: boolean; last_seq: number; last_message_at: string | null; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
+      chat_messages: {
+        Row: { id: string; seq: number; center_id: string; thread_id: string; sender_id: string; sender_name: string; sender_role: Database["public"]["Enums"]["member_role"]; body: string | null; created_at: string; deleted_at: string | null; deleted_by: string | null }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
+      chat_reads: {
+        Row: { thread_id: string; membership_id: string; center_id: string; last_seq: number; read_at: string }
+        Insert: { thread_id?: string }
+        Update: { thread_id?: string }
+        Relationships: []
+      }
       student_comments: {
         Row: { id: string; center_id: string; student_id: string; author_id: string; body: string; created_at: string }
         Insert: { id?: string }
@@ -2920,6 +2938,13 @@ export type Database = {
       student_streak: { Args: { p_student: string }; Returns: Json }
       coins_expiring: { Args: { p_student: string }; Returns: Json }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
+      chat_list: { Args: { p_search?: string | null }; Returns: { thread_id: string; kind: string; title: string; announcements_only: boolean; last_message_at: string | null; preview: string | null; unread: number }[] }
+      chat_unread: { Args: Record<PropertyKey, never>; Returns: number }
+      chat_open: { Args: { p_thread: string; p_before?: number | null; p_limit?: number }; Returns: Json }
+      chat_send: { Args: { p_thread: string; p_body: string }; Returns: string }
+      chat_mark_read: { Args: { p_thread: string; p_seq?: number | null }; Returns: undefined }
+      chat_delete: { Args: { p_message: string }; Returns: undefined }
+      chat_set_announcements: { Args: { p_thread: string; p_on: boolean }; Returns: undefined }
       add_student_comment: { Args: { p_student: string; p_body: string }; Returns: number }
       staff_activity: { Args: { p_center: string; p_mentor?: string | null; p_days?: number }; Returns: { at: string; member_id: string; member_name: string; kind: string; detail: string | null; student: string | null; group_name: string | null; score: number | null }[] }
       send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }

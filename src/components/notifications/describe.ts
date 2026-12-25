@@ -57,6 +57,8 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "teacher_comment":
       return { title: t("Comment from the teacher"), who: [s("student"), s("author")].filter(Boolean).join(" · ") || undefined,
         body: s("body") || (n.body ?? ""), href: audience === "parent" ? `/parent/progress${child}` : null };
+    case "chat":
+      return { title: t("New message"), body: t("{sender} wrote about {student}.", { sender: s("sender"), student: s("student") }), href: `${base}/chat/${s("thread_id")}` };
     case "announcement":
       // the centre's own words, shown as written
       return { title: t("Announcement"), who: [s("centre"), s("group")].filter(Boolean).join(" · ") || undefined, body: s("body") || (n.body ?? ""), href: null };

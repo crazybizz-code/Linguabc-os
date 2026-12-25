@@ -9,6 +9,8 @@ import { MobileNav, Sidebar } from "@/components/workspace/sidebar";
 import { LanguageSwitch } from "@/components/workspace/language-switch";
 import { RoleSwitcher } from "@/components/workspace/role-switcher";
 import { switchWorkspace } from "@/lib/auth/switch";
+import { ChatUnreadProvider } from "@/components/chat/unread";
+import { unreadCount } from "@/lib/chat";
 import { signOut } from "../(auth)/actions";
 import { setLocale } from "./actions";
 
@@ -16,11 +18,13 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
   const { supabase, workspace, workspaces, locale, t } = await getStaffContext();
   const roleLabel = t(ROLE_LABEL[workspace.role]);
   const roles = workspaces.map((w) => ({ membershipId: w.membershipId, label: t(ROLE_LABEL[w.role]), centre: w.centerName }));
-  const [platform, notes, centre] = await Promise.all([isPlatformAdmin(), myNotifications(),
-    supabase.from("centers").select("payroll_enabled").eq("id", workspace.centerId).maybeSingle()]);
+  const [platform, notes, centre, unread] = await Promise.all([isPlatformAdmin(), myNotifications(),
+    supabase.from("centers").select("payroll_enabled").eq("id", workspace.centerId).maybeSingle(),
+    workspace.role === "owner" ? 0 : unreadCount(supabase)]);
   const payroll = !!centre.data?.payroll_enabled;
   return (
     <I18nProvider locale={locale}>
+      <ChatUnreadProvider key={workspace.membershipId} initial={unread} audience="staff">
       <div className="flex min-h-screen gap-6 bg-[#F5ECE8] p-4">
         <Sidebar name={workspace.fullName} role={workspace.role} roleLabel={roleLabel} isPlatformAdmin={platform} payroll={payroll} />
         <div className="min-w-0 flex-1 pb-10 lg:pr-2">
@@ -48,6 +52,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
           <main className="mt-5">{children}</main>
         </div>
       </div>
+      </ChatUnreadProvider>
     </I18nProvider>
   );
 }
