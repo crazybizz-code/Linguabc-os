@@ -43,6 +43,7 @@ export const ROUTE_ACCESS: Record<string, StaffRole[]> = {
   "/academic": ACADEMIC_READERS,
   "/ai-usage": OWNER,
   "/finance": OWNER,
+  "/subscription": OWNER,
 
   // money and personal data: owner and admin
   "/leads": MONEY,

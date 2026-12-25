@@ -337,6 +337,120 @@ export type Database = {
         }
         Relationships: []
       }
+      subscription_plans: {
+        Row: {
+          code: string
+          name: string
+          monthly_price: number
+          student_limit: number | null
+          ai_plan_code: string | null
+          active: boolean
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code: string
+          name: string
+          monthly_price: number
+          student_limit?: number | null
+          ai_plan_code?: string | null
+          active?: boolean
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          name?: string
+          monthly_price?: number
+          student_limit?: number | null
+          ai_plan_code?: string | null
+          active?: boolean
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      center_subscriptions: {
+        Row: {
+          center_id: string
+          plan_code: string | null
+          is_trial: boolean
+          period_start: string
+          period_end: string
+          note: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          center_id: string
+          plan_code?: string | null
+          is_trial?: boolean
+          period_start: string
+          period_end: string
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          center_id?: string
+          plan_code?: string | null
+          is_trial?: boolean
+          period_start?: string
+          period_end?: string
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      subscription_payments: {
+        Row: {
+          id: string
+          center_id: string
+          plan_code: string
+          amount: number
+          months: number
+          paid_on: string
+          period_from: string | null
+          period_to: string | null
+          note: string | null
+          corrects: string | null
+          recorded_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          plan_code: string
+          amount: number
+          months: number
+          paid_on: string
+          period_from?: string | null
+          period_to?: string | null
+          note?: string | null
+          corrects?: string | null
+          recorded_by: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          plan_code?: string
+          amount?: number
+          months?: number
+          paid_on?: string
+          period_from?: string | null
+          period_to?: string | null
+          note?: string | null
+          corrects?: string | null
+          recorded_by?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       center_ai_limits: {
         Row: {
           features: string[] | null
@@ -952,6 +1066,8 @@ export type Database = {
           timezone: string
           phone: string | null
           address: string | null
+          is_demo: boolean
+          onboarding_dismissed_at: string | null
         }
         Insert: {
           assessment_enabled?: boolean
@@ -972,6 +1088,8 @@ export type Database = {
           timezone?: string
           phone?: string | null
           address?: string | null
+          is_demo?: boolean
+          onboarding_dismissed_at?: string | null
         }
         Update: {
           assessment_enabled?: boolean
@@ -992,6 +1110,8 @@ export type Database = {
           timezone?: string
           phone?: string | null
           address?: string | null
+          is_demo?: boolean
+          onboarding_dismissed_at?: string | null
         }
         Relationships: []
       }
@@ -3088,6 +3208,18 @@ export type Database = {
       am_platform_admin: { Args: never; Returns: boolean }
       claim_admin_ai_request: { Args: { p_kind: string; p_model?: string; p_max_input?: number; p_max_output?: number; p_cost_reported?: boolean }; Returns: number }
       set_platform_ai_budget: { Args: { p_budget_usd: number }; Returns: undefined }
+      platform_save_plan: { Args: { p_code: string; p_name: string; p_monthly_price: number; p_student_limit: number | null; p_ai_plan: string; p_active: boolean }; Returns: undefined }
+      platform_set_subscription: { Args: { p_center: string; p_plan: string; p_trial: boolean; p_period_start: string | null; p_period_end: string; p_note?: string | null }; Returns: undefined }
+      platform_remove_subscription: { Args: { p_center: string }; Returns: undefined }
+      platform_record_subscription_payment: { Args: { p_center: string; p_amount: number; p_months: number; p_paid_on: string; p_note?: string | null }; Returns: string }
+      platform_correct_subscription_payment: { Args: { p_payment: string; p_reason: string }; Returns: string }
+      platform_centers: { Args: never; Returns: Json }
+      subscription_view: { Args: { p_center: string }; Returns: Json }
+      onboarding_status: { Args: { p_center: string }; Returns: Json }
+      dismiss_onboarding: { Args: { p_center: string }; Returns: undefined }
+      platform_create_demo: { Args: { p_name?: string | null }; Returns: string }
+      platform_reset_demo: { Args: { p_center: string }; Returns: undefined }
+      platform_delete_demo: { Args: { p_center: string }; Returns: undefined }
       platform_ai_costs: { Args: never; Returns: Json }
       record_ai_bill: { Args: { p_provider: string; p_month_usd: number; p_limit_usd: number | null }; Returns: undefined }
       assessment_call_start: {

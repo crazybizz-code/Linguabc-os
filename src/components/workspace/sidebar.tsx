@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
+  CreditCard,
   ClipboardList,
   BarChart3,
   ClipboardCheck,
@@ -50,6 +51,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   announcements: Megaphone, reports: BarChart3, finance: Receipt, payroll: Banknote, coins: Coins, staff: ShieldCheck,
   mentors: GraduationCap, notifications: Bell, library: Library, podcast: Mic, platform: ShieldCheck,
   chat: MessageCircle,
+  subscription: CreditCard,
 };
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");

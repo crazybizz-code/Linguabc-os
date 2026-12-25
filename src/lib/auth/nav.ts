@@ -9,7 +9,7 @@ import type { StaffRole } from "./access";
 export type NavIcon =
   | "overview" | "today" | "branches" | "groups" | "leads" | "students" | "schedule" | "attendance" | "homework"
   | "mocks" | "progress" | "analytics" | "academic" | "ai" | "payments" | "parents" | "announcements" | "reports"
-  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast" | "platform" | "chat";
+  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast" | "platform" | "chat" | "subscription";
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
 
@@ -30,6 +30,7 @@ const I = {
   analytics: { href: "/analytics", label: "Analytics", icon: "analytics" },
   academic: { href: "/academic", label: "Academic overview", icon: "academic" },
   ai: { href: "/ai-usage", label: "AI usage & plan", icon: "ai" },
+  subscription: { href: "/subscription", label: "Subscription", icon: "subscription" },
   payments: { href: "/payments", label: "Payments", icon: "payments" },
   parents: { href: "/parents", label: "Parents", icon: "parents" },
   announcements: { href: "/announcements", label: "Announcements", icon: "announcements" },
@@ -55,7 +56,7 @@ const I = {
 export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] }> = {
   owner: {
     sections: [
-      { title: "Business", items: [I.overview, I.finance, I.payments, I.payroll, I.reports, I.ai] },
+      { title: "Business", items: [I.overview, I.finance, I.payments, I.payroll, I.reports, I.ai, I.subscription] },
       { title: "Centre", items: [I.branches, I.groups, I.leads, I.parents, I.announcements, I.staff] },
       { title: "Academic", items: [I.academic, I.mentors, I.coins] },
     ],

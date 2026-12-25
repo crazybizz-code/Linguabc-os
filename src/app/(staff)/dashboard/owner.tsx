@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowUpRight, BarChart3, Building2, Check, ClipboardCheck, Cpu, GraduationCap, Layers, Target, Users } from "lucide-react";
+import { ArrowUpRight, BarChart3, Building2, ClipboardCheck, Cpu, GraduationCap, Layers, Target, Users } from "lucide-react";
 import type { StaffContext } from "@/lib/auth/current";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { monthStartISO } from "@/lib/dates";
 import type { T } from "@/i18n";
 import { Card, PageHeader, Progress, StatCard, buttonPrimary, buttonSecondary, formatUZS, prettyNumbers } from "@/components/ui/primitives";
 import { allRows } from "@/lib/supabase/paging";
+import { Onboarding } from "@/components/centre/onboarding";
 
 export const metadata = { title: "Overview" };
 
@@ -29,19 +30,17 @@ export async function OwnerDashboard({ ctx }: { ctx: StaffContext }) {
   const center = workspace.centerId;
   const monthStart = monthStartISO();
 
-  const [branches, students, groups, mentors, courses, mocks, scores, activities, invoices, managers] = await Promise.all([
+  const [branches, students, groups, mentors, mocks, scores, activities, invoices] = await Promise.all([
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
     allRows((from, to) => supabase.from("student_overview").select("id, branch_id, status, attendance_pct, joined_on").eq("center_id", center).order("id").range(from, to)),
     supabase.from("group_overview").select("id, branch_id, mentor_id, capacity, student_count").eq("center_id", center).eq("status", "active"),
     supabase.from("memberships").select("id, status").eq("center_id", center).eq("role", "mentor"),
-    supabase.from("courses").select("id").eq("center_id", center),
     allRows((from, to) => supabase.from("mock_sessions").select("status").eq("center_id", center).order("id").range(from, to)),
     allRows((from, to) => supabase.from("mock_result_scores").select("overall_band").eq("center_id", center).eq("status", "completed").order("id").range(from, to)),
     supabase.from("activities").select("id, title, detail, occurred_at, students(full_name)").eq("center_id", center).order("occurred_at", { ascending: false }).limit(6),
     isAdmin
       ? allRows((from, to) => supabase.from("invoice_balances").select("amount, paid, balance, payment_status").eq("center_id", center).eq("period", monthStart).order("id").range(from, to))
       : Promise.resolve({ data: null }),
-    supabase.from("memberships").select("id").eq("center_id", center).in("role", ["admin", "academic_manager"]).neq("status", "suspended"),
   ]);
   const [awaitingReview, awaitingApproval, ai] = await Promise.all([
     supabase.from("submissions").select("id", { count: "exact", head: true }).eq("center_id", center).eq("status", "submitted"),
@@ -66,17 +65,6 @@ export async function OwnerDashboard({ ctx }: { ctx: StaffContext }) {
     const v = xs.filter((x): x is number => x != null);
     return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
   };
-
-  const setup = [
-    { done: br.length > 0, label: t("Add your first branch"), href: "/branches" },
-    { done: (courses.data ?? []).length > 0, label: t("Create a course"), href: "/groups?tab=courses" },
-    { done: (mentors.data ?? []).length > 0, label: t("Invite mentors"), href: "/staff" },
-    { done: gr.length > 0, label: t("Create a group with its weekly schedule"), href: "/groups" },
-    workspace.role === "owner"
-      ? { done: (managers.data ?? []).length > 0, label: t("Invite an administrator to enrol students"), href: "/staff" }
-      : { done: st.length > 0, label: t("Add students"), href: "/students" },
-  ];
-  const setupLeft = setup.filter((s) => !s.done).length;
 
   const inv = invoices.data ?? [];
   const billed = inv.reduce((a, i) => a + Number(i.amount), 0);
@@ -111,31 +99,7 @@ export async function OwnerDashboard({ ctx }: { ctx: StaffContext }) {
         }
       />
 
-      {isStaff && setupLeft > 0 && (
-        <Card className="p-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[15px] font-semibold">{t("Set up {name}", { name: workspace.centerName })}</h2>
-            <span className="text-[12px] text-muted-foreground">{t("{a} of {b} done", { a: setup.length - setupLeft, b: setup.length })}</span>
-          </div>
-          <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-            {setup.map((s, i) => (
-              <li key={s.label}>
-                <Link
-                  href={s.href}
-                  className={`flex h-full items-start gap-2.5 rounded-[12px] border p-3 text-[12.5px] transition-colors ${
-                    s.done ? "border-[#CFE0CB] bg-[#EEF4EB] text-[#3F6B4A]" : "border-border/70 bg-white/60 text-[#17211D] hover:border-[#12392B]/30"
-                  }`}
-                >
-                  <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10.5px] font-semibold ${s.done ? "bg-[#3F6B4A] text-white" : "bg-[#EFE6DF] text-[#3B4A42]"}`}>
-                    {s.done ? <Check className="h-3 w-3" strokeWidth={3} /> : i + 1}
-                  </span>
-                  {s.label}
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      )}
+      <Onboarding ctx={ctx} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <StatCard label={t("Active students")} value={activeStudents.length} hint={t("of {n} enrolled", { n: st.length })} icon={Users} />

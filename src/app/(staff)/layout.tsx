@@ -11,6 +11,7 @@ import { RoleSwitcher } from "@/components/workspace/role-switcher";
 import { switchWorkspace } from "@/lib/auth/switch";
 import { ChatUnreadProvider } from "@/components/chat/unread";
 import { unreadCount } from "@/lib/chat";
+import { SubscriptionBanner } from "@/components/centre/subscription-banner";
 import { signOut } from "../(auth)/actions";
 import { setLocale } from "./actions";
 
@@ -49,6 +50,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
           <div className="mt-3 print:hidden">
             <MobileNav role={workspace.role} isPlatformAdmin={platform} payroll={payroll} />
           </div>
+          {(workspace.role === "owner" || workspace.role === "admin") && <SubscriptionBanner supabase={supabase} center={workspace.centerId} role={workspace.role} t={t} />}
           <main className="mt-5">{children}</main>
         </div>
       </div>
