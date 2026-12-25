@@ -4,24 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Square, RotateCcw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useT } from "@/i18n/client";
-
-const SPEAKING_BUCKET = "speaking-answers";   // also in src/lib/speaking.ts
-
-/**
- * Formats the browser can record, best first. AAC in mp4 (Safari, Chrome 126+)
- * and Ogg (Firefox) are formats the AI accepts; WebM is the last resort.
- */
-const FORMATS: [string, string][] = [
-  ["audio/mp4;codecs=mp4a.40.2", "m4a"], ["audio/mp4", "m4a"], ["audio/ogg;codecs=opus", "ogg"],
-  ["audio/webm;codecs=opus", "webm"], ["audio/webm", "webm"],
-];
-
-function pickFormat() {
-  if (typeof MediaRecorder === "undefined") return null;
-  return FORMATS.find(([m]) => MediaRecorder.isTypeSupported(m)) ?? null;
-}
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+import { clock, MIN_BYTES, openMicrophone, pickFormat, record, RECORDINGS, uploadTake } from "@/lib/recorder";
 
 /**
  * Records a spoken answer and uploads it to the private bucket at
@@ -53,7 +36,7 @@ export function SpeakRecorder({
   useEffect(() => {
     let live = true;
     if (!value) return;
-    createClient().storage.from(SPEAKING_BUCKET).createSignedUrl(value, 3600)
+    createClient().storage.from(RECORDINGS).createSignedUrl(value, 3600)
       .then(({ data }) => { if (live && data) setUrl((u) => u ?? data.signedUrl); });
     return () => { live = false; };
   }, [value]);
@@ -66,46 +49,33 @@ export function SpeakRecorder({
   async function start() {
     setError(null);
     const format = pickFormat();
-    if (!format || !navigator.mediaDevices?.getUserMedia) {
+    if (!format) {
       setError(t("This browser cannot record. Open the homework in Chrome or Safari."));
       return;
     }
     setState("asking");
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      stream = await openMicrophone();
     } catch {
       setState("idle");
       setError(t("Allow the microphone for this site, then try again."));
       return;
     }
-    const chunks: Blob[] = [];
-    const r = new MediaRecorder(stream, { mimeType: format[0], audioBitsPerSecond: 48_000 });
+    const { recorder: r, blob: take } = record(stream, format[0]);
     rec.current = r;
-    r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    r.onstop = async () => {
+    void take.then(async (blob) => {
       stream.getTracks().forEach((tr) => tr.stop());
       if (timer.current) clearInterval(timer.current);
-      const blob = new Blob(chunks, { type: format[0].split(";")[0] });
-      if (blob.size < 2000) { setState("idle"); setError(t("Nothing was recorded. Check your microphone.")); return; }
+      if (blob.size < MIN_BYTES) { setState("idle"); setError(t("Nothing was recorded. Check your microphone.")); return; }
       setState("uploading");
-      const rand = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-      const path = `${centerId}/${homeworkId}/${studentId}/${questionId}-${rand}.${format[1]}`;
-      const storage = createClient().storage.from(SPEAKING_BUCKET);
-      const { error: upErr } = await storage.upload(path, blob, { contentType: blob.type, upsert: false });
-      if (upErr) {
-        setState("idle");
-        setError(/row-level security|403|Unauthorized/i.test(upErr.message)
-          ? t("This homework is closed for recordings.")
-          : t("The recording could not be uploaded. Check your connection and record again."));
-        return;
-      }
-      if (value) void storage.remove([value]);   // the old take; refused silently once submitted
+      const { path, error: upErr } = await uploadTake(`${centerId}/${homeworkId}/${studentId}`, questionId, format[1], blob);
+      if (!path) { setState("idle"); setError(t(upErr!)); return; }
+      if (value) void createClient().storage.from(RECORDINGS).remove([value]);   // the old take; refused silently once submitted
       setUrl(URL.createObjectURL(blob));
       setState("idle");
       onRecorded(path);
-    };
-    r.start(1000);
+    });
     setSecs(0);
     setState("recording");
     const began = Date.now();

@@ -38,10 +38,17 @@ export type Usage = { model: string; prompt: number; completion: number; reasoni
  * above it the request is refused before it runs, and costs nothing. This is
  * what makes a reservation a ceiling: 7,500 tokens in and 5,000 out at these
  * prices are $0.05, the block app.ai_reservation counts in (0082). A dearer
- * model needs a change here and there. Audio input may have its own price,
- * which this does not limit.
+ * model needs a change here and there. OpenRouter does not say whether this
+ * limits the price of audio input, so AUDIO_PRICE covers that.
  */
 export const MAX_PRICE = { prompt: 2, completion: 7 };
+/**
+ * The highest price of audio input (US dollars per million tokens) a
+ * reservation assumes: app.ai_reservation (0083) uses the same figure. An
+ * assumption, not a limit the provider enforces and not a price we checked:
+ * read the price of audio before choosing another model.
+ */
+export const AUDIO_PRICE = 7;
 export type AiResult<T> = { data: T; usage: Usage };
 
 const provider = () => (process.env.OPENROUTER_API_KEY ? "openrouter" : process.env.GEMINI_API_KEY ? "google" : null);

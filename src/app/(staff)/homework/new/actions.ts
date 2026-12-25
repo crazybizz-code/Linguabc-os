@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured, AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
 import { extractDraft, extractLimit, generateDraft, generateLimit, LEVELS, SKILLS, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
+import { examLimit, generateExam } from "@/lib/ai/exam-draft";
+import { examOf, examProblem, examQuestions, type ExamDraft } from "@/lib/exams";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
 import { audioConfigured, notConfiguredMessage, speak, speechLimit } from "@/lib/ai/voice";
 import { AUDIO_BUCKET, audioUrl } from "@/lib/audio";
@@ -36,7 +38,7 @@ async function claim({ supabase, workspace }: Ctx, kind: "generate" | "extract" 
 }
 
 /** Claims, runs the AI call, and records what it really cost. */
-async function withAi(kind: "generate" | "extract", most: AiLimit, run: () => Promise<{ draft: Draft; usage: Usage }>): Promise<DraftResult> {
+async function withAi<D = Draft>(kind: "generate" | "extract", most: AiLimit, run: () => Promise<{ draft: D; usage: Usage }>): Promise<{ draft?: D; error?: string }> {
   if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
@@ -143,6 +145,32 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
     await recordAiUsage(id, spent ?? usageOf(e), false);   // spoken but not saved is still paid for
     return { error: aiError(e) };
   }
+}
+
+/** A speaking or writing test, drafted under the same plan, limits and budget as any other draft. */
+export async function draftExam(input: { exam: string; kind: string; level: string; topic: string }): Promise<{ draft?: ExamDraft; error?: string }> {
+  const exam = examOf(input.exam);
+  if (!exam) return { error: "Something went wrong. Try again." };
+  return withAi("generate", examLimit(), () => generateExam({
+    exam, kind: input.kind === "general" ? "general" : "academic", level: pick<Level>(String(input.level), LEVELS, "B2"), topic: String(input.topic ?? "").trim().slice(0, 200),
+  }));
+}
+
+/** Saves a test as an assignment; the database checks its shape and who may save it. */
+export async function saveExamDraft(draft: ExamDraft, source: "upload" | "ai"): Promise<{ id?: string; error?: string }> {
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const exam = examOf(draft?.exam);
+  if (!exam || !["upload", "ai"].includes(source)) return { error: "Unsupported source." };
+  const problem = examProblem(draft);
+  if (problem) return { error: problem };
+  const { data, error } = await ctx.supabase.rpc("create_custom_assignment", {
+    p_center: ctx.workspace.centerId, p_title: draft.title.trim(), p_skill: exam, p_level: pick<Level>(draft.level, LEVELS, "B2"),
+    p_source: source, p_passage: "", p_questions: examQuestions(draft), p_answers: {}, p_groups: [], p_exam: exam,
+  });
+  if (error) return { error: /forbidden|permission/i.test(error.message) ? "You don't have permission to do that." : error.message };
+  revalidatePath("/homework", "layout");
+  return { id: data ?? undefined };
 }
 
 /** Save an edited draft: questions go to the assignment, answers to the key. */

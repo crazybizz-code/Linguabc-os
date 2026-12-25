@@ -1,0 +1,116 @@
+/**
+ * Speaking tests (Parts 1-3) and full Writing tests (Task 1 + Task 2): an
+ * assignment with content.exam. What a test must look like, its deadline and
+ * its estimate are decided in the database (0083); these are the shared
+ * shapes and what the screens need. Pure: no server imports.
+ */
+import type { Question } from "./questions.ts";
+
+export type ExamKind = "speaking" | "writing";
+export const examOf = (v: unknown): ExamKind | null => (v === "speaking" || v === "writing" ? v : null);
+export const EXAM_LABEL: Record<ExamKind, string> = { speaking: "Speaking test", writing: "Writing test" };
+
+/** What app.exam_estimate returns: a Jamy estimate, never an official result. No band when anything is missing. */
+export type ExamEstimate = {
+  exam: ExamKind; policy: string; complete: boolean; band?: number | null; missing?: string[];
+  criteria?: { name: string; band: number }[] | null;
+  parts?: { task: string; answers: number; marked: number; band?: number | null }[];
+};
+
+// ------------------------------------------------------------------ Task 1 figures
+
+/** The figures of a Task 1 question, all as text; the first column names the rows. */
+export type Figure = { chart: "table" | "bar" | "line"; title?: string; unit?: string; columns: string[]; rows: string[][] };
+/** Colours are checked for up to three series; more than that is shown as a table. */
+export const MAX_SERIES = 3;
+
+export const cellNumber = (s: string): number | null => {
+  const x = s.replace(/[\s,%]/g, "");
+  return x !== "" && Number.isFinite(Number(x)) ? Number(x) : null;
+};
+/** The values to draw, or null when these figures can only be a table. */
+export function chartValues(f: Figure): number[][] | null {
+  if (f.chart === "table" || f.columns.length - 1 > MAX_SERIES || (f.chart === "line" && f.rows.length < 2)) return null;
+  const v = f.rows.map((r) => r.slice(1).map(cellNumber));
+  return v.every((r) => r.every((n) => n != null && n >= 0)) ? (v as number[][]) : null;
+}
+
+/** A pasted table: a row per line, cells split by tabs (a spreadsheet) or by "|". */
+export function parseTable(text: string): { columns: string[]; rows: string[][] } | null {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "" && !/^[\s|:-]+$/.test(l));
+  const cells = lines.map((l) => (l.includes("\t") ? l.split("\t") : l.trim().replace(/^\||\|$/g, "").split("|")).map((c) => c.trim()));
+  if (cells.length < 2) return null;
+  return { columns: cells[0], rows: cells.slice(1) };
+}
+export const tableText = (f?: Pick<Figure, "columns" | "rows"> | null) => (f ? [f.columns, ...f.rows].map((r) => r.join(" | ")).join("\n") : "");
+
+function figureProblem(f: Figure): string | null {
+  if (f.columns.length < 2 || f.columns.length > 8 || f.rows.length < 1 || f.rows.length > 20) return "The table needs 2 to 8 columns and 1 to 20 rows under the column names.";
+  if ([f.columns, ...f.rows].some((r) => r.length !== f.columns.length || r.some((c) => !c || c.length > 60))) return "Every row of the table needs the same number of filled cells.";
+  if (f.chart !== "table" && !chartValues(f)) return "A chart needs numbers in every column after the first, and three data columns at most. Choose the table instead.";
+  return null;
+}
+
+// ------------------------------------------------------------------ writing a test
+
+/** The editor's fields. Speaking: one question per line. */
+export type SpeakingDraft = { exam: "speaking"; title: string; level: string; part1: string; part2: string; part3: string; seconds1: number; seconds3: number };
+export type WritingDraft = {
+  exam: "writing"; title: string; level: string; kind: "academic" | "general"; task1: string; task2: string;
+  chart: Figure["chart"]; figureTitle: string; unit: string; table: string;
+};
+export type ExamDraft = SpeakingDraft | WritingDraft;
+
+/** Part 2: a minute to prepare, up to two minutes to talk. */
+export const PREP_SECONDS = 60;
+export const PART2_SECONDS = 120;
+export const MAX_SPEAKING_QUESTIONS = 14;
+export const blankExam = (exam: ExamKind): ExamDraft => exam === "speaking"
+  ? { exam, title: "", level: "B2", part1: "", part2: "", part3: "", seconds1: 45, seconds3: 90 }
+  : { exam, title: "", level: "B2", kind: "academic", task1: "", task2: "", chart: "table", figureTitle: "", unit: "", table: "" };
+
+const lines = (s: string) => s.split(/\r?\n/).map((x) => x.replace(/^\s*(?:\d+[.)]|[-•])\s*/, "").trim()).filter(Boolean);
+
+export function examFigure(d: WritingDraft): Figure | null {
+  if (d.kind !== "academic" || !d.table.trim()) return null;
+  const t = parseTable(d.table) ?? { columns: [], rows: [] };
+  return { chart: d.chart, ...(d.figureTitle.trim() ? { title: d.figureTitle.trim() } : {}), ...(d.unit.trim() ? { unit: d.unit.trim() } : {}), ...t };
+}
+
+/** The questions as create_custom_assignment stores them. Writing marks are 10 and 20: Task 2 counts twice in the score too. */
+export function examQuestions(d: ExamDraft): Question[] {
+  const qs: Omit<Question, "id">[] = [];
+  if (d.exam === "speaking") {
+    for (const prompt of lines(d.part1)) qs.push({ type: "speak", task: "speaking_p1", prompt, max_seconds: d.seconds1 });
+    qs.push({ type: "speak", task: "speaking_p2", prompt: d.part2.trim(), max_seconds: PART2_SECONDS });
+    for (const prompt of lines(d.part3)) qs.push({ type: "speak", task: "speaking_p3", prompt, max_seconds: d.seconds3 });
+  } else {
+    const data = examFigure(d);
+    qs.push({ type: "open", task: d.kind === "academic" ? "writing_academic_t1" : "writing_general_t1", prompt: d.task1.trim(), marks: 10, ...(data ? { data } : {}) });
+    qs.push({ type: "open", task: "writing_t2", prompt: d.task2.trim(), marks: 20 });
+  }
+  return qs.map((q, i) => ({ id: `q${i + 1}`, ...q }));
+}
+
+/** What still has to be filled in (translated in the UI), or null. The database checks again. */
+export function examProblem(d: ExamDraft): string | null {
+  if (d.title.trim().length < 3) return "Give the test a title.";
+  if (d.exam === "speaking") {
+    if (!lines(d.part1).length) return "Write at least one Part 1 question.";
+    if (!d.part2.trim()) return "Write the Part 2 card.";
+    if (!lines(d.part3).length) return "Write at least one Part 3 question.";
+    if (examQuestions(d).length > MAX_SPEAKING_QUESTIONS) return "Keep a speaking test to 14 questions or fewer.";
+    return null;
+  }
+  if (!d.task1.trim()) return "Write Task 1.";
+  if (!d.task2.trim()) return "Write Task 2.";
+  const f = examFigure(d);
+  return f ? figureProblem(f) : null;
+}
+
+/** What the examiner says for a question; the card's points stay on the screen, as in the real test. */
+export function examinerLine(q: Question): string {
+  return q.task === "speaking_p2"
+    ? "Now I'm going to give you a topic, and I'd like you to talk about it for one to two minutes. Before you talk, you have one minute to think about what you're going to say. You can make some notes if you wish."
+    : q.prompt;
+}

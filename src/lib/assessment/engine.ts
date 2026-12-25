@@ -49,14 +49,14 @@ const LEASE_SECONDS = 240;
 const RENEW_EVERY_MS = 60_000;
 /** A job stops starting new questions after this long and yields, so one run stays inside the route's time limit. */
 const JOB_BUDGET_MS = 150_000;
-const MAX_AUDIO_BYTES = 15 * 1024 * 1024;   // per recording
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024;    // per recording: five minutes at 128 kbit/s (the recorder asks for 48)
 const MIN_AUDIO_BYTES = 1000;               // less is an empty container, not a recording (the recorder refuses under 2000)
 const MIME: Record<string, string> = { m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", webm: "audio/webm", mp3: "audio/mpeg", wav: "audio/wav" };
 
 /** Errors worth another attempt; the rest fail the job (or, for credits and a missing key, hold it in SQL). */
 const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai_error", "invalid_output", "worker_timeout", "storage_error", "engine_missing"]);
 
-type InputItem = { id: string; type: "open" | "speak"; task?: string | null; prompt: string; answer?: string; audio_path?: string };
+type InputItem = { id: string; type: "open" | "speak"; task?: string | null; prompt: string; answer?: string; audio_path?: string; material?: string | null };
 type Input = { center_id: string; submission_id: string; level: string | null; skill: string | null; passage: string | null; answers_hash: string; engine_version?: string | null; items: InputItem[]; done?: string[] };
 type UsageRow = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; ok: boolean; unknown?: boolean; call: number };
 
@@ -129,10 +129,11 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
     let marked = 0;
     for (const it of todo) {
       if (lost || marked >= allowed || Date.now() - started >= jobBudgetMs) break;
-      const r = await assessItem(deps, engine, inp, it, tasks.get(it.id)!.task, async (maxInput, maxOutput, send) => {
+      const r = await assessItem(deps, engine, inp, it, tasks.get(it.id)!.task, async (maxInput, maxAudio, maxOutput, send) => {
         const { model, costReported } = deps.ai.model();
         const { data: s, error: cErr } = await deps.rpc("assessment_call_start", {
           p_job: job, p_token: token, p_question: it.id, p_model: model, p_max_input: maxInput, p_max_output: maxOutput, p_cost_reported: costReported,
+          ...(maxAudio ? { p_max_audio: maxAudio } : {}),
         });
         const start = (s ?? {}) as { ok?: boolean; reason?: string; call?: number };
         if (cErr || !start.ok || start.call == null) throw new NotSent(cErr ? "error" : start.reason ?? "error");
@@ -193,12 +194,18 @@ async function report(deps: EngineDeps, job: string, token: string, code: string
   return d.ok ? (d.state ?? "failed") : "stale";
 }
 
-type Ask = (maxInput: number, maxOutput: number, send: () => Promise<{ data: unknown; usage: Usage }>) => Promise<unknown>;
+/** maxAudio is the part of maxInput that is audio (it has its own price). */
+type Ask = (maxInput: number, maxAudio: number, maxOutput: number, send: () => Promise<{ data: unknown; usage: Usage }>) => Promise<unknown>;
 /** Rounded up: English is about four letters a token, Uzbek and Russian about two and a half. */
 const textTokens = (system: string, part: Part, schema: unknown) =>
   Math.ceil((system.length + ("text" in part ? part.text.length : 0) + JSON.stringify(schema).length) / 2.5);
-/** 32 tokens a second; a second of recorded speech is at least 1,500 bytes (12 kbit/s), and the recorder stops at 5 minutes at most. */
-const audioTokens = (part?: Part) => (part && "inlineData" in part ? Math.ceil(Math.min((part.inlineData.data.length * 0.75) / 1500, 300) * 32) : 0);
+/**
+ * The most audio tokens a recording can be: the longest answer a question
+ * allows (300 seconds, app.check_questions) at 32 tokens a second. The length
+ * of a file cannot be told from its size, so every recording counts as this.
+ * (A file made by hand can be longer: docs/ASSESSMENT-ENGINE.md, "Audio".)
+ */
+export const MAX_AUDIO_TOKENS = 300 * 32;
 
 /**
  * Asks the AI about one question. Returns the checked item and its flags,
@@ -211,10 +218,11 @@ async function assessItem(deps: EngineDeps, engine: Engine, input: Input, it: In
   const nonce = newNonce();
   let parts: Part[];
   let system: string;
+  const passage = it.material ?? input.passage;   // a question's own figures, or the assignment's passage
   if (it.type === "open") {
     const answer = it.answer ?? "";
     if (injectionSuspected(answer)) flags.add("suspected_injection");
-    const p = engine.writingPrompt({ task, prompt: it.prompt, answer, level: input.level, passage: input.passage }, nonce);
+    const p = engine.writingPrompt({ task, prompt: it.prompt, answer, level: input.level, passage }, nonce);
     system = p.system;
     parts = [{ text: p.user }];
   } else {
@@ -228,9 +236,10 @@ async function assessItem(deps: EngineDeps, engine: Engine, input: Input, it: In
   }
   const maxOutput = it.type === "open" ? 2000 : 3500, reasoningBudget = 1024;
   const schema = engine.outputSchema(task);
-  const data = await ask(textTokens(system, parts[0], schema) + audioTokens(parts[1]), maxOutput + reasoningBudget,
+  const audio = it.type === "speak" ? MAX_AUDIO_TOKENS : 0;
+  const data = await ask(textTokens(system, parts[0], schema) + audio, audio, maxOutput + reasoningBudget,
     () => deps.ai.generateJson(parts, schema, { system, temperature: 0.1, maxOutput, reasoningBudget }));
-  const checked = engine.checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null, task, audio: it.type === "speak", material: !!input.passage?.trim() });
+  const checked = engine.checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null, task, audio: it.type === "speak", material: !!passage?.trim() });
   if ("error" in checked) throw new JobError("invalid_output");
   if (it.type === "speak" && injectionSuspected(checked.item?.transcript ?? "")) flags.add("suspected_injection");
   checked.flags.forEach((f) => flags.add(f));

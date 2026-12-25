@@ -1,3 +1,6 @@
+import { ExamEstimateView } from "@/components/assessment/exam-estimate";
+import { BAND_BY_HAND } from "@/lib/assessment/view";
+import type { ExamEstimate } from "@/lib/exams";
 import { notFound } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { getPortalContext, pickChild, type PortalKind } from "@/lib/portal/context";
@@ -142,10 +145,12 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
   const L = intlLocale(ctx.locale);
   const { data: enr } = await supabase.from("enrollments").select("group_id").eq("student_id", child.id);
   const groups = (enr ?? []).map((e) => e.group_id);
-  const [{ data: hw }, { data: subs }] = await Promise.all([
-    groups.length ? supabase.from("homework").select("id, due_at, assignments(title)").in("group_id", groups).order("due_at", { ascending: false }).limit(40) : Promise.resolve({ data: [] }),
+  const [{ data: hw }, { data: subs }, { data: tests }] = await Promise.all([
+    groups.length ? supabase.from("homework").select("id, due_at, exam_title, assignments(title)").in("group_id", groups).order("due_at", { ascending: false }).limit(40) : Promise.resolve({ data: [] }),
     supabase.from("submissions").select("homework_id, status, score").eq("student_id", child.id),
+    supabase.rpc("child_exam_results", { p_student: child.id }),   // released results only
   ]);
+  const results = (tests ?? {}) as unknown as Record<string, { band?: number | null; estimate?: ExamEstimate | null }>;
   const sub = new Map((subs ?? []).map((s) => [s.homework_id, s]));
   const now = new Date();
   const LABEL: Record<string, [string, "green" | "amber" | "red" | "neutral"]> = {
@@ -163,9 +168,10 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
               const late = status !== "submitted" && status !== "reviewed" && new Date(h.due_at) < now;
               const [label, tone] = late ? ["Missed", "red" as const] : LABEL[status];
               return (
-                <li key={h.id} className="flex items-center justify-between gap-3 py-2.5">
+                <li key={h.id} className="py-2.5">
+                 <div className="flex items-center justify-between gap-3">
                   <span>
-                    <span className="block text-[13.5px] font-medium">{(h.assignments as unknown as { title: string } | null)?.title ?? "—"}</span>
+                    <span className="block text-[13.5px] font-medium">{(h.assignments as unknown as { title: string } | null)?.title ?? h.exam_title ?? "—"}</span>
                     <span className="text-[11.5px] text-muted-foreground">{t("due {date}", { date: new Date(h.due_at).toLocaleDateString(L, { timeZone: "Asia/Tashkent", day: "numeric", month: "short" }) })}</span>
                   </span>
                   <span className="flex items-center gap-2">
@@ -173,6 +179,10 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
                       : s?.status === "submitted" && <span className="text-[12px] text-[#9A5B1E]">{t("Waiting for review")}</span>}
                     <Badge tone={tone}>{t(label)}</Badge>
                   </span>
+                 </div>
+                 {results[h.id]?.band != null && <p className="mt-1 text-[12.5px] font-medium">{t("Estimated IELTS band {band}", { band: Number(results[h.id].band).toFixed(1) })}</p>}
+                 {results[h.id]?.estimate ? <div className="mt-2"><ExamEstimateView e={results[h.id].estimate!} t={t} /></div>
+                   : results[h.id]?.band != null && <p className="text-[11.5px] text-[#9A5B1E]">{t(BAND_BY_HAND)}</p>}
                 </li>
               );
             })}

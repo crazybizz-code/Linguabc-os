@@ -61,6 +61,7 @@ export const ROUTE_ACCESS: Record<string, StaffRole[]> = {
 
   // authoring academic work (admins: read-only)
   "/homework/new": AUTHORS,
+  "/homework/new/exam": AUTHORS,
 
   // everyone on the staff side; RLS narrows mentors to their own groups
   "/announcements": STAFF,

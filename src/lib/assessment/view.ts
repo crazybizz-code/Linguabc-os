@@ -4,6 +4,7 @@
  * assessment_releases). Pure: no server imports.
  */
 import { readStamp, type StampInfo } from "./release.ts";
+import type { ExamEstimate } from "../exams.ts";
 
 export type AssessmentItem = {
   type?: "open" | "speak"; band?: number; percent?: number;
@@ -16,6 +17,8 @@ export type AssessmentVersion = {
   flags: string[]; feedback: string | null; items: Record<string, AssessmentItem>; at: string; redacted: boolean;
   /** The rubric, prompt and task types that made it (release.ts). */
   made: StampInfo;
+  /** A speaking or writing test: the estimate for the whole of it. */
+  exam: ExamEstimate | null;
 };
 export type AssessmentView = {
   job: { status: string; hold: string | null; error: string | null; byMentor: boolean } | null;
@@ -26,6 +29,9 @@ export type AssessmentView = {
 
 /** Shown wherever an AI band is (translated in the UI). True until a rubric passes docs/CALIBRATION.md. */
 export const ESTIMATE_NOTE = "AI estimate, not calibrated against examiner marks. Not an official IELTS score.";
+
+/** The same for a band a teacher gave without an AI result. */
+export const BAND_BY_HAND = "A band given by the teacher. Not an official IELTS score.";
 
 /** Plain-English labels (translated in the UI) for the flags that send work to a mentor. */
 export const FLAG_LABEL: Record<string, string> = {
@@ -39,6 +45,7 @@ export const FLAG_LABEL: Record<string, string> = {
   unassessable: "Could not be marked fairly",
   no_audio: "A recording could not be opened",
   audio_too_long: "Recordings too long for AI",
+  incomplete: "Something is missing, so there is no band for the whole test",
 };
 
 const HOLD: Record<string, string> = {
@@ -111,7 +118,7 @@ export function assessmentBadge(status: string, v: AssessmentView | undefined): 
 export function buildViews(
   jobs: { submission_id: string; status: string; hold_reason: string | null; last_error: string | null; requested_by: string | null; created_at: string }[],
   versions: { id: string; submission_id: string; version: number; source: string; band: number | string | null; final_score: number | string | null;
-    flags: string[] | null; feedback: string | null; items: unknown; created_at: string; redacted_at: string | null; prompt_version?: string | null }[],
+    flags: string[] | null; feedback: string | null; items: unknown; created_at: string; redacted_at: string | null; prompt_version?: string | null; exam?: unknown }[],
   releases: { id: string; submission_id: string; kind: string; assessment_id: string; supersedes: string | null; created_at: string }[],
 ): Map<string, AssessmentView> {
   const out = new Map<string, AssessmentView>();
@@ -130,6 +137,7 @@ export function buildViews(
     if (a.source === "ai") v.ai = {
       id: a.id, version: a.version, source: "ai", band: num(a.band), final: num(a.final_score), flags: a.flags ?? [],
       feedback: a.feedback, items: (a.items ?? {}) as Record<string, AssessmentItem>, at: a.created_at, redacted: a.redacted_at != null, made: readStamp(a.prompt_version),
+      exam: (a.exam ?? null) as ExamEstimate | null,
     };
   }
   return out;

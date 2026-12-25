@@ -115,7 +115,7 @@ All of these functions are granted to `service_role` only (`revoke … from publ
 - A centre's limits are its `center_ai_limits` overrides, then its plan (`plan_code`), then the platform's default plan (`ai_limit_defaults.default_plan_code`). **A centre with no plan and no default plan gets no AI marking** (`no_plan` hold, rechecked hourly); Settings say "None yet… Ask Jamy to choose a plan."
 - `ai_limit_defaults` keeps the default plan, the per-answer reserve for unpriced models ($0.05), attempts (3), retention (audio: kept, `null`, never deleted automatically; AI texts: 730 days) and the minutes-saved estimate.
 - Limits are counted from a job's first claim (a retry is not a new assessment), in the centre's time zone. A held job waits with `hold_reason`: `no_plan`, `limit_day`, `limit_month`, `budget`, `budget_reserved`, `price_unknown`.
-- **Budget reservation.** A claim runs under a per-centre advisory lock and reserves an estimate for the answers it takes: a generous token count at the model's price (writing 4k in / 3k out; speaking 7.5k in / 4.5k out / 6k audio), or the per-answer reserve when there is no price. It checks *spent this month + other running jobs' reservations + this reservation* against the budget, shrinks the batch to what fits, and holds the job (`budget_reserved`, 15 min) when nothing fits while others are running, or (`budget`, until the month ends) when the budget is used up. The reservation shrinks as each answer is saved and is cleared by a trigger whenever the job leaves `processing`. Concurrent hand-ins therefore cannot overspend by more than the gap between an estimate and a real call (tested with racing claims: `22_assessment_engine.sh` 76f).
+- **Budget reservation.** A claim runs under a per-centre advisory lock and reserves an estimate for the answers it takes: a generous token count at the model's price (writing 4k in / 3k out; speaking 14.6k in, of which 9.6k audio, / 4.5k out, since 0083), or the per-answer reserve when there is no price. It checks *spent this month + other running jobs' reservations + this reservation* against the budget, shrinks the batch to what fits, and holds the job (`budget_reserved`, 15 min) when nothing fits while others are running, or (`budget`, until the month ends) when the budget is used up. The reservation shrinks as each answer is saved and is cleared by a trigger whenever the job leaves `processing`. Concurrent hand-ins therefore cannot overspend by more than the gap between an estimate and a real call (tested with racing claims: `22_assessment_engine.sh` 76f).
 - **Unknown prices are explicit.** With a budget set, a model whose price isn't in `ai_model_prices` and whose provider doesn't report cost is held (`price_unknown`) rather than spending blind. OpenRouter reports cost per call.
 - Tokens tracked per call: input, output, reasoning and audio. Owners see spend and the amount reserved in Settings; Jamy admins see each centre's plan, effective limits, spend and reservation.
 
@@ -155,6 +155,34 @@ One `pg_net` request to the dispatch route failed with `Error in the HTTP2 frami
 - `src/lib/ai/bill.ts` reads OpenRouter's monthly figure; `app.ai_cost_watch` compares and writes `ai_alerts`.
 
 To look for it: `select created, error_msg from net._http_response where error_msg is not null order by created desc` (kept about 6 hours).
+
+### Audio: what the reservation assumes (migration 0083)
+OpenRouter's `max_price` has a price for prompt and completion tokens. Its documentation does not say how it treats audio input, so a spoken answer's audio is reserved on its own:
+
+- **Length.** The longest answer a question allows is 300 seconds. The app cannot tell a recording's length from its size, so every spoken answer is reserved as 300 seconds.
+- **Tokens.** 32 tokens a second (the figure Google gives for Gemini): 9,600. `MAX_AUDIO_TOKENS` in `engine.ts`, the same number in `assessment_claim`.
+- **Price.** $7 per million audio tokens (`AUDIO_PRICE` in `gemini.ts`, the same number in `app.ai_reservation`), or the price list's audio price when that is higher.
+- **Result.** $0.0672 for the audio plus the $0.05 block for the text: **$0.1172 for each spoken answer**, held when the job is claimed and again when the call is registered. A speaking test is marked in batches of 6 answers, so it holds at most $0.70 at once; what an answer really cost replaces its reservation.
+
+Before 0083 audio was counted as text: a long answer held $0.10 in all, enough only while audio cost less than about $6 per million. For a provider that does not report cost, audio was also priced as text; now it has the audio price.
+
+**These are assumptions. Nothing here was checked against the real provider or a real bill.** The reservation is not a ceiling when:
+- the model bills audio above $7 per million and the price list does not say so. Check the audio price before changing the model;
+- the model counts more than 32 tokens a second;
+- a student uploads, outside our recorder, a file longer than 5 minutes at a very low bit rate. Files over 5 MB are refused, but 5 MB can still hold more than an hour of such audio. The real cost is recorded and counts against the budget, and `app.ai_cost_watch` compares the totals.
+
+## Speaking and writing tests (migration 0083)
+A test is an ordinary assignment with `content.exam` = `speaking` or `writing`. It is created at `/homework/new/exam` (by hand, or from an AI draft claimed as `generate`), approved, set for a group and marked through the same paths as other homework. The rubrics, prompts and engine release did not change.
+
+- **Shape** (`app.check_exam`): speaking is Part 1 questions, one Part 2 card, then Part 3 questions, 14 at most, 2 minutes an answer at most. Writing is Task 1 then Task 2, worth 10 and 20 marks.
+- **Taking it** (`/exam/homework/[id]`): `start_exam` stores `submissions.deadline_at` (writing 60 minutes, speaking 45) and returns the questions, which are not readable before that. `save_exam` refuses anything after the deadline and hands in what was saved; `app.close_expired_exams` (pg_cron, each minute) does the same for a closed browser. A spoken answer is final: the database refuses a second one, and Storage refuses a new recording for it.
+- **The examiner's voice** is the browser's own speech, with an English voice, or the text when the device has none. No paid voice.
+- **Task 1 figures** (`question.data`): the student sees a table or a chart; the assessor gets the same numbers as the task material. Maps, processes and pictures are not supported.
+- **Whole-test estimate** (`app.exam_estimate`, stored in `submission_assessments.exam`). Two Jamy conventions, not published IELTS rules:
+  - `jamy-speaking-test-1.0.0`: each criterion averaged over all answers, then the mean of the four, rounded down to a half band. Every answer weighs the same, so a short Part 1 answer counts as much as the Part 2 talk.
+  - `jamy-writing-test-1.0.0`: (Task 1 + 2 x Task 2) / 3, rounded down to a half band.
+- **Nothing missing is filled in.** One answer without its band and four criteria (no recording, pronunciation not judged, Task 2 not written) means no band, no score, the flag `incomplete`, and a mentor decides. It is never released automatically.
+- The estimate carries the same note as every AI band: uncalibrated, not an official IELTS score. Students and parents see it only after release (`my_homework_result`, `child_exam_results`).
 
 ## History, release and KPIs
 - `submission_assessments` are immutable versions: AI versions, and mentor versions for overrides and manual marks. `assessment_releases` is append-only; each new release `supersedes` the previous one. The submission's `reviewed_at` changes on each release, while the release records keep the history.

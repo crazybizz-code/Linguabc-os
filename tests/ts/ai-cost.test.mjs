@@ -83,6 +83,26 @@ test("a refused claim makes no provider call, for every paid action, and says wh
   assert.equal(db.uploads, 0);
 });
 
+test("a drafted speaking or writing test has the same gate, and leaves gaps to the author", async () => {
+  const a = await actions();
+  db.claim = async () => ({ data: null, error: { message: "Your centre has no AI plan yet. Ask Jamy to add one.", hint: "ai_plan" } });
+  assert.match((await a.draftExam({ exam: "speaking", kind: "", level: "B2", topic: "" })).error, /no AI plan/);
+  assert.match((await a.draftExam({ exam: "reading", kind: "", level: "B2", topic: "" })).error, /wrong/);
+  assert.equal(hit(), 0);
+  db.claim = async () => ({ data: 7, error: null }); db.claims.length = 0;
+  reply = (_q, res) => answer(res, { title: "Trips", part1: ["Do you travel?", ""], part2_topic: "Describe a trip.", part2_points: ["where it was"], part2_ending: "and explain why.", part3: ["Why travel?"] });
+  let r = await a.draftExam({ exam: "speaking", kind: "", level: "B2", topic: "travel" });
+  let sent = JSON.parse(calls[0].body);
+  assert.equal(db.claims[0].p_kind, "generate"); assert.equal(sent.max_tokens, db.claims[0].p_max_output);
+  assert.ok(calls[0].body.length / 3 < db.claims[0].p_max_input); assert.match(sent.messages[0].content, /Original content only/);
+  assert.equal(r.draft.part1, "Do you travel?"); assert.equal(r.draft.part2, "Describe a trip.\nYou should say:\n- where it was\nand explain why.");
+  assert.equal(last().p_ok, true);
+  reply = (_q, res) => answer(res, { title: "Visitors", task1: "The chart shows visitors.", task2: "Is tourism good?", figure: { chart: "line", title: "Visitors", columns: ["Year", "A"], rows: [["2010", "5|6"], ["2020"]] } });
+  r = await a.draftExam({ exam: "writing", kind: "academic", level: "B2", topic: "" });
+  assert.equal(r.draft.table, "Year | A\n2010 | 5/6\n2020 | -", "a missing number is visible, never invented");
+  assert.ok(calls[1].body.length / 3 < db.claims[1].p_max_input);
+});
+
 test("the claim carries the most the request can cost, and the call stays within it", async () => {
   const a = await actions();
   await a.draftWithAI(form({ skill: "reading", level: "B1", count: "15" }));
@@ -205,10 +225,10 @@ test("only the reviewed files reach a paid provider", () => {
   const files = walk(join(ROOT, "src")).map((p) => [relative(ROOT, p), readFileSync(p, "utf8")]);
   const using = (re) => files.filter(([p, s]) => !p.startsWith("src/components/") && re.test(s)).map(([p]) => p).sort();   // (components run in the browser and hold no keys)
   assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/bill.ts", "src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/audio-jobs.ts"]);
-  assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/worker.ts"]);
+  assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/exam-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/worker.ts"]);
   const admin = ["src/app/(platform)/platform/podcasts/actions.ts", "src/app/(platform)/platform/tests/actions.ts"];
   const centre = "src/app/(staff)/homework/new/actions.ts";
-  assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
+  assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast|generateExam)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
   for (const p of admin) assert.match(files.find(([f]) => f === p)[1], /withAdminAi\(/);
   const src = files.find(([f]) => f === centre)[1];
   assert.equal((src.match(/await claim\(ctx/g) ?? []).length, 2, "withAi and generateAudio claim first");

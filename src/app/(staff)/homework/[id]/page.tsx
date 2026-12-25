@@ -31,7 +31,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   // automatic assessment: what RLS lets this mentor see for these submissions
   const [{ data: jobs }, { data: versions }, { data: releases }] = subIds.length ? await Promise.all([
     supabase.from("assessment_jobs").select("submission_id, status, hold_reason, last_error, requested_by, created_at").in("submission_id", subIds),
-    supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version").in("submission_id", subIds),
+    supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version, exam").in("submission_id", subIds),
     supabase.from("assessment_releases").select("id, submission_id, kind, assessment_id, supersedes, created_at").in("submission_id", subIds),
   ]) : [{ data: [] }, { data: [] }, { data: [] }];
   const views = buildViews(jobs ?? [], versions ?? [], releases ?? []);
@@ -89,7 +89,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={questions} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}
-                      assessment={views.get(r.id)} material={!!body.passage?.trim()} />
+                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data)} exam={!!body.exam} />
                   )}
                 </li>
               ))}
