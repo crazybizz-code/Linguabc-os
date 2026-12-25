@@ -289,10 +289,10 @@ alter policy mock_results_select on public.mock_results
 alter policy mock_sessions_select on public.mock_sessions
   using (center_id = (select app.my_center('{owner,admin,academic_manager}')) or group_id = any (array(select app.my_taught_group_ids())) or group_id = any (array(select app.my_class_group_ids())));
 alter policy notifications_select on public.notifications
-  using (recipient_id IN (select m.id FROM public.memberships m WHERE (m.user_id = (select auth.uid()))));
+  using (recipient_id = any (array(select m.id from public.memberships m where m.user_id = (select auth.uid()))));
 alter policy notifications_update on public.notifications
-  using (recipient_id IN (select m.id FROM public.memberships m WHERE (m.user_id = (select auth.uid()))))
-  with check (recipient_id IN (select m.id FROM public.memberships m WHERE (m.user_id = (select auth.uid()))));
+  using (recipient_id = any (array(select m.id from public.memberships m where m.user_id = (select auth.uid()))))
+  with check (recipient_id = any (array(select m.id from public.memberships m where m.user_id = (select auth.uid()))));
 alter policy pay_adjustments_select on public.pay_adjustments
   using (center_id = (select app.my_center('{owner,admin}')) OR member_id = (select app.acting_membership()));
 alter policy pay_rules_select on public.pay_rules
@@ -480,6 +480,11 @@ create index practice_attempts_center_idx on public.practice_attempts (center_id
 create index mock_results_center_idx on public.mock_results (center_id);
 create index guardians_center_idx on public.guardians (center_id);
 create index enrollments_center_idx on public.enrollments (center_id, status);
+-- The student list reads every student's homework and last activity: with these
+-- columns in the index it does not have to open the rows.
+drop index public.submissions_student_idx, public.activities_student_idx;
+create index submissions_student_idx on public.submissions (student_id) include (center_id, status);
+create index activities_student_idx on public.activities (student_id, occurred_at desc) include (center_id, type);
 
 -- Foreign keys without an index: deleting or changing the row they point at
 -- had to read the whole table.
@@ -586,3 +591,36 @@ create index telegram_link_tokens_created_by_fkx on public.telegram_link_tokens 
 create index telegram_links_membership_id_fkx on public.telegram_links (membership_id, center_id);
 create index telegram_links_revoked_by_fkx on public.telegram_links (revoked_by, center_id);
 create index telegram_outbox_link_id_fkx on public.telegram_outbox (link_id, center_id);
+
+-- =====================================================================
+-- 7. Slow at the size of a real centre (docs/LOAD-TEST.md)
+-- =====================================================================
+-- Postgres compiles a query to machine code when it expects a lot of work,
+-- and with row level security it always expects far more than there is: the
+-- centre report spent 1.1 of its 1.2 seconds compiling. No query here is long
+-- enough to earn that back. Holds for new connections.
+do $$ begin
+  execute format('alter database %I set jit = off', current_database());
+exception when insufficient_privilege then
+  raise warning '0088: jit is still on; the owner of the database has to run: alter database % set jit = off', current_database();
+end $$;
+
+-- "At risk": attendance was read three times for every student, and all of it
+-- again for each of the five places that ask for it. Now it is read twice,
+-- once. The rest of the function stays as it is.
+do $$
+declare v_def text := pg_get_functiondef('app.risk_rows(uuid, date, boolean)'::regprocedure);
+        v_from int := strpos(v_def, '      (select count(*) from public.attendance_records a join public.lessons l on l.id = a.lesson_id, w');
+        v_to int := strpos(v_def, E'\n  ), hw as (');
+        v_new text := $new$      p.marked, p.attended
+    from st
+    cross join lateral (
+      select count(*)::int as marked, (count(*) filter (where a.status in ('present', 'late')))::int as attended
+      from public.attendance_records a join public.lessons l on l.id = a.lesson_id, w
+      where a.student_id = st.id and l.status = 'held' and a.status <> 'excused'
+        and l.starts_at >= w.since and l.starts_at < w.till) p$new$;
+begin
+  if v_from = 0 or v_to < v_from or strpos(v_def, '), att as (') = 0 then raise exception '0088: app.risk_rows is not the version this expects'; end if;
+  v_def := substr(v_def, 1, v_from - 1) || v_new || substr(v_def, v_to);
+  execute replace(v_def, '), att as (', '), att as materialized (');
+end $$;

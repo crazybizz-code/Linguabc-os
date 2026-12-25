@@ -428,7 +428,104 @@ alter table public.payments drop constraint payments_refund_of_fkey,
   add constraint payments_refund_of_fkey foreign key (refund_of) references public.payments (id);
 alter table public.payments drop constraint payments_id_center_id_key;
 
+do $$ begin
+  execute format('alter database %I reset jit', current_database());
+exception when insufficient_privilege then null;
+end $$;
+CREATE OR REPLACE FUNCTION app.risk_rows(p_center uuid, p_today date, p_finance boolean)
+ RETURNS TABLE(student_id uuid, full_name text, group_id uuid, group_name text, mentor_id uuid, signals text[], absent_run integer, attended integer, marked integer, hw_missed integer, hw_due integer, overdue_balance bigint, overdue_days integer, mock_from numeric, mock_to numeric, mock_exam text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with c as (
+    select coalesce(timezone, 'Asia/Tashkent') as tz from public.centers where id = p_center
+  ), w as (
+    select (p_today - 28)::timestamp at time zone c.tz as since, (p_today + 1)::timestamp at time zone c.tz as till from c
+  ), st as (
+    select distinct on (s.id) s.id, s.full_name, e.group_id, g.name as group_name, g.mentor_id
+    from public.students s
+    join public.enrollments e on e.student_id = s.id and e.status = 'active'
+    join public.groups g on g.id = e.group_id
+    where s.center_id = p_center and s.status = 'active'
+    order by s.id, e.start_date desc
+  ), att as (
+    select st.id,
+      -- consecutive absences from the latest marked lesson back (excused skipped)
+      (select count(*) from (
+         select a.status, sum(case when a.status in ('present', 'late') then 1 else 0 end)
+                over (order by l.starts_at desc rows unbounded preceding) as seen_present
+         from public.attendance_records a join public.lessons l on l.id = a.lesson_id
+         where a.student_id = st.id and l.status = 'held' and a.status <> 'excused'
+         order by l.starts_at desc limit 10) x
+       where x.seen_present = 0 and x.status = 'absent')::int as absent_run,
+      (select count(*) from public.attendance_records a join public.lessons l on l.id = a.lesson_id, w
+        where a.student_id = st.id and l.status = 'held' and a.status <> 'excused'
+          and l.starts_at >= w.since and l.starts_at < w.till)::int as marked,
+      (select count(*) from public.attendance_records a join public.lessons l on l.id = a.lesson_id, w
+        where a.student_id = st.id and l.status = 'held' and a.status in ('present', 'late')
+          and l.starts_at >= w.since and l.starts_at < w.till)::int as attended
+    from st
+  ), hw as (
+    select st.id,
+      count(*)::int as due,
+      count(*) filter (where not exists (select 1 from public.submissions sb
+                        where sb.homework_id = h.id and sb.student_id = st.id and sb.status in ('submitted', 'reviewed')))::int as missed
+    from st
+    join public.homework h on h.group_id = st.group_id, w
+    where h.due_at >= w.since and h.due_at < least(w.till, now())
+    group by st.id
+  ), pay as (
+    select b.student_id, sum(b.balance)::bigint as balance, max(p_today - b.due_date)::int as days
+    from public.invoice_balances b
+    where p_finance and b.center_id = p_center and b.payment_status not in ('void', 'paid')
+      and b.balance > 0 and b.due_date < p_today - 10
+    group by b.student_id
+  ), mk as (
+    select st.id, x.exam,
+      (array_agg(x.v order by x.released_at desc))[2] as prev,
+      (array_agg(x.v order by x.released_at desc))[1] as last
+    from st
+    join lateral (
+      select ms.exam::text as exam, r.released_at,
+             case when ms.exam::text = 'multilevel' then r.overall_score::numeric else r.overall_band end as v
+      from public.mock_result_scores r join public.mock_sessions ms on ms.id = r.mock_session_id
+      where r.student_id = st.id and r.status = 'completed' and r.released_at is not null
+      order by r.released_at desc limit 2) x on true
+    group by st.id, x.exam
+  ), mock_drop as (
+    -- only when both of the last two results are of the same exam
+    select mk.id, mk.exam, mk.prev, mk.last from mk
+    where mk.prev is not null and mk.last is not null
+      and mk.id not in (select id from mk group by id having count(*) > 1)
+      and mk.last <= mk.prev - case when mk.exam = 'multilevel' then 5 else 0.5 end
+      and exists (select 1 from public.mock_result_scores r where r.student_id = mk.id and r.released_at >= (select since from w))
+  ), sig as (
+    select st.*, att.absent_run, att.attended, att.marked, coalesce(hw.missed, 0) as hw_missed, coalesce(hw.due, 0) as hw_due,
+           pay.balance, pay.days, md.prev, md.last, md.exam,
+           array_remove(array[
+             case when att.absent_run >= 2 then 'absences' end,
+             case when att.marked >= 4 and att.attended * 10 < att.marked * 6 then 'attendance' end,
+             case when coalesce(hw.missed, 0) >= 2 and hw.missed * 2 >= hw.due then 'homework' end,
+             case when pay.balance is not null then 'payment' end,
+             case when md.id is not null then 'mock' end], null) as signals
+    from st
+    join att on att.id = st.id
+    left join hw on hw.id = st.id
+    left join pay on pay.student_id = st.id
+    left join mock_drop md on md.id = st.id
+  )
+  select id, full_name, group_id, group_name, mentor_id, signals, absent_run, attended, marked, hw_missed, hw_due,
+         balance, days, prev, last, exam
+  from sig
+  where cardinality(signals) >= 2 or absent_run >= 3
+  order by cardinality(signals) desc, absent_run desc, full_name;
+$function$;
+
 -- indexes
+drop index public.submissions_student_idx, public.activities_student_idx;
+create index submissions_student_idx on public.submissions (student_id);
+create index activities_student_idx on public.activities (student_id, occurred_at desc);
 drop index
   public.attendance_records_center_idx,
   public.activities_center_idx,
