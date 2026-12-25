@@ -203,7 +203,7 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
             <div className="flex items-center justify-between gap-3">
               <p className="flex items-center gap-2 text-[14px] font-medium text-[#B4483D]"><span className="h-3 w-3 animate-pulse rounded-full bg-[#B4483D]" aria-hidden />{t("Recording: speak now")}
                 <span role="timer" className="ml-1 text-[20px] font-semibold tabular-nums">{clock(left)}</span></p>
-              <button type="button" onClick={() => next.current()} className={buttonPrimary}>{t("Finish answer")}</button>
+              <button type="button" onClick={() => next.current()} className={`${buttonPrimary} shrink-0`}>{t("Finish answer")}</button>
             </div>
             {stream && <Meter stream={stream} quiet />}
           </div>

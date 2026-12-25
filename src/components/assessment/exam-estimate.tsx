@@ -23,7 +23,7 @@ export function ExamEstimateView({ e, t, note = true }: { e: ExamEstimate; t: T;
         ))}
       </ul>
       {!!e.criteria?.length && (
-        <p className="mt-2 text-muted-foreground">{e.criteria.map((c) => `${t(c.name)} ${Number(c.band).toFixed(1)}`).join(" · ")}</p>
+        <p className="mt-2 text-muted-foreground">{e.criteria.map((c) => `${t(c.name)} ${Number(c.band).toFixed(2)}`).join(" · ")}</p>
       )}
       <p className="mt-1.5 text-[11.5px] text-muted-foreground">
         {t(e.exam === "speaking" ? "Jamy's way of counting: each criterion averaged over all answers, then the four together, rounded down to a half band."
