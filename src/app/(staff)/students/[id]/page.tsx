@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowUpRight, ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
-import { Avatar, Badge, Card, Progress, buttonPrimary, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
+import { Avatar, Badge, Card, Progress, buttonPrimary, buttonSecondary, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
 import { InviteLink } from "../../staff/invite-staff";
 import { RecordPayment } from "../../payments/record-payment";
 import { RefundPayment } from "../../payments/refund-payment";
@@ -64,6 +64,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     isAdmin ? supabase.from("groups").select("id, name").eq("center_id", student.center_id).eq("status", "active").order("name") : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("branches").select("id, name").eq("center_id", student.center_id).order("name") : Promise.resolve({ data: null }),
   ]);
+  // the conversation with this student and their parents, when this role is in it (0086)
+  const chat = await supabase.from("chat_threads").select("id").eq("student_id", id).maybeSingle();
   const voidReason = new Map((voided.data ?? []).map((v) => [v.id, v.void_reason]));
   const undone = new Set((credits.data ?? []).filter((c) => c.reverses).map((c) => c.reverses!));
   const creditsOf = new Map<string, NonNullable<typeof credits.data>>();
@@ -152,6 +154,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             {isAdmin && <EnrollExisting studentId={student.id} student={student.full_name} groups={joinable} today={todayLocal} />}
             {isAdmin && <EditStudent s={student} branches={branchList.data ?? []} />}
             {isAdmin && active && <MoveGroup studentId={student.id} enrollmentId={active.id} groups={(groupsList.data ?? []).filter((g) => g.id !== active.group_id)} />}
+            {chat.data && <Link href={`/chat/${chat.data.id}`} className={`${buttonSecondary} h-9 text-[12.5px]`}>{t("Chat")}</Link>}
             {groupId && <Link href={`/groups/${groupId}`} className={`${buttonPrimary} h-9 text-[12.5px]`}>{t("Open group")} <ArrowUpRight className="h-4 w-4" /></Link>}
           </div>
         </div>

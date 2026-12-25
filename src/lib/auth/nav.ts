@@ -9,7 +9,7 @@ import type { StaffRole } from "./access";
 export type NavIcon =
   | "overview" | "today" | "branches" | "groups" | "leads" | "students" | "schedule" | "attendance" | "homework"
   | "mocks" | "progress" | "analytics" | "academic" | "ai" | "payments" | "parents" | "announcements" | "reports"
-  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast" | "platform";
+  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast" | "platform" | "chat" | "subscription";
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
 
@@ -30,6 +30,7 @@ const I = {
   analytics: { href: "/analytics", label: "Analytics", icon: "analytics" },
   academic: { href: "/academic", label: "Academic overview", icon: "academic" },
   ai: { href: "/ai-usage", label: "AI usage & plan", icon: "ai" },
+  subscription: { href: "/subscription", label: "Subscription", icon: "subscription" },
   payments: { href: "/payments", label: "Payments", icon: "payments" },
   parents: { href: "/parents", label: "Parents", icon: "parents" },
   announcements: { href: "/announcements", label: "Announcements", icon: "announcements" },
@@ -41,6 +42,7 @@ const I = {
   staff: { href: "/staff", label: "Staff", icon: "staff" },
   mentors: { href: "/mentors", label: "Mentors", icon: "mentors" },
   notifications: { href: "/notifications", label: "Notifications", icon: "notifications" },
+  chat: { href: "/chat", label: "Chat", icon: "chat" },
 } satisfies Record<string, NavItem>;
 
 /**
@@ -54,7 +56,7 @@ const I = {
 export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] }> = {
   owner: {
     sections: [
-      { title: "Business", items: [I.overview, I.finance, I.payments, I.payroll, I.reports, I.ai] },
+      { title: "Business", items: [I.overview, I.finance, I.payments, I.payroll, I.reports, I.ai, I.subscription] },
       { title: "Centre", items: [I.branches, I.groups, I.leads, I.parents, I.announcements, I.staff] },
       { title: "Academic", items: [I.academic, I.mentors, I.coins] },
     ],
@@ -64,24 +66,24 @@ export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] 
     sections: [
       { title: "Today", items: [I.overview, I.schedule, I.attendance] },
       { title: "Manage", items: [I.leads, I.students, I.groups, I.coins, I.staff, I.parents, I.announcements] },
-      { title: "Money & inbox", items: [I.payments, I.payroll, I.notifications] },
+      { title: "Money & inbox", items: [I.payments, I.payroll, I.notifications, I.chat] },
       { title: "Academic results", items: [I.progress, I.analytics] },
     ],
-    mobile: [I.overview, I.leads, I.students, I.attendance, I.payments],
+    mobile: [I.overview, I.leads, I.students, I.attendance, I.payments, I.chat],
   },
   academic_manager: {
     sections: [
       { title: "Academic", items: [I.overview, I.groups, I.mentors, I.students] },
-      { title: "Learning", items: [I.homework, I.mocks, I.progress, I.analytics, I.coins, I.announcements, I.myPay] },
+      { title: "Learning", items: [I.homework, I.mocks, I.progress, I.analytics, I.coins, I.announcements, I.chat, I.myPay] },
     ],
-    mobile: [I.overview, I.groups, I.homework, I.mocks, I.analytics],
+    mobile: [I.overview, I.groups, I.homework, I.mocks, I.analytics, I.chat],
   },
   mentor: {
     sections: [
       { title: "My teaching", items: [I.today, I.myGroups, I.myStudents, I.schedule] },
-      { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress, I.coins, I.announcements, I.myPay] },
+      { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress, I.coins, I.announcements, I.chat, I.myPay] },
     ],
-    mobile: [I.today, I.myGroups, I.myStudents, I.attendance, I.homework, I.myPay],
+    mobile: [I.today, I.myGroups, I.myStudents, I.attendance, I.homework, I.chat, I.myPay],
   },
 };
 

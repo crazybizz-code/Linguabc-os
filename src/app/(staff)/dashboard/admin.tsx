@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, CalendarDays, ClipboardCheck, Inbox, Users, Wallet } from "lucide-react";
 import type { StaffContext } from "@/lib/auth/current";
 import { allRows } from "@/lib/supabase/paging";
+import { Onboarding } from "@/components/centre/onboarding";
 import { CENTER_TZ, daysAgoISO, monthStartISO, nowMs, todayISO } from "@/lib/dates";
 import { Badge, Card, PageHeader, StatCard, buttonPrimary, buttonSecondary, formatUZS } from "@/components/ui/primitives";
 
@@ -63,6 +64,8 @@ export async function AdminDashboard({ ctx }: { ctx: StaffContext }) {
           <Link href="/leads" className={buttonSecondary}><Inbox className="h-4 w-4" strokeWidth={1.8} /> {t("Leads")}</Link>
           <Link href="/students" className={buttonPrimary}>{t("Students")} <ArrowUpRight className="h-4 w-4" /></Link>
         </>} />
+
+      <Onboarding ctx={ctx} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={t("Lessons today")} value={(lessons.data ?? []).length} hint={t("{n} still to mark", { n: toMark })} icon={CalendarDays} />

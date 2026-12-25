@@ -123,7 +123,6 @@ export default async function AiUsagePage() {
         <dl className="mt-3 divide-y divide-border/60 text-[12.5px]">
           {[
             [t("Centre"), centre.data?.name ?? workspace.centerName],
-            [t("Subscription"), t("Not set up yet: Jamy agrees the plan with each centre directly.")],
             [t("AI limit per person"), t("{n} requests per hour", { n: PER_USER_HOUR })],
             [t("AI limit for the centre"), t("{n} requests per day", { n: PER_CENTRE_DAY })],
             [t("AI plan"), a?.configured ? `${a.plan_name ?? "—"}${a.blocked === "plan_expired" ? ` · ${t("ended")}` : a.valid_until ? ` · ${t("until {date}", { date: dayOf(new Date(Date.parse(a.valid_until) - 1).toISOString()) })}` : ""}` : t("None yet: ask Jamy to choose a plan.")],

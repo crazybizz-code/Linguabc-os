@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
-import { BookOpen, CalendarCheck, ClipboardList, Home, TrendingUp, User, Wallet, type LucideIcon, Coins } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardList, Home, TrendingUp, User, Wallet, type LucideIcon, Coins, MessageCircle } from "lucide-react";
 import { FolderOpen, Sparkles } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
+import { ChatBadge } from "@/components/chat/unread";
 
-const ICONS: Record<string, LucideIcon> = { home: Home, homework: BookOpen, materials: FolderOpen, mocks: ClipboardList, progress: TrendingUp, coins: Coins, attendance: CalendarCheck, schedule: CalendarCheck, payments: Wallet, profile: User };
+const ICONS: Record<string, LucideIcon> = { home: Home, chat: MessageCircle, homework: BookOpen, materials: FolderOpen, mocks: ClipboardList, progress: TrendingUp, coins: Coins, attendance: CalendarCheck, schedule: CalendarCheck, payments: Wallet, profile: User };
 
 /** Mobile-first frame shared by the parent and student portals. */
 export function PortalShell({
@@ -48,14 +49,15 @@ export function PortalShell({
         <main className="space-y-3 px-4">{children}</main>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-border/70 bg-[#FCF8F4]/95 backdrop-blur print:hidden">
-        <ul className="mx-auto grid max-w-[520px]" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
+        <ul className="mx-auto grid max-w-[520px] overflow-x-auto" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(52px, 1fr))` }}>
           {items.map((i) => {
             const Icon = ICONS[i.key] ?? Home;
             const active = i.href === base ? pathname === base : pathname.startsWith(i.href);
             return (
               <li key={i.key}>
-                <Link href={withChild(i.href)} className={cn("flex flex-col items-center gap-1 py-2.5", items.length > 5 ? "text-[10px]" : "text-[11px]", active ? "font-medium text-[#12392B]" : "text-muted-foreground")}>
+                <Link href={withChild(i.href)} className={cn("relative flex flex-col items-center gap-1 py-2.5", items.length > 5 ? "text-[10px]" : "text-[11px]", active ? "font-medium text-[#12392B]" : "text-muted-foreground")}>
                   <Icon className="h-5 w-5" strokeWidth={active ? 2 : 1.7} />
+                  {i.key === "chat" && <ChatBadge className="absolute left-1/2 top-1" />}
                   <span className="max-w-full truncate px-0.5">{t(i.label)}</span>
                 </Link>
               </li>

@@ -6,12 +6,15 @@ import { loadNotes } from "@/lib/notifications";
 import { NotificationBell } from "@/components/workspace/notification-bell";
 import { RoleSwitcher } from "@/components/workspace/role-switcher";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
+import { ChatUnreadProvider } from "@/components/chat/unread";
+import { unreadCount } from "@/lib/chat";
 import { switchWorkspace } from "@/lib/auth/switch";
 import { markParentNotificationsRead, markStudentNotificationsRead, parentNotifications, studentNotifications } from "./notifications";
 
 const NAV: Record<PortalKind, { key: string; href: string; label: string }[]> = {
   parent: [
     { key: "home", href: "/parent", label: "Home" },
+    { key: "chat", href: "/parent/chat", label: "Chat" },
     { key: "homework", href: "/parent/homework", label: "Homework" },
     { key: "attendance", href: "/parent/attendance", label: "Attendance" },
     { key: "progress", href: "/parent/progress", label: "Results" },
@@ -21,6 +24,7 @@ const NAV: Record<PortalKind, { key: string; href: string; label: string }[]> = 
   ],
   student: [
     { key: "home", href: "/student", label: "Home" },
+    { key: "chat", href: "/student/chat", label: "Chat" },
     { key: "plan", href: "/student/plan", label: "My plan" },
     { key: "homework", href: "/student/homework", label: "Homework" },
     { key: "materials", href: "/student/materials", label: "Materials" },
@@ -36,7 +40,7 @@ const NAV: Record<PortalKind, { key: string; href: string; label: string }[]> = 
 
 export async function PortalLayout({ kind, children }: { kind: PortalKind; children: ReactNode }) {
   const ctx = await getPortalContext(kind);
-  const inbox = await loadNotes(ctx.supabase, ctx.workspace.centerId);
+  const [inbox, unread] = await Promise.all([loadNotes(ctx.supabase, ctx.workspace.centerId), unreadCount(ctx.supabase)]);
   const bell = kind === "parent"
     ? <NotificationBell initial={inbox} audience="parent" load={parentNotifications} markAll={markParentNotificationsRead} compact />
     : <NotificationBell initial={inbox} audience="student" load={studentNotifications} markAll={markStudentNotificationsRead} compact />;
@@ -46,12 +50,14 @@ export async function PortalLayout({ kind, children }: { kind: PortalKind; child
     : bell;
   return (
     <I18nProvider locale={ctx.locale}>
+      <ChatUnreadProvider key={ctx.workspace.membershipId} initial={unread} audience={kind}>
       <Suspense>
         <PortalShell title={kind === "parent" ? "Jamy for parents" : "Jamy"} centerName={ctx.workspace.centerName}
           base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind]} bell={header}>
           {children}
         </PortalShell>
       </Suspense>
+      </ChatUnreadProvider>
     </I18nProvider>
   );
 }

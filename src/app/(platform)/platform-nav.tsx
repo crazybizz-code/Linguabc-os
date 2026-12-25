@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Cpu, LayoutGrid, Library, Mic, type LucideIcon } from "lucide-react";
+import { Building2, Cpu, LayoutGrid, Library, Mic, type LucideIcon } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 
 const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/platform", label: "Overview", icon: LayoutGrid },
+  { href: "/platform/centres", label: "Centres", icon: Building2 },
   { href: "/platform/tests", label: "Jamy tests", icon: Library },
   { href: "/platform/podcasts", label: "Jamy podcasts", icon: Mic },
   { href: "/platform/ai", label: "Jamy AI", icon: Cpu },

@@ -340,6 +340,120 @@ export type Database = {
         }
         Relationships: []
       }
+      subscription_plans: {
+        Row: {
+          code: string
+          name: string
+          monthly_price: number
+          student_limit: number | null
+          ai_plan_code: string | null
+          active: boolean
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code: string
+          name: string
+          monthly_price: number
+          student_limit?: number | null
+          ai_plan_code?: string | null
+          active?: boolean
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          name?: string
+          monthly_price?: number
+          student_limit?: number | null
+          ai_plan_code?: string | null
+          active?: boolean
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      center_subscriptions: {
+        Row: {
+          center_id: string
+          plan_code: string | null
+          is_trial: boolean
+          period_start: string
+          period_end: string
+          note: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          center_id: string
+          plan_code?: string | null
+          is_trial?: boolean
+          period_start: string
+          period_end: string
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          center_id?: string
+          plan_code?: string | null
+          is_trial?: boolean
+          period_start?: string
+          period_end?: string
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      subscription_payments: {
+        Row: {
+          id: string
+          center_id: string
+          plan_code: string
+          amount: number
+          months: number
+          paid_on: string
+          period_from: string | null
+          period_to: string | null
+          note: string | null
+          corrects: string | null
+          recorded_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          center_id: string
+          plan_code: string
+          amount: number
+          months: number
+          paid_on: string
+          period_from?: string | null
+          period_to?: string | null
+          note?: string | null
+          corrects?: string | null
+          recorded_by: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          center_id?: string
+          plan_code?: string
+          amount?: number
+          months?: number
+          paid_on?: string
+          period_from?: string | null
+          period_to?: string | null
+          note?: string | null
+          corrects?: string | null
+          recorded_by?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       center_ai_limits: {
         Row: {
           features: string[] | null
@@ -469,6 +583,24 @@ export type Database = {
         Row: { center_id: string; student_id: string; week_start: string; status: "study" | "frozen" | "missed"; streak: number; attended: number; lessons: number; hw_done: number; hw_due: number; bonus_entry: string | null; created_at: string }
         Insert: { student_id: string; week_start: string }
         Update: { student_id?: string }
+        Relationships: []
+      }
+      chat_threads: {
+        Row: { id: string; center_id: string; kind: string; group_id: string | null; student_id: string | null; announcements_only: boolean; last_seq: number; last_message_at: string | null; created_at: string }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
+      chat_messages: {
+        Row: { id: string; seq: number; center_id: string; thread_id: string; sender_id: string; sender_name: string; sender_role: Database["public"]["Enums"]["member_role"]; body: string | null; created_at: string; deleted_at: string | null; deleted_by: string | null }
+        Insert: { id?: string }
+        Update: { id?: string }
+        Relationships: []
+      }
+      chat_reads: {
+        Row: { thread_id: string; membership_id: string; center_id: string; last_seq: number; read_at: string }
+        Insert: { thread_id?: string }
+        Update: { thread_id?: string }
         Relationships: []
       }
       student_comments: {
@@ -981,6 +1113,8 @@ export type Database = {
           timezone: string
           phone: string | null
           address: string | null
+          is_demo: boolean
+          onboarding_dismissed_at: string | null
         }
         Insert: {
           assessment_enabled?: boolean
@@ -1001,6 +1135,8 @@ export type Database = {
           timezone?: string
           phone?: string | null
           address?: string | null
+          is_demo?: boolean
+          onboarding_dismissed_at?: string | null
         }
         Update: {
           assessment_enabled?: boolean
@@ -1021,6 +1157,8 @@ export type Database = {
           timezone?: string
           phone?: string | null
           address?: string | null
+          is_demo?: boolean
+          onboarding_dismissed_at?: string | null
         }
         Relationships: []
       }
@@ -2976,6 +3114,13 @@ export type Database = {
       student_streak: { Args: { p_student: string }; Returns: Json }
       coins_expiring: { Args: { p_student: string }; Returns: Json }
       set_coin_rules: { Args: { p_center: string; p_enabled: boolean; p_rules: Json }; Returns: undefined }
+      chat_list: { Args: { p_search?: string | null }; Returns: { thread_id: string; kind: string; title: string; announcements_only: boolean; last_message_at: string | null; preview: string | null; unread: number }[] }
+      chat_unread: { Args: Record<PropertyKey, never>; Returns: number }
+      chat_open: { Args: { p_thread: string; p_before?: number | null; p_limit?: number }; Returns: Json }
+      chat_send: { Args: { p_thread: string; p_body: string }; Returns: string }
+      chat_mark_read: { Args: { p_thread: string; p_seq?: number | null }; Returns: undefined }
+      chat_delete: { Args: { p_message: string }; Returns: undefined }
+      chat_set_announcements: { Args: { p_thread: string; p_on: boolean }; Returns: undefined }
       add_student_comment: { Args: { p_student: string; p_body: string }; Returns: number }
       staff_activity: { Args: { p_center: string; p_mentor?: string | null; p_days?: number }; Returns: { at: string; member_id: string; member_name: string; kind: string; detail: string | null; student: string | null; group_name: string | null; score: number | null }[] }
       send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }
@@ -3134,6 +3279,18 @@ export type Database = {
       am_platform_admin: { Args: never; Returns: boolean }
       claim_admin_ai_request: { Args: { p_kind: string; p_model?: string; p_max_input?: number; p_max_output?: number; p_cost_reported?: boolean }; Returns: number }
       set_platform_ai_budget: { Args: { p_budget_usd: number }; Returns: undefined }
+      platform_save_plan: { Args: { p_code: string; p_name: string; p_monthly_price: number; p_student_limit: number | null; p_ai_plan: string; p_active: boolean }; Returns: undefined }
+      platform_set_subscription: { Args: { p_center: string; p_plan: string; p_trial: boolean; p_period_start: string | null; p_period_end: string; p_note?: string | null }; Returns: undefined }
+      platform_remove_subscription: { Args: { p_center: string }; Returns: undefined }
+      platform_record_subscription_payment: { Args: { p_center: string; p_amount: number; p_months: number; p_paid_on: string; p_note?: string | null }; Returns: string }
+      platform_correct_subscription_payment: { Args: { p_payment: string; p_reason: string }; Returns: string }
+      platform_centers: { Args: never; Returns: Json }
+      subscription_view: { Args: { p_center: string }; Returns: Json }
+      onboarding_status: { Args: { p_center: string }; Returns: Json }
+      dismiss_onboarding: { Args: { p_center: string }; Returns: undefined }
+      platform_create_demo: { Args: { p_name?: string | null }; Returns: string }
+      platform_reset_demo: { Args: { p_center: string }; Returns: undefined }
+      platform_delete_demo: { Args: { p_center: string }; Returns: undefined }
       platform_ai_costs: { Args: never; Returns: Json }
       record_ai_bill: { Args: { p_provider: string; p_month_usd: number; p_limit_usd: number | null }; Returns: undefined }
       assessment_call_start: {
