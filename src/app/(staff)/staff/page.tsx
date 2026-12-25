@@ -2,6 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { siteUrl } from "@/lib/supabase/config";
+import { inviteCodes } from "@/lib/invite-codes";
 import { Avatar, Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { InviteLink, InviteStaff } from "./invite-staff";
 import { OwnRoles } from "./own-roles";
@@ -16,13 +17,14 @@ export default async function StaffPage() {
     : [];
   const center = workspace.centerId;
   const isOwner = workspace.role === "owner";
-  const [members, groups, branches, adjusters] = await Promise.all([
-    supabase.from("memberships").select("id, full_name, email, phone, role, status, invite_code, invite_expires_at, branch_id").eq("center_id", center)
+  const [members, groups, branches, adjusters, codes] = await Promise.all([
+    supabase.from("memberships").select("id, full_name, email, phone, role, status, invite_expires_at, branch_id").eq("center_id", center)
       .in("role", ["owner", "admin", "academic_manager", "mentor"]).order("created_at"),
     supabase.from("group_overview").select("mentor_id, student_count").eq("center_id", center).eq("status", "active"),
     supabase.from("branches").select("id, name").eq("center_id", center).order("name"),
     // academic managers the owner allowed to adjust coins by hand (0079 C1)
     supabase.from("coin_adjusters").select("membership_id").eq("center_id", center),
+    isAdmin ? inviteCodes(supabase, center) : new Map<string, string>(),
   ]);
   const coinRight = new Set((adjusters.data ?? []).map((a) => a.membership_id));
   const branchName = new Map((branches.data ?? []).map((b) => [b.id, b.name]));
@@ -92,7 +94,7 @@ export default async function StaffPage() {
                       {m.status === "invited" && (
                         <div className="max-w-[300px] space-y-1.5">
                           <Badge tone="amber">{t("Invited")}</Badge>
-                          {isAdmin && m.invite_code && <InviteLink membershipId={m.id} link={`${siteUrl()}/join?code=${m.invite_code}`} expiresAt={m.invite_expires_at} canReissue={workspace.role === "owner" || !["owner", "admin"].includes(m.role)} />}
+                          {codes.has(m.id) && <InviteLink membershipId={m.id} link={`${siteUrl()}/join?code=${codes.get(m.id)}`} expiresAt={m.invite_expires_at} canReissue={workspace.role === "owner" || !["owner", "admin"].includes(m.role)} />}
                         </div>
                       )}
                     </td>

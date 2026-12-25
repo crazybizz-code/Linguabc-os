@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { NOTICES } from "./notices";
 
 type DB = SupabaseClient<Database>;
 export type Role = Database["public"]["Enums"]["member_role"];
@@ -84,7 +85,7 @@ export async function finishOnboarding(supabase: DB, user: User): Promise<string
         lastError = error?.message ?? null;
         if (!error || !/duplicate|unique/i.test(error.message)) break;
       }
-      if (lastError) message = "We couldn't create your centre. Please try again or contact support.";
+      if (lastError) message = NOTICES.noCentre;
       else centerDone = true;
     } else {
       centerDone = true;
@@ -94,8 +95,8 @@ export async function finishOnboarding(supabase: DB, user: User): Promise<string
   if (inviteCode) {
     const { error } = await supabase.rpc("accept_invite", { p_code: inviteCode });
     if (error) message = /only the owner can give an administrator/i.test(error.message)
-      ? "An administrator can't take a teaching or academic role from an administrator's invitation. Ask the owner to invite you."
-      : "This invitation is no longer valid. Ask your centre to send a new one.";
+      ? NOTICES.askOwner
+      : NOTICES.badInvite;
   }
 
   // An invitation is tried once; a centre is retried on the next sign-in until it exists.

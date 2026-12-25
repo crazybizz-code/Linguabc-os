@@ -7,6 +7,7 @@ import { Avatar, Badge, EmptyState, cn, formatUZS } from "@/components/ui/primit
 import { RecordPayment } from "../record-payment";
 import { RemindButton } from "../remind-button";
 import { useT } from "@/i18n/client";
+import { csvCell } from "@/lib/csv";
 
 export type DebtorInvoice = { id: string; period: string; label: string; group: string; dueDate: string; amount: number; balance: number; days: number; remindedAt: string | null };
 export type DebtorRow = {
@@ -24,14 +25,6 @@ export type DebtorRow = {
 
 const filterClass = "h-9 rounded-[10px] border border-border/80 bg-[#FCF8F4] pl-3 pr-8 text-[12.5px] text-[#17211D] focus:outline-none";
 const AGES = [0, 30, 60, 90];
-
-/** One cell for a CSV opened by Excel set to Russian or Uzbek (semicolon lists). */
-const cell = (v: string | number | null) => {
-  if (typeof v === "number") return String(v);
-  // Text starting with = + - @ would run as a formula in Excel (phones start with +): a leading tab keeps it text.
-  const s = (v ?? "").replace(/^[=+\-@]/, "\t$&");
-  return /[";\n\t]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export function DebtorsTable({ rows, today }: { rows: DebtorRow[]; today: string }) {
   const t = useT();
@@ -61,7 +54,7 @@ export function DebtorsTable({ rows, today }: { rows: DebtorRow[]; today: string
   function exportCsv() {
     const head = [t("Student"), t("Phone"), t("Parent"), t("Parent phone"), t("Group"), t("Months"), t("Days overdue"), t("Owes (UZS)"), t("Last payment")];
     const lines = filtered.map((r) => [r.student, r.phone, r.parent, r.parentPhone, r.groups.join(", "), months(r).join(", "), r.daysOverdue, r.total, r.lastPayment]);
-    const csv = "﻿" + [head, ...lines].map((l) => l.map(cell).join(";")).join("\r\n");
+    const csv = "﻿" + [head, ...lines].map((l) => l.map(csvCell).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = `debtors-${today}${group ? `-${group.replace(/[^\p{L}\p{N}]+/gu, "-")}` : ""}.csv`;

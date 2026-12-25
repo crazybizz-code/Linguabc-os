@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowUpRight, ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
+import { inviteCodes } from "@/lib/invite-codes";
 import { Avatar, Badge, Card, Progress, buttonPrimary, buttonSecondary, cn, formatUZS, prettyNumbers, type Tone } from "@/components/ui/primitives";
 import { InviteLink } from "../../staff/invite-staff";
 import { RecordPayment } from "../../payments/record-payment";
@@ -42,7 +43,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(L, { timeZone: TZ, day: "numeric", month: "short", year: "numeric" });
   const fmtDT = (iso: string) => new Date(iso).toLocaleString(L, { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  const { data: student } = await supabase.from("students").select("*, branches(name), memberships!students_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)").eq("id", id).maybeSingle();
+  const { data: student } = await supabase.from("students").select("*, branches(name), memberships!students_membership_id_center_id_fkey(id, status, invite_expires_at)").eq("id", id).maybeSingle();
   if (!student) notFound();
   const tabs = TABS.filter((t) => t !== "payments" || isAdmin);
   const tab = (tabs as readonly string[]).includes(String(rawTab)) ? (rawTab as (typeof TABS)[number]) : "overview";
@@ -50,10 +51,10 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const comments = tab === "parent"
     ? await supabase.from("student_comments").select("id, body, created_at, memberships(full_name)").eq("student_id", id).order("created_at", { ascending: false }).limit(30)
     : { data: [] as { id: string; body: string; created_at: string; memberships: { full_name: string } | null }[] };
-  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits, groupsList, branchList] = await Promise.all([
+  const [overview, enrollments, guardians, attendance, activities, mock, invoices, payments, voided, credits, groupsList, branchList, codes] = await Promise.all([
     supabase.from("student_overview").select("*").eq("id", id).maybeSingle(),
     supabase.from("enrollments").select("id, group_id, start_date, monthly_fee, discount_percent, due_day, status, billing_mode, plan_price, package_lessons, instalments, groups(name, mentor_id, course_id, courses(name))").eq("student_id", id).order("start_date", { ascending: false }),
-    supabase.from("guardians").select("id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_code, invite_expires_at)").eq("student_id", id),
+    supabase.from("guardians").select("id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_expires_at)").eq("student_id", id),
     supabase.from("attendance_records").select("id, status, note, lessons(starts_at, groups(name))").eq("student_id", id).order("marked_at", { ascending: false }).limit(60),
     supabase.from("activities").select("id, type, title, detail, occurred_at").eq("student_id", id).order("occurred_at", { ascending: false }).limit(20),
     supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, overall_score, cefr_level, reading_score, listening_score, writing_score, speaking_score").eq("student_id", id).eq("status", "completed").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
@@ -63,6 +64,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     isAdmin ? supabase.from("invoice_credits").select("id, invoice_id, amount, reason, note, reverses, at").eq("student_id", id).order("at") : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("groups").select("id, name").eq("center_id", student.center_id).eq("status", "active").order("name") : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("branches").select("id, name").eq("center_id", student.center_id).order("name") : Promise.resolve({ data: null }),
+    isAdmin ? inviteCodes(supabase, student.center_id) : new Map<string, string>(),
   ]);
   // the conversation with this student and their parents, when this role is in it (0086)
   const chat = await supabase.from("chat_threads").select("id").eq("student_id", id).maybeSingle();
@@ -143,10 +145,10 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {isAdmin && studentLogin?.status === "invited" && studentLogin.invite_code && (
+            {studentLogin && codes.has(studentLogin.id) && (
               <div className="w-[300px]">
                 <p className="mb-1 text-[11.5px] font-medium text-[#8A5A26]">{t("Student invited")}</p>
-                <InviteLink membershipId={studentLogin.id} link={`${siteUrl()}/join?code=${studentLogin.invite_code}`} expiresAt={studentLogin.invite_expires_at} canReissue />
+                <InviteLink membershipId={studentLogin.id} link={`${siteUrl()}/join?code=${codes.get(studentLogin.id)}`} expiresAt={studentLogin.invite_expires_at} canReissue />
               </div>
             )}
             {isAdmin && !studentLogin && <LoginInvite label={t("Invite student")} field="student_id" value={student.id} action={inviteStudentLogin} who={student.full_name} />}
@@ -394,7 +396,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   <div className="flex min-w-[260px] flex-wrap items-center gap-2">
                     {isAdmin && <GuardianForm studentId={student.id} g={g} />}
                     {g.memberships?.status === "active" ? <Badge tone="green">{t("Parent portal active")}</Badge>
-                      : g.memberships?.status === "invited" && g.memberships.invite_code ? (isAdmin ? <InviteLink membershipId={g.memberships.id} link={`${siteUrl()}/join?code=${g.memberships.invite_code}`} expiresAt={g.memberships.invite_expires_at} canReissue /> : <Badge tone="amber">{t("Invited")}</Badge>)
+                      : g.memberships?.status === "invited" && g.memberships.invite_expires_at ? (codes.has(g.memberships.id) ? <InviteLink membershipId={g.memberships.id} link={`${siteUrl()}/join?code=${codes.get(g.memberships.id)}`} expiresAt={g.memberships.invite_expires_at} canReissue /> : <Badge tone="amber">{t("Invited")}</Badge>)
                       : isAdmin ? <LoginInvite label={t("Invite to parent portal")} field="guardian_id" value={g.id} action={inviteParentLogin} who={g.full_name} /> : <Badge tone="neutral">{t("No portal access")}</Badge>}
                   </div>
                 </li>

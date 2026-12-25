@@ -11,6 +11,10 @@ import { inflateRawSync } from "node:zlib";
 
 export const MAX_BYTES = 4 * 1024 * 1024; // Vercel refuses request bodies over 4.5 MB
 export const MAX_ROWS = 2000;
+const MAX_COLS = 256;             // no student list is wider; a made-up "ZZZZZZ1" must not reserve memory
+const LAST_EXCEL_ROW = 1_048_576;
+const TOO_MANY = "The file has more than 2,000 rows. Split it into smaller files.";
+const UNREADABLE = "This file could not be read as .xlsx.";
 
 export type Sheet = string[][];
 
@@ -35,7 +39,7 @@ function trim(rows: Sheet): Sheet {
     const row = (r ?? []).map((c) => (c ?? "").replace(/\u00a0/g, " ").trim());
     while (row.length && row[row.length - 1] === "") row.pop();
     out.push(row);
-    if (row.length && ++filled > MAX_ROWS + 10) throw new Error("The file has more than 2,000 rows. Split it into smaller files.");
+    if (row.length && ++filled > MAX_ROWS + 10) throw new Error(TOO_MANY);
   }
   while (out.length && out[out.length - 1].length === 0) out.pop();
   return out;
@@ -89,12 +93,12 @@ function unzip(buf: Buffer): (name: string) => Buffer | undefined {
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
     if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd < 0) throw new Error("This file could not be read as .xlsx.");
+  if (eocd < 0) throw new Error(UNREADABLE);
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
   const entries = new Map<string, Entry>();
   for (let n = 0; n < count; n++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error("This file could not be read as .xlsx.");
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error(UNREADABLE);
     const nameLen = buf.readUInt16LE(p + 28);
     const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
     entries.set(name, { method: buf.readUInt16LE(p + 10), size: buf.readUInt32LE(p + 20), local: buf.readUInt32LE(p + 42) });
@@ -110,7 +114,7 @@ function unzip(buf: Buffer): (name: string) => Buffer | undefined {
     try {
       out = e.method === 0 ? data : e.method === 8 ? inflateRawSync(data, { maxOutputLength: MAX_INFLATED - inflated }) : Buffer.alloc(0);
     } catch {
-      throw new Error("This file could not be read as .xlsx.");
+      throw new Error(UNREADABLE);
     }
     inflated += out.length;
     return out;
@@ -119,8 +123,11 @@ function unzip(buf: Buffer): (name: string) => Buffer | undefined {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function xmlText(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) =>
-    e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITIES[e.toLowerCase()]);
+  return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) => {
+    if (e[0] !== "#") return ENTITIES[e.toLowerCase()];
+    const code = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : "";
+  });
 }
 /** All <t> runs inside one element (rich text has several). */
 function runs(xml: string): string {
@@ -156,8 +163,10 @@ export function readXlsx(buf: Buffer): Sheet {
   for (const m of sst.matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(runs(m[1]));
 
   const rows: Sheet = [];
+  let filled = 0;
   for (const rm of sheet.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const rNum = Number(rm[1].match(/\br="(\d+)"/)?.[1] ?? rows.length + 1);
+    if (rNum < 1 || rNum > LAST_EXCEL_ROW) throw new Error(UNREADABLE);
     const row: string[] = [];
     for (const cm of (rm[2] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = cm[1];
@@ -170,8 +179,10 @@ export function readXlsx(buf: Buffer): Sheet {
       else if (type === "inlineStr") text = runs(body);
       else if (type === "b") text = v === "1" ? "TRUE" : "FALSE";
       else if (v != null) text = xmlText(v);
-      row[ref ? colIndex(ref) : row.length] = text;
+      const col = ref ? colIndex(ref) : row.length;
+      if (col < MAX_COLS) row[col] = text;
     }
+    if (row.some((c) => c?.trim()) && ++filled > MAX_ROWS + 10) throw new Error(TOO_MANY);
     rows[rNum - 1] = Array.from(row, (c) => c ?? "");
   }
   return Array.from(rows, (r) => r ?? []);

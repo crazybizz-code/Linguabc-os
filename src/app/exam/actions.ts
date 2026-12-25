@@ -3,6 +3,7 @@
 import { getPortalContext } from "@/lib/portal/context";
 import { audioUrl, LIBRARY_AUDIO } from "@/lib/audio";
 import type { Answers, Question, QuestionGroup } from "@/lib/questions";
+import { publicDbError } from "@/lib/db-error";
 
 export type ExamSection = { id: string; title: string; passage?: string; audio?: string; groups: QuestionGroup[]; questions: Question[] };
 export type ExamStart = {
@@ -11,7 +12,7 @@ export type ExamStart = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You can't take this test." : m);
+const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You can't take this test." : publicDbError(m));
 
 /** Starts (or resumes) the student's attempt; the server sets the deadline. */
 export async function startExam(sessionId: string, skill: string): Promise<{ exam?: ExamStart; error?: string }> {

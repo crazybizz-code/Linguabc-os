@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getStaffContext } from "@/lib/auth/current";
 import { MAX_BYTES, readSpreadsheet } from "@/lib/import/spreadsheet";
 import { dataRows, findHeader, type ImportRow } from "@/lib/import/student-rows";
+import { publicDbError } from "@/lib/db-error";
 
 export type ReadResult = { header: string[]; rows: { n: number; cells: string[] }[]; error?: undefined } | { error: string };
 export type ImportResult = { done: { row: number; id: string }[]; failed: { row: number; error: string }[] } | { error: string };
@@ -42,7 +43,7 @@ function rowError(message: string): string {
   if (/monthly fee/i.test(message)) return "Monthly fee is not a whole number.";
   if (/already enrolled/i.test(message)) return "This student is already in that group.";
   if (/statement timeout|canceling statement/i.test(message)) return "The database took too long. Try again.";
-  return message;
+  return publicDbError(message);
 }
 
 export async function importStudents(rows: ImportRow[], thisMonth: "owed" | "paid"): Promise<ImportResult> {

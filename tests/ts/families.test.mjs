@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { attachCandidates, groupFamilies } from "../../src/lib/families.ts";
 
 const st = (id, name) => ({ id, full_name: name, open_balance: 0, overdue_count: 0 });
-const m = (id) => ({ id, status: "invited", invite_code: null, invite_expires_at: null });
+const m = (id) => ({ id, status: "invited", invite_expires_at: null });
 const g = (id, student, name, phone, membership = null) =>
   ({ id, student_id: student, full_name: name, phone, relationship: "mother", membership_id: membership, membership: membership ? m(membership) : null });
 const students = [st("s1", "Aziz"), st("s2", "Dilnoza"), st("s3", "Bobur"), st("s4", "Kamola")];

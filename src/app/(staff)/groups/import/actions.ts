@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getStaffContext } from "@/lib/auth/current";
 import { MAX_BYTES, readSpreadsheet } from "@/lib/import/spreadsheet";
 import { findGroupHeader, type GroupRow } from "@/lib/import/group-rows";
+import { publicDbError } from "@/lib/db-error";
 
 export type GroupReadResult = { header: string[]; rows: { n: number; cells: string[] }[]; error?: undefined } | { error: string };
 export type GroupImportResult = { done: { row: number; id: string }[]; failed: { row: number; error: string }[] } | { error: string };
@@ -36,7 +37,7 @@ function rowError(m: string): string {
   if (/course is missing/i.test(m)) return "Course is missing.";
   if (/schedule conflict/i.test(m)) return m.replace(/^.*schedule conflict/i, "Schedule conflict");
   if (/start and end time/i.test(m)) return "Add the lesson time for these days.";
-  return m;
+  return publicDbError(m);
 }
 
 export async function importGroups(rows: GroupRow[]): Promise<GroupImportResult> {

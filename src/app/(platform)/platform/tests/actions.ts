@@ -11,12 +11,13 @@ import { testToStored, type SectionDraft, type TestDraft } from "@/lib/ai/test-s
 import type { Cast } from "@/lib/ai/script";
 import { LIBRARY_AUDIO } from "@/lib/audio";
 import { withAdminAi } from "@/lib/ai/admin-ai";
+import { publicDbError } from "@/lib/db-error";
 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const level = (v: string): Level => ((LEVELS as readonly string[]).includes(v) ? (v as Level) : "B2");
 const skillOf = (v: string): TestSkill => (v === "listening" ? "listening" : "reading");
-const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : m);
+const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : publicDbError(m));
 
 export async function createTest(form: FormData): Promise<{ id?: string; error?: string }> {
   const { supabase } = await getPlatformContext();
