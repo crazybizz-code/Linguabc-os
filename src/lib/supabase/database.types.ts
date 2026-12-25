@@ -83,6 +83,7 @@ export type Database = {
       }
       submission_assessments: {
         Row: {
+          exam: Json | null
           id: string
           center_id: string
           submission_id: string
@@ -109,6 +110,7 @@ export type Database = {
           redacted_at: string | null
         }
         Insert: {
+          exam?: Json | null
           id?: string
           center_id: string
           submission_id: string
@@ -135,6 +137,7 @@ export type Database = {
           redacted_at?: string | null
         }
         Update: {
+          exam?: Json | null
           id?: string
           center_id?: string
           submission_id?: string
@@ -1324,6 +1327,8 @@ export type Database = {
       }
       homework: {
         Row: {
+          exam: string | null
+          exam_title: string | null
           assigned_at: string
           assigned_by: string
           assignment_id: string
@@ -1334,6 +1339,8 @@ export type Database = {
           note: string | null
         }
         Insert: {
+          exam?: string | null
+          exam_title?: string | null
           assigned_at?: string
           assigned_by: string
           assignment_id: string
@@ -1344,6 +1351,8 @@ export type Database = {
           note?: string | null
         }
         Update: {
+          exam?: string | null
+          exam_title?: string | null
           assigned_at?: string
           assigned_by?: string
           assignment_id?: string
@@ -2434,6 +2443,7 @@ export type Database = {
       }
       submissions: {
         Row: {
+          deadline_at: string | null
           reviewed_via: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers: Json
           center_id: string
@@ -2450,6 +2460,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          deadline_at?: string | null
           reviewed_via?: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers?: Json
           center_id: string
@@ -2466,6 +2477,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          deadline_at?: string | null
           reviewed_via?: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers?: Json
           center_id?: string
@@ -3066,7 +3078,7 @@ export type Database = {
       platform_ai_costs: { Args: never; Returns: Json }
       record_ai_bill: { Args: { p_provider: string; p_month_usd: number; p_limit_usd: number | null }; Returns: undefined }
       assessment_call_start: {
-        Args: { p_job: string; p_token: string; p_question: string; p_model: string; p_max_input: number; p_max_output: number; p_cost_reported?: boolean }
+        Args: { p_job: string; p_token: string; p_question: string; p_model: string; p_max_input: number; p_max_output: number; p_cost_reported?: boolean; p_max_audio?: number }
         Returns: Json
       }
       new_library_test: {
@@ -3092,8 +3104,12 @@ export type Database = {
         Args: { p_completion: number; p_cost: number; p_id: number; p_model: string; p_ok: boolean; p_prompt: number }
         Returns: undefined
       }
+      start_exam: { Args: { p_homework: string }; Returns: Json }
+      save_exam: { Args: { p_answers?: Json; p_homework: string; p_submit?: boolean }; Returns: Json }
+      child_exam_results: { Args: { p_student: string }; Returns: Json }
       create_custom_assignment: {
         Args: {
+          p_exam?: string
           p_answers: Json
           p_audio_path?: string
           p_audio_url?: string
@@ -3285,7 +3301,7 @@ export type Database = {
         }[]
       }
       review_submission: {
-        Args: { p_feedback: string; p_score: number; p_submission: string }
+        Args: { p_band?: number; p_feedback: string; p_score: number; p_submission: string }
         Returns: undefined
       }
       save_submission: {
