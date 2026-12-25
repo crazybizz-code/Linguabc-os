@@ -13,6 +13,8 @@ import { PrintButton } from "../(staff)/payments/receipt/[id]/print-button";
 import { signOut } from "../(auth)/actions";
 import { setParentLocale } from "./actions";
 import { intlLocale } from "@/i18n";
+import { nowMs } from "@/lib/dates";
+import { JoinButton } from "@/components/portal/join-button";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
@@ -29,7 +31,20 @@ function NoChild({ text }: { text: string }) {
 export async function PortalHome({ kind, searchParams }: { kind: PortalKind; searchParams: SP }) {
   const { ctx, child } = await setup(kind, searchParams);
   if (!child) return <NoChild text={ctx.t("Your account is not linked to a student yet. Ask the centre to check your invitation.")} />;
-  return <HomeView ctx={ctx} child={child} s={await loadSummary(ctx, child.id)} kind={kind} />;
+  // a student whose online lesson is on, or opens within the hour, sees it first
+  const { data: live } = kind === "student" ? await ctx.supabase.rpc("my_live_lessons") : { data: null };
+  const next = live?.find((l) => Date.parse(l.opens_at) <= nowMs() + 3_600_000);
+  return (
+    <>
+      {next && (
+        <PortalCard title={ctx.t("Online lesson")}>
+          <p className="text-[16px] font-semibold tracking-[-0.01em]">{next.group_name} · {[next.starts_at, next.ends_at].map((x) => new Date(x).toLocaleTimeString("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit" })).join("–")}</p>
+          <div className="mt-3"><JoinButton lessonId={next.lesson_id} opensAt={next.opens_at} endsAt={next.ends_at} now={nowMs()} /></div>
+        </PortalCard>
+      )}
+      <HomeView ctx={ctx} child={child} s={await loadSummary(ctx, child.id)} kind={kind} />
+    </>
+  );
 }
 
 export async function PortalAttendance({ kind, searchParams }: { kind: PortalKind; searchParams: SP }) {
@@ -46,9 +61,15 @@ export async function PortalAttendance({ kind, searchParams }: { kind: PortalKin
 export async function PortalProgress({ kind, searchParams }: { kind: PortalKind; searchParams: SP }) {
   const { ctx, child } = await setup(kind, searchParams);
   if (!child) return <NoChild text={ctx.t("Nothing to show yet.")} />;
+  const { data: counts } = await ctx.supabase.rpc("material_counts", { p_student: child.id });
   return (
     <>
       <ChildSwitcher ctx={ctx} current={child.id} base={`/${kind}/progress`} />
+      {!!counts?.[0]?.total && (
+        <PortalCard title={ctx.t("Learning materials")}>
+          <p className="text-[13px]">{ctx.t("{a} of {b} materials done", { a: counts[0].done, b: counts[0].total })}</p>
+        </PortalCard>
+      )}
       <ProgressView p={await loadProgress(ctx.supabase, child.id)} t={ctx.t} locale={intlLocale(ctx.locale)} familyView />
     </>
   );
@@ -56,25 +77,44 @@ export async function PortalProgress({ kind, searchParams }: { kind: PortalKind;
 
 export async function PortalSchedule({ searchParams }: { searchParams: SP }) {
   const { ctx, child } = await setup("student", searchParams);
+  const refused = (await searchParams).join === "closed";
   if (!child) return <NoChild text={ctx.t("No upcoming lessons scheduled.")} />;
   const s = await loadSummary(ctx, child.id);
   const L = intlLocale(ctx.locale);
   const { data: lessons } = s.group
-    ? await ctx.supabase.from("lessons").select("id, starts_at, ends_at, rooms(name)").eq("group_id", s.group.id).eq("status", "scheduled")
-        .gt("starts_at", new Date().toISOString()).order("starts_at").limit(14)
+    ? await ctx.supabase.from("lessons").select("id, starts_at, ends_at, rooms(name)").eq("group_id", s.group.id).in("status", ["scheduled", "held"])
+        .gt("ends_at", new Date().toISOString()).order("starts_at").limit(14)
     : { data: [] };
+  const { data: live } = await ctx.supabase.rpc("my_live_lessons");
+  const online = new Map((live ?? []).map((l) => [l.lesson_id, l]));
+  // lessons of the student's other groups that are online and open now or soon
+  const others = (live ?? []).filter((l) => !lessons?.some((x) => x.id === l.lesson_id) && Date.parse(l.opens_at) <= nowMs() + 86_400_000);
+  const join = (l: { lesson_id: string; opens_at: string; ends_at: string }) => <JoinButton lessonId={l.lesson_id} opensAt={l.opens_at} endsAt={l.ends_at} now={nowMs()} />;
   return (
     <>
+      {refused && <PortalCard><p role="alert" className="text-[13px] text-[#B4483D]">{ctx.t("You cannot join this lesson now. The button opens 15 minutes before the start and closes when the lesson ends.")}</p></PortalCard>}
+      {others.length > 0 && (
+        <PortalCard title={ctx.t("Online lessons")}>
+          <ul className="divide-y divide-border/60">
+            {others.map((l) => (
+              <li key={l.lesson_id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                <span>{l.group_name} · {new Date(l.starts_at).toLocaleString(L, { timeZone: "Asia/Tashkent", weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>{join(l)}
+              </li>
+            ))}
+          </ul>
+        </PortalCard>
+      )}
       <PortalCard title={ctx.t("Upcoming lessons")}>
         {!lessons?.length ? <p className="text-[13px] text-muted-foreground">{ctx.t("No upcoming lessons scheduled.")}</p> : (
           <ul className="divide-y divide-border/60">
             {lessons.map((l) => (
-              <li key={l.id} className="flex justify-between py-2.5 text-[13px]">
+              <li key={l.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5 text-[13px]">
                 <span>{new Date(l.starts_at).toLocaleDateString(L, { timeZone: "Asia/Tashkent", weekday: "long", day: "numeric", month: "short" })}</span>
                 <span className="text-muted-foreground">
                   {new Date(l.starts_at).toLocaleTimeString(L, { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit" })}
-                  {l.rooms?.name ? ` · ${ctx.t("Room")} ${l.rooms.name}` : ""}
+                  {l.rooms?.name && !online.has(l.id) ? ` · ${ctx.t("Room")} ${l.rooms.name}` : ""}
                 </span>
+                {online.has(l.id) && <span className="w-full">{join(online.get(l.id)!)}</span>}
               </li>
             ))}
           </ul>

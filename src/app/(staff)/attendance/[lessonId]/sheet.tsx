@@ -14,7 +14,7 @@ const OPTIONS = [
   ["excused", "Excused", "bg-[#5F6B66] text-white border-[#5F6B66]"],
 ] as const;
 
-export function AttendanceSheet({ lessonId, students, initial }: { lessonId: string; students: { id: string; name: string }[]; initial: Record<string, string> }) {
+export function AttendanceSheet({ lessonId, students, initial, joined = {} }: { lessonId: string; students: { id: string; name: string }[]; initial: Record<string, string>; joined?: Record<string, string> }) {
   const [marks, setMarks] = useState<Record<string, string>>(initial);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
@@ -36,7 +36,9 @@ export function AttendanceSheet({ lessonId, students, initial }: { lessonId: str
         {students.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
             <Avatar name={s.name} size="sm" />
-            <span className="min-w-[140px] flex-1 text-[13.5px] font-medium">{s.name}</span>
+            <span className="min-w-[140px] flex-1 text-[13.5px] font-medium">{s.name}
+              {joined[s.id] && <span className="block text-[11.5px] font-normal text-[#3F6B4A]">{t("Joined at {time}", { time: joined[s.id] })}</span>}
+            </span>
             <div className="flex gap-1.5">
               {OPTIONS.map(([v, label, on]) => (
                 <button key={v} type="button" onClick={() => { setSaved(false); setMarks((m) => ({ ...m, [s.id]: v })); }}

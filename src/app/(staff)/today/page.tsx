@@ -3,6 +3,7 @@ import { BookOpen, CalendarCheck, ChevronRight, ClipboardList, Layers, PenLine, 
 import { requireAccess } from "@/lib/auth/current";
 import { loadMentorToday } from "@/lib/academic/mentor-today";
 import { Avatar, Badge, Card, EmptyState, PageHeader, StatCard, cn } from "@/components/ui/primitives";
+import { StartClass } from "@/components/learning/start-class";
 import { intlLocale } from "@/i18n";
 
 export const metadata = { title: "Today" };
@@ -37,9 +38,9 @@ export default async function MentorTodayPage() {
           {d.todayLessons.length === 0 ? <p className="px-5 py-4 text-[13px] text-muted-foreground">{t("No lessons today.")}</p> : (
             <ul className="divide-y divide-border/50">
               {d.todayLessons.map((l) => (
-                <li key={l.id}>
+                <li key={l.id} className="flex items-center gap-2">
                   <Link href={l.open ? `/attendance/${l.id}` : "#"} aria-disabled={!l.open}
-                    className={cn("flex items-center gap-4 px-5 py-3", l.open ? "hover:bg-white/60" : "pointer-events-none opacity-60")}>
+                    className={cn("flex min-w-0 flex-1 items-center gap-4 px-5 py-3", l.open ? "hover:bg-white/60" : "pointer-events-none opacity-60")}>
                     <span className="w-[92px] text-[13px] font-medium tabular-nums">{time(l.starts)}–{time(l.ends)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium">{l.group || t("Group")}</span>
@@ -47,6 +48,7 @@ export default async function MentorTodayPage() {
                     </span>
                     {l.marked > 0 ? <Badge tone="green">{t("Marked")}</Badge> : l.open ? <Badge tone="amber">{t("Mark attendance")}</Badge> : <Badge>{t("Later")}</Badge>}
                   </Link>
+                  {l.live && <span className="pr-5"><StartClass url={l.live} t={t} /></span>}
                 </li>
               ))}
             </ul>

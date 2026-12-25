@@ -3,6 +3,7 @@ import { CalendarDays } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
+import { linkFor } from "@/lib/learning";
 
 export const metadata = { title: "Schedule" };
 const TZ = "Asia/Tashkent";
@@ -36,6 +37,10 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
     supabase.from("rooms").select("id, name").eq("center_id", workspace.centerId),
     supabase.from("memberships").select("id, full_name").eq("center_id", workspace.centerId).eq("role", "mentor"),
   ]);
+  const lessonIds = (lessons.data ?? []).map((l) => l.id);
+  const { data: links } = lessonIds.length
+    ? await supabase.from("live_links").select("group_id, lesson_id, url").eq("center_id", workspace.centerId).or(`lesson_id.is.null,lesson_id.in.(${lessonIds.join(",")})`)
+    : { data: [] };
   const name = (rows: { id: string; name?: string; full_name?: string }[] | null) => new Map((rows ?? []).map((r) => [r.id, r.name ?? r.full_name ?? ""]));
   const groupName = name(groups.data), roomName = name(rooms.data), mentorName = name(staff.data);
   const byDay = new Map<string, NonNullable<typeof lessons.data>>();
@@ -72,6 +77,7 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
                       <p className="truncate text-[#17211D]">{groupName.get(l.group_id) ?? "—"}</p>
                       <p className="truncate text-[11px] text-muted-foreground">{[l.room_id && roomName.get(l.room_id), l.mentor_id && mentorName.get(l.mentor_id)].filter(Boolean).join(" · ")}</p>
                       {l.status === "cancelled" && <Badge tone="neutral">{t("Cancelled")}</Badge>}
+                      {l.status !== "cancelled" && linkFor(links ?? [], l) && <Badge tone="blue">{t("Online")}</Badge>}
                       {l.status === "held" && <Badge tone="green">{t("Held")}</Badge>}
                     </Link>
                   ))}
