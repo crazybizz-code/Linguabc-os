@@ -37,6 +37,23 @@ bash tests/23_active_role.sh
 bash tests/24_assessment_versions.sh
 bash tests/25_ai_cost_protection.sh
 bash tests/26_ai_cost_blockers.sh
+# Newer features: one file each (40_*.sql ... 49_*.sql), every one on its own
+# copy of the database section 10 left behind, all at once. A file that must
+# commit or race can be a 4x_*.sh, which gets its copy's name in $DB.
+OUT4=$(mktemp -d); pids=(); names=()
+for t in tests/4*_*.sql tests/4*_*.sh; do
+  [ -e "$t" ] || continue
+  n=$(basename "$t"); copy="${DB}_${n%%_*}"
+  psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $copy" -c "create database $copy template $DB" >/dev/null
+  if [[ "$t" == *.sql ]]; then psql -q -v ON_ERROR_STOP=1 -d "$copy" -f "$t" > "$OUT4/$n" 2>&1 &
+  else DB=$copy bash "$t" > "$OUT4/$n" 2>&1 & fi
+  pids+=($!); names+=("$n")
+done
+bad=0
+for i in "${!pids[@]}"; do
+  if wait "${pids[$i]}"; then cat "$OUT4/${names[$i]}"; else cat "$OUT4/${names[$i]}"; echo "FAIL: ${names[$i]}"; bad=1; fi
+done
+rm -rf "$OUT4"; [ $bad = 0 ]
 # The bot and the assessment engine against the real functions (needs Node
 # 22+). A pass prints the counts; a failure prints everything.
 node_suite() {

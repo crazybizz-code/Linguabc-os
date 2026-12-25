@@ -1,4 +1,7 @@
+import { part } from "./parts/index.ts";
+
 export const uz: Record<string, string> = {
+  ...part("uz"),
   "A branch is a location with its own rooms, groups and students.": "Filial — o'z xonalari, guruhlari va o'quvchilariga ega bo'lgan manzil.",
   "A course is the programme a group follows — its level, length and default fee.": "Kurs — guruh o'qiydigan dastur: darajasi, davomiyligi va standart to'lovi.",
   "A group links one course, one mentor and one weekly rhythm.": "Guruh bitta kurs, bitta mentor va haftalik dars jadvalini birlashtiradi.",

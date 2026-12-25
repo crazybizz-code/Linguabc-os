@@ -1,4 +1,7 @@
+import { part } from "./parts/index.ts";
+
 export const ru: Record<string, string> = {
+  ...part("ru"),
   "A branch is a location with its own rooms, groups and students.": "Филиал — это локация со своими кабинетами, группами и учениками.",
   "A course is the programme a group follows — its level, length and default fee.": "Курс — программа, по которой занимается группа: уровень, длительность и стоимость по умолчанию.",
   "A group links one course, one mentor and one weekly rhythm.": "Группа объединяет один курс, одного ментора и недельное расписание.",

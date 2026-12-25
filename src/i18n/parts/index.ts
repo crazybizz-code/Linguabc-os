@@ -1,0 +1,12 @@
+/**
+ * Newer features keep their translations in their own file here, both
+ * languages side by side, so parallel branches never edit the same lines.
+ */
+import { speaking } from "./speaking.ts";
+import { learning } from "./learning.ts";
+import { chat } from "./chat.ts";
+import { centre } from "./centre.ts";
+
+const parts = { ...speaking, ...learning, ...chat, ...centre };
+export const part = (lang: "uz" | "ru"): Record<string, string> =>
+  Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v[lang]]));
