@@ -30,9 +30,30 @@ Go only when every gate marked **must** says PASS, on the exact commit that will
 | 15 | Supabase's own advisors | must | Security and performance advisors on staging after the last migration, no errors | NOT RUN |
 | 16 | `jit` is off | should | On a new connection: `show jit` says `off`. If not, the database owner runs `alter database postgres set jit = off` | NOT RUN |
 
-**Order on the day:** back up, deploy the app, then apply the migrations one by one. For 0088 the app has to go first: the old app reads invitation codes from a column that 0088 closes. The new app works with either. If another migration needs the opposite order, that has to be settled before the day.
+### Order on the day (the only order; other documents point here)
+Neither "app first" nor "all migrations first" is safe. The app changes over between 0087 and 0088:
 
-**Rolling back 0088** opens the holes it closed and brings back the slow pages. Prefer a fix forward.
+1. Back up production (gate 13). Set every Vercel Production variable of gates 17-18 first; a missing one fails the build or stops AI marking.
+2. Apply **0078 to 0087**, one by one, each in one transaction. The live app keeps working, except AI drafts for centres without an AI plan (from 0081) and its record of AI usage (from 0078). So go to step 3 straight away.
+3. Deploy the **new app**. Check sign-in, one homework and one invitation.
+4. In `/platform/ai`, give each live centre its AI plan. Set the two Vault secrets of the marking worker (`docs/ASSESSMENT-STAGING.md`).
+5. Apply **0088**, then **0089** if the lead link is in the release.
+
+**Going back**
+- After step 2 or 3: redeploy the old app. Leave 0078-0087 in place: the old app works on them, and their rollbacks delete new data (AI marking history, chat, materials, subscriptions).
+- After step 5: run the rollbacks of **0089, then 0088, first**, and only then redeploy the old app. This opens the holes 0088 closed and brings back the slow pages, so prefer a fix forward.
+
+Tested on 25 December 2026 on a local database (0001-0077 without 0029 and 0030) with `tests/e2e/pilot-qa.mjs`; live app = `main` (`c0408c1`), new app = `claude/lead-link` (`c573335`):
+
+| Database | Live app | New app |
+|---|---|---|
+| 0077 | 25 of 25 | 23 of 25: students cannot hand in homework |
+| 0087 | 25 of 25 | 25 of 25 |
+| 0088 | fails: no student invitations | 25 of 25 |
+| 0088 and 0089 rolled back | 25 of 25 | 25 of 25 |
+| 0089, applied again | not run | 25 of 25, and the lead link test |
+
+No table lost or gained a row in the rollback of 0089 and 0088. Not covered locally: real AI calls, the marking worker on Vercel, email. **Repeat on staging** before the day.
 
 ## Settings and accounts
 | # | Gate | Must | Proof | State |

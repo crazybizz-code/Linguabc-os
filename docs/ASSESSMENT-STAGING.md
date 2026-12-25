@@ -95,6 +95,8 @@ select status, count(*) from cron.job_run_details d join cron.job j using (jobid
 `net._http_response` keeps 6 hours of rows by default; that is enough for these checks.
 
 ## Production rollout (after staging passes; each step needs the founder)
+> **For the 2 January release use the order in `docs/RELEASE-GATES.md`.** The steps below were written for 0078 on its own (app first), and "the app before 0081" further down means the staging app, not the one live on production.
+
 1. Founder approves the PR and merges it (squash).
 2. P6: set `ASSESSMENT_DISPATCH_SECRET` in Vercel Production. Deploy. The new pages tolerate the old schema only until step 3, so do 3 straight after 2 (or deploy with 3 in a quiet hour).
 3. P11: apply 0078. It turns AI checking **off for all existing centres**; nothing changes for them yet.
