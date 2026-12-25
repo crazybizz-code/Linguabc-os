@@ -1,6 +1,7 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { allRows } from "@/lib/supabase/paging";
+import { linkFor } from "@/lib/learning";
 import { CENTER_TZ, todayISO } from "@/lib/dates";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -52,7 +53,7 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
   const lessonIds = (lessons.data ?? []).map((l) => l.id);
   const hwIds = (homework.data ?? []).map((h) => h.id);
   const studentIds = [...new Set((enrollments.data ?? []).map((e) => e.student_id))];
-  const [marks, subs, overview] = await Promise.all([
+  const [marks, subs, overview, live] = await Promise.all([
     lessonIds.length ? supabase.from("attendance_records").select("lesson_id").in("lesson_id", lessonIds) : Promise.resolve({ data: [] as { lesson_id: string }[] }),
     hwIds.length
       ? allRows((from, to) => supabase.from("submissions").select("id, homework_id, status, score, submitted_at, students(full_name)").in("homework_id", hwIds).order("id").range(from, to))
@@ -60,6 +61,9 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
     studentIds.length
       ? allRows((from, to) => supabase.from("student_overview").select("id, full_name, status, attendance_pct, hw_assigned, hw_completed").in("id", studentIds).order("id").range(from, to))
       : Promise.resolve({ data: [] }),
+    lessonIds.length
+      ? supabase.from("live_links").select("group_id, lesson_id, url").eq("center_id", center).or(`lesson_id.is.null,lesson_id.in.(${lessonIds.join(",")})`)
+      : Promise.resolve({ data: [] as { group_id: string; lesson_id: string | null; url: string | null }[] }),
   ]);
 
   const markedCount = new Map<string, number>();
@@ -71,6 +75,7 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
     id: l.id, group: groupName.get(l.group_id) ?? "", starts: l.starts_at, ends: l.ends_at, topic: l.topic,
     substitute: l.mentor_id === me && !groupName.has(l.group_id),
     marked: markedCount.get(l.id) ?? 0, students: size.get(l.group_id) ?? 0,
+    live: Date.parse(l.ends_at) > now.getTime() ? linkFor(live.data ?? [], l) : null,
     open: new Date(l.starts_at).getTime() <= now.getTime() + 3_600_000,
   }));
 

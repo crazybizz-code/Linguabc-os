@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ClipboardCheck, BookOpen, ClipboardList } from "lucide-react";
+import { ChevronLeft, ClipboardCheck, BookOpen, ClipboardList, FolderOpen } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, buttonSecondary, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
+import { hostOf, linkFor } from "@/lib/learning";
+import { GroupLinkForm, LessonLinkForm } from "@/components/learning/live-forms";
+import { StartClass } from "@/components/learning/start-class";
 import { EditGroup, EditTimetable, LessonActions } from "./manage";
 
 export const metadata = { title: "Group" };
@@ -13,14 +16,14 @@ const WEEKDAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** One group: who is in it, how they are doing, and what is coming up. RLS keeps mentors to their own groups. */
 export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
   const { id } = await params;
-  const { supabase, workspace, isStaff, t, locale } = await requireAccess("/groups/[id]");
+  const { supabase, workspace, isStaff, can, t, locale } = await requireAccess("/groups/[id]");
   const L = intlLocale(locale);
   const center = workspace.centerId;
   const { data: g } = await supabase.from("group_overview").select("*").eq("id", id).eq("center_id", center).maybeSingle();
   if (!g) notFound();
 
   const nowIso = new Date().toISOString();
-  const [course, branch, mentor, room, slots, enrollments, homework, lessons, mocks, mentorList] = await Promise.all([
+  const [course, branch, mentor, room, slots, enrollments, homework, lessons, mocks, mentorList, live] = await Promise.all([
     supabase.from("courses").select("name, level").eq("id", g.course_id!).maybeSingle(),
     supabase.from("branches").select("id, name").eq("id", g.branch_id!).maybeSingle(),
     g.mentor_id ? supabase.from("memberships").select("full_name").eq("id", g.mentor_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -31,7 +34,14 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
     supabase.from("lessons").select("id, starts_at, ends_at, status").eq("group_id", id).gte("starts_at", nowIso).neq("status", "cancelled").order("starts_at").limit(8),
     supabase.from("mock_sessions").select("id, name, scheduled_at, status").eq("group_id", id).order("scheduled_at", { ascending: false }).limit(5),
     isStaff ? supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor").in("status", ["active", "invited"]).order("full_name") : Promise.resolve({ data: null }),
+    supabase.from("live_links").select("group_id, lesson_id, url").eq("group_id", id),
   ]);
+  const links = live.data ?? [];
+  const usual = links.find((l) => l.lesson_id === null)?.url ?? null;
+  const lessonSetting = (lessonId: string) => {
+    const own = links.find((l) => l.lesson_id === lessonId);
+    return { mode: !own ? "default" as const : own.url ? "link" as const : "classroom" as const, url: own?.url ?? null };
+  };
   const studentIds = (enrollments.data ?? []).map((e) => e.student_id);
   const hwIds = (homework.data ?? []).map((h) => h.id);
   const [roster, subs] = await Promise.all([
@@ -67,6 +77,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
               start={slots.data?.[0]?.start_time.slice(0, 5) ?? "10:00"} end={slots.data?.[0]?.end_time.slice(0, 5) ?? "11:30"} />}
             <Link href="/attendance" className={buttonSecondary}><ClipboardCheck className="h-4 w-4" /> {t("Attendance")}</Link>
             <Link href="/homework" className={buttonSecondary}><BookOpen className="h-4 w-4" /> {t("Homework")}</Link>
+            <Link href={`/groups/${id}/materials`} className={buttonSecondary}><FolderOpen className="h-4 w-4" /> {t("Materials")}</Link>
             <Link href="/mocks" className={buttonSecondary}><ClipboardList className="h-4 w-4" /> {t("Mocks")}</Link>
           </div>
         </div>
@@ -116,14 +127,22 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
         <div className="space-y-5">
           <Card className="p-5">
             <h2 className="text-[15px] font-semibold">{t("Upcoming lessons")}</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[11px] bg-[#F5ECE8]/70 px-3 py-2 text-[12.5px]">
+              <span className="min-w-0 flex-1 truncate">{usual ? t("Online: {host}", { host: hostOf(usual) }) : t("Lessons are in the classroom")}</span>
+              {usual && <StartClass url={usual} t={t} label="Open" />}
+              {can("live_links") && <GroupLinkForm groupId={id} url={usual} />}
+            </div>
             {(lessons.data ?? []).length === 0 ? <p className="mt-2 text-[12.5px] text-muted-foreground">{t("No lessons scheduled.")}</p> : (
               <ul className="mt-2 divide-y divide-border/50">
                 {(lessons.data ?? []).map((l) => {
                   const local = (iso: string) => new Date(iso).toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T");
                   return (
-                    <li key={l.id} className="flex items-center justify-between gap-2 py-1.5">
-                      <Link href={`/attendance/${l.id}`} className="text-[12.5px] hover:underline">{day(l.starts_at)}</Link>
+                    <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                      <Link href={`/attendance/${l.id}`} className="text-[12.5px] hover:underline">{day(l.starts_at)}{linkFor(links, { id: l.id, group_id: id }) && <span className="text-[#3F6B4A]"> · {t("Online")}</span>}</Link>
+                      <span className="flex flex-wrap gap-1.5">
+                      {can("live_links") && <LessonLinkForm lessonId={l.id} {...lessonSetting(l.id)} />}
                       {isStaff && <LessonActions groupId={id} lessonId={l.id} date={local(l.starts_at).slice(0, 10)} start={local(l.starts_at).slice(11, 16)} end={local(l.ends_at).slice(11, 16)} />}
+                      </span>
                     </li>
                   );
                 })}

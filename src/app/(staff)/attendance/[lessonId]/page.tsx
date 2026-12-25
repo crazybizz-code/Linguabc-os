@@ -2,24 +2,34 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
+import { nowMs } from "@/lib/dates";
 import { Card } from "@/components/ui/primitives";
 import { AttendanceSheet } from "./sheet";
 import { intlLocale } from "@/i18n";
+import { linkFor } from "@/lib/learning";
+import { LessonLinkForm } from "@/components/learning/live-forms";
+import { StartClass } from "@/components/learning/start-class";
 
 export const metadata = { title: "Mark attendance" };
 const TZ = "Asia/Tashkent";
 
 export default async function LessonAttendancePage({ params }: PageProps<"/attendance/[lessonId]">) {
   const { lessonId } = await params;
-  const { supabase, t, locale } = await requireAccess("/attendance/[lessonId]");
-  const { data: lesson } = await supabase.from("lessons").select("id, group_id, starts_at, ends_at, groups(name)").eq("id", lessonId).maybeSingle();
+  const { supabase, can, t, locale } = await requireAccess("/attendance/[lessonId]");
+  const { data: lesson } = await supabase.from("lessons").select("id, group_id, starts_at, ends_at, status, groups(name)").eq("id", lessonId).maybeSingle();
   if (!lesson) notFound();
 
   const lessonDay = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(lesson.starts_at));
-  const [enrollments, records] = await Promise.all([
+  const [enrollments, records, live, joins] = await Promise.all([
     supabase.from("enrollments").select("student_id, start_date, students(full_name)").eq("group_id", lesson.group_id).eq("status", "active").lte("start_date", lessonDay),
     supabase.from("attendance_records").select("student_id, status").eq("lesson_id", lessonId),
+    supabase.from("live_links").select("group_id, lesson_id, url").eq("group_id", lesson.group_id).or(`lesson_id.is.null,lesson_id.eq.${lesson.id}`),
+    supabase.from("lesson_joins").select("student_id, first_joined_at").eq("lesson_id", lesson.id),
   ]);
+  const own = (live.data ?? []).find((l) => l.lesson_id);
+  const url = linkFor(live.data ?? [], lesson);
+  const joined = Object.fromEntries((joins.data ?? []).map((j) => [j.student_id, new Date(j.first_joined_at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })]));
+  const over = Date.parse(lesson.ends_at) <= nowMs() || lesson.status === "cancelled";
   const students = (enrollments.data ?? [])
     .map((e) => ({ id: e.student_id, name: e.students?.full_name ?? "—" }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -32,9 +42,16 @@ export default async function LessonAttendancePage({ params }: PageProps<"/atten
       <div>
         <h1 className="text-[24px] font-semibold tracking-[-0.03em]">{lesson.groups?.name}</h1>
         <p className="text-[13px] text-muted-foreground">{when}</p>
+        {!over && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {url && <StartClass url={url} t={t} />}
+            {can("live_links") && <LessonLinkForm lessonId={lesson.id} mode={!own ? "default" : own.url ? "link" : "classroom"} url={own?.url ?? null} />}
+          </div>
+        )}
+        {(url || (joins.data ?? []).length > 0) && <p className="mt-2 text-[12px] text-muted-foreground">{t("Join times show when a student opened the link in Jamy. They do not mark attendance.")}</p>}
       </div>
       <Card className="overflow-hidden">
-        <AttendanceSheet lessonId={lessonId} students={students} initial={initial} />
+        <AttendanceSheet lessonId={lessonId} students={students} initial={initial} joined={joined} />
       </Card>
     </div>
   );

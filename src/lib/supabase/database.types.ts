@@ -409,6 +409,50 @@ export type Database = {
         Update: { id?: string }
         Relationships: []
       }
+      learning_units: {
+        Row: { id: string; center_id: string; group_id: string; title: string; note: string | null; position: number; published_at: string | null; announced_at: string | null; created_by: string; created_at: string }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [
+          { foreignKeyName: "learning_units_group_id_center_id_fkey"; columns: ["group_id", "center_id"]; isOneToOne: false; referencedRelation: "groups"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
+      learning_materials: {
+        Row: { id: string; center_id: string; unit_id: string; kind: "file" | "link" | "note" | "library"; title: string; position: number; file_path: string | null; file_name: string | null; url: string | null; body: string | null; library_item_id: string | null; created_by: string; created_at: string }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [
+          { foreignKeyName: "learning_materials_unit_id_center_id_fkey"; columns: ["unit_id", "center_id"]; isOneToOne: false; referencedRelation: "learning_units"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "learning_materials_library_item_id_fkey"; columns: ["library_item_id"]; isOneToOne: false; referencedRelation: "library_items"; referencedColumns: ["id"] },
+        ]
+      }
+      learning_progress: {
+        Row: { center_id: string; material_id: string; student_id: string; done_at: string }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [
+          { foreignKeyName: "learning_progress_material_id_center_id_fkey"; columns: ["material_id", "center_id"]; isOneToOne: false; referencedRelation: "learning_materials"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "learning_progress_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
+      live_links: {
+        Row: { id: string; center_id: string; group_id: string; lesson_id: string | null; url: string | null; set_by: string; updated_at: string }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [
+          { foreignKeyName: "live_links_group_id_center_id_fkey"; columns: ["group_id", "center_id"]; isOneToOne: false; referencedRelation: "groups"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "live_links_lesson_id_center_id_fkey"; columns: ["lesson_id", "center_id"]; isOneToOne: false; referencedRelation: "lessons"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
+      lesson_joins: {
+        Row: { center_id: string; lesson_id: string; student_id: string; first_joined_at: string; last_joined_at: string; times: number }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [
+          { foreignKeyName: "lesson_joins_lesson_id_center_id_fkey"; columns: ["lesson_id", "center_id"]; isOneToOne: false; referencedRelation: "lessons"; referencedColumns: ["id", "center_id"] },
+          { foreignKeyName: "lesson_joins_student_id_center_id_fkey"; columns: ["student_id", "center_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id", "center_id"] },
+        ]
+      }
       coin_adjusters: {
         Row: { membership_id: string; center_id: string; reason: string; granted_by: string; granted_at: string }
         Insert: { [_ in never]: never }
@@ -2935,6 +2979,21 @@ export type Database = {
       add_student_comment: { Args: { p_student: string; p_body: string }; Returns: number }
       staff_activity: { Args: { p_center: string; p_mentor?: string | null; p_days?: number }; Returns: { at: string; member_id: string; member_name: string; kind: string; detail: string | null; student: string | null; group_name: string | null; score: number | null }[] }
       send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }
+      save_learning_unit: { Args: { p_group: string; p_unit: string | null; p_title: string; p_note?: string | null }; Returns: string }
+      publish_learning_unit: { Args: { p_unit: string; p_publish: boolean }; Returns: undefined }
+      move_learning_unit: { Args: { p_unit: string; p_up: boolean }; Returns: undefined }
+      delete_learning_unit: { Args: { p_unit: string }; Returns: string[] }
+      copy_learning_unit: { Args: { p_unit: string; p_group: string }; Returns: string }
+      save_learning_material: { Args: { p_unit: string | null; p_material: string | null; p_kind: string | null; p_title: string; p_url?: string | null; p_body?: string | null; p_library_item?: string | null; p_file_path?: string | null; p_file_name?: string | null }; Returns: string }
+      move_learning_material: { Args: { p_material: string; p_up: boolean }; Returns: undefined }
+      delete_learning_material: { Args: { p_material: string }; Returns: string[] }
+      set_material_done: { Args: { p_material: string; p_done: boolean }; Returns: undefined }
+      group_material_progress: { Args: { p_group: string }; Returns: Json }
+      material_counts: { Args: { p_student: string }; Returns: { done: number; total: number }[] }
+      set_group_live_link: { Args: { p_group: string; p_url: string | null }; Returns: undefined }
+      set_lesson_live_link: { Args: { p_lesson: string; p_mode: string; p_url?: string | null }; Returns: undefined }
+      my_live_lessons: { Args: { [_ in never]: never }; Returns: { lesson_id: string; group_name: string; starts_at: string; ends_at: string; opens_at: string }[] }
+      join_lesson: { Args: { p_lesson: string }; Returns: string | null }
       give_coins: { Args: { p_student: string; p_amount: number; p_note: string }; Returns: string }
       reverse_coins: { Args: { p_entry: string; p_note: string }; Returns: string }
       set_coin_adjuster: { Args: { p_membership: string; p_allowed: boolean; p_reason: string }; Returns: undefined }

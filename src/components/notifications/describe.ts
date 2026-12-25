@@ -99,6 +99,12 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "payslip":
       return { title: t("Payslip ready"), body: t("Your pay for {month}: {amount} UZS.", { month: month("month"), amount: money("amount") }),
         href: audience === "staff" && d.month ? `/payroll?month=${s("month").slice(0, 7)}` : null };
+    case "materials_new":
+      return { title: t("New learning materials"), body: `${s("group")}: ${s("title")}`, href: audience === "student" ? "/student/materials" : null };
+    case "live_link_changed":
+      return { title: t(d.online ? "Online lesson link changed" : "Lesson in the classroom"),
+        body: t(d.online ? "The {group} lesson on {date} has a new link. Join from Jamy." : "The {group} lesson on {date} is in the classroom.", { group: s("group"), date: when("at") }),
+        href: audience === "student" ? "/student/schedule" : null };
     case "schedule_changed":
       return { title: t("Timetable changed"), body: t("The {group} timetable changes from {date}: {time}.", { group: s("group"), date: String(d.from ?? ""), time: `${s("start")}–${s("end")}` }),
         href: audience === "student" ? "/student/schedule" : null };
