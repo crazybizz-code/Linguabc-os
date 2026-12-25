@@ -25,7 +25,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const in3weeks = new Date(now.getTime() + 21 * 864e5);
 
   const [events, members, course, branch, trial, groups, courses, lessons] = await Promise.all([
-    supabase.from("lead_events").select("id, kind, stage, lost_reason, note, actor_id, at").eq("lead_id", id).order("at", { ascending: false }),
+    supabase.from("lead_events").select("id, kind, stage, lost_reason, note, actor_id, at").eq("lead_id", id).order("at", { ascending: false }).order("kind", { ascending: false }),
     supabase.from("memberships").select("id, full_name").eq("center_id", center),
     lead.course_id ? supabase.from("courses").select("name").eq("id", lead.course_id).maybeSingle() : Promise.resolve({ data: null }),
     lead.branch_id ? supabase.from("branches").select("name").eq("id", lead.branch_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -71,6 +71,8 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const eventText = (e: NonNullable<typeof events.data>[number]) => {
     if (e.kind === "created") return t("Lead added");
     if (e.kind === "note") return t("Note");
+    if (e.kind === "form") return t("Sent the online form");
+    if (e.kind === "test") return t("Level test finished");
     if (e.kind === "trial") return t("Trial booked for {when}", { when: e.note ?? "" });
     if (e.kind === "converted") return t("Enrolled");
     if (e.stage === "lost") return t("Marked lost: {reason}", { reason: t(lostLabel(e.lost_reason)) });
@@ -83,6 +85,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
     [t("Who called"), lead.contact_name ?? "—"],
     [t("Source"), `${t(sourceLabel(lead.source))}${lead.source_note ? ` · ${lead.source_note}` : ""}`],
     [t("Course"), [course.data?.name, lead.level].filter(Boolean).join(" · ") || "—"],
+    ...(lead.test_level ? [[t("Level test"), t("{correct} of {total} · {level}", { correct: lead.test_correct, total: lead.test_total, level: lead.test_level === "A0" ? t("Beginner") : lead.test_level })] as [string, string]] : []),
     ...(branch.data ? [[t("Branch"), branch.data.name] as [string, string]] : []),
     [t("Added"), `${new Date(lead.created_at).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "long", timeZone: "Asia/Tashkent" })}${lead.assigned_to ? ` · ${memberName.get(lead.assigned_to) ?? ""}` : ""}`],
   ];
@@ -158,7 +161,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               {(events.data ?? []).map((e) => (
                 <li key={e.id} className="relative border-l-2 border-[#E6DCD3] pl-4">
                   <p className="text-[13px] font-medium text-[#17211D]">{eventText(e)}</p>
-                  {e.note && e.kind !== "trial" && <p className="mt-0.5 whitespace-pre-wrap text-[13px] text-[#3B4A42]">{e.note}</p>}
+                  {e.note && e.kind !== "trial" && e.kind !== "test" && <p className="mt-0.5 whitespace-pre-wrap text-[13px] text-[#3B4A42]">{e.note}</p>}
                   <p className="mt-0.5 text-[11.5px] text-muted-foreground">
                     {dateTime(e.at)}{e.actor_id ? ` · ${memberName.get(e.actor_id) ?? ""}` : ""}
                   </p>

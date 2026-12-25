@@ -4,7 +4,9 @@ import { requireAccess } from "@/lib/auth/current";
 import { monthStartISO, todayISO } from "@/lib/dates";
 import { Badge, Card, EmptyState, PageHeader, StatCard, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
+import { siteUrl } from "@/lib/supabase/config";
 import { NewLead } from "./lead-forms";
+import { LeadLink } from "./lead-link";
 import { OPEN_STAGES, SOURCES, STAGE_LABEL, STAGE_TONE, lostLabel, sourceLabel } from "./labels";
 
 export const metadata = { title: "Leads" };
@@ -38,7 +40,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     ? query.order("next_follow_up_on", { ascending: true, nullsFirst: false }).order("created_at")
     : query.order("updated_at", { ascending: false });
 
-  const [leads, courses, branches, openCount, dueCount, trialCount, enrolledMonth] = await Promise.all([
+  const [leads, courses, branches, openCount, dueCount, trialCount, enrolledMonth, centre, form] = await Promise.all([
     query.limit(1000),
     supabase.from("courses").select("id, name").eq("center_id", center).order("name"),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
@@ -46,6 +48,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     supabase.from("leads").select("id", { count: "exact", head: true }).eq("center_id", center).in("stage", [...OPEN_STAGES]).lte("next_follow_up_on", today),
     supabase.from("leads").select("id", { count: "exact", head: true }).eq("center_id", center).eq("stage", "trial_booked"),
     supabase.from("lead_events").select("id", { count: "exact", head: true }).eq("center_id", center).eq("stage", "enrolled").gte("at", `${monthStartISO()}T00:00:00+05:00`),
+    supabase.from("centers").select("slug").eq("id", center).single(),
+    supabase.from("lead_forms").select("enabled, with_test").eq("center_id", center).maybeSingle(),
   ]);
   if (leads.error) throw new Error(leads.error.message);
 
@@ -72,6 +76,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         description={t("Everyone who asked about a course, from first call to enrolment. Call back the overdue ones first.")}
         actions={<>
           <Link href="/leads/report" className="inline-flex h-10 items-center rounded-[11px] border border-border/80 bg-[#FCF8F4] px-4 text-[13px] font-medium text-[#17211D] hover:bg-white">{t("Report")}</Link>
+          {centre.data && <LeadLink url={`${siteUrl()}/c/${centre.data.slug}`} enabled={form.data?.enabled ?? false} withTest={form.data?.with_test ?? true} />}
           <NewLead courses={courses.data ?? []} branches={branches.data ?? []} />
         </>}
       />

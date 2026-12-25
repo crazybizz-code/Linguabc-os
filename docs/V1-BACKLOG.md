@@ -20,6 +20,7 @@ Nothing here is on production unless it says so.
 | AI cost protection | PART | 0082 on staging; price of spoken answers; Fish |
 | AI assessment | PART | Full Writing (Task 1 + Task 2), calibration data (BLOCKED: founder) |
 | Speaking Examiner (Parts 1-3) | MISSING | stream A |
+| Public lead link and level test (`/c/<centre>`, 0089) | PART | on local branch `claude/lead-link`: tests pass; the founder checks the 20 questions, then staging |
 | Learning materials | MISSING | stream B |
 | Live classes (link per lesson) | MISSING | stream B |
 | Chat | MISSING | stream C |
@@ -36,6 +37,7 @@ Nothing here is on production unless it says so.
 | 0086 | C: chat |
 | 0087 | C: subscription, onboarding, demo |
 | 0088 | D: hardening |
+| 0089 | public lead form and level test |
 
 ## Rules for parallel work
 - Translations go in `src/i18n/parts/<feature>.ts`, SQL tests in `supabase/tests/4x_*.sql` (picked up by `run.sh`), rollbacks in `supabase/rollback/`.

@@ -133,3 +133,15 @@ export async function convertLead(_: ActionState, form: FormData): Promise<Actio
   revalidatePath("/", "layout");
   redirect(`/students/${data}`);
 }
+
+/** The public form at /c/<slug>: on or off, with or without the level test (0089). */
+export async function saveLeadForm(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, workspace } = await getStaffContext();
+  const { error } = await supabase.rpc("save_lead_form", {
+    p_center: workspace.centerId,
+    p_enabled: form.get("enabled") === "on",
+    p_with_test: form.get("with_test") === "on",
+  });
+  if (error) return friendly(error.message);
+  return done();
+}

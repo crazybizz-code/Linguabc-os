@@ -1800,6 +1800,12 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_forms: {
+        Row: { center_id: string; enabled: boolean; with_test: boolean; updated_at: string; updated_by: string | null }
+        Insert: { center_id: string; enabled?: boolean; with_test?: boolean; updated_at?: string; updated_by?: string | null }
+        Update: { center_id?: string; enabled?: boolean; with_test?: boolean; updated_at?: string; updated_by?: string | null }
+        Relationships: []
+      }
       leads: {
         Row: {
           id: string
@@ -1820,6 +1826,9 @@ export type Database = {
           assigned_to: string | null
           trial_lesson_id: string | null
           student_id: string | null
+          test_correct: number | null
+          test_total: number | null
+          test_level: string | null
           created_at: string
           updated_at: string
         }
@@ -1841,6 +1850,9 @@ export type Database = {
           assigned_to?: string | null
           trial_lesson_id?: string | null
           student_id?: string | null
+          test_correct?: number | null
+          test_total?: number | null
+          test_level?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1862,6 +1874,9 @@ export type Database = {
           assigned_to?: string | null
           trial_lesson_id?: string | null
           student_id?: string | null
+          test_correct?: number | null
+          test_total?: number | null
+          test_level?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -3124,6 +3139,10 @@ export type Database = {
       add_student_comment: { Args: { p_student: string; p_body: string }; Returns: number }
       staff_activity: { Args: { p_center: string; p_mentor?: string | null; p_days?: number }; Returns: { at: string; member_id: string; member_name: string; kind: string; detail: string | null; student: string | null; group_name: string | null; score: number | null }[] }
       send_announcement: { Args: { p_center: string; p_group: string | null; p_body: string }; Returns: number }
+      save_lead_form: { Args: { p_center: string; p_enabled: boolean; p_with_test: boolean }; Returns: undefined }
+      lead_form_open: { Args: { p_slug: string }; Returns: { name: string; with_test: boolean; questions: { id: number; prompt: string; options: string[] }[] } | null }
+      lead_form_submit: { Args: { p_slug: string; p_full_name: string; p_phone: string; p_source?: string; p_comment?: string; p_ip_hash?: string }; Returns: string }
+      lead_form_finish: { Args: { p_entry: string; p_answers: Json }; Returns: { correct: number; total: number; level: string } }
       save_learning_unit: { Args: { p_group: string; p_unit: string | null; p_title: string; p_note?: string | null }; Returns: string }
       publish_learning_unit: { Args: { p_unit: string; p_publish: boolean }; Returns: undefined }
       move_learning_unit: { Args: { p_unit: string; p_up: boolean }; Returns: undefined }

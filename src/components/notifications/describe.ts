@@ -84,6 +84,9 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "at_risk":
       return { title: t("Students who may leave"), body: t("{n} student(s) missed lessons, homework or payments in the last four weeks.", { n: s("count") }),
         href: audience === "staff" ? "/progress#at-risk" : null };
+    case "lead_form":
+      return { title: t("New lead from your link"), body: t("{name} left a phone number. Call today.", { name: s("name") }),
+        href: audience === "staff" && d.lead_id ? `/leads/${s("lead_id")}` : null };
     case "lead_followups":
       return { title: t("Leads to call back"), body: t("{today} call-back(s) due today, {overdue} overdue.", { today: s("due_today"), overdue: s("overdue") }),
         href: audience === "staff" ? "/leads?view=list" : null };
