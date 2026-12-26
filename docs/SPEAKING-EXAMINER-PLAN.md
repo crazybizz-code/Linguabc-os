@@ -32,7 +32,7 @@ Every follow-up has its **place**, and the author's own question stands there as
 What was really asked is what is marked and what the mentor and the student see ("follow-up, asked by the AI").
 
 **To switch them on** (`/platform/ai`, with a reason in the audit log), all of these:
-- `AI_FOLLOWUP_MODEL` is a model in `src/lib/ai/routes.ts` that takes recordings, with a strict zero-retention host. **Today none takes the browsers' formats** (WebM, Ogg, MP4): Voxtral and MiMo take WAV and MP3. Until recordings are converted, every place gets the spare, nothing is sent and nothing is paid.
+- `AI_FOLLOWUP_MODEL` is a model in `src/lib/ai/routes.ts` that takes recordings, with a strict zero-retention host. Voxtral, MiMo and Muse Spark take WAV, not what browsers record: `src/lib/assessment/speech/convert.ts` makes a copy. If it cannot, the spare is asked and nothing is paid. Whether each host accepts it is shown only by a first paid call.
 - `AI_STUDENT_PRIVACY=confirmed`.
 - 30 real follow-ups read by two mentors who do not know which are spares: at least 27 natural and about what was said.
 - 9 of 10 ready within 6 seconds on staging.

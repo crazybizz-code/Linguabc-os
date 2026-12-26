@@ -41,6 +41,7 @@ import { candidate, CANDIDATE_VERSION } from "../src/lib/assessment/candidates.t
 import { ENGINES } from "../src/lib/assessment/engines.ts";
 import { PROMPT_VERSION } from "../src/lib/assessment/release.ts";
 import { rubricFor, rubricRef } from "../src/lib/assessment/rubrics.ts";
+import { toWav } from "../src/lib/assessment/speech/convert.ts";
 import { AZURE_MODEL } from "../src/lib/assessment/speech/providers.ts";
 import { guessTask } from "../src/lib/assessment/tasks.ts";
 import { ledger } from "./calibration/ledger.mjs";
@@ -87,16 +88,6 @@ const TASKS = {
 /** The rubric task for a record; an unspecific "writing_task1" is a letter only if it reads like one. */
 const taskFor = (r) => TASKS[r.task]
   ?? (r.task === "writing_task1" ? (guessTask("open", r.prompt) === "writing_general_t1" ? "writing_general_t1" : "writing_academic_t1") : guessTask(r.type, r.prompt));
-
-/** Any recording as 16 kHz mono WAV, without the place and device a phone writes into the file. Null: ffmpeg cannot. */
-async function toWav(bytes) {
-  const dir = mkdtempSync(join(tmpdir(), "calibration-"));
-  try {
-    writeFileSync(join(dir, "in"), bytes, { mode: 0o600 });
-    const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", join(dir, "in"), "-map", "0:a:0", "-map_metadata", "-1", "-fflags", "+bitexact", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", join(dir, "out.wav")]);
-    return r.status === 0 ? new Uint8Array(readFileSync(join(dir, "out.wav"))) : null;
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 /** Azure names no price with its answer: the one in the database's list (0091), per million audio tokens. */
 const AZURE_PER_MTOK = 11.285;

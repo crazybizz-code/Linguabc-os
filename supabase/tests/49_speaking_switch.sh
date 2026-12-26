@@ -111,7 +111,7 @@ select tests.assert((select count(*) = 2 and bool_and(new_data ? 'reason') from 
 select tests.assert(app.ai_cost('azure/speech-pronunciation', 3840, 0, 0, 3840, now()) between 0.0433 and 0.0434, 'two minutes of Azure');
 select tests.assert(app.ai_reservation('assessment', 'azure/speech-pronunciation', 9600, 1, 0.05, false, 9600) between 0.108 and 0.109, 'five minutes');
 select tests.assert(app.ai_reservation('assessment', 'openai/gpt-6.1-sol', 6000, 3024, 0.05, true) = 0.05, 'an essay with the dearest candidate');
-select tests.assert((select count(*) = 7 and bool_and(source like '0091:%') from ai_model_prices where source like '0091:%'), 'seven rows');
+select tests.assert((select count(*) = 9 and bool_and(source like '0091:%') from ai_model_prices where source like '0091:%'), 'nine rows');
 SQL
 echo "91a-91d. speaking with mentors, stopped jobs, the switch, prices"
 

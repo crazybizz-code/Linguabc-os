@@ -150,6 +150,8 @@ insert into rooms (center_id, branch_id, name, capacity) values (:'a', :'br', 'W
 :su
 select g.id as grp, g.mentor_id as gm, e.student_id as st from groups g join enrollments e on e.group_id = g.id and e.status = 'active' join memberships m on m.id = g.mentor_id
  where g.center_id = :'a' and g.status = 'active' and m.user_id::text like '%a4' limit 1 \gset
+-- between midnight and 05:00 in Tashkent UTC is still on the day before the student joined
+update enrollments set start_date = start_date - 1 where group_id = :'grp';
 insert into lessons (center_id, group_id, mentor_id, starts_at, ends_at) values (:'a', :'grp', :'gm', now() - interval '3 minutes', now() - interval '1 minute') returning id as lesson \gset
 :as_mentor select mark_attendance(:'lesson', jsonb_build_array(jsonb_build_object('student_id', :'st', 'status', 'present')));
 :as_student select tests.assert((select count(*) from students) = 1, 'the student portal opens');

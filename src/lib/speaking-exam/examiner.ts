@@ -9,6 +9,7 @@ import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { routeOf } from "@/lib/ai/routes";
 import { audioConfigured, notConfiguredMessage, speak, speechLimit } from "@/lib/ai/voice";
 import { audioPart, openRecording } from "@/lib/assessment/providers";
+import { toWav } from "@/lib/assessment/speech/convert";
 import { examinerLine } from "@/lib/exams";
 import type { Question } from "@/lib/questions";
 import { SPEAKING_BUCKET } from "@/lib/speaking";
@@ -92,12 +93,12 @@ export async function recordExaminer(supabase: Client, centerId: string, questio
   return r.value ? { made: r.value.made } : { error: r.error };
 }
 
-/** What students' browsers record (src/lib/recorder.ts). Nothing converts it yet, so the model has to take one of these. */
-const RECORDED = ["audio/webm", "audio/ogg", "audio/mp4"];
+/** Browsers record WebM, Ogg or MP4 (src/lib/recorder.ts); a model that takes none of them gets a WAV copy. */
+const HEARABLE = ["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"];
 /** Whether AI follow-ups can work at all here, before a student waits for one: a model is set, takes our recordings and has a host that keeps nothing. */
 export async function followupsReady(): Promise<boolean> {
   const model = followupModel();
-  return !!model && !!routeOf(model)?.audio?.some((m) => RECORDED.includes(m)) && aiReady("speaking_exam", model);
+  return !!model && !!routeOf(model)?.audio?.some((m) => HEARABLE.includes(m)) && aiReady("speaking_exam", model);
 }
 
 /**
@@ -115,8 +116,13 @@ export async function askFollowup(submissionId: string, questionId: string): Pro
   let usage: Usage | null = null, ok = false, question: string | null = null;
   try {
     const { data: file } = await admin.storage.from(SPEAKING_BUCKET).download(c.path!);
-    const rec = openRecording(file ? new Uint8Array(await file.arrayBuffer()) : null);
-    if (!("why" in rec) && routeOf(model)!.audio!.includes(rec.mime)) {   // never sent in a format nobody has checked
+    let rec = openRecording(file ? new Uint8Array(await file.arrayBuffer()) : null);
+    const takes = routeOf(model)!.audio!;
+    if (!("why" in rec) && !takes.includes(rec.mime)) {   // never sent in a format nobody has checked
+      const wav = takes.includes("audio/wav") ? await toWav(rec.bytes) : null;
+      rec = wav ? { bytes: wav, mime: "audio/wav", seconds: rec.seconds } : { why: "unassessable" };
+    }
+    if (!("why" in rec)) {
       const p = followupPrompt({ after: c.after ?? "", asked: c.asked ?? [], level: c.level ?? null });
       const r = await generateJson<unknown>([{ text: p.user }, audioPart(rec)], FOLLOWUP_SCHEMA, { feature: "speaking_exam", model, system: p.system, temperature: 0.6, maxOutput: FOLLOWUP_OUTPUT, reasoningBudget: FOLLOWUP_REASONING });
       usage = r.usage;

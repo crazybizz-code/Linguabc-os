@@ -35,7 +35,7 @@ export type EngineDeps = {
   remove: (paths: string[]) => Promise<boolean>;
   /** The releases this worker can run; every one the app has (engines.ts), except in tests. */
   engines?: readonly Engine[];
-  ai: Pick<Services, "generateJson" | "speech"> & {
+  ai: Pick<Services, "generateJson" | "speech" | "toWav"> & {
     configured: (feature: MarkingFeature) => boolean;
     /** Whether every one of these models has a host that may see students' work right now. Asked before a call is registered. */
     ready?: (feature: MarkingFeature, models: readonly string[]) => Promise<boolean>;

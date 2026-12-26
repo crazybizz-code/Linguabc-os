@@ -33,7 +33,7 @@ export type AnalyseSpeech = (wav: Uint8Array, opts: { model: string }) => Promis
 export type Services = {
   generateJson: GenerateJson;
   speech?: AnalyseSpeech;
-  /** Turns a recording into 16 kHz mono WAV, or null. Only calibration has one (ffmpeg); without it a format a model cannot take is not sent. */
+  /** Turns a recording into 16 kHz mono WAV, or null (speech/convert.ts). Without it, or when it fails, a format a model cannot take is not sent. */
   toWav?: (file: Uint8Array) => Promise<Uint8Array | null>;
 };
 

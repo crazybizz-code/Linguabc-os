@@ -16,19 +16,19 @@ export const CANDIDATE_SET = CURRENT_RUBRIC_SET;
 export const CANDIDATE_VERSION = "cand-2026-12.1";
 
 export const WRITING_MODELS = Object.freeze({
-  sol: "openai/gpt-6.1-sol", terra: "openai/gpt-6.1-terra", sonnet: "anthropic/claude-sonnet-5.6", mistral: "mistralai/mistral-large-4-0",
+  sol: "openai/gpt-6.1-sol", terra: "openai/gpt-6.1-terra", sonnet: "anthropic/claude-sonnet-5.6", opus: "anthropic/claude-opus-5.5", mistral: "mistralai/mistral-large-4-0",
 });
 export type TextModel = keyof typeof WRITING_MODELS;
-const HEARING = Object.freeze({ voxtral: "mistralai/voxtral-small-24b-2507", mimo: "xiaomi/mimo-v2.6-pro" });
+const HEARING = Object.freeze({ voxtral: "mistralai/voxtral-small-24b-2507", mimo: "xiaomi/mimo-v2.6-pro", muse: "meta/muse-spark-open" });
 export type Hearing = keyof typeof HEARING | "azure";
-export const HEARINGS: readonly Hearing[] = ["azure", "voxtral", "mimo"];
+export const HEARINGS: readonly Hearing[] = ["azure", "voxtral", "mimo", "muse"];
 
 export type Candidate = { id: string; writing: WritingAssessor | null; homework: HomeworkMarker | null; speaking: SpeakingAssessor | null; models: readonly string[] };
 
 const has = <T extends object>(o: T, k: string): k is Extract<keyof T, string> => Object.hasOwn(o, k);
 
 /**
- * "sol", "terra", "sonnet", "mistral": writing and homework.
+ * "sol", "terra", "sonnet", "opus", "mistral": writing and homework.
  * "azure+terra", "voxtral+mistral", ...: speaking, who hears + who judges the language.
  */
 export function candidate(id: string): Candidate | null {

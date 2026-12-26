@@ -150,7 +150,7 @@ select tests.expect_fail(format($$delete from groups where id = %L$$, :'grp'), '
 -- 8. a student who leaves the group loses it at once, and the mentor loses the student's conversation
 :su update groups set mentor_id = null where id <> :'grp' and mentor_id = :'m_mentor';   -- so this is the only group they share
 :as_student  select tests.expect_count(format('select * from chat_messages where thread_id = %L', :'tg'), 6);
-:as_admin    select end_enrollment(e.id, current_date, 'schedule') from enrollments e where group_id = :'grp' and student_id = :'st1';
+:as_admin    select end_enrollment(e.id, (now() at time zone 'Asia/Tashkent')::date, 'schedule') from enrollments e where group_id = :'grp' and student_id = :'st1';
 \set x :tg
 :as_student  :refused_all
              select tests.assert(jsonb_array_length(chat_open(:'ts')->'messages') = 4, 'their own conversation stays');

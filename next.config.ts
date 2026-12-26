@@ -25,6 +25,10 @@ const nextConfig: NextConfig = {
   // Worksheet uploads (PDF/DOCX/images) go through a Server Action; Vercel caps
   // request bodies at 4.5 MB, so files are limited to 4 MB in the app.
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
+  // ffmpeg turns recordings into WAV for the speech models (src/lib/assessment/speech/convert.ts).
+  // It is a program, not code, so the pages and the route that mark or ask follow-ups name it here.
+  serverExternalPackages: ["ffmpeg-static"],
+  outputFileTracingIncludes: Object.fromEntries(["/api/assessments/dispatch", "/exam/homework/*", "/student/**", "/homework/**"].map((r) => [r, ["./node_modules/ffmpeg-static/ffmpeg"]])),
   turbopack: {
     rules: {
       "*.css": {

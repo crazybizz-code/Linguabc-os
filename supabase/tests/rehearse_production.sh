@@ -51,7 +51,8 @@ rev=$(git log -n1 --diff-filter=A --format=%H -- "migrations/$(printf %04d "$PRO
 if [ -n "$rev" ] && git show "$rev:supabase/tests/10_access_and_flows.sql" > "$OUT/fixtures.sql" 2>/dev/null; then
   # section 37 tests 0033, which production does not have
   sed -i "/^.echo '37\./,/^.echo '/{/^.echo '37\./d;/^.echo '/!d}" "$OUT/fixtures.sql"
-  psql -q -v ON_ERROR_STOP=1 -v with_audio=false -d "$DB" -f "$OUT/fixtures.sql" >"$OUT/log" 2>&1 || { tail -5 "$OUT/log"; fail "the fixtures of ${rev:0:7}"; }
+  # those fixtures say current_date, which between 19:00 and 24:00 UTC is still yesterday for the centre
+  PGTZ=Asia/Tashkent psql -q -v ON_ERROR_STOP=1 -v with_audio=false -d "$DB" -f "$OUT/fixtures.sql" >"$OUT/log" 2>&1 || { tail -5 "$OUT/log"; fail "the fixtures of ${rev:0:7}"; }
   from="the test suite of ${rev:0:7} and "
 else from=""; echo "   (git history not available: only the generated centres)"; fi
 psql -q -v ON_ERROR_STOP=1 -v centres=2 -d "$DB" -f tests/load/seed.sql >"$OUT/log" 2>&1 || { tail -5 "$OUT/log"; fail "generated rows"; }
@@ -67,7 +68,7 @@ echo "3. ${#new[@]} newer migrations applied, each in one transaction"
 
 # 4. nothing lost
 counts "$DB" > "$OUT/after"
-missing=$(join -t'|' <(LC_ALL=C sort "$OUT/before") <(LC_ALL=C sort "$OUT/after") -a1 -e gone -o 0,1.2,2.2 | awk -F'|' '$2 != $3 && !($1 == "storage.buckets" && $3 == $2 + 1)')   # 0084 adds the learning-materials bucket
+missing=$(join -t'|' <(LC_ALL=C sort "$OUT/before") <(LC_ALL=C sort "$OUT/after") -a1 -e gone -o 0,1.2,2.2 | awk -F'|' '$2 != $3 && !($1 == "storage.buckets" && $3 == $2 + 2)')   # 0084 adds the learning-materials bucket, 0092 the examiner-voice one
 [ -z "$missing" ] || { echo "$missing"; fail "rows changed in older tables (table|before|after)"; }
 money "$DB" > "$OUT/money.after"
 diff "$OUT/money.before" "$OUT/money.after" || fail "the release changed students, prices or money"

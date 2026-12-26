@@ -9,7 +9,10 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { runAssessments } from "../../src/lib/assessment/engine.ts";
-import { ENGINES } from "../../src/lib/assessment/engines.ts";
+import { engine, ENGINES } from "../../src/lib/assessment/engines.ts";
+import { candidate } from "../../src/lib/assessment/candidates.ts";
+import { toWav } from "../../src/lib/assessment/speech/convert.ts";
+import { readFileSync } from "node:fs";
 
 const DB = process.env.DB ?? "linguabc_test";
 const SETOF = new Set(["assessment_claim", "speaking_audio_due"]);
@@ -359,4 +362,40 @@ test("no registration, no call: a database error, or a call too large for the bu
   assert.equal(job(sub).hold_reason, "budget");
   sql(`update center_ai_limits set monthly_budget_usd = null where center_id = '${CENTER}'`);
   assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).completed, 1, "the raised budget woke it");
+});
+
+// How AI marking is switched on after calibration (docs/P0-LAUNCH-PLAN.md):
+// a release made of several models, the template statements, and the way back.
+test("a release of several models is switched on, marks writing and speech for the mentor, and is switched off again", async () => {
+  const V = "assess-9999-01.1", OLD = ENGINES[0].version, step = (f) => readFileSync(new URL(`../../supabase/templates/${f}`, import.meta.url), "utf8")
+    .replaceAll("__VERSION__", V).replace("__RUBRICS__", "1.1.0").replace("__SCORING__", "jamy-scoring-1.0.0").replace("__BEFORE__", OLD);
+  const next = engine(V, "openai/gpt-6.1-terra", { writing: candidate("terra").writing, homework: candidate("terra").homework, speaking: candidate("mimo+mistral").speaking }, { prompt: V, rubrics: "1.1.0" });
+  const asked = [];
+  const both = { ...deps, engines: [...ENGINES, next], download: async () => new Uint8Array(readFileSync(new URL("fixtures/audio/chrome.webm", import.meta.url))), ai: { ...deps.ai, toWav, generateJson: async (parts, schema, o) => {
+    asked.push([o.model, parts.find((p) => p.inlineData)?.inlineData.mimeType ?? null]);
+    if (o.model.startsWith("xiaomi/")) return { data: { speech: true, transcript: "My town is small and it has a nice river.", pronunciation: { band: 6.5, comment: "Clear.", unclear: [] }, delivery: [] }, usage: usage({ model: o.model }) };
+    return { data: { band: 6, criteria: schema.properties.criteria.items.properties.name.enum.map((name) => ({ name, band: 6, comment: "c" })), corrections: [], feedback: "Good.", flags: [] }, usage: usage({ model: o.model }) };
+  } } };
+  const before = submit(newHomework(), essay);   // handed in before the switch
+  sql(step("engine_release.sql"));
+  try {
+    const hw = newHomework(), sub = submit(hw, essay);
+    assert.equal(job(before).engine_version, OLD, "keeps its release"); assert.equal(job(sub).engine_version, V);
+    sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending' and submission_id <> '${sub}'`);
+    assert.equal((await runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 })).claimed, 0, "an app without the release leaves the job alone");
+    assert.equal((await runAssessments(both, { budgetMs: 60_000, maxJobs: 1 })).completed, 1);
+    const a = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a where submission_id = '${sub}'`));
+    assert.match(a.prompt_version, new RegExp(`^${V}\\+r1.1.0:`)); assert.equal(sql(`select status from submissions where id = '${sub}'`), "submitted", "the mentor decides");
+    // a recording: heard by one model as WAV, its words judged by another
+    const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Speak release', 'speaking', 'B2', 'upload', null, ${lit([{ id: "s1", type: "speak", prompt: "Describe your town" }])}, '{}'::jsonb)`).split("\n").at(-1);
+    const talk = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
+    const student = sql(`select st.id from students st join memberships m on m.id = st.membership_id where m.user_id = '00000000-0000-0000-0000-0000000000a7' and st.center_id = '${CENTER}'`), path = `${CENTER}/${talk}/${student}/s1-abcdef987.webm`;
+    sql(`insert into storage.objects (bucket_id, name) values ('speaking-answers', '${path}')`);
+    asUser("a7", `select save_submission('${talk}', ${lit({ s1: path })}, true)`); asked.length = 0;
+    assert.equal((await runAssessments(both, { budgetMs: 60_000, maxJobs: 1 })).completed, 1);
+    assert.deepEqual(asked, [["xiaomi/mimo-v2.6-pro", "audio/wav"], ["mistralai/mistral-large-4-0", null]]);
+    const t = JSON.parse(sql(`select to_jsonb(a) || jsonb_build_object('status', s.status) from submission_assessments a join submissions s on s.id = a.submission_id where s.homework_id = '${talk}'`));
+    assert.equal(t.status, "submitted"); assert.equal(Number(t.band), 6); assert.equal(t.items.s1.criteria.length, 4); assert.equal(t.ai_request_ids.length, 2);
+  } finally { sql(step("engine_release.down.sql")); }
+  assert.equal(job(submit(newHomework(), essay)).engine_version, OLD, "and back");
 });

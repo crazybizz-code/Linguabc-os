@@ -5,10 +5,12 @@ _Last updated: 2026-12-26. Update this file at the end of every working session.
 ## 2026-12-26: AI protection and the assessment engine in parts (branch `claude/serene-babbage-4ce5ou`)
 - On top of `claude/release-order`. Migrations **0090, 0091, 0092**. **Nothing is applied or deployed, no paid AI call was made.**
 - 0090: an overall AI limit ($30 in all), no request paid twice, own keys per feature. 0091: AI marks for speaking off until proven. 0092: follow-up questions and the examiner's recorded voice.
-- **At launch mentors mark** writing, speaking and written homework. The old marking model has no strict zero-retention host; the new ones are candidates until calibration (`docs/CALIBRATION.md`) chooses one.
+- **27 December, the founder:** all AI features stay P0. First pilot 2 January (MyFamily Edu), monitoring 3–9, second wave 10–15 January. **The plan, dates, budgets and decisions: `docs/P0-LAUNCH-PLAN.md`. Read it first.** Added that day: recordings become WAV for the speech models, two more candidates (Opus 5.5, Muse Spark Open), a rehearsed way to switch a calibrated release on.
+- **Until a gate is passed mentors mark** that kind of work. The old marking model has no strict zero-retention host; the new ones are candidates until calibration (`docs/CALIBRATION.md`) chooses one.
 - **Next:** the CTO confirms the staging backup, then the order in `docs/RELEASE-0090.md`. In parallel: collect 80 written answers and 50 recordings with consent, and two mentors to mark them.
+- **Production's shape** (0077 with made-up rows): 0078–0092 applied, backed up and restored, all 15 rolled back, no row lost (`supabase/tests/rehearse_production.sh`, 27 December). Production itself was not read.
 - Tested 26 December: 292 unit and fake-provider tests, both SQL suites, the release rehearsal and its way back (883 checks), all without a real provider.
-- Open: `AI_STUDENT_PRIVACY` not confirmed; recordings (WebM, MP4) must become WAV or MP3 for the new speaking models; the examiner's voice is not chosen; drafting models not yet tried for real.
+- Open: `AI_STUDENT_PRIVACY` not confirmed; the examiner's voice is not chosen; drafting models not yet tried for real.
 
 ## 2026-11-25: final V1 pilot scope (supersedes the older plan below)
 - The founder set the final V1 scope: a 14-day pilot for one centre, 25 Nov → **9 Dec 2026**. Parents use a **Telegram bot** instead of the web portal (the portal stays in the repo). No Click/Payme/Uzum, no new TTS engines, PR #34 not merged, content targets deferred. Audit, readiness matrix, bot design and day-by-day plan: **`docs/V1-PILOT-PLAN.md`** (Uzbek).

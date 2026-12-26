@@ -26,8 +26,8 @@ A candidate is run by **the app's own code**: the same prompts, checks and limit
 
 | `--candidate` | Marks | Models |
 |---|---|---|
-| `sol`, `terra`, `sonnet`, `mistral` | Writing | GPT-6.1 Sol, GPT-6.1 Terra, Claude Sonnet 5.6, Mistral Large 4 |
-| `voxtral+…`, `mimo+…` | Speaking: the first hears the recording and judges pronunciation, the second (one of the four above) judges the rest from the transcript and the delivery facts | Voxtral Small, MiMo V2.6 Pro |
+| `sol`, `terra`, `sonnet`, `opus`, `mistral` | Writing | GPT-6.1 Sol, GPT-6.1 Terra, Claude Sonnet 5.6, Claude Opus 5.5, Mistral Large 4 |
+| `voxtral+…`, `mimo+…`, `muse+…` | Speaking: the first hears the recording and judges pronunciation, the second (one of the five above) judges the rest from the transcript and the delivery facts | Voxtral Small, MiMo V2.6 Pro, Muse Spark Open |
 | `azure+…` | The same, with Azure Speech as evidence. **It gives no pronunciation band, so it can never pass alone.** The report shows how its scores go with the mentors' pronunciation bands | Azure Speech |
 
 **What one answer costs** (estimates from list prices, not measured):
@@ -77,11 +77,11 @@ cal sheet calibration/data.json calibration/results-terra-holdout.json
 cal report calibration/data.json calibration/results-terra-holdout.json --sheet calibration/feedback-sheet.csv --probes calibration/probes-terra.json
 ```
 
-**Fitting the keys** (writing $3, speaking $5):
+Sizes, budgets and dates are in `docs/P0-LAUNCH-PLAN.md`. **What fits today's keys** (writing $3, speaking $5), without Opus:
 
 | | About |
 |---|---|
-| Writing, dev: 30 answers, four candidates | $1.60 |
+| Writing, dev: 30 answers, four candidates (not Opus) | $1.60 |
 | Writing, holdout: the finalist, 50 answers and 20 repeats, 9 probes | $0.40–1.50 |
 | Speaking, dev: 19 recordings, three candidates | $1.40, of which $0.80 at Azure |
 | Speaking, holdout: the finalist, 31 and 20 repeats | $0.40–0.90 |
@@ -107,7 +107,7 @@ Writing with the dearest finalist comes to $3.10, **just over its key's limit**:
 ## 7. Requested from the founder
 1. **80 or more written answers and 50 or more recordings**, with questions, levels and task types, from the pilot centre and the second one.
 2. **Consent** from students, or parents of minors, in writing.
-3. **Two mentors**, about 8 to 10 hours each, plus an hour each for rating the finalist's comments.
-4. **A go-ahead for paid calls** (about $5 in all) and confirmed privacy (`docs/RELEASE-0090.md`).
+3. **Mentors:** two marks for each answer, about 25 to 30 hours in all, plus an hour each for rating the finalist's comments. With four mentors, two share sheet A and two share sheet B, half each.
+4. **A go-ahead for paid calls** (`docs/P0-LAUNCH-PLAN.md`, section 6) and confirmed privacy (`docs/RELEASE-0090.md`).
 5. **Azure or not:** a new supplier, about $1, and evidence only. Voxtral and MiMo can be calibrated without it.
-6. A machine that can reach `openrouter.ai` (this cloud environment's network does not allow it today).
+6. **A computer of the founder's or CTO's** with Node 22. Students' work is not put into a cloud session.

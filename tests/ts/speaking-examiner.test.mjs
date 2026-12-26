@@ -113,8 +113,16 @@ test("AI follow-ups are off without a model, privacy, or a host and format that 
   const off = async (over) => { for (const [k, v] of Object.entries(over)) if (v) process.env[k] = v; else delete process.env[k]; forgetZdrList(); assert.equal(await followupsReady(), false, JSON.stringify(over)); assert.equal(await askFollowup("s", "q3"), null); Object.assign(process.env, { AI_STUDENT_PRIVACY: "confirmed", AI_FOLLOWUP_MODEL: "google/gemini-3.7-flash" }); };
   await off({ AI_FOLLOWUP_MODEL: "" }); await off({ AI_STUDENT_PRIVACY: "" }); await off({ AI_FOLLOWUP_MODEL: "some/other" }); await off({ AI_FOLLOWUP_MODEL: "openai/gpt-6.1-sol" });
   assert.equal(db.calls.length, 0); assert.equal(sent.length, 0);
-  for (const m of ["xiaomi/mimo-v2.6-pro", "mistralai/voxtral-small-24b-2507"]) await off({ AI_FOLLOWUP_MODEL: m });   // they hear WAV; browsers record WebM
-  assert.equal(db.calls.length, 0, "no student waits for them");
+});
+
+test("a model that hears only WAV gets a WAV copy; if none can be made, nothing is sent and nothing is paid", async () => {
+  process.env.AI_FOLLOWUP_MODEL = "xiaomi/mimo-v2.6-pro"; forgetZdrList();
+  assert.equal(await followupsReady(), true);
+  assert.equal(await askFollowup("s", "q3"), "What did you like most about that city?");
+  const audio = sent[0].body.messages.at(-1).content.find((p) => p.type === "input_audio").input_audio;
+  assert.equal(audio.format, "wav"); assert.equal(Buffer.from(audio.data, "base64").subarray(0, 4).toString(), "RIFF");
+  sent = []; db.calls = []; db.recording = db.recording.subarray(0, 1200);   // damaged on the way
+  assert.equal(await askFollowup("s", "q3"), null); assert.equal(sent.length, 0); assert.equal(called("finish_ai_usage")[0].p_charge_unknown, false);
 });
 
 // ------------------------------------------------------------------ the voice

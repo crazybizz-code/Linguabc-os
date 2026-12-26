@@ -8,13 +8,15 @@ _26 December 2026. **Nothing here has been applied or deployed.** Every step nee
 | App B | `6095ecb`, `claude/release-order`: the base release |
 | App C | this branch, `claude/serene-babbage-4ce5ou`: the AI protection app. **Needs 0092** |
 
-## The smallest safe release for 2 January 2027
+## The fallback scope for 2 January 2027
+_**Not the goal.** The founder decided on 27 December that every AI feature stays P0: `docs/P0-LAUNCH-PLAN.md` has the plan and the dates. This table is what still works for each item whose check has not passed by then._
+
 One pilot centre, then the second after its presentation.
 
 | In | Out, switched off, and ready for later |
 |---|---|
 | The base release (0083–0089): roles, groups, attendance, payments, homework, mock tests, materials, chat, lead form | AI marks for writing and homework: until a candidate passes calibration |
-| Speaking and writing tests; **every written and spoken answer is marked by the mentor**, by the criteria | AI marks for speaking: the same, and recordings must be converted first |
+| Speaking and writing tests; **every written and spoken answer is marked by the mentor**, by the criteria | AI marks for speaking: the same |
 | The author's follow-up questions; the recorded examiner's voice, or the device's voice if none was recorded | AI follow-up questions |
 | AI drafts of homework and tests, and worksheet upload, **if** the first paid calls go well. Otherwise teachers write by hand, as now | Jamy Library generation |
 | The $30 limit, no request paid twice | Automatic release of AI results |
@@ -57,7 +59,7 @@ Stop at the first check that fails, and use the way back below.
 | # | Do | Check before going on |
 |---|---|---|
 | 0 | The backup is restored elsewhere and verified (CTO). Write down the row counts of `centers`, `memberships`, `students`, `submissions`, `invoices`, `payments`, `ai_requests`, `assessment_jobs` | Counts equal in the restored copy |
-| 0b | **Stop paid AI for steps 1–7.** The founder has disabled the old OpenRouter key, removed `OPENROUTER_API_KEY` and added the five new keys. **Still to check by name:** `GEMINI_API_KEY` and `FISH_AUDIO_API_KEY` are absent | Why: app B has no privacy gate and no overall limit. Two marking jobs are waiting on staging now (`limit_month`, `budget`) and wake **by themselves on 31 December, 19:00 UTC (1 January in Tashkent)**, also if the release has not begun by then. An old Vercel deployment keeps the settings it was built with, so a rollback would bring the old key back unless it is disabled at OpenRouter |
+| 0b | **Stop paid AI for steps 1–7.** The founder has disabled the old OpenRouter key, removed `OPENROUTER_API_KEY` and added the five new keys. Checked by name on 27 December: `GEMINI_API_KEY`, `FISH_AUDIO_API_KEY` and `OPENROUTER_MODEL` are absent. `CENTRE_TTS_FISH_API_KEY` is there: until 0090 nobody presses a recording button | Why: app B has no privacy gate and no overall limit. Two marking jobs are waiting on staging now (`limit_month`, `budget`) and wake **by themselves on 31 December, 19:00 UTC (1 January in Tashkent)**, also if the release has not begun by then. An old Vercel deployment keeps the settings it was built with, so a rollback would bring the old key back unless it is disabled at OpenRouter |
 | 1 | Apply 0083, 0084, 0085, 0086, 0087, one by one, each in one transaction | App A still works: sign in, open a homework. Go on to step 2 at once: with 0083, a *new* speaking or writing test needs app B |
 | 2 | Deploy app B | Sign-in as every role; AI pages say AI is not configured |
 | 3 | Browser tests of every role on app B | All pass |

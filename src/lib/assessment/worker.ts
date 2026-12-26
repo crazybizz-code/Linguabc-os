@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aiConfigured } from "@/lib/ai/features";
 import { aiReady, generateJson } from "@/lib/ai/gemini";
 import { SPEAKING_BUCKET } from "@/lib/speaking";
+import { toWav } from "./speech/convert";
 import { purgeSpeakingAudio as purge, runAssessments as run, type EngineDeps, type RunSummary } from "./engine";
 
 /**
@@ -28,7 +29,7 @@ function deps(): EngineDeps | null {
     },
     remove: async (paths) => !(await bucket().remove(paths)).error,
     ai: {
-      configured: aiConfigured, generateJson: (p, s, o) => generateJson<unknown>(p, s, o),
+      configured: aiConfigured, generateJson: (p, s, o) => generateJson<unknown>(p, s, o), toWav,
       ready: async (feature, models) => (await Promise.all(models.map((m) => aiReady(feature, m)))).every(Boolean),
     },
     log: (m) => console.error(m),

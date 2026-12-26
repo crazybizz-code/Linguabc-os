@@ -37,8 +37,10 @@ export const ROUTES: Readonly<Record<string, Route>> = Object.freeze(Object.from
   route({ model: "openai/gpt-6.1-sol", hosts: ["azure"], takes: [...text, "image", "file"], temperature: false, cap: "max_completion_tokens", reasoning: "effort", maxPrice: { prompt: 2, completion: 10 } }),
   route({ model: "openai/gpt-6.1-terra", hosts: ["azure"], takes: [...text, "image", "file"], temperature: false, cap: "max_completion_tokens", reasoning: "effort", maxPrice: { prompt: 1, completion: 5 } }),
   route({ model: "anthropic/claude-sonnet-5.6", hosts: ["google-vertex/global"], takes: [...text, "image", "file"], temperature: false, cap: "max_tokens", reasoning: "budget", maxPrice: { prompt: 2, completion: 10 } }),
+  route({ model: "anthropic/claude-opus-5.5", hosts: ["google-vertex/global"], takes: [...text, "image", "file"], temperature: false, cap: "max_tokens", reasoning: "budget", maxPrice: { prompt: 4, completion: 20 } }),
   route({ model: "mistralai/mistral-large-4-0", hosts: ["mistral/zdr"], takes: [...text, "image"], temperature: true, cap: "max_tokens", reasoning: "budget", maxPrice: { prompt: 0.7, completion: 2.1 } }),
   route({ model: "mistralai/voxtral-small-24b-2507", hosts: ["mistral/zdr"], takes: [...text, "audio"], audio: ["audio/wav", "audio/mpeg"], temperature: true, cap: "max_tokens", reasoning: null, maxPrice: { prompt: 0.1, completion: 0.3 } }),
+  route({ model: "meta/muse-spark-open", hosts: ["modal", "together", "fireworks"], takes: [...text, "image", "audio"], audio: ["audio/wav", "audio/mpeg"], temperature: true, cap: "max_tokens", reasoning: "effort", maxPrice: { prompt: 1.25, completion: 4.25 } }),
   // never the maker's own service: only these two hosts
   route({ model: "xiaomi/mimo-v2.6-pro", hosts: ["deepinfra/fp8", "inworld/us"], takes: [...text, "image", "audio"], audio: ["audio/wav", "audio/mpeg"], temperature: true, cap: "max_tokens", reasoning: "budget", maxPrice: { prompt: 0.4, completion: 0.8 } }),
 ].map((r) => [r.model, r])));

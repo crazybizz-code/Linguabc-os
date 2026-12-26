@@ -200,7 +200,7 @@ test("pronunciation is never taken from a transcript", async () => {
 });
 
 test("a recording in a format nobody checked is not sent", async () => {
-  const r = await run({ speaking: candidate("mimo+terra").speaking }, talk, { reply: { [MIMO]: heard, [T]: language } });   // the app has no converter
+  const r = await run({ speaking: candidate("mimo+terra").speaking }, talk, { reply: { [MIMO]: heard, [T]: language } });   // without a converter
   assert.equal(r.starts.length, 0); assert.equal(r.saved.p_item, null);
 });
 
@@ -257,7 +257,7 @@ test("Azure: a failure half way is billed for what was sent; a refusal of the fi
 // ------------------------------------------------------------------ candidates stay candidates
 
 test("candidates cover the agreed comparison and cannot mark real work", () => {
-  assert.deepEqual(Object.values(WRITING_MODELS), ["openai/gpt-6.1-sol", "openai/gpt-6.1-terra", "anthropic/claude-sonnet-5.6", "mistralai/mistral-large-4-0"]);
+  assert.deepEqual(Object.values(WRITING_MODELS), ["openai/gpt-6.1-sol", "openai/gpt-6.1-terra", "anthropic/claude-sonnet-5.6", "anthropic/claude-opus-5.5", "mistralai/mistral-large-4-0"]);
   for (const h of HEARINGS) for (const j of Object.keys(WRITING_MODELS)) { const c = candidate(`${h}+${j}`); assert.equal(c.models.length, 2); assert.equal(c.writing, null); assert.ok(c.speaking); }
   for (const bad of ["", "gpt", "terra+terra", "azure", "azure+", "azure+terra+sol", "toString", "mimo+constructor"]) assert.equal(candidate(bad), null, bad);
   for (const c of [...Object.keys(WRITING_MODELS), "voxtral+sol", "mimo+sol"]) for (const m of candidate(c).models) assert.ok(ROUTES[m]);

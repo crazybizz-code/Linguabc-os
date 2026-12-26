@@ -101,9 +101,11 @@ insert into public.ai_model_prices (model, effective_from, input_usd_per_mtok, o
   ('openai/gpt-6.1-sol',               '2026-12-26', 2,   10,  null,   '0091: OpenRouter list, Azure'),
   ('openai/gpt-6.1-terra',             '2026-12-26', 1,   5,   null,   '0091: OpenRouter list, Azure'),
   ('anthropic/claude-sonnet-5.6',      '2026-12-26', 2,   10,  null,   '0091: OpenRouter list, Google Vertex global'),
+  ('anthropic/claude-opus-5.5',        '2026-12-26', 4,   20,  null,   '0091: OpenRouter list, Google Vertex global'),
   ('mistralai/mistral-large-4-0',      '2026-12-26', 0.7, 2.1, null,   '0091: OpenRouter list, Mistral'),
   ('mistralai/voxtral-small-24b-2507', '2026-12-26', 0.1, 0.3, 3.125,  '0091: OpenRouter list, Mistral; audio $0.0001 a second'),
   ('xiaomi/mimo-v2.6-pro',             '2026-12-26', 0.4, 0.8, 0.4,    '0091: OpenRouter list, DeepInfra and Inworld; audio as text'),
+  ('meta/muse-spark-open',             '2026-12-26', 1.25, 4.25, 1.25, '0091: OpenRouter list, Modal, Together and Fireworks; audio as text'),
   ('azure/speech-pronunciation',       '2026-12-26', 0,   0,   11.285, '0091: $1.00 an hour of audio + $0.30 for prosody, not confirmed by Microsoft: check on the Azure invoice')
 on conflict do nothing;
 
