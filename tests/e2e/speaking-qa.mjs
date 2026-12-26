@@ -6,6 +6,8 @@
 //   on) -> the AI marks nothing -> the mentor marks by the criteria -> the
 //   student sees the mark -> a Jamy admin's switches
 //   set -a; . /tmp/jamy-e2e/env.e2e; set +a; node --no-warnings tests/e2e/speaking-qa.mjs
+// QA_NO_AI=1, with the app started without AI_STUDENT_PRIVACY: as it launches. Then a
+// writing test marked by the mentor takes the place of the AI follow-ups.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -50,7 +52,7 @@ const AI = "What did you enjoy most about the place you described?";
 
 /** Writes a short test, has it approved, and gives it to the group. */
 async function make(title) {
-  await mentor.goto(`${BASE}/homework/new/exam?type=speaking`);
+  await mentor.goto(`${BASE}/homework/new/exam?kind=speaking`);
   const label = (en) => mentor.getByLabel(T(en)).first();
   await label("Title").fill(title);
   await label("Part 1: questions about the student").fill(OWN[0]);
@@ -130,6 +132,33 @@ await step(mentor, "mentor: no AI marks; a band for each criterion gives the ban
   return sql(`select status || ' ' || score from submissions where homework_id = '${hw1}'`);
 });
 await step(student, "student: sees the teacher's band and feedback", async () => { await student.goto(`${BASE}/student/homework/${hw1}`); await see(student, /Speak a little more slowly/); await see(student, /6[.,]5/); });
+const NO_AI = !!process.env.QA_NO_AI;   // the app runs as it launches: AI_STUDENT_PRIVACY is not confirmed
+if (NO_AI) {
+  let hw;
+  await step(student, "launch settings: a writing test is written and handed in", async () => {
+    const b = await fake();
+    await mentor.goto(`${BASE}/homework/new/exam?kind=writing`);
+    const label = (en) => mentor.getByLabel(Exactly(en)).first();
+    await label("Title").fill("Launch writing"); await label("Task 1").fill("The table shows visitors to two cities. Write at least 150 words."); await label("Task 2").fill("Is tourism good for a city? Write at least 250 words.");
+    await mentor.getByRole("button", { name: T("Save test") }).click(); await mentor.waitForURL(/\/homework\/assignments\/[0-9a-f-]{36}/); const url = mentor.url();
+    await am.goto(url); await am.getByRole("button", { name: Exactly("Approve") }).click(); await am.getByText(Exactly("Approved")).first().waitFor();
+    hw = await assign(url);
+    await student.goto(`${BASE}/exam/homework/${hw}`); await student.getByRole("button", { name: T("Start the test") }).click();
+    for (const n of [0, 1]) { await student.getByRole("tab").nth(n).click(); await student.locator("textarea").first().fill(`Tourism brings money and work to a city. Task ${n + 1}. `.repeat(30)); await student.waitForTimeout(300); }
+    await student.getByRole("button", { name: Exactly("Hand in") }).click(); await student.getByRole("button", { name: Exactly("Hand in") }).last().click();
+    for (let k = 0; k < 40 && sql(`select status from submissions where homework_id = '${hw}'`) !== "submitted"; k++) await student.waitForTimeout(500);
+    same(sql(`select status from submissions where homework_id = '${hw}'`), "submitted", "status"); same((await fake()).calls, b.calls, "AI calls");
+  });
+  await step(mentor, "launch settings: the mentor marks both tasks by the criteria", async () => {
+    await mentor.goto(`${BASE}/homework/${hw}`); await mentor.getByRole("button", { name: /review|tekshir|baho|провер|оцен/i }).first().click();
+    const d = mentor.locator("dialog[open]").last(), selects = d.locator("details select"); await selects.first().waitFor(); same(await selects.count(), 8, "criteria");
+    for (let k = 0; k < 8; k++) await selects.nth(k).selectOption(k < 4 ? "5" : "6.5");
+    await d.getByRole("button", { name: T("Use these marks") }).click(); same(await d.locator('input[name="band"]').inputValue(), "6", "band: Task 2 counts twice");
+    const f = d.locator('textarea[name="feedback"]'); await f.fill(`${await f.inputValue()}\nPlan before you write.`); await d.locator('button[type="submit"]').last().click(); await d.waitFor({ state: "detached" });
+    return sql(`select status || ' ' || score from submissions where homework_id = '${hw}'`);
+  });
+  await step(student, "launch settings: the student sees the teacher's band and feedback", async () => { await student.goto(`${BASE}/student/homework/${hw}`); await see(student, /Plan before you write/); await see(student, /6[.,]0/); });
+} else {
 await step(jamy, "Jamy admin: both switches are off, and need a reason", async () => {
   await jamy.goto(`${BASE}/platform/ai`); await see(jamy, "AI does not mark speaking: teachers do"); await see(jamy, "AI asks no follow-up questions: the author's own are asked");
   const row = jamy.locator("div").filter({ has: jamy.getByText(T("AI asks no follow-up questions: the author's own are asked")) }).last();
@@ -149,6 +178,7 @@ await step(mentor, "mentor: sees the question that was really asked", async () =
   const d = mentor.locator("dialog[open]").last(); await d.getByText(new RegExp(esc(AI))).first().waitFor(); await d.getByText(T("follow-up, asked by the AI")).first().waitFor();
   same(await d.getByText(new RegExp(esc(OWN[2]))).count(), 0, "the author's question");
 });
+}
 sql("update app.ai_total set speaking_on = false, followups_on = false");
 await browser.close();
 console.log(bad ? `${bad} FAILED` : `ALL PASSED; screenshots in ${OUT}`); process.exit(bad ? 1 : 0);

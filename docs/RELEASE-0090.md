@@ -8,8 +8,23 @@ _26 December 2026. **Nothing here has been applied or deployed.** Every step nee
 | App B | `6095ecb`, `claude/release-order`: the base release |
 | App C | this branch, `claude/serene-babbage-4ce5ou`: the AI protection app. **Needs 0092** |
 
+## The smallest safe release for 2 January 2027
+One pilot centre, then the second after its presentation.
+
+| In | Out, switched off, and ready for later |
+|---|---|
+| The base release (0083–0089): roles, groups, attendance, payments, homework, mock tests, materials, chat, lead form | AI marks for writing and homework: until a candidate passes calibration |
+| Speaking and writing tests; **every written and spoken answer is marked by the mentor**, by the criteria | AI marks for speaking: the same, and recordings must be converted first |
+| The author's follow-up questions; the recorded examiner's voice, or the device's voice if none was recorded | AI follow-up questions |
+| AI drafts of homework and tests, and worksheet upload, **if** the first paid calls go well. Otherwise teachers write by hand, as now | Jamy Library generation |
+| The $30 limit, no request paid twice | Automatic release of AI results |
+
+**Settings for it:** the centre's AI plan has drafting, uploads and recordings, **not marking**: then no work waits for an AI that is not coming. `AI_STUDENT_PRIVACY` may stay empty for all of this, because no student's work is sent anywhere. Uploads are the teacher's worksheets: tell teachers not to upload students' work.
+
+**Has to happen by 30 December:** the backup verified, steps 1 to 8a on staging, the first paid drafting calls, the examiner's voice chosen. If drafting is not proven by then, launch with the AI keys absent: everything else works.
+
 ## Rehearsal results
-Run on 26 December 2026 on a local Supabase stack (Postgres 17, its real sign-in, storage, `pg_cron` and `pg_net`) that started in staging's shape and kept its data from step to step; built apps, a real browser, a fake AI. One uninterrupted run of `tests/e2e/rehearse-release.sh`, 36 minutes. "Suites" are signed-in walks through the marking flow, the roles, the pilot flow and so on.
+Run on 26 December 2026 on a local Supabase stack (Postgres 17, its real sign-in, storage, `pg_cron` and `pg_net`) that started in staging's shape and kept its data from step to step; built apps, a real browser, a fake AI and a fake voice. One uninterrupted run of `tests/e2e/rehearse-release.sh`, about 40 minutes: 32 signed-in walks, 883 checks, none failed.
 
 | Database | App | Result | Rows lost |
 |---|---|---|---|
@@ -17,17 +32,18 @@ Run on 26 December 2026 on a local Supabase stack (Postgres 17, its real sign-in
 | 0083–0087 applied under it | A | 45 of 45 | none |
 | 0087 | B | 91 of 91 | |
 | 0088, 0089 applied | B | 91 of 91 | none |
-| **0090 applied** | B | 91 of 91 | none |
-| 0090 | **C** | 121 of 121 | none |
+| 0090 applied | B | 91 of 91 | none |
+| **0091, 0092 applied** | B | 71 of 71 | none |
+| 0092 | **C** | 130 of 130 | none |
 | Back: app only | B | 66 of 66 | none |
-| Back: 0090 rolled back | B | 71 of 71 | none |
+| Back: 0092, 0091, 0090 rolled back | B | 71 of 71 | only the tables of 0090 and 0092 |
 | Wrong order: 0089 | C | draft refused, nothing sent | |
 | Back: 0089 and 0088 rolled back | A | 71 of 71 | only the lead form's own tables |
-| Forward again: 0088–0090 | C | 75 of 75 | none |
+| Forward again: 0088–0092 | C | 84 of 84 | none |
 
-_Run before 0091, 0092 and the new engine existed. The rehearsal with them is below the table's findings._
+After it, app C once more **with the launch settings** (`AI_STUDENT_PRIVACY` empty): a speaking test and a writing test taken, marked by the mentor, seen by the student. 9 of 9, no AI call.
 
-**What it found.** 0090 as written before could not be applied on Supabase: it needed a superuser, and `postgres` there (checked on staging) is not one. The SQL tests run as a superuser and had not seen it. Fixed, tested, and the whole rehearsal repeated from an empty database.
+**What it found.** 0090 as written before could not be applied on Supabase: it needed a superuser, and `postgres` there (checked on staging) is not one. The SQL tests run as a superuser and had not seen it. Fixed and tested.
 
 **The limit under concurrency.** Through the real API: 40 requests of three kinds (staff drafts, protected drafts, calibration) at once for the last $0.52: exactly the 10 that fit passed. In SQL: 12 connections racing for $0.22, 4 fit; 10 identical requests, 1 ran.
 

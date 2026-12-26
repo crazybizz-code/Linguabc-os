@@ -7,6 +7,7 @@ _Last updated: 2026-12-26. Update this file at the end of every working session.
 - 0090: an overall AI limit ($30 in all), no request paid twice, own keys per feature. 0091: AI marks for speaking off until proven. 0092: follow-up questions and the examiner's recorded voice.
 - **At launch mentors mark** writing, speaking and written homework. The old marking model has no strict zero-retention host; the new ones are candidates until calibration (`docs/CALIBRATION.md`) chooses one.
 - **Next:** the CTO confirms the staging backup, then the order in `docs/RELEASE-0090.md`. In parallel: collect 80 written answers and 50 recordings with consent, and two mentors to mark them.
+- Tested 26 December: 292 unit and fake-provider tests, both SQL suites, the release rehearsal and its way back (883 checks), all without a real provider.
 - Open: `AI_STUDENT_PRIVACY` not confirmed; recordings (WebM, MP4) must become WAV or MP3 for the new speaking models; the examiner's voice is not chosen; drafting models not yet tried for real.
 
 ## 2026-11-25: final V1 pilot scope (supersedes the older plan below)

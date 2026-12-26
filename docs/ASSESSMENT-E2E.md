@@ -43,6 +43,8 @@ Run a reset before each run: the script registers fixed QA emails. The run takes
 
 `ASSESSMENT_HEAD_START=off` in `env.e2e` stops the app from processing a job right after a hand-in. That way every job in the run is processed by cron. In production this is left unset, so results usually arrive within seconds.
 
+**The speaking test** has its own walk, run after the one above with the same people: `tests/e2e/speaking-qa.mjs` (about 80 seconds, Chromium's fake microphone, a fake voice). The author writes a test with follow-ups, it is approved, the examiner is recorded once, a student takes it with recordings and the author's follow-ups, no AI marks it, the mentor marks by the criteria, the student sees the band; then the same with AI follow-ups switched on.
+
 ## Steps (2026-12-15 run after role separation P1: 36/36 passed)
 | Role | Step | Notes |
 |---|---|---|
