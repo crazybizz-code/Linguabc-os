@@ -53,3 +53,6 @@ workers/tts/pilot/out/
 calibration-report.json
 **/calibration-refs/
 /calibration/
+
+# row counts of a release (scripts/staging-release.sh)
+/release-out/

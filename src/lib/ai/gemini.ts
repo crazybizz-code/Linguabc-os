@@ -38,7 +38,7 @@ type Opts = { feature: AiFeature; /** Marking: the engine release's model. */ mo
  * charge cannot be known, so the request keeps its whole reservation. ref: the
  * provider's id of the answer, with which the real charge can be read later.
  */
-export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean; ref?: string };
+export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean; ref?: string; /** How often it was sent: 2 after one refusal, which is free. */ tries?: number };
 /**
  * The highest price (US dollars per million tokens) accepted from OpenRouter:
  * above it the request is refused before it runs, and costs nothing. This is
@@ -193,7 +193,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
         model: data.model ?? model, prompt: u.prompt_tokens ?? 0, completion: u.completion_tokens ?? 0,
         reasoning: u.completion_tokens_details?.reasoning_tokens ?? 0, audio: u.prompt_tokens_details?.audio_tokens ?? 0,
         cost: fee === null || upstream === null ? null : dollars(fee + upstream),
-        ref: typeof data.id === "string" ? data.id : undefined,
+        ref: typeof data.id === "string" ? data.id : undefined, tries: attempt + 1,
       };
       // answered, but nobody said what it cost: unknown, never free
       if (usage.cost === null && (u.is_byok || usage.prompt + usage.completion === 0)) usage.unknown = true;

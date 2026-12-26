@@ -8,6 +8,8 @@ _26 December 2026. **Nothing here has been applied or deployed.** Every step nee
 | App B | `6095ecb`, `claude/release-order`: the base release |
 | App C | this branch, `claude/serene-babbage-4ce5ou`: the AI protection app. **Needs 0092** |
 
+**How to do it, step by step: `docs/STAGING-RELEASE-PLAN.md`** and `scripts/staging-release.sh`.
+
 ## The fallback scope for 2 January 2027
 _**Not the goal.** The founder decided on 27 December that every AI feature stays P0: `docs/P0-LAUNCH-PLAN.md` has the plan and the dates. This table is what still works for each item whose check has not passed by then._
 

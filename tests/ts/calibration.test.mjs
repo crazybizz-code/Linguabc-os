@@ -2,7 +2,7 @@
 // hand-made inputs. These numbers are test fixtures, not mentor marks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agreement, assignSplits, compare, evaluate, gate, identifying, interval, probePasses, rankCorrelation, repeatability, shuffled, validateRecord, feedbackRatings, percentile, GATE } from "../../scripts/calibration/metrics.mjs";
+import { agreement, assignSplits, clearlyOut, compare, homeworkShortcomings, shortcomings, evaluate, gate, identifying, interval, probePasses, rankCorrelation, repeatability, shuffled, validateRecord, feedbackRatings, percentile, GATE } from "../../scripts/calibration/metrics.mjs";
 import { addMarks, cell, mentorSheets, parseCsv } from "../../scripts/calibration/sheets.mjs";
 
 const crit = (b) => ({ "Task Response": b, "Coherence and Cohesion": b, "Lexical Resource": b, "Grammatical Range and Accuracy": b });
@@ -97,15 +97,35 @@ test("a set-up that does not judge pronunciation gets no band, and cannot pass",
   assert.ok(gate({ speaking: e, parts: ["speaking"] }).failures.some((f) => /0 scored/.test(f)));
 });
 
-test("comparing: quality first, cheaper only when it is as good", () => {
+test("comparing: the cheapest that meets every threshold, never one that misses one", () => {
   const records = many(50, (i) => rec(`w${i}`, 6, 6));
   const entry = (name, band, cost, failures = []) => ({ name, result: evaluate(records, rowsOf(records, band, crit, { cost })), failures });
   const half = (every) => (_r, i) => (i % every ? 6 : 6.5);
   assert.equal(compare([entry("dear", () => 6, 0.02), entry("cheap", half(10), 0.005)]).suggested, "cheap");          // 0.05 more error, at most 0.1
-  assert.equal(compare([entry("dear", () => 6, 0.02), entry("cheap", half(2), 0.005)]).suggested, "dear");             // 0.25 more
+  const c = compare([entry("dear", () => 6, 0.02), entry("cheap", half(2), 0.005)]); assert.equal(c.suggested, "cheap"); assert.match(c.why, /dear has the smallest error/);
+  assert.equal(compare([entry("dear", () => 6, 0.02), entry("cheap", half(2), 0.005, ["MAE"])]).suggested, "dear", "no price makes up for a missed threshold");
+  assert.equal(compare([entry("dear", () => 6, 0.02), entry("free?", () => 6, null)]).suggested, "dear", "a cost nobody knows is not the lowest");
+  assert.equal(compare([entry("dear", () => 6, 0.02), { ...entry("cheap", () => 6, 0.005), complete: false }]).suggested, "dear", "it has not marked every answer yet");
   assert.equal(compare([entry("dear", () => 6, 0.02, ["probes"]), entry("cheap", half(2), 0.005)]).suggested, "cheap", "what fails is not chosen");
   const none = compare([entry("a", () => 9, 0.02, ["MAE"])]); assert.equal(none.suggested, null); assert.match(none.why, /Teachers go on marking/);
-  const t = compare([entry("dear", () => 6, 0.02), entry("cheap", half(2), 0.005)]).table[1]; assert.equal(t.against_best.n, 50); assert.equal(t.against_best.more_error, 0.25); assert.equal(t.usd_per_answer, 0.005);
+  const t = compare([entry("dear", () => 6, 0.02), entry("cheap", half(2), 0.005)]).table[0]; assert.equal(t.against_best.n, 50); assert.equal(t.against_best.more_error, 0.25); assert.equal(t.usd_per_answer, 0.005);
+});
+
+test("development: the same thresholds without the two counts, and only the surely weak stop early", () => {
+  const records = many(12, (i) => rec(`w${i}`, 6, 6, "dev")), run = (band) => evaluate(records, rowsOf(records, band, crit, { cost: 0.01 }));
+  const good = run(() => 6), weak = run(() => 7.5), unsure = run((_r, i) => (i % 2 ? 6 : 7));
+  assert.deepEqual(shortcomings("writing", good, 50, { dev: true }), []); assert.ok(shortcomings("writing", good, 50).length, "never enough for the gate");
+  assert.ok(shortcomings("writing", weak, 50, { dev: true }).some((x) => /MAE 1.5/.test(x)));
+  assert.ok(clearlyOut(weak).length); assert.deepEqual(clearlyOut(good), []);
+  assert.ok(shortcomings("writing", unsure, 50, { dev: true }).length); assert.deepEqual(clearlyOut(unsure), [], "12 answers cannot settle it: it goes on");
+  assert.deepEqual(compare([{ name: "weak", result: weak, failures: [] }, { name: "good", result: good, failures: [] }]).go_on, ["good"]);
+  assert.match(clearlyOut(evaluate(records, records.map((r, i) => (i < 4 ? { id: r.id, error: "invalid_output" } : { id: r.id, ai: { band: 6, criteria: crit(6) } }))))[0], /no result for 4 of 12/);
+});
+
+test("weak homework marks cannot hide behind good essays", () => {
+  const records = many(75, (i) => rec(`w${i}`, 6, 6)), rows = (n, off) => rowsOf(records, (_r, i) => (i < n ? 6 + off : 6), crit).map((r, i) => ({ ...r, task: i < n ? "writing_practice" : "writing_t2" }));
+  assert.ok(evaluate(records, rows(19, 1)).ai_vs_mentors.mae <= 0.5); assert.ok(homeworkShortcomings(evaluate(records, rows(19, 1))).some((x) => /MAE 1 /.test(x)));
+  assert.deepEqual(homeworkShortcomings(evaluate(records, rows(19, 0))), []); assert.match(homeworkShortcomings(evaluate(records, rows(9, 0)))[0], /need 15/);
 });
 
 test("the statistics: rank correlation, intervals, repeats", () => {

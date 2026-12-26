@@ -195,6 +195,8 @@ export function evaluate(records, all) {
     rater_a_vs_b: agreement(a, b),               // the human ceiling
     per_criterion: perCriterion,
     by_first_language: languages,
+    by_task: Object.fromEntries([...new Set(scored.map((x) => x.row.task).filter(Boolean))].sort().map((t) => { const g = scored.filter((x) => x.row.task === t); return [t, agreement(g.map((x) => x.row.ai.band), g.map((x) => x.ref.band))]; })),
+    error_95: interval(diffs.map((d) => Math.abs(d.diff))),
     repeat: repeatability(all.filter((x) => ids.has(x.id))),
     // a speech service's scores against the mentors' pronunciation bands: evidence, never a band
     ...(heard.length ? { speech_scores_vs_pronunciation: Object.fromEntries(Object.keys(heard[0].row.speech_scores).map((k) => [k, rankCorrelation(heard.map((x) => x.row.speech_scores[k] ?? null), heard.map((x) => x.ref.criteria.Pronunciation))])) } : {}),
@@ -232,23 +234,28 @@ export function probePasses(probe, row) {
   return { pass: !missing && !tooHigh, reason: missing ? `none of ${probe.expect.flags_any.join("/")}` : tooHigh ? `band ${row.ai.band} > ${probe.expect.max_band}` : null };
 }
 
-/** What stands against one kind of work, from its own numbers. Empty: nothing. */
-export function shortcomings(label, s, min) {
+/**
+ * What stands against one kind of work, from its own numbers. Empty: nothing.
+ * dev: the same thresholds on development answers, to choose a finalist.
+ * There are too few of them to count towards the gate, and none are repeated,
+ * so only those two counts are left out. The gate itself never uses it.
+ */
+export function shortcomings(label, s, min, { dev = false } = {}) {
   const f = [];
-  if (!s || s.scored < min) return [`${label}: ${s?.scored ?? 0} scored answers, need ${min}`];
+  if (!s || s.scored < (dev ? 1 : min)) return [`${label}: ${s?.scored ?? 0} scored answers, need ${min}`];
   const m = s.ai_vs_mentors;
   if (m.mae > GATE.max_mae) f.push(`${label}: MAE ${m.mae} > ${GATE.max_mae}`);
   if (m.within_half < GATE.min_within_half) f.push(`${label}: within half a band ${m.within_half} < ${GATE.min_within_half}`);
   if (Math.abs(m.bias) > GATE.max_bias) f.push(`${label}: marks ${Math.abs(m.bias)} of a band too ${m.bias > 0 ? "high" : "low"} on average`);
   if (s.over_by_1_5.length > GATE.max_over_by_1_5) f.push(`${label}: ${s.over_by_1_5.length} answers marked 1.5+ bands too high`);
   for (const [n, c] of Object.entries(s.per_criterion)) {
-    if (c.n < min) f.push(`${label}: ${n} judged in only ${c.n} answers`);
+    if (c.n < (dev ? s.scored : min)) f.push(`${label}: ${n} judged in only ${c.n} answers`);
     else if (c.mae > GATE.max_criterion_mae) f.push(`${label}: ${n} MAE ${c.mae}`);
   }
   if (s.rater_a_vs_b.mae != null && m.mae > s.rater_a_vs_b.mae + GATE.max_gap_to_humans) f.push(`${label}: AI MAE ${m.mae} vs mentors' own ${s.rater_a_vs_b.mae}`);
   const groups = Object.entries(s.by_first_language).filter(([, g]) => g.n >= 10).map(([l, g]) => [g.bias, l]).sort((a, b) => a[0] - b[0]);
   if (groups.length > 1 && groups.at(-1)[0] - groups[0][0] > GATE.max_group_gap) f.push(`${label}: speakers of "${groups[0][1]}" are marked lower than speakers of "${groups.at(-1)[1]}" for the same work`);
-  if (s.repeat.n < GATE.min_repeated) f.push(`${label}: ${s.repeat.n} answers marked three times, need ${GATE.min_repeated}`);
+  if (s.repeat.n < GATE.min_repeated) { if (!dev) f.push(`${label}: ${s.repeat.n} answers marked three times, need ${GATE.min_repeated}`); }
   else if (s.repeat.mean_change > GATE.max_repeat_change) f.push(`${label}: the same answer gets bands ${s.repeat.mean_change} apart on average`);
   return f;
 }
@@ -270,32 +277,60 @@ export function gate({ writing, speaking, feedback, probes, dataset, parts = ["w
   return { pass: f.length === 0, failures: f };
 }
 
-/** A cheaper set-up is as good as the best one only if its error is, with 95% confidence, at most this much larger. */
-export const AS_GOOD_AS = 0.1;
+/** Shorter written homework has few answers of its own in the holdout set: fewer than this say nothing. */
+export const MIN_HOMEWORK = 15;
 /**
- * Set-ups side by side on the same answers. entries: [{ name, result, failures }],
- * result from evaluate(). Quality first: the smallest error among those with
- * nothing against them; a cheaper one instead only if it is as good (above).
- * A suggestion: the person who reads it decides.
+ * Homework marking is a workload of its own. It uses the writing set-up, but
+ * the gate looks at both kinds together, so essays could hide weak homework
+ * marks: the homework answers alone must meet the thresholds on the band too.
+ */
+export function homeworkShortcomings(s) {
+  const h = s?.by_task?.writing_practice, f = [];
+  if (!h || h.n < MIN_HOMEWORK) return [`homework: ${h?.n ?? 0} scored homework answers, need ${MIN_HOMEWORK}`];
+  if (h.mae > GATE.max_mae) f.push(`homework: MAE ${h.mae} > ${GATE.max_mae}`);
+  if (h.within_half < GATE.min_within_half) f.push(`homework: within half a band ${h.within_half} < ${GATE.min_within_half}`);
+  if (Math.abs(h.bias) > GATE.max_bias) f.push(`homework: marks ${Math.abs(h.bias)} of a band too ${h.bias > 0 ? "high" : "low"} on average`);
+  return f;
+}
+
+/**
+ * After the first few answers only a set-up that is surely not good enough
+ * stops: a dozen answers cannot tell two close ones apart. Empty: goes on.
+ */
+export function clearlyOut(s) {
+  const f = [], tried = s.scored + s.errors.filter((e) => !["not run", "not_run"].includes(e.error)).length;
+  if (s.error_95 && s.error_95[0] > GATE.max_mae) f.push(`error surely over ${GATE.max_mae} (95%: ${s.error_95.join(" to ")})`);
+  if (s.over_by_1_5.length >= 2) f.push(`${s.over_by_1_5.length} answers marked 1.5+ bands too high`);
+  if (tried && (tried - s.scored) / tried > 0.25) f.push(`no result for ${tried - s.scored} of ${tried} answers`);
+  return f;
+}
+
+/**
+ * Set-ups side by side on the same answers. entries: [{ name, result, failures, complete }],
+ * result from evaluate(); complete: it has marked every answer of the set.
+ * The founder's rule (27 December 2026): the CHEAPEST that meets every
+ * threshold. Price never buys back a threshold that is missed.
  */
 export function compare(entries) {
-  const fit = entries.filter((e) => e.failures.length === 0).sort((a, b) => a.result.ai_vs_mentors.mae - b.result.ai_vs_mentors.mae);
-  const best = fit[0] ?? null;
+  const price = (e) => e.result.cost_per_answer ?? Infinity, byPrice = (a, b) => price(a) - price(b) || a.result.ai_vs_mentors.mae - b.result.ai_vs_mentors.mae;
+  const fit = entries.filter((e) => e.complete !== false && e.failures.length === 0 && e.result.cost_per_answer != null).sort(byPrice), chosen = fit[0] ?? null;
+  const best = [...fit].sort((a, b) => a.result.ai_vs_mentors.mae - b.result.ai_vs_mentors.mae)[0] ?? null;
   const against = (e, to) => {
     const other = new Map(to.result.differences.map((d) => [d.id, Math.abs(d.diff)]));
     const d = e.result.differences.filter((x) => other.has(x.id)).map((x) => Math.abs(x.diff) - other.get(x.id));
     return { n: d.length, more_error: round(mean(d)), more_error_95: interval(d) };
   };
-  const cheaper = best ? fit.filter((e) => e !== best && e.result.cost_per_answer != null && best.result.cost_per_answer != null && e.result.cost_per_answer < best.result.cost_per_answer
-    && (against(e, best).more_error_95?.[1] ?? Infinity) <= AS_GOOD_AS).sort((a, b) => a.result.cost_per_answer - b.result.cost_per_answer)[0] : null;
+  const narrow = chosen && !(chosen.result.error_95?.[1] <= GATE.max_mae);
   return {
-    table: entries.map((e) => ({
-      name: e.name, scored: e.result.scored, ...Object.fromEntries(["mae", "within_half", "bias", "bias_95", "too_high", "too_low"].map((k) => [k, e.result.ai_vs_mentors[k]])),
-      criteria_mae: Object.fromEntries(Object.entries(e.result.per_criterion).map(([n, c]) => [n, c.mae])), repeat: e.result.repeat.mean_change,
+    table: [...entries].sort(byPrice).map((e) => ({
+      name: e.name, scored: e.result.scored, of: e.result.n, ...Object.fromEntries(["mae", "within_half", "bias", "bias_95", "too_high", "too_low"].map((k) => [k, e.result.ai_vs_mentors[k]])),
+      mae_95: e.result.error_95, criteria_mae: Object.fromEntries(Object.entries(e.result.per_criterion).map(([n, c]) => [n, c.mae])), repeat: e.result.repeat.mean_change,
       usd_per_answer: e.result.cost_per_answer, seconds_p50: e.result.latency_ms.p50 == null ? null : round(e.result.latency_ms.p50 / 1000, 1), seconds_p90: e.result.latency_ms.p90 == null ? null : round(e.result.latency_ms.p90 / 1000, 1),
-      ...(best && e !== best ? { against_best: against(e, best) } : {}), against: e.failures,
+      ...(best && e !== best ? { against_best: against(e, best) } : {}), against: e.failures, stop: clearlyOut(e.result),
     })),
-    suggested: (cheaper ?? best)?.name ?? null,
-    why: !best ? "None is good enough. Teachers go on marking." : cheaper ? `As good as ${best.name} (at most ${AS_GOOD_AS} of a band more error, 95%) and cheaper.` : "The smallest error among those that pass.",
+    go_on: entries.filter((e) => clearlyOut(e.result).length === 0 && e.result.scored > 0).sort(byPrice).map((e) => e.name),   // cheapest first
+    suggested: chosen?.name ?? null,
+    why: !chosen ? "None that has marked every answer meets every threshold. Go on with the next in go_on. Teachers go on marking meanwhile."
+      : `The cheapest that meets every threshold.${best !== chosen ? ` ${best.name} has the smallest error.` : ""}${narrow ? ` NARROW: its error may really be over ${GATE.max_mae}, so it may fail on new answers.` : ""}`,
   };
 }

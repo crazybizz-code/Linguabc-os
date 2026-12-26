@@ -97,21 +97,31 @@ test("from sheets to comparison, with a stand-in AI", async () => {
     await ok("marks", at("data.json"), ...["A", "B"].map((r) => `${r}=${at(`sheets/${r}/${r}-writing.csv`)},${at(`sheets/${r}/${r}-speaking.csv`)}`));
     assert.equal(log.length, 0, "all of that is free");
     const go = (c, ...more) => ok("run", at("data.json"), "--split", "holdout", "--max-usd", "1", "--candidate", c, "--out", at(`${c}.json`), ...more);
-    await go("terra", "--repeat", "1"); await go("mistral");
+    await go("terra", "--repeat", "1");
+    // the holdout set serves one set-up once
+    log = []; for (const [c, ...more] of [["mistral"], ["terra"], ["terra", "--first", "1"]]) { const r = await script(DB(), ["run", at("data.json"), "--split", "holdout", "--max-usd", "1", "--candidate", c, "--out", at("again.json"), ...more]); assert.equal(r.code, 2, r.out); }
+    assert.equal(log.length, 0);
+    await ok("run", at("data.json"), "--split", "holdout", "--max-usd", "1", "--candidate", "terra", "--add", at("terra.json"), "--out", at("same.json"), "--repeat", "1"); assert.equal(log.length, 0, "nothing is paid for twice"); assert.deepEqual(read("same.json").rows, read("terra.json").rows);
+    await go("mistral", "--not-for-gate"); assert.match(await ok("report", at("data.json"), at("mistral.json")), /had served another set-up/);
+    // screening, then the rest
+    log = []; await ok("run", at("data.json"), "--split", "dev", "--max-usd", "1", "--candidate", "terra", "--first", "1", "--out", at("d1.json")); assert.equal(log.filter((l) => l.name === "completions").length, 1);
+    await ok("run", at("data.json"), "--split", "dev", "--max-usd", "1", "--candidate", "terra", "--add", at("d1.json"), "--out", at("d2.json")); assert.equal(log.filter((l) => l.name === "completions").length, 2, "only the one that was missing"); assert.equal(read("d2.json").rows.length, 2);
+    log = [];
     const t = read("terra.json"); assert.equal(t.rows.length, 4, "2 answers, one of them three times"); assert.ok(t.rows.every((r) => r.ai?.band === 6 && r.cost === 0.002), JSON.stringify(t.rows[0]));
-    assert.deepEqual([...new Set(log.filter((l) => l.name === "completions").map((l) => l.body.model))], ["openai/gpt-6.1-terra", "mistralai/mistral-large-4-0"]);
-    log = []; await go("mimo+terra"); const m = read("mimo+terra.json"); assert.equal(m.rows[0].cost, 0.004, "two calls, both counted"); assert.equal(m.rows[0].ai.criteria.Pronunciation, 6);
+    assert.deepEqual([...new Set(log.filter((l) => l.name === "completions").map((l) => l.body.model))], []);
+    const call = t.rows[0].usage[0]; assert.deepEqual([call.prompt, call.completion, call.reasoning, call.tries, call.cost], [9, 9, 0, 1, 0.002]); assert.ok(call.ms >= 0);
+    log = []; await go("mimo+terra"); const m = read("mimo+terra.json"); assert.ok(m.rows[0].usage[0].seconds > 0, "the length of the recording"); assert.equal(m.rows[0].usage[1].seconds, undefined); assert.equal(m.rows[0].cost, 0.004, "two calls, both counted"); assert.equal(m.rows[0].ai.criteria.Pronunciation, 6);
     const heard = log.find((l) => l.name === "completions").body; assert.equal(heard.messages.at(-1).content.find((c) => c.type === "input_audio").input_audio.format, "wav", "a webm is converted first");
     assert.equal(log.filter((l) => l.name === "claim_calibration_ai").length, 2 * m.rows.length);
     // Azure is counted in the same place; without its settings nothing is sent
-    log = []; const z = await go("azure+terra"); assert.match(z, /counted/); assert.ok(read("azure+terra.json").rows.every((r) => r.error === "ai_unconfigured" && r.cost === 0)); assert.equal(log.filter((l) => l.name === "completions").length, 0);
+    log = []; const z = await go("azure+terra", "--not-for-gate"); assert.match(z, /counted/); assert.ok(read("azure+terra.json").rows.every((r) => r.error === "ai_unconfigured" && r.cost === 0)); assert.equal(log.filter((l) => l.name === "completions").length, 0);
     const report = await ok("report", at("data.json"), at("terra.json")); assert.match(report, /NOT READY/); assert.match(report, /a stand-in AI made these results/); assert.match(report, /need 80/);
     const cmp = await ok("compare", at("data.json"), at("terra.json"), at("mistral.json"), at("mimo+terra.json")); assert.equal(JSON.parse(cmp.slice(0, cmp.lastIndexOf("}") + 1)).writing.suggested, null);
     assert.equal((await script(DB(), ["run", at("data.json"), "--split", "dev", "--max-usd", "1", "--candidate", "gpt"])).code, 2);
     // changed afterwards: the results no longer belong to it
     const d = read("data.json"); d.records.find((r) => r.split === "holdout" && r.type === "open").answer += " More."; writeFileSync(at("data.json"), JSON.stringify(d));
     assert.match(await ok("report", at("data.json"), at("terra.json")), /another version of the dataset/);
-    log = []; const small = await script(DB(), ["run", at("data.json"), "--split", "holdout", "--max-usd", "0.051", "--candidate", "terra", "--out", at("x.json")]);
+    log = []; const small = await script(DB(), ["run", at("data.json"), "--split", "holdout", "--max-usd", "0.051", "--candidate", "terra", "--not-for-gate", "--out", at("x.json")]);
     assert.match(small.out, /the limit is \$0.051/); assert.equal(log.filter((l) => l.name === "completions").length, 1, "stops before a call that might pass the limit"); assert.equal(read("x.json").rows.filter((r) => r.error === "not_run").length, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

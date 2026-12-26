@@ -2,6 +2,8 @@
 
 _Written 27 December 2026 (Tashkent). Nothing in it has been applied, deployed or paid. Costs are estimates from list prices: `node --no-warnings scripts/ai-budget.mjs` prints them, and its assumptions can be changed there._
 
+**Changed on 27 December, and valid instead of sections 6 and 9 and the costs in section 4:** `docs/STAGING-RELEASE-PLAN.md` (the founder's decisions, staged calibration at $8, no paid library texts, 20 podcasts first). Token counts were measured there; the costs below were guesses and are too high. The thresholds are the same.
+
 **Fixed dates:** 2 January, first pilot (MyFamily Edu). 3–9 January, monitoring. 10–15 January, second wave (Turon Ta'lim and others, if agreements are signed).
 
 **P0, all of it:** AI Speaking Mock Examiner with contextual follow-ups; AI Speaking, Writing and Homework marking; AI homework generation; file extraction; Jamy Library; mentor review, approval and override.

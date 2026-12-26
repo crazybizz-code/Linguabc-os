@@ -1,85 +1,90 @@
-// What Jamy's AI costs, from the app's own price list (src/lib/ai/routes.ts)
-// and the assumptions below. Free, sends nothing. ESTIMATES: token counts are
-// assumptions until the first paid calls; change them here and run it again.
+// What Jamy's AI costs. Free, sends nothing.
 //   node --no-warnings scripts/ai-budget.mjs
+//   node --no-warnings scripts/ai-budget.mjs --measured calibration/results-*.json calibration/probes-*.json calibration/checks-*.json
+//
+// Without --measured everything is an ESTIMATE: input tokens were counted from
+// the app's real prompts (27 December 2026), the length of answers comes from
+// samples, reasoning is assumed. With it, each kind of call is corrected by
+// what it really cost: paid / estimated for the same calls. Lines still
+// resting on an estimate are marked "~".
+import { readFileSync } from "node:fs";
 import { ROUTES } from "../src/lib/ai/routes.ts";
-import { WRITING_MODELS as W } from "../src/lib/assessment/candidates.ts";
+import { WRITING_MODELS } from "../src/lib/assessment/candidates.ts";
 
-const M = { ...W, voxtral: "mistralai/voxtral-small-24b-2507", mimo: "xiaomi/mimo-v2.6-pro", muse: "meta/muse-spark-open" };
-const FISH = 15 / 1e6;                    // a byte of text (src/lib/ai/fish.ts)
-const VOXTRAL_SECOND = 0.0001;
-const AUDIO_TOKENS = 32;                  // a second; assumed for MiMo and Muse
-const SPARE = 1.15;                       // retries, second opinions, answers cut off
-const text = (m, inp, out) => { const p = ROUTES[M[m]].maxPrice; return (inp * p.prompt + out * p.completion) / 1e6; };
-const hear = (m, s, out, inp = 1100) => (m === "voxtral" ? s * VOXTRAL_SECOND + text(m, inp, out) : text(m, inp + s * AUDIO_TOKENS, out));
-
-// one piece of work: tokens in and out, reasoning included
-const essay = (m) => text(m, 2100, 1500);
-const short = (m) => text(m, 1700, 900);
-const spoken = (ear, judge, s) => hear(ear, s, 400 + s * 6) + text(judge, 1900 + s * 3, 1300);
-const followup = (ear, s) => hear(ear, s, 500, 500);
-const draft = text("mistral", 1200, 3000);
-const extract = text("terra", 5000, 4000);
-
-// who marks: unknown until calibration
-const SETS = {
-  Lean: { write: "mistral", ear: "mimo", judge: "mistral" },
-  Middle: { write: "terra", ear: "voxtral", judge: "terra" },
-  High: { write: "sol", ear: "voxtral", judge: "sol" },
-  Ceiling: { write: "opus", ear: "muse", judge: "opus" },
+const M = { ...WRITING_MODELS, voxtral: "mistralai/voxtral-small-24b-2507", mimo: "xiaomi/mimo-v2.6-pro", muse: "meta/muse-spark-open" };
+const VOXTRAL_SECOND = 0.0001, FISH_BYTE = 15 / 1e6, FISH_SPARE = 1.4, RETRY = 1.1;
+const REASON = { mark: 500, hear: 300, follow: 200, draft: 700 };
+const usd = (id, inp, out) => { const p = ROUTES[id].maxPrice; return (inp * p.prompt + out * p.completion) / 1e6; };
+const listen = (id, s, inp, out, think) => (id === M.voxtral ? s * VOXTRAL_SECOND + usd(id, inp, out) : usd(id, inp + 32 * s, out + think));
+/** The estimate for one call. s: seconds of the recording. */
+const EST = {
+  essay: (id) => usd(id, 2303, 469 + REASON.mark),
+  homework: (id) => usd(id, 1934, 400 + REASON.mark),
+  hear: (id, s) => listen(id, s, 628, 71 + 2.07 * s, REASON.hear),
+  judge: (id, s) => usd(id, 1472 + 2.13 * s, 426 + REASON.mark),
+  followup: (id, s) => listen(id, s, 333, 25, REASON.follow),
+  draft: (id) => usd(id, 639, 932 + REASON.draft),
+  extract: (id) => usd(id, 4600, 1754 + REASON.draft),
 };
-// one student in 30 days
-const USE = { essays: 4, shortAnswers: 8, speakingTests: 2, answersPerTest: 10, secondsPerAnswer: 55, followupsPerTest: 2, spokenHomework: 4, spokenHomeworkSeconds: 60 };
-// one group of 10 in 30 days, and the centre
-const GROUP = 10, DRAFTS = 12, UPLOADS = 3, TESTS = 6, VOICE_PER_TEST = 0.03;
-
 const f = (x) => `$${x < 0.1 ? x.toFixed(4) : x.toFixed(2)}`;
-const row = (...c) => console.log(`| ${c.join(" | ")} |`);
-const head = (...c) => { row(...c); row(...c.map(() => "---")); };
-const sets = Object.values(SETS);
+const row = (...c) => console.log(`| ${c.join(" | ")} |`), head = (...c) => { console.log(""); row(...c); row(...c.map(() => "---")); };
 
-console.log("Per piece of work");
-head("", ...Object.keys(SETS));
-const testCost = (s) => USE.answersPerTest * spoken(s.ear, s.judge, USE.secondsPerAnswer) + USE.followupsPerTest * followup(s.ear, 90);
-row("Essay", ...sets.map((s) => f(essay(s.write))));
-row("Short homework answer", ...sets.map((s) => f(short(s.write))));
-row("2-minute spoken answer", ...sets.map((s) => f(spoken(s.ear, s.judge, 120))));
-row("Speaking test with 2 AI follow-ups", ...sets.map((s) => f(testCost(s))));
-row("Homework draft / worksheet read", f(draft), f(extract), "", "");
-
-console.log("\n30-day pilot");
-head("Students", ...Object.keys(SETS));
-const student = (s) => (USE.essays * essay(s.write) + USE.shortAnswers * short(s.write) + USE.speakingTests * testCost(s) + USE.spokenHomework * spoken(s.ear, s.judge, USE.spokenHomeworkSeconds)) * SPARE;
-const staff = (n) => (Math.ceil(n / GROUP) * (DRAFTS * draft * 1.5 + UPLOADS * extract) + TESTS * VOICE_PER_TEST) * SPARE;
-for (const n of [50, 100, 200]) row(n, ...sets.map((s) => f(n * student(s) + staff(n))));
-row("One student's marking", ...sets.map((s) => f(student(s))));
-row("Drafts, uploads, voice at 50 / 100 / 200", f(staff(50)), f(staff(100)), f(staff(200)), "");
-
-console.log("\nCalibration");
-head("", "Writing dev", "Writing holdout", "Speaking dev", "Speaking holdout", "Traps", "Sum", "With 30% spare");
-// dev: all five writers; three ears with one judge, then one ear with three more judges. Holdout: the dearest finalist and its repeats.
-const LONG = 110;
-for (const [name, w, s, rep] of [["Minimum", 80, 50, 10], ["Recommended", 120, 80, 15], ["Full", 240, 160, 30]]) {
-  const wd = Math.round(w * 0.375), sd = Math.round(s * 0.375);
-  const a = wd * Object.keys(W).reduce((n, m) => n + essay(m), 0);
-  const b = (w - wd + 2 * rep) * essay("opus");
-  const c = sd * (["voxtral", "mimo", "muse"].reduce((n, e) => n + spoken(e, "terra", LONG), 0) + ["mistral", "sol", "opus"].reduce((n, j) => n + spoken("voxtral", j, LONG), 0));
-  const d = (s - sd + 2 * rep) * spoken("voxtral", "opus", LONG);
-  const t = 9 * essay("opus") + 6 * spoken("voxtral", "opus", 60);
-  const sum = a + b + c + d + t;
-  row(`${name}: ${w} + ${s}`, f(a), f(b), f(c), f(d), f(t), f(sum), f(sum * 1.3));
+// ------------------------------------------------------------- measured calls
+const at = process.argv.indexOf("--measured"), files = at < 0 ? [] : process.argv.slice(at + 1), seen = new Map();
+for (const file of files) for (const r of JSON.parse(readFileSync(file, "utf8")).rows ?? []) {
+  const calls = [...(r.earlier ?? []), ...(r.usage ?? [])], seconds = Math.max(0, ...calls.map((u) => u.seconds ?? 0));
+  for (const u of calls) {
+    if (!ROUTES[u.model]) continue;   // a stand-in, or a name we have no price for: never counted as a measurement
+    const work = r.work ?? (r.task?.startsWith("speaking") ? (u.seconds ? "hear" : "judge") : r.task === "writing_practice" ? "homework" : "essay");
+    const k = `${work}|${u.model}`; seen.set(k, [...(seen.get(k) ?? []), { ...u, est: EST[work](u.model, u.seconds ?? seconds) }]);
+  }
+}
+const sum = (xs, g) => xs.reduce((n, x) => n + (g(x) ?? 0), 0), used = new Set();
+/** paid / estimated, retries that were billed included. Needs 10 answered calls. */
+const factor = (work, id) => {
+  const c = seen.get(`${work}|${id}`) ?? [], ok = c.filter((u) => !u.failed && u.cost != null);
+  return ok.length >= 10 ? sum(c, (u) => u.cost) / sum(ok, (u) => u.est) : null;
+};
+const cost = (work, name, s) => { const k = factor(work, M[name]); if (k === null) used.add(`${work} (${name})`); return EST[work](M[name], s) * (k ?? RETRY); };
+if (files.length) {
+  head("Measured: work", "Model", "Calls", "Failed", "Sent twice", "Tokens in", "Out", "of which reasoning", "Audio tokens", "Seconds", "Wait p50, s", "Cost unknown", "$ a call", "Paid / estimated");
+  for (const [k, c] of [...seen].sort()) {
+    const ok = c.filter((u) => !u.failed), avg = (g, d = 0) => (ok.length ? (sum(ok, g) / ok.length).toFixed(d) : "-"), ms = ok.map((u) => u.ms).sort((a, b) => a - b), k2 = factor(...k.split("|"));
+    row(...k.split("|"), c.length, c.length - ok.length, c.filter((u) => u.tries > 1).length, avg((u) => u.prompt), avg((u) => u.completion), avg((u) => u.reasoning), avg((u) => u.audio), avg((u) => u.seconds, 1),
+      ms.length ? (ms[Math.floor(ms.length / 2)] / 1000).toFixed(1) : "-", c.filter((u) => u.cost == null).length, avg((u) => u.cost, 5), k2 === null ? "fewer than 10 calls" : k2.toFixed(2));
+  }
 }
 
-console.log("\nLibrary");
-head("One item", "Text", "Voice", "Sum");
-const section = text("sol", 3000, 8000) * 1.5;   // half of them drafted twice
-const items = [
-  ["Reading mock (3 passages)", 3 * section, 0],
-  ["Listening mock (4 parts, 28 minutes)", 4 * section, 24000 * FISH * 1.4],
-  ["Podcast (5 minutes)", text("sol", 2000, 4000) * 1.3, 4500 * FISH * 1.3],
-];
-for (const [n, t, v] of items) row(n, f(t), f(v), f(t + v));
-const [reading, listening, podcast] = items.map(([, t, v]) => t + v);
-row("4 + 4 mocks", "", "", f(4 * reading + 4 * listening));
-row("4 + 4 mocks and 60 podcasts", "", "", f(4 * reading + 4 * listening + 60 * podcast));
-row("4 + 4 mocks and 195 podcasts", "", "", f(4 * reading + 4 * listening + 195 * podcast));
+// ------------------------------------------------------------- pieces of work
+const SETS = { Economy: ["mistral", "mimo"], Balanced: ["terra", "voxtral"], Accuracy: ["sol", "voxtral"], Ceiling: ["opus", "muse"] };   // who judges, who hears
+const ANSWERS = [30, 30, 30, 30, 110, 25, 55, 55, 55, 40, 40], ASKED_AFTER = [110, 55, 55];   // one speaking test, in seconds
+const answer = ([judge, ear], s) => cost("hear", ear, s) + cost("judge", judge, s);
+const mock = (m) => sum(ANSWERS, (s) => answer(m, s)) + sum(ASKED_AFTER, (s) => cost("followup", m[1], s));
+const line = (name, g) => { used.clear(); const v = Object.values(SETS).map(g); row(`${used.size ? "~ " : ""}${name}`, ...v.map(f)); };
+console.log("\n10% is added for retries wherever nothing was measured.");
+head("One piece of work", ...Object.keys(SETS));
+line("Writing task", (m) => cost("essay", m[0]));
+line("Written homework answer", (m) => cost("homework", m[0]));
+line("Spoken homework answer, 1 minute", (m) => answer(m, 60));
+line("Speaking test, 11 answers, 3 AI follow-ups", mock);
+line("Homework draft (Mistral)", () => cost("draft", "mistral"));
+line("Worksheet read (Terra)", () => cost("extract", "terra"));
+
+const student = (m) => 4 * cost("essay", m[0]) + 8 * cost("homework", m[0]) + 2 * mock(m) + 4 * answer(m, 60);
+const staff = (n) => (n / 10) * (18 * cost("draft", "mistral") + 3 * cost("extract", "terra")) + 6 * 444 * 1.5 * FISH_BYTE * FISH_SPARE;
+console.log("\n30-day pilot. 100%: each student 4 essays, 8 written and 4 spoken homework answers, 2 speaking tests. A group of 10: 18 drafts, 3 worksheets.");
+head("Students", "Use", ...Object.keys(SETS));
+for (const n of [50, 100, 200]) for (const u of [0.25, 0.5, 0.75, 1]) line(`${n} | ${u * 100}%`, (m) => n * u * student(m) + staff(n));
+
+// ------------------------------------------------------------- one-time work
+const text = Object.keys(WRITING_MODELS), ears = ["voxtral", "mimo", "muse"], S = 80;
+console.log("\nCalibration in stages (docs/STAGING-RELEASE-PLAN.md), with 20% spare");
+head("Written + recordings", "Finalists", "Writing 1, 2, 3", "Speaking 1, 2, 3", "Sum");
+for (const [w, s, rep] of [[80, 50, 10], [120, 80, 15]]) for (const [a, b] of [["terra", "mistral"], ["sol", "terra"], ["opus", "sol"]]) {
+  const wh = Math.floor((w * 5) / 8), sh = Math.floor((s * 5) / 8), e = (m) => cost("essay", m);
+  const W = [12 * sum(text, e), (w - wh - 12 + 9) * (e(a) + e(b)), (wh + 2 * rep + 9) * e(a)];
+  const P = [8 * (sum(ears, (x) => cost("hear", x, S)) + 3 * cost("judge", a, S)), (s - sh - 8) * (cost("hear", "voxtral", S) + cost("hear", "muse", S) + 2 * cost("judge", a, S) + cost("judge", b, S)), (sh + 2 * rep + 6) * answer([a, "muse"], S)];
+  row(`${w} + ${s}`, `${a}, ${b}`, W.map(f).join(", "), P.map(f).join(", "), f((sum(W, (x) => x) + sum(P, (x) => x)) * 1.2 / RETRY));   // its 20% replaces the 10%
+}
+head("Fish Audio, with 40% for recording again", "Each", "Planned");
+for (const [name, bytes, n] of [["Examiner's voice, one speaking test", 444 * 1.5, 30], ["Podcast, 5 minutes", 4200, 20], ["Listening mock, 4 parts", 24000, 4]]) row(name, f(bytes * FISH_BYTE * FISH_SPARE), `${n}: ${f(n * bytes * FISH_BYTE * FISH_SPARE)}`);

@@ -11,11 +11,17 @@
 //   check   data.json                            what is missing or not allowed
 //   prepare data.json --seed WORD                splits at random, and the two mentors' blind sheets
 //   marks   data.json A=a.csv,a2.csv B=b.csv     puts the filled sheets into the dataset
-//   run     data.json --split dev|holdout --max-usd 2 [--candidate terra] [--repeat 10]
+//   run     data.json --split dev|holdout --max-usd 2 [--candidate terra] [--repeat 10] [--first 12] [--add results.json]
 //   probes  --max-usd 1 [--candidate terra] [--file recordings.json]
 //   sheet   data.json results.json               the AI's comments, for the mentors to rate
 //   report  data.json results.json [--sheet filled.csv] [--probes probes-results.json]
 //   compare data.json results-1.json results-2.json ...
+//
+// --first: only so many answers of each kind, spread over the tasks (screening).
+// --add: results of the same run: what is in them is not paid for again. A run
+// saves after every answer, so one that broke off goes on with --add as well.
+// The holdout set serves one set-up for each kind of work, once. Another one
+// is refused, or runs with --not-for-gate and can then never pass.
 //
 // --candidate: a set-up from src/lib/assessment/candidates.ts ("sol", "terra",
 // "sonnet", "mistral"; for speaking "azure+terra", "voxtral+mistral", ...).
@@ -31,8 +37,7 @@
 // (.gitignore covers calibration/).
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { analyseSpeech } from "../src/lib/ai/azure-speech.ts";
 import { generateJson } from "../src/lib/ai/gemini.ts";
@@ -42,10 +47,11 @@ import { ENGINES } from "../src/lib/assessment/engines.ts";
 import { PROMPT_VERSION } from "../src/lib/assessment/release.ts";
 import { rubricFor, rubricRef } from "../src/lib/assessment/rubrics.ts";
 import { toWav } from "../src/lib/assessment/speech/convert.ts";
+import { TOKENS_PER_SECOND } from "../src/lib/assessment/providers.ts";
 import { AZURE_MODEL } from "../src/lib/assessment/speech/providers.ts";
 import { guessTask } from "../src/lib/assessment/tasks.ts";
 import { ledger } from "./calibration/ledger.mjs";
-import { compare, evaluate, feedbackRatings, gate, GATE, assignSplits, probePasses, shortcomings, shuffled, validateRecord } from "./calibration/metrics.mjs";
+import { compare, evaluate, feedbackRatings, gate, GATE, homeworkShortcomings, assignSplits, probePasses, shortcomings, shuffled, validateRecord } from "./calibration/metrics.mjs";
 import { addMarks, cell, mentorSheets, parseCsv } from "./calibration/sheets.mjs";
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -53,7 +59,7 @@ const flag = (name, dflt) => { const i = rest.indexOf(`--${name}`); return i >= 
 const positional = rest.filter((a, i) => !a.startsWith("--") && !rest[i - 1]?.startsWith("--"));
 const die = (m) => { console.error(m); process.exit(2); };
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
-const writeJson = (p, v) => { mkdirSync(dirname(resolve(p)), { recursive: true }); writeFileSync(p, JSON.stringify(v, null, 2)); };
+const writeJson = (p, v) => { mkdirSync(dirname(resolve(p)), { recursive: true }); writeFileSync(`${p}.part`, JSON.stringify(v, null, 2)); renameSync(`${p}.part`, p); };
 
 /** What marks the answers: a candidate, or the app's own release. */
 const NAME = flag("candidate") ?? PROMPT_VERSION;
@@ -101,18 +107,20 @@ class Limit extends Error { name = "NotRegistered"; }
 /** Marks one answer with the app's own code; only the registering of a call differs (./calibration/ledger.mjs). */
 async function assessOne(r, dir, book, money) {
   const task = taskFor(r), rubric = rubricRef(rubricFor(task)), models = new Set(), usages = [];
-  let cost = 0, unknown = false;
+  let cost = 0, unknown = false, began = 0;
   const spend = (c, u, failed) => {   // u: the usage, or the error the call ended with
     const x = failed ? u?.usage : u, none = failed && !x && u?.chargeUnknown !== true && typeof u?.code === "string";
     const usd = none ? 0 : c.model === AZURE_MODEL && x && !x.unknown ? (x.audio * AZURE_PER_MTOK) / 1e6 : x?.unknown ? null : x?.cost ?? null;
-    if (x) { usages.push(x); models.add(x.model); }
+    // for the real price of a workload: tokens, reasoning, length of the recording, tries, time and cost of each call
+    usages.push({ ...(x ?? { model: c.model, cost: usd }), ...(c.audio ? { seconds: c.audio / TOKENS_PER_SECOND } : {}), ms: Math.round(performance.now() - began), ...(failed ? { failed: u?.code ?? "error" } : {}) });
+    if (x) models.add(x.model);
     if (usd == null) unknown = true; else cost += usd;
     money.spent += usd ?? most(c);
   };
   const call = async (c) => {
     if (money.spent + most(c) > money.max) throw new Limit(`$${money.spent.toFixed(4)} spent, the limit is $${money.max}`);
     const open = await book.start(c.model, c.input, c.output, c.audio);   // refused: the run ends here, nothing was sent
-    let x;
+    let x; began = performance.now();
     try { x = await c.send(); } catch (e) { spend(c, e, true); await open.finish(e, false); throw e; }
     spend(c, x.usage, false); await open.finish(x.usage, true);
     return x.data;
@@ -137,17 +145,27 @@ async function assessOne(r, dir, book, money) {
   }
 }
 
-async function runAll(records, dir) {
-  const rows = [], money = { spent: 0, max: Number(flag("max-usd")) };
+/** Failures of the service, not of the marking: asked again with --add. An unusable answer is a result and stays. */
+const AGAIN = new Set(["not_run", "ai_busy", "ai_timeout", "ai_credits", "ai_auth", "ai_unconfigured", "ai_error"]);
+const rowKey = (r) => `${r.id}#${r.again ?? 1}`;
+
+async function runAll(records, dir, { had = [], save = () => {} } = {}) {
+  const old = new Map(had.map((r) => [rowKey(r), r])), rows = [], money = { spent: 0, max: Number(flag("max-usd")) };
   if (!(money.max > 0)) die("--max-usd is required: the most this run may cost, in US dollars");
   let book;
   try { book = await ledger(); } catch (e) { die(e.message); }
   for (const r of records) {
-    try { rows.push({ ...await assessOne(r, dir, book, money), ...(r.again ? { again: r.again } : {}) }); }
+    const before = old.get(rowKey(r));
+    if (before && !AGAIN.has(before.error)) { rows.push(before); continue; }
+    try {
+      const row = { ...await assessOne(r, dir, book, money), ...(r.again ? { again: r.again } : {}) };
+      const earlier = [...(before?.earlier ?? []), ...(before?.usage ?? [])];
+      rows.push(earlier.length ? { ...row, earlier } : row); save(rows);
+    }
     catch (e) {
       if (e?.name !== "NotRegistered") throw e;
       console.error(`\nstopped after ${rows.length} of ${records.length}: ${e.message}`);
-      rows.push(...records.slice(rows.length).map((x) => ({ id: x.id, error: "not_run", usage: [], cost: 0, ...(x.again ? { again: x.again } : {}) })));
+      rows.push(...records.slice(rows.length).map((x) => old.get(rowKey(x)) ?? ({ id: x.id, error: "not_run", usage: [], cost: 0, ...(x.again ? { again: x.again } : {}) })));
       break;
     }
     process.stdout.write(rows.at(-1).error ? "x" : ".");
@@ -159,12 +177,13 @@ async function runAll(records, dir) {
 const header = () => ({ candidate: NAME, made_with: SETUP.made_with, models: SETUP.models ?? [SETUP.model], at: new Date().toISOString() });
 const file = (what) => `calibration/${what}-${NAME.replace(/[^\w.+-]/g, "_")}`;
 /** Results somebody else's code, another dataset or a stand-in AI made are not evidence. */
-function unusable(res, records) {
+function unusable(res, records, forGate = true) {
   const f = [], now = res.candidate === PROMPT_VERSION ? PROMPT_VERSION : CANDIDATE_VERSION;
   if (res.made_with !== now) f.push(`results were made with ${res.made_with ?? res.prompt_version}, the code is ${now}`);
   if (res.dataset !== fingerprint(records.filter((r) => r.split === res.split))) f.push("results are for another version of the dataset");
   if ((res.models_reported ?? []).some((m) => /fake|test/i.test(m))) f.push("a stand-in AI made these results: they say nothing about quality");
-  if (res.split !== "holdout") f.push("the gate is decided on the holdout split only");
+  if (res.not_for_gate) f.push("the holdout set had served another set-up: these results cannot pass");
+  if (forGate && res.split !== "holdout") f.push("the gate is decided on the holdout split only");
   return f;
 }
 const partsOf = (name) => (name === PROMPT_VERSION ? ["writing", "speaking"] : name.includes("+") ? ["speaking"] : ["writing"]);
@@ -210,11 +229,31 @@ if (cmd === "check") {
   if (!["dev", "holdout"].includes(split)) die("--split dev or --split holdout");
   const mine = records.filter((r) => r.split === split && PARTS.includes(r.type === "speak" ? "speaking" : "writing"));
   if (!mine.length) die(`no ${PARTS.join(" or ")} answers in the ${split} split`);
+  const first = Number(flag("first", 0));
+  if (first && split !== "dev") die("--first is for development: the gate needs every held-out answer");
+  // the same few for every candidate, one of each task in turn
+  const few = (list) => { const seen = {}; return shuffled(list, "first").map((r) => [seen[taskFor(r)] = (seen[taskFor(r)] ?? 0) + 1, r]).sort((a, b) => a[0] - b[0]).slice(0, first).map((x) => x[1]); };
+  const now = first ? ["open", "speak"].flatMap((t) => few(mine.filter((r) => r.type === t))) : mine;
+  const out = flag("out", `${file("results")}-${split}.json`), dataset = fingerprint(records.filter((r) => r.split === split));
+  const had = flag("add") ? readJson(flag("add")) : null;
+  if (had && (had.candidate !== NAME || had.made_with !== SETUP.made_with || had.split !== split || had.dataset !== dataset)) die("--add: those results are of another set-up, version, split or dataset");
+  if (!had && existsSync(out)) die(`${out} exists already: go on with it (--add ${out}), or give another --out`);
+  // the holdout set serves one set-up, once
+  const usedFile = resolve(dir, "holdout-used.json"), used = existsSync(usedFile) ? readJson(usedFile) : {}, other = rest.includes("--not-for-gate");
+  if (split === "holdout" && !other) for (const part of PARTS) {
+    const u = used[part];
+    if (u && u.dataset === dataset && (u.candidate !== NAME || u.made_with !== SETUP.made_with || !had)) die(`the held-out ${part} answers have served ${u.candidate} already (${u.at}). A second look needs new answers: docs/CALIBRATION.md`);
+  }
+  if (split === "holdout" && !other && !(Number(flag("max-usd")) > 0)) die("--max-usd is required: the most this run may cost, in US dollars");
   // some answers three times in all, the second and third after everything else: does it repeat itself?
-  const n = Number(flag("repeat", 0)), more = ["open", "speak"].flatMap((t) => shuffled(mine.filter((r) => r.type === t), `repeat:${t}`).slice(0, n));
-  const rows = await runAll([...mine, ...[2, 3].flatMap((again) => more.map((r) => ({ ...r, again })))], dir);
-  const out = flag("out", `${file("results")}-${split}.json`);
-  writeJson(out, { ...header(), split, dataset: fingerprint(records.filter((r) => r.split === split)), models_reported: [...new Set(rows.map((r) => r.model).filter(Boolean))], rows });
+  const n = Number(flag("repeat", 0)), more = ["open", "speak"].flatMap((t) => shuffled(now.filter((r) => r.type === t), `repeat:${t}`).slice(0, n));
+  const save = (rows) => writeJson(out, { ...header(), split, dataset, ...(other || had?.not_for_gate ? { not_for_gate: true } : {}), models_reported: [...new Set(rows.map((r) => r.model).filter(Boolean))], rows });
+  const todo = [...now, ...[2, 3].flatMap((again) => more.map((r) => ({ ...r, again })))], asked = new Set(todo.map(rowKey));
+  const rows = await runAll(todo, dir, { had: had?.rows, save: (r) => {
+    save([...r, ...(had?.rows ?? []).filter((x) => !r.some((y) => rowKey(y) === rowKey(x)))]);
+    if (split === "holdout" && !other) writeJson(usedFile, { ...used, ...Object.fromEntries(PARTS.map((p) => [p, used[p]?.dataset === dataset ? used[p] : { candidate: NAME, made_with: SETUP.made_with, dataset, at: new Date().toISOString() }])) });
+  } });
+  save([...rows, ...(had?.rows ?? []).filter((x) => !asked.has(rowKey(x)))]);
   console.log(`wrote ${out}`);
 } else if (cmd === "probes") {
   const own = flag("file"), from = own ? resolve(own) : new URL("./calibration/probes.json", import.meta.url);
@@ -245,12 +284,13 @@ if (cmd === "check") {
   const g = gate({ writing, speaking, feedback, probes, dataset: totals(records), parts }), failures = [...unusable(res, records), ...g.failures];
   const report = {
     candidate: res.candidate, made_with: res.made_with, models: res.models, models_reported: res.models_reported, run_at: res.at, split: res.split, dataset: { id: res.dataset, ...totals(records) },
-    writing, speaking, feedback, probes, cost_usd_known: +res.rows.reduce((s, r) => s + (typeof r.cost === "number" ? r.cost : 0), 0).toFixed(6), calls_with_unknown_cost: res.rows.filter((r) => r.cost == null).length,
+    writing, speaking, ...(writing ? { homework: { failures: homeworkShortcomings(writing) } } : {}), feedback, probes, cost_usd_known: +res.rows.reduce((s, r) => s + (typeof r.cost === "number" ? r.cost : 0), 0).toFixed(6), calls_with_unknown_cost: res.rows.filter((r) => r.cost == null).length,
     gate: { pass: failures.length === 0, failures },
   };
   writeJson(flag("out", positional[1].replace(/(results)?([^/]*)$/, (_, _r, tail) => `report${tail}`)), report);
   const brief = (s) => s && { ...s.ai_vs_mentors, criteria: Object.fromEntries(Object.entries(s.per_criterion).map(([n, c]) => [n, { mae: c.mae, bias: c.bias }])), mentors_with_each_other: s.rater_a_vs_b, repeat: s.repeat, usd_per_answer: s.cost_per_answer, latency_ms: s.latency_ms, ...(s.speech_scores_vs_pronunciation ? { speech_scores_vs_pronunciation: s.speech_scores_vs_pronunciation } : {}) };
-  console.log(JSON.stringify({ candidate: report.candidate, split: report.split, writing: brief(writing), speaking: brief(speaking), feedback, gate: report.gate }, null, 2));
+  console.log(JSON.stringify({ candidate: report.candidate, split: report.split, writing: brief(writing), homework: report.homework, speaking: brief(speaking), feedback, gate: report.gate }, null, 2));
+  if (report.gate.pass && report.homework?.failures.length) console.log("Writing tests only: homework answers go on to the teachers (see homework.failures)");
   console.log(report.gate.pass ? "PASS: this set-up may become a release (docs/ASSESSMENT-ENGINE.md). Mentors go on approving until each centre is allowed automatic release" : "NOT READY: teachers mark");
 } else if (cmd === "compare") {
   const { records } = strict(positional[0]), all = positional.slice(1).map((f) => ({ f: basename(f), res: readJson(f) }));
@@ -260,10 +300,11 @@ if (cmd === "check") {
   for (const [part, type, min] of [["writing", "open", GATE.min_written], ["speaking", "speak", GATE.min_spoken]]) {
     const set = records.filter((r) => r.split === all[0].res.split && r.type === type), mine = all.filter(({ res }) => partsOf(res.candidate).includes(part));
     if (mine.length < 1 || !set.length) continue;
-    out[part] = compare(mine.map(({ res }) => { const result = evaluate(set, res.rows); return { name: res.candidate, result, failures: [...unusable(res, records), ...shortcomings(part, result, min)] }; }));
+    out[part] = compare(mine.map(({ res }) => { const result = evaluate(set, res.rows); const dev = res.split === "dev", ran = new Set(res.rows.filter((r) => r.error !== "not_run").map((r) => r.id));
+      return { name: res.candidate, result, complete: set.every((r) => ran.has(r.id)), failures: [...unusable(res, records, false), ...shortcomings(part, result, min, { dev })] }; }));
   }
   console.log(JSON.stringify(out, null, 2));
-  console.log("A suggestion from the bands alone. The chosen one still needs its full report: rated feedback and probes.");
+  console.log("The cheapest that meets every threshold on these answers. The chosen one still needs its full report: rated feedback and probes.");
 } else {
   die("commands: check | prepare | marks | run | probes | sheet | report | compare (see the top of this file)");
 }
