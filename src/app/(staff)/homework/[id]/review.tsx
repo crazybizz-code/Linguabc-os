@@ -15,10 +15,12 @@ import { tasksByQuestion } from "@/lib/assessment/release";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { TaskFigure } from "@/components/questions/figure";
 import { TASK_LABEL } from "@/lib/assessment/tasks";
+import type { ExamKind } from "@/lib/exams";
+import { CriteriaByHand } from "./criteria";
 
 const NO_ASSESSMENT: AssessmentView = { job: null, ai: null, release: null, history: [] };
 
-export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material, exam }: {
+export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material, exam, byMentor }: {
   submissionId: string; student: string; questions: Question[]; groups?: QuestionGroup[];
   answers: Answers; keyed: AnswerKey; marks: Marks;
   score: number | null; feedback: string | null; reviewed: boolean;
@@ -31,7 +33,9 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
   /** The homework has a passage or data the AI could read. */
   material?: boolean;
   /** A speaking or writing test: it can have a band without an AI result. */
-  exam?: boolean;
+  exam?: ExamKind | null;
+  /** The AI does not mark spoken work here (0091): said once, in place of the AI panel. */
+  byMentor?: boolean;
 }) {
   const t = useT();
   const manual = (q: Question) => q.type === "open" || q.type === "speak";
@@ -55,7 +59,7 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
                 {ok === null ? <span className="text-muted-foreground">–</span>
                   : ok ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#3F6B4A]" />
                   : <X className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", partly ? "text-[#9A5B1E]" : "text-[#B4483D]")} />}
-                <span className="whitespace-pre-line">{n + 1}. {q.prompt}</span>
+                <span className="whitespace-pre-line">{n + 1}. {q.prompt}{q.followup && <span className="ml-1.5 rounded-[6px] bg-[#EFE8F8] px-1.5 py-0.5 text-[11px] font-normal text-[#5B4A7A]">{t(q.asked === "ai" ? "follow-up, asked by the AI" : "follow-up")}</span>}</span>
               </p>
               {q.data && <div className="ml-5"><TaskFigure figure={q.data} t={t} /></div>}
               {q.type === "speak" ? (
@@ -73,10 +77,11 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
           );
         })}
       </ol>
-      {(assessment || (ai && answered)) && (
+      {byMentor && !assessment?.ai && <p className="rounded-[12px] border border-border/70 bg-white/40 p-3 text-[12.5px] text-muted-foreground">{t("Speaking is marked by the teacher for now. Listen to each recording; the student sees your mark, band and feedback.")}</p>}
+      {(assessment?.ai || (assessment && !byMentor) || (ai && answered)) && (
         <AssessmentPanel submissionId={submissionId} view={assessment ?? NO_ASSESSMENT} canAsk={!!ai && answered} questions={questions} answers={answers} material={!!material} reviewed={reviewed} />
       )}
-      <ReviewFields assessment={assessment} score={score} feedback={feedback} exam={exam} />
+      <ReviewFields assessment={assessment} score={score} feedback={feedback} exam={exam} questions={questions} />
     </FormDialog>
   );
 }
@@ -87,13 +92,15 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
  * types, the fields follow the page: an AI result that arrives while the
  * dialog is open fills them, and never replaces what the mentor wrote.
  */
-function ReviewFields({ score, feedback, assessment, exam }: { score: number | null; feedback: string | null; assessment?: AssessmentView; exam?: boolean }) {
+function ReviewFields({ score, feedback, assessment, exam, questions }: { score: number | null; feedback: string | null; assessment?: AssessmentView; exam?: ExamKind | null; questions: Question[] }) {
   const t = useT();
   const aiv = assessment?.ai;
   // Before release, the AI's result is the starting point, shown exactly (80.29, not 80): saved as it is, it is
   // an approval; the database records an override only when the score or band changed.
   const [typedScore, setScore] = useState<string>();
   const [typedText, setText] = useState<string>();
+  const [typedBand, setBand] = useState<string>();
+  const [used, setUsed] = useState("");
   const start = score ?? aiv?.final;
   const band = assessment?.release ? assessment.release.band ?? aiv?.band : aiv?.band;   // what the student has now, else the AI's
   const text = typedText ?? feedback ?? aiv?.feedback ?? "";
@@ -103,9 +110,14 @@ function ReviewFields({ score, feedback, assessment, exam }: { score: number | n
         <input type="hidden" name="assessment_id" value={aiv.id} />
         <input type="hidden" name="expected_release" value={assessment?.release?.id ?? ""} />
       </>}
+      {exam && !aiv && <CriteriaByHand exam={exam} questions={questions} onUse={(r) => {
+        setBand(String(r.band)); setScore(String(r.score));
+        // the last set of lines is replaced, what the mentor wrote stays
+        setText([r.lines, text.startsWith(used) ? text.slice(used.length).trimStart() : text].filter(Boolean).join("\n")); setUsed(r.lines);
+      }} />}
       {(aiv || exam) && (
         <FieldLabel label={t("Band")} hint={t(band == null ? "Optional. The band you give for the whole work." : "Optional. Change it only if you disagree with the AI.")}>
-          <input key={`${aiv?.id}:${band}`} name="band" type="number" min={0} max={9} step={0.5} defaultValue={band ?? ""} className={inputClass} />
+          <input name="band" type="number" min={0} max={9} step={0.5} value={typedBand ?? (band != null ? String(band) : "")} onChange={(e) => setBand(e.target.value)} className={inputClass} />
         </FieldLabel>
       )}
       <FieldLabel label={t("Score (%)")}>

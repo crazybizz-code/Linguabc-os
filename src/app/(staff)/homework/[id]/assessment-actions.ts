@@ -11,7 +11,7 @@ type Result = { ok?: boolean; error?: string };
 
 function friendly(message: string) {
   if (/forbidden|permission|row-level/i.test(message)) return "You don't have permission to do that.";
-  if (/changed by someone else|5 times|switched off|is off for this centre|no written or spoken/i.test(message)) return message.replace(/^ERROR:\s*/, "");
+  if (/changed by someone else|5 times|switched off|is off for this centre|no written or spoken|does not mark speaking yet/i.test(message)) return message.replace(/^ERROR:\s*/, "");
   return "Could not save. Please try again.";
 }
 

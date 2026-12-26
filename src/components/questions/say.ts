@@ -48,4 +48,26 @@ function sayOne(text: string, voice: SpeechSynthesisVoice): Promise<boolean> {
   });
 }
 
-export const stopSaying = () => { if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); };
+/**
+ * The examiner's own recording. False when it does not start within three
+ * seconds or breaks off, so that the caller falls back to say(); it never
+ * hangs either.
+ */
+let playing: HTMLAudioElement | null = null;
+export function playClip(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const a = new Audio(url);
+    playing = a;
+    let started = false;
+    const end = (ok: boolean) => { clearTimeout(slow); clearTimeout(long); a.onended = a.onerror = a.onplaying = a.onpause = null; a.pause(); if (playing === a) playing = null; resolve(ok); };
+    const slow = setTimeout(() => { if (!started) end(false); }, 3000);
+    const long = setTimeout(() => end(started), 60_000);
+    a.onplaying = () => { started = true; };
+    a.onended = () => end(true);
+    a.onerror = () => end(false);
+    a.onpause = () => { if (!a.ended) end(started); };   // stopSaying, or the browser took the sound away
+    a.play().catch(() => end(false));
+  });
+}
+
+export const stopSaying = () => { playing?.pause(); if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); };

@@ -81,6 +81,18 @@ export type Database = {
         }
         Relationships: []
       }
+      submission_followups: {
+        Row: { id: string; center_id: string; submission_id: string; question_id: string; prompt: string | null; spare_at: string | null; request_id: number | null; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      examiner_clips: {
+        Row: { id: string; center_id: string; hash: string; path: string; created_at: string }
+        Insert: { center_id: string; hash: string; path: string }
+        Update: never
+        Relationships: []
+      }
       submission_assessments: {
         Row: {
           exam: Json | null
@@ -3316,6 +3328,12 @@ export type Database = {
       platform_ai_costs: { Args: never; Returns: Json }
       ai_total: { Args: never; Returns: Json }
       set_ai_total: { Args: { p_cap_usd: number; p_period: string; p_library_on?: boolean }; Returns: undefined }
+      speaking_ai_on: { Args: never; Returns: boolean }
+      set_speaking_ai: { Args: { p_on: boolean; p_reason: string }; Returns: number }
+      set_ai_followups: { Args: { p_on: boolean; p_reason: string }; Returns: undefined }
+      claim_followup: { Args: { p_submission: string; p_question: string; p_model: string; p_max_output: number }; Returns: Json }
+      save_followup: { Args: { p_request: number; p_prompt: string }; Returns: boolean }
+      use_spare_question: { Args: { p_homework: string; p_question: string }; Returns: undefined }
       add_ai_other_spend: { Args: { p_usd: number; p_note: string }; Returns: undefined }
       claim_ai_once: { Args: { p_center: string | null; p_kind: string; p_fingerprint: string; p_attempt: string; p_model: string; p_max_input: number; p_max_output: number; p_cost_reported?: boolean; p_fresh?: boolean }; Returns: Json }
       claim_calibration_ai: { Args: { p_model: string; p_max_input: number; p_max_output: number; p_max_audio?: number }; Returns: number }

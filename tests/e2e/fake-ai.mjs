@@ -11,10 +11,18 @@
 // band 5 below that; "off_topic" when the answer mentions plov; spoken
 // answers get a fixed transcript. Every response reports model
 // "fake/assessor" and a cost of $0.0012, so a run that used it is obvious.
+//
+// It also stands in for OpenRouter's public list of providers that keep
+// nothing, and for Fish Audio (a short tone). An app that marks through
+// Gemini works here only because this list says so: the real one does not.
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
+import { answerZdr, zdrRows } from "../ts/fixtures/zdr.mjs";
 
 const port = Number(process.argv[2] ?? process.env.FAKE_AI_PORT ?? 54399);
-let calls = 0;
+let calls = 0, voices = 0, followups = 0;
+let tone = null;
+const mp3 = () => (tone ??= execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=1", "-b:a", "64k", "-f", "mp3", "-"]));
 const delay = Number(process.env.FAKE_AI_DELAY_MS ?? 0);   // how long a call takes (to test what happens meanwhile)
 
 const crit = (names, b) => names.map((name) => ({ name, band: b, comment: `Consistent ${name.toLowerCase()} for band ${b}.` }));
@@ -22,7 +30,9 @@ const W = ["Task Response", "Coherence and Cohesion", "Lexical Resource", "Gramm
 const S = ["Fluency and Coherence", "Lexical Resource", "Grammatical Range and Accuracy", "Pronunciation"];
 
 createServer((req, res) => {
-  if (req.method === "GET" && req.url === "/calls") { res.end(JSON.stringify({ calls })); return; }
+  if (req.method === "GET" && req.url === "/calls") { res.end(JSON.stringify({ calls, voices, followups })); return; }
+  if (answerZdr(req, res, zdrRows())) return;
+  if (req.method === "POST" && req.url === "/v1/tts") { req.resume(); voices++; res.setHeader("content-type", "audio/mpeg"); res.end(mp3()); return; }
   if (req.method === "GET" && req.url === "/api/v1/key") { res.end(JSON.stringify({ data: { usage_monthly: calls * 0.0012, limit: 5 } })); return; }
   if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) { res.statusCode = 404; res.end("{}"); return; }
   let body = "";
@@ -40,7 +50,10 @@ createServer((req, res) => {
     // the criteria the request's rubric asks for (Task Achievement for Task 1, Task Response otherwise)
     const wanted = r.response_format?.json_schema?.schema?.properties?.criteria?.items?.properties?.name?.enum;
     const schema = r.response_format?.json_schema?.schema?.properties ?? {};
-    if (schema.questions) {
+    if (schema.question) {
+      followups++;
+      out = { question: "What did you enjoy most about the place you described?" };
+    } else if (schema.questions) {
       // drafting an assignment from an uploaded worksheet: one line per question,
       // "MC: prompt | option | option" (first option right) or "OPEN: prompt"
       out = { passage: "", groups: [], questions: text.split("\n").map((l) => l.trim()).filter((l) => /^(MC|OPEN):/.test(l)).map((l) => {

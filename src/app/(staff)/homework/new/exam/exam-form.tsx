@@ -73,10 +73,12 @@ export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | 
             {seconds("seconds1", d.seconds1, [30, 45, 60])}
           </div>
           <FieldLabel label={t("Part 2: the card")} hint={t("The task and its points. The student has 1 minute to prepare and up to 2 minutes to talk.")}><textarea value={d.part2} rows={6} maxLength={1500} onChange={(e) => set({ part2: e.target.value })} className={area} /></FieldLabel>
+          <FieldLabel label={t("Follow-up after the card")} hint={t("Optional. One short question that fits any answer, as the examiner asks in the real test.")}><input value={d.followup2 ?? ""} maxLength={300} onChange={(e) => set({ followup2: e.target.value })} className={inputClass} /></FieldLabel>
           <div className="grid gap-4 sm:grid-cols-[1fr_170px]">
             <FieldLabel label={t("Part 3: discussion questions")} hint={t("One question per line.")}><textarea value={d.part3} rows={5} onChange={(e) => set({ part3: e.target.value })} className={area} /></FieldLabel>
             {seconds("seconds3", d.seconds3, [60, 90, 120])}
           </div>
+          <FieldLabel label={t("Part 3 follow-ups")} hint={t("Optional. The first line is asked after the first Part 3 question, the second after the second. Questions that fit any answer, for example \"Can you give me an example?\"")}><textarea value={d.followups3 ?? ""} rows={3} onChange={(e) => set({ followups3: e.target.value })} className={area} /></FieldLabel>
         </> : <>
           <FieldLabel label={t("Kind of test")}>
             <select value={d.kind} onChange={(e) => set({ kind: e.target.value })} className={inputClass}>

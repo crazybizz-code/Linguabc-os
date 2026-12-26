@@ -7,21 +7,23 @@ import { useT } from "@/i18n/client";
 import { examinerLine, PREP_SECONDS } from "@/lib/exams";
 import type { Question } from "@/lib/questions";
 import { clock, MIN_BYTES, openMicrophone, pickFormat, record, uploadTake } from "@/lib/recorder";
-import { saveTest, startTest, type TestState } from "../actions";
-import { say, stopSaying } from "@/components/questions/say";
+import { nextFollowup, saveTest, startTest, type TestState } from "../actions";
+import { playClip, say, stopSaying } from "@/components/questions/say";
 import { Finished, localDeadline, Panel, Shell, useCountdown, useLeaveWarning } from "./shell";
 
 type Step =
-  | { at: "asking" } | { at: "preparing"; until: number } | { at: "recording"; until: number }
+  | { at: "thinking" } | { at: "asking" } | { at: "preparing"; until: number } | { at: "recording"; until: number }
   | { at: "saving" } | { at: "stopped"; error: string };
 /** Nothing new starts this close to the end; what is saved is handed in. */
 const LAST_MS = 10_000;
+/** A little longer than the server gives the AI, for the way there and back. */
+const FOLLOWUP_WAIT_MS = 8_000;
 const PART: Record<string, string> = { speaking_p1: "Part 1", speaking_p2: "Part 2", speaking_p3: "Part 3" };
 const secondary = "h-10 rounded-[11px] border border-border/80 bg-white/60 px-3.5 text-[13px] font-medium";
 
 /**
- * The speaking test: the examiner asks (the browser's own voice, or the
- * text), the answer is recorded by itself, uploaded and saved before the next
+ * The speaking test: the examiner asks (a recorded voice, the browser's
+ * own, or the text), the answer is recorded by itself, uploaded and saved before the next
  * question. A saved answer is final (the database refuses another), so after
  * a reload the test goes on at the first question without one.
  */
@@ -67,10 +69,10 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
   const finish = (test: TestState) => { mic.current?.getTracks().forEach((x) => x.stop()); setLate(!!test.late); setPhase("done"); };
 
   /** Saves until it works: the answer is kept in this page meanwhile. Null when the page was closed. */
-  const store = async (answers: Record<string, string>, submit: boolean): Promise<TestState | null> => {
+  const store = async (answers: Record<string, string>, submit: boolean, spare?: string): Promise<TestState | null> => {
     while (live.current) {
       setStep({ at: "saving" });
-      const r = await saveTest(homeworkId, answers, submit).catch(() => ({ error: "Not saved. Check your connection." }) as Awaited<ReturnType<typeof saveTest>>);
+      const r = await saveTest(homeworkId, answers, submit, spare).catch(() => ({ error: "Not saved. Check your connection." }) as Awaited<ReturnType<typeof saveTest>>);
       if (r.test) return r.test;
       await stopped(r.error ?? "Not saved. Check your connection.");
     }
@@ -80,8 +82,16 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
   const run = async (test: TestState, end: number) => {
     const all = test.questions ?? [];
     for (let i = 0; i < all.length; i++) {
-      const item = all[i];
+      let item = all[i];
       if (test.answers[item.id]) continue;
+      // a follow-up about the last answer, if the AI has one in time; else the author's, which is always there
+      let spare: string | undefined;
+      if (item.followup && test.followups && !item.asked && Date.now() < end - 60_000) {
+        setStep({ at: "thinking" });
+        const f = await Promise.race([nextFollowup(homeworkId, item.id).catch(() => ({ prompt: undefined })), new Promise<{ prompt?: string }>((r) => setTimeout(r, FOLLOWUP_WAIT_MS, {}))]);
+        if (!live.current) return;
+        if (f.prompt) item = { ...item, prompt: f.prompt, asked: "ai" }; else spare = item.id;
+      }
       let path: string | undefined;
       while (!path) {
         if (!live.current) return;
@@ -89,8 +99,12 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
         setQ({ q: item, n: i + 1, of: all.length });
         setShown(item.task === "speaking_p2");
         setStep({ at: "asking" });
-        // no English voice on this device, or the voice failed: the text is the question
-        if (!(await say(examinerLine(item)))) setShown(true);
+        // the examiner's recording; else this device's English voice; else the text is the question
+        const clip = item.asked === "ai" ? undefined : test.clips?.[item.id];
+        if (!(clip && live.current && (await playClip(clip)))) {
+          if (!live.current) return;
+          if (!(await say(examinerLine(item)))) setShown(true);
+        }
         if (!live.current) return;
         if (item.task === "speaking_p2") {
           setNotes("");
@@ -124,7 +138,7 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
           await stopped("The answer is not uploaded yet. It is kept here: check your connection and try again.");
         }
       }
-      const r = await store({ [item.id]: path }, i === all.length - 1);
+      const r = await store({ [item.id]: path }, i === all.length - 1, spare);
       if (!r) return;
       if (r.status !== "in_progress") return finish(r);
     }
@@ -156,7 +170,7 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
             <li>{t("You hear each question. The recording starts by itself and stops when the time is up or you press \"Finish answer\".")}</li>
             <li>{t("Each answer is final: you cannot go back or record it again.")}</li>
             <li>{t("If the page closes, open the test again: saved answers stay and you go on with the next question. It closes 45 minutes after you start.")}</li>
-            <li>{t("Sit in a quiet room. Your teacher and the AI listen to the recordings.")}</li>
+            <li>{t("Sit in a quiet room. Your teacher listens to the recordings, and the AI may too.")}</li>
           </ul>
           {error && <p role="alert" className="text-[13px] text-[#B4483D]">{t(error)}</p>}
           {phase === "intro" ? (
@@ -180,10 +194,11 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
     <Shell title={title} deadline={deadline} status={`${t(PART[q.q.task ?? ""] ?? "")} · ${q.n}/${q.of}`}>
       <Panel>
         <div aria-live="polite" className="min-h-[96px]">
-          {shown ? <p className={card ? "whitespace-pre-line rounded-[12px] border border-[#D9CFE8] bg-white p-4 text-[15px] leading-relaxed" : "text-[17px] font-medium leading-snug"}>{q.q.prompt}</p>
+          {step.at === "thinking" ? null : shown ? <p className={card ? "whitespace-pre-line rounded-[12px] border border-[#D9CFE8] bg-white p-4 text-[15px] leading-relaxed" : "text-[17px] font-medium leading-snug"}>{q.q.prompt}</p>
             : <button type="button" onClick={() => setShown(true)} className={secondary}>{t("Show the question")}</button>}
         </div>
 
+        {step.at === "thinking" && <p className="flex items-center gap-2 text-[14px] text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {t("The examiner is thinking of a question…")}</p>}
         {step.at === "asking" && <p className="flex items-center gap-2 text-[14px] text-[#3E6378]"><Volume2 className="h-4 w-4 animate-pulse" /> {t("The examiner is speaking…")}</p>}
 
         {step.at === "preparing" && (

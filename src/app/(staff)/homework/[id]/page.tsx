@@ -8,6 +8,7 @@ import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { ReviewDialog } from "./review";
 import { aiConfigured } from "@/lib/ai/features";
+import { asAsked, examOf } from "@/lib/exams";
 import { assessmentBadge, buildViews, jobsFingerprint } from "@/lib/assessment/view";
 import { LiveAssessments } from "@/components/assessment/live-status";
 
@@ -29,15 +30,20 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   ]);
   const subIds = (subs ?? []).map((r) => r.id);
   // automatic assessment: what RLS lets this mentor see for these submissions
-  const [{ data: jobs }, { data: versions }, { data: releases }] = subIds.length ? await Promise.all([
+  const [{ data: jobs }, { data: versions }, { data: releases }, { data: asked }] = subIds.length ? await Promise.all([
     supabase.from("assessment_jobs").select("submission_id, status, hold_reason, last_error, requested_by, created_at").in("submission_id", subIds),
     supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version, exam").in("submission_id", subIds),
     supabase.from("assessment_releases").select("id, submission_id, kind, assessment_id, supersedes, created_at").in("submission_id", subIds),
-  ]) : [{ data: [] }, { data: [] }, { data: [] }];
+    supabase.from("submission_followups").select("submission_id, question_id, prompt").in("submission_id", subIds),
+  ]) : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
   const views = buildViews(jobs ?? [], versions ?? [], releases ?? []);
   const body = parseContent(h.assignments?.content);
-  const aiOn = aiConfigured("homework_marking");
   const questions = body.questions ?? [];
+  const exam = examOf(body.exam);
+  // speaking: only when a Jamy admin has switched it on (0091); without that function it is off
+  const spoken = questions.some((q) => q.type === "speak");
+  const speakingOn = spoken && (await supabase.rpc("speaking_ai_on")).data === true;
+  const aiOn = aiConfigured(exam === "speaking" ? "speaking_exam" : exam === "writing" ? "writing_exam" : "homework_marking") && (!spoken || speakingOn);
   // signed links for spoken answers, per submission (storage RLS: staff and the group's teacher)
   const recordings = new Map(await Promise.all((subs ?? []).filter((r) => r.status === "submitted" || r.status === "reviewed")
     .map(async (r) => [r.id, await recordingLinks(supabase, questions, (r.answers ?? {}) as Answers)] as const)));
@@ -86,10 +92,10 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                   {(() => { const b = assessmentBadge(r.status, views.get(r.id)); return b && <Badge tone={b.tone}>{t(b.label)}</Badge>; })()}
                   <Badge tone={r.status === "not_started" && overdue ? "red" : TONE[r.status]}>{t(r.status === "not_started" && overdue ? "Missed" : LABEL[r.status])}</Badge>
                   {(r.status === "submitted" || r.status === "reviewed") && can("grade") && (
-                    <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={questions} groups={body.groups}
+                    <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={asAsked(questions, (asked ?? []).filter((x) => x.submission_id === r.id))} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}
-                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data)} exam={!!body.exam} />
+                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data)} exam={exam} byMentor={spoken && !speakingOn} />
                   )}
                 </li>
               ))}

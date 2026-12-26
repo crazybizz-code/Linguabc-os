@@ -19,7 +19,7 @@ function moneyOrNull(v: string): number | null | "bad" {
 }
 const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that."
   : /no AI plan/i.test(m) ? "There is no AI plan with that code."
-  : /monthly budget, or|plan code|assessments a day/i.test(m) ? m.replace(/^.*?ERROR:\s*/, "")
+  : /monthly budget, or|plan code|assessments a day|Say in a sentence/i.test(m) ? m.replace(/^.*?ERROR:\s*/, "")
   : "Could not save. Please try again.");
 
 const FEATURES = ["assessment", "generate", "extract", "audio", "test"];
@@ -111,6 +111,17 @@ export async function saveTotal(_: ActionState, form: FormData): Promise<ActionS
   const cap = moneyOrNull(str(form.get("cap_usd")));
   if (cap === "bad" || cap === null || cap > 1_000_000) return { error: "Give the limit in US dollars, and say whether it is for each month or in all." };
   const { error } = await supabase.rpc("set_ai_total", { p_cap_usd: cap, p_period: str(form.get("period")), p_library_on: form.get("library_on") === "on" });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/platform/ai");
+  return { ok: true };
+}
+
+/** Jamy admin: AI marks for speaking (set_speaking_ai) or AI follow-up questions (set_ai_followups), on or off, with the reason. */
+export async function saveSpeakingSwitch(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const which = str(form.get("which")), args = { p_on: form.get("on") === "true", p_reason: str(form.get("reason")) };
+  if (which !== "marks" && which !== "followups") return { error: "Something went wrong. Try again." };
+  const { error } = which === "marks" ? await supabase.rpc("set_speaking_ai", args) : await supabase.rpc("set_ai_followups", args);
   if (error) return { error: friendly(error.message) };
   revalidatePath("/platform/ai");
   return { ok: true };

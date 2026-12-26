@@ -6,7 +6,7 @@ import type { Level } from "./draft";
 import { blankExam, tableText, type ExamDraft, type ExamKind, type SpeakingDraft, type WritingDraft } from "@/lib/exams";
 
 /** A speaking or writing test drafted by the AI, for the author to check and edit. */
-type RawSpeaking = { title?: string; part1?: unknown[]; part2_topic?: string; part2_points?: unknown[]; part2_ending?: string; part3?: unknown[] };
+type RawSpeaking = { title?: string; part1?: unknown[]; part2_topic?: string; part2_points?: unknown[]; part2_ending?: string; followup2?: string; part3?: unknown[]; followups3?: unknown[] };
 type RawWriting = {
   title?: string; task1?: string; task2?: string;
   figure?: { chart?: string; title?: string; unit?: string; columns?: unknown[]; rows?: unknown[] };
@@ -15,8 +15,8 @@ type RawWriting = {
 const text = { type: "string" }, list = { type: "array", items: { type: "string" } };
 const SPEAKING = {
   type: "object",
-  properties: { title: text, part1: list, part2_topic: text, part2_points: list, part2_ending: text, part3: list },
-  required: ["title", "part1", "part2_topic", "part2_points", "part2_ending", "part3"],
+  properties: { title: text, part1: list, part2_topic: text, part2_points: list, part2_ending: text, followup2: text, part3: list, followups3: list },
+  required: ["title", "part1", "part2_topic", "part2_points", "part2_ending", "followup2", "part3", "followups3"],
 };
 const WRITING = (academic: boolean) => ({
   type: "object",
@@ -51,6 +51,7 @@ export function speakingDraft(raw: RawSpeaking, level: string): SpeakingDraft {
     part1: strings(raw.part1, 8, 300).join("\n"),
     part2: [topic, points.length ? `You should say:\n${points.map((p) => `- ${p}`).join("\n")}` : "", ending].filter(Boolean).join("\n"),
     part3: strings(raw.part3, 5, 400).join("\n"),
+    followup2: str(raw.followup2, 300), followups3: strings(raw.followups3, 2, 300).join("\n"),
   };
 }
 export function writingDraft(raw: RawWriting, level: string, kind: WritingDraft["kind"]): WritingDraft {
@@ -74,6 +75,8 @@ Write one IELTS-style Speaking test.
 - part1: 6 short questions about the candidate's own life, on two familiar topics (three each).
 - part2_topic: the card's task, starting "Describe". part2_points: 3 things to say, as short clauses ("where it was"). part2_ending: the last line, starting "and explain".
 - part3: 4 discussion questions on wider, more abstract ideas linked to the Part 2 topic, from easier to harder.
+- followup2: one short question the examiner can ask any candidate after the Part 2 talk ("Would you like to do it again?").
+- followups3: 2 short questions that can follow the first and the second part3 question whatever the candidate answered ("Can you give me an example of that?" fits any answer; make yours fit the topic).
 - title: 2 to 5 words naming the topic.` }], SPEAKING, opts);
     return { draft: speakingDraft(data, input.level), usage };
   }

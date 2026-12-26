@@ -33,6 +33,10 @@ export type Question = {
   task?: string;
   /** "open", Writing Task 1 (Academic): the figures to describe, also given to the assessor. */
   data?: Figure;
+  /** A speaking test: asked after the question before it. The AI may ask its own instead; this one is the spare (0092). */
+  followup?: boolean;
+  /** Who asked a follow-up, once it is settled for this student. `prompt` is then what was really asked. */
+  asked?: "ai" | "spare";
 };
 
 export type QuestionGroup = { id: string; instructions?: string; options?: string[] };

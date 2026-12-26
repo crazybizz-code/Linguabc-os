@@ -6,7 +6,7 @@ import { ChevronLeft, Layers, Mic, PenLine } from "lucide-react";
 import { getPortalContext } from "@/lib/portal/context";
 import { PortalCard } from "@/components/portal/cards";
 import { Badge, buttonPrimary } from "@/components/ui/primitives";
-import { examOf } from "@/lib/exams";
+import { asAsked, examOf } from "@/lib/exams";
 import { MaterialView } from "@/components/library/material";
 import { CueCards, type VocabWord } from "@/components/library/cue-cards";
 import { QuestionList } from "@/components/questions/question-list";
@@ -31,11 +31,13 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
     h.assignments?.library_item_id
       ? supabase.from("library_items").select("kind, title, body_html, body_format, audio_url, transcript, author, source_name, licence, source_url, vocabulary").eq("id", h.assignments.library_item_id).maybeSingle()
       : Promise.resolve({ data: null }),
-    me ? supabase.from("submissions").select("status, answers").eq("homework_id", id).eq("student_id", me.id).maybeSingle() : Promise.resolve({ data: null }),
+    me ? supabase.from("submissions").select("id, status, answers").eq("homework_id", id).eq("student_id", me.id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.rpc("my_homework_result", { p_homework: id }),
   ]);
   const body = content(h.assignments?.content);
-  const questions = body.questions ?? [];
+  // a speaking test: the questions as this student was asked them
+  const { data: asked } = h.exam === "speaking" && sub?.id ? await supabase.from("submission_followups").select("question_id, prompt").eq("submission_id", sub.id) : { data: [] };
+  const questions = asAsked(body.questions ?? [], asked ?? []);
   const res = result as (ResultView & { answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string }) | null;
   const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};

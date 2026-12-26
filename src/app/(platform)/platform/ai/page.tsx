@@ -3,7 +3,7 @@ import { Badge, buttonSecondary, Card, inputClass } from "@/components/ui/primit
 import { FieldLabel } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/workspace/form-dialog";
 import { todayISO } from "@/lib/dates";
-import { addOtherSpend, checkBill, saveAiDefaults, saveAiPlan, saveCenterAiLimits, saveModelPrice, savePlatformBudget, saveTotal } from "./actions";
+import { addOtherSpend, checkBill, saveAiDefaults, saveAiPlan, saveCenterAiLimits, saveModelPrice, savePlatformBudget, saveSpeakingSwitch, saveTotal } from "./actions";
 
 export const metadata = { title: "Jamy AI" };
 
@@ -21,7 +21,7 @@ type Costs = {
   bill: { month_usd: number; limit_usd: number | null; checked_at: string; recorded_usd: number } | null;
   alerts: { message: string; at: string; sent: boolean }[];
 };
-type Total = { library_on: boolean; cap_usd: number; period: "total" | "month"; spent_usd: number; unknown_usd: number; other_usd: number };
+type Total = { library_on: boolean; /** Missing before 0091 and 0092. */ speaking_on?: boolean; followups_on?: boolean; cap_usd: number; period: "total" | "month"; spent_usd: number; unknown_usd: number; other_usd: number };
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 const FEATURE: Record<string, string> = {
@@ -250,6 +250,10 @@ function TotalCard({ t, c }: { t: T; c: Total }) {
         </p>
         <p className="mt-1 text-muted-foreground tabular-nums">{t("Of that, {unknown} is reserved for calls whose cost is not known, and {other} is from outside the app or deleted centres.", { unknown: usd(c.unknown_usd), other: usd(c.other_usd) })}</p>
         <p className="mt-1 text-muted-foreground">{t(c.library_on ? "AI for the Jamy library is on" : "AI for the Jamy library is off: no drafts and no recordings.")}</p>
+        {c.speaking_on != null && <SpeakingSwitch t={t} which="marks" on={c.speaking_on} label={c.speaking_on ? "AI marks speaking" : "AI does not mark speaking: teachers do"}
+          ask="Before switching it on: which calibration report shows that its marks can be trusted?" />}
+        {c.followups_on != null && <SpeakingSwitch t={t} which="followups" on={c.followups_on} label={c.followups_on ? "AI may ask follow-up questions in a speaking test" : "AI asks no follow-up questions: the author's own are asked"}
+          ask="Before switching it on: who read its questions, and how many were good?" />}
       </div>
       <div className="flex shrink-0 gap-2">
         <FormDialog subtle trigger={t("Add spending")} title={t("AI spending outside the app")} submitLabel={t("Save")} action={addOtherSpend}>
@@ -272,6 +276,19 @@ function TotalCard({ t, c }: { t: T; c: Total }) {
         </FormDialog>
       </div>
     </Card>
+  );
+}
+
+/** One of the two switches of 0091 and 0092. The reason goes to the audit log. */
+function SpeakingSwitch({ t, which, on, label, ask }: { t: T; which: "marks" | "followups"; on: boolean; label: string; ask: string }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Badge tone={on ? "green" : "neutral"}>{t(label)}</Badge>
+      <FormDialog subtle trigger={t(on ? "Switch off" : "Switch on")} title={t(label)} submitLabel={t(on ? "Switch off" : "Switch on")} action={saveSpeakingSwitch}>
+        <input type="hidden" name="which" value={which} /><input type="hidden" name="on" value={String(!on)} />
+        <FieldLabel label={t("Reason")} hint={t(on ? "Kept in the audit log." : ask)}><textarea name="reason" required minLength={10} maxLength={500} rows={3} className={`${inputClass} h-auto py-2`} /></FieldLabel>
+      </FormDialog>
+    </div>
   );
 }
 

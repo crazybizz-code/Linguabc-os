@@ -54,7 +54,9 @@ function figureProblem(f: Figure): string | null {
 // ------------------------------------------------------------------ writing a test
 
 /** The editor's fields. Speaking: one question per line. */
-export type SpeakingDraft = { exam: "speaking"; title: string; level: string; part1: string; part2: string; part3: string; seconds1: number; seconds3: number };
+export type SpeakingDraft = { exam: "speaking"; title: string; level: string; part1: string; part2: string; part3: string; seconds1: number; seconds3: number;
+  /** Follow-ups: one after the card, and a line for each of the first Part 3 questions. (Missing in drafts stored before 0092.) */
+  followup2?: string; followups3?: string };
 export type WritingDraft = {
   exam: "writing"; title: string; level: string; kind: "academic" | "general"; task1: string; task2: string;
   chart: Figure["chart"]; figureTitle: string; unit: string; table: string;
@@ -65,8 +67,10 @@ export type ExamDraft = SpeakingDraft | WritingDraft;
 export const PREP_SECONDS = 60;
 export const PART2_SECONDS = 120;
 export const MAX_SPEAKING_QUESTIONS = 14;
+export const MAX_FOLLOWUPS = 4;
+export const FOLLOWUP2_SECONDS = 45;
 export const blankExam = (exam: ExamKind): ExamDraft => exam === "speaking"
-  ? { exam, title: "", level: "B2", part1: "", part2: "", part3: "", seconds1: 45, seconds3: 90 }
+  ? { exam, title: "", level: "B2", part1: "", part2: "", part3: "", seconds1: 45, seconds3: 90, followup2: "", followups3: "" }
   : { exam, title: "", level: "B2", kind: "academic", task1: "", task2: "", chart: "table", figureTitle: "", unit: "", table: "" };
 
 const lines = (s: string) => s.split(/\r?\n/).map((x) => x.replace(/^\s*(?:\d+[.)]|[-•])\s*/, "").trim()).filter(Boolean);
@@ -83,7 +87,12 @@ export function examQuestions(d: ExamDraft): Question[] {
   if (d.exam === "speaking") {
     for (const prompt of lines(d.part1)) qs.push({ type: "speak", task: "speaking_p1", prompt, max_seconds: d.seconds1 });
     qs.push({ type: "speak", task: "speaking_p2", prompt: d.part2.trim(), max_seconds: PART2_SECONDS });
-    for (const prompt of lines(d.part3)) qs.push({ type: "speak", task: "speaking_p3", prompt, max_seconds: d.seconds3 });
+    const [after2] = lines(d.followup2 ?? ""), after3 = lines(d.followups3 ?? "");
+    if (after2) qs.push({ type: "speak", task: "speaking_p3", prompt: after2, max_seconds: FOLLOWUP2_SECONDS, followup: true });
+    lines(d.part3).forEach((prompt, i) => {
+      qs.push({ type: "speak", task: "speaking_p3", prompt, max_seconds: d.seconds3 });
+      if (after3[i]) qs.push({ type: "speak", task: "speaking_p3", prompt: after3[i], max_seconds: d.seconds3, followup: true });
+    });
   } else {
     const data = examFigure(d);
     qs.push({ type: "open", task: d.kind === "academic" ? "writing_academic_t1" : "writing_general_t1", prompt: d.task1.trim(), marks: 10, ...(data ? { data } : {}) });
@@ -99,6 +108,9 @@ export function examProblem(d: ExamDraft): string | null {
     if (!lines(d.part1).length) return "Write at least one Part 1 question.";
     if (!d.part2.trim()) return "Write the Part 2 card.";
     if (!lines(d.part3).length) return "Write at least one Part 3 question.";
+    if (lines(d.followup2 ?? "").length > 1) return "Write one follow-up after the card.";
+    if (lines(d.followups3 ?? "").length > lines(d.part3).length) return "There are more Part 3 follow-ups than questions.";
+    if (examQuestions(d).filter((q) => q.followup).length > MAX_FOLLOWUPS) return "Keep a speaking test to 4 follow-up questions.";
     if (examQuestions(d).length > MAX_SPEAKING_QUESTIONS) return "Keep a speaking test to 14 questions or fewer.";
     return null;
   }
@@ -107,6 +119,10 @@ export function examProblem(d: ExamDraft): string | null {
   const f = examFigure(d);
   return f ? figureProblem(f) : null;
 }
+
+/** A student's questions as they were really asked: an AI follow-up stands in the place of the author's (submission_followups). */
+export const asAsked = (questions: Question[], asked: { question_id: string; prompt: string | null }[]): Question[] =>
+  questions.map((q) => { const a = asked.find((x) => x.question_id === q.id); return a?.prompt ? { ...q, prompt: a.prompt, asked: "ai" } : q; });
 
 /** What the examiner says for a question; the card's points stay on the screen, as in the real test. */
 export function examinerLine(q: Question): string {

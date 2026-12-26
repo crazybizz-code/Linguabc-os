@@ -13,8 +13,11 @@ import { ApproveButton } from "./approve";
 import { WeightControl } from "./weight";
 import { EXAM_LABEL, examOf } from "@/lib/exams";
 import { subjectiveMarks } from "@/lib/assessment/score";
+import { clipCount } from "@/lib/speaking-exam/examiner";
+import { ExaminerVoice } from "./examiner";
 
 export const metadata = { title: "Assignment" };
+export const maxDuration = 120;   // recording the examiner's voice
 const TONE: Record<string, Tone> = { draft: "neutral", pending_approval: "amber", approved: "green", archived: "neutral" };
 const LABEL: Record<string, string> = { draft: "Draft", pending_approval: "Waiting for approval", approved: "Approved", archived: "Archived" };
 const SOURCE: Record<string, string> = { upload: "Uploaded worksheet", ai: "Created with AI", library: "Jamy library" };
@@ -40,6 +43,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   const objective = qs.filter((q) => q.type !== "open" && q.type !== "speak")
     .reduce((n, q) => n + (q.type === "multi" ? Math.max(2, q.select ?? 2) : 1), 0);
   const exam = examOf(body.exam);
+  const voice = exam === "speaking" && can("author") ? await clipCount(supabase, workspace.centerId, qs) : null;
   const due = new Date(`${todayISO()}T12:00:00Z`);
   due.setUTCDate(due.getUTCDate() + 3);
 
@@ -74,6 +78,8 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
           <h2 className="text-[15px] font-semibold">{t("Questions")}</h2>
           <p className="mb-3 text-[12px] text-muted-foreground">{t("Correct answers are shown to staff only.")}</p>
           <QuestionList questions={body.questions ?? []} groups={body.groups} answerKey={answers} t={t} />
+          {voice && <ExaminerVoice assignmentId={a.id} made={voice.made} of={voice.of}
+            blocked={a.status !== "approved" ? "It can be recorded once the test is approved." : voice.ready ? null : "Recording is not set up for this centre yet. The test works without it."} />}
           {subjective > 0 && objective > 0 && can("author") && (
             <div className="mt-4 border-t border-border/60 pt-4">
               <h3 className="mb-2 text-[13px] font-semibold">{t("How the score is made")}</h3>

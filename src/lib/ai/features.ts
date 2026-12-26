@@ -61,6 +61,13 @@ export const draftModel = (f: DraftFeature) => providerFor(f) === "google"
   ? { model: env("GEMINI_MODEL") ?? "gemini-3.7-flash", costReported: false }
   : { model: env(DRAFT_MODEL[f]) ?? env("OPENROUTER_MODEL") ?? DRAFT_DEFAULT[f], costReported: true };
 
+/**
+ * The model that hears an answer and asks a follow-up in a speaking test
+ * (src/lib/speaking-exam). It gives no marks. Not set: the author's own
+ * follow-ups are asked. It must be a model in routes.ts that takes recordings.
+ */
+export const followupModel = () => env("AI_FOLLOWUP_MODEL") ?? null;
+
 /** Recordings: a centre's homework, or Jamy's library. */
 export type VoiceUser = "centre" | "library";
 export const fishKey = (who: VoiceUser) =>

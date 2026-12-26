@@ -354,11 +354,14 @@ test("only the reviewed files reach a paid provider", () => {
   const using = (re) => files.filter(([p, s]) => !p.startsWith("src/components/") && re.test(s)).map(([p]) => p).sort();   // (components run in the browser and hold no keys)
   assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|stt\.speech\.microsoft|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/azure-speech.ts", "src/lib/ai/bill.ts", "src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/ai/zdr.ts", "src/lib/audio-jobs.ts"]);
   assert.deepEqual(using(/process\.env\.(\w*(OPENROUTER|GEMINI|FISH|FISH_AUDIO)_API_KEY|OPENROUTER_MODEL|GEMINI_MODEL)/), [], "keys and models are read through features.ts only");
-  assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/exam-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/providers.ts", "src/lib/assessment/speech/providers.ts", "src/lib/assessment/worker.ts"]);
+  assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/exam-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/providers.ts", "src/lib/assessment/speech/providers.ts", "src/lib/assessment/worker.ts", "src/lib/speaking-exam/examiner.ts"]);
   assert.deepEqual(using(/azure-speech["']/), [], "Azure is reached by the calibration script only");
   const admin = ["src/app/(platform)/platform/podcasts/actions.ts", "src/app/(platform)/platform/tests/actions.ts"];
-  const centre = "src/app/(staff)/homework/new/actions.ts";
-  assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast|generateExam|homeworkGenerator\.(homework|exam)|fileExtractor\.extract)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
+  const centre = "src/app/(staff)/homework/new/actions.ts", examiner = "src/lib/speaking-exam/examiner.ts";
+  assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast|generateExam|homeworkGenerator\.(homework|exam)|fileExtractor\.extract)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre, examiner].sort());
+  const ex = files.find(([f]) => f === examiner)[1];
+  assert.equal((ex.match(/\bspeak\(/g) ?? []).length, 1); assert.ok(ex.indexOf("runOnce<") > 0 && ex.indexOf("runOnce<") < ex.indexOf("await speak("), "the voice claims first");
+  assert.equal((ex.match(/\bgenerateJson</g) ?? []).length, 1); assert.ok(ex.indexOf('"claim_followup"') < ex.indexOf("generateJson<"), "a follow-up claims first");
   for (const p of admin) assert.match(files.find(([f]) => f === p)[1], /withAdminAi\(/);
   const src = files.find(([f]) => f === centre)[1];
   assert.equal((src.match(/\brunOnce</g) ?? []).length, 2, "withAi and generateAudio claim first");
