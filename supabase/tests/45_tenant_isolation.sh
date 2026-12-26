@@ -43,12 +43,14 @@ insert into iso.anon_ok values
 create table iso.unchecked_ok (sig text primary key, reason text not null);
 insert into iso.unchecked_ok values
   ('invite_preview(text)', 'the code itself is the secret'),
-  ('void_invoice(uuid)',   'always raises: a reason is required since 0041');
+  ('void_invoice(uuid)',   'always raises: a reason is required since 0041'),
+  ('speaking_ai_on()',     'one yes or no for the whole platform: whether AI marks speaking (0091)');
 
 -- Foreign keys between centre tables that do not carry center_id.
 create table iso.fk_ok (conname text primary key, reason text not null);
 insert into iso.fk_ok values
-  ('telegram_outbox_notification_id_fkey', 'written only by the 0031 trigger, which copies both values from the notification');
+  ('telegram_outbox_notification_id_fkey', 'written only by the 0031 trigger, which copies both values from the notification'),
+  ('submission_followups_request_id_fkey', 'written only by claim_followup (0092), which makes the request and this row for the same centre');
 
 -- ================================================================ catalog
 create table iso.rel as

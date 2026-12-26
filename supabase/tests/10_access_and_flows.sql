@@ -6,6 +6,7 @@
 
 -- the Jamy library's AI is off after 0090 (48_ai_total_and_once.sh tests that); these sections use it
 update app.ai_total set library_on = true;
+update app.ai_total set speaking_on = true;   -- so that marking of speaking stays tested; 49_speaking_switch.sh has it off
 
 -- ---------------------------------------------------------------- harness
 create schema tests;

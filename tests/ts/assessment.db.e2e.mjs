@@ -261,7 +261,8 @@ test("a new release published between two batches: the running job finishes on i
     asUser("a5", `select save_submission('${hw}', ${lit(Object.fromEntries(questions.map((q) => [q.id, essay])))}, true)`);
     return sql(`select id from submissions where homework_id = '${hw}' and answers <> '{}'::jsonb`).split("\n")[0];
   };
-  const mark = (version, set) => ({ ...ENGINES[0], version, writingPrompt: () => ({ system: `rules of ${version}`, user: "u" }), stamp: () => `${version}+r${set}:` });
+  const mark = (version, set) => ({ ...ENGINES[0], version, homework: { ...ENGINES[0].homework, mark: (a, s, call) =>
+    ENGINES[0].homework.mark(a, { ...s, generateJson: (p, schema, o) => s.generateJson(p, schema, { ...o, system: `rules of ${version}` }) }, call) }, stamp: () => `${version}+r${set}:` });
   const V1 = ENGINES[0].version;
   const engines = [mark(V1, "1.1.0"), mark("assess-e2e-next", "7.7.7")];
   const used = [];
@@ -352,7 +353,7 @@ test("no registration, no call: a database error, or a call too large for the bu
   sql(`update ai_requests set created_at = created_at - interval '40 days' where center_id = '${CENTER}'`);   // (the race tests before this leave open reservations)
   const spent = Number(sql(`select spent from app.ai_spend('${CENTER}')`)) + 0.05;   // (the vanished worker's reservation)
   sql(`update center_ai_limits set monthly_budget_usd = ${(Math.ceil(spent * 100) / 100 + 0.06).toFixed(2)} where center_id = '${CENTER}'`);
-  const long = { ...deps, engines: [{ ...ENGINES.at(-1), writingPrompt: () => ({ system: "x".repeat(60_000), user: "u" }) }] };
+  const long = { ...deps, engines: [{ ...ENGINES[0], homework: { ...ENGINES[0].homework, mark: (a, s, call) => ENGINES[0].homework.mark(a, s, (c) => call({ ...c, input: c.input + 24_000 })) } }] };
   await runAssessments(long, { budgetMs: 60_000, maxJobs: 1 });
   assert.equal(prompts.length, 0);
   assert.equal(job(sub).hold_reason, "budget");
