@@ -161,8 +161,9 @@ One limit over every paid AI call in the database: all centres, features, provid
 
 - **Where.** A trigger on `ai_requests`, because every paid call is a row there before it is sent. Requests ask one at a time under one lock, so together they cannot pass it (tested with racing requests).
 - **What counts.** The real cost; without one, the reservation; rows from before reservations, $0.05. Everything spent before 0090 counts. Rows deleted with their centre stay counted (`app.ai_other_spend`).
-- **What does not.** Jamy's own library work (no centre; kinds `test` and `audio`), which has its own monthly budget.
-- **Work outside the app** (`scripts/assessment-calibration.mjs`) is not seen by the database: add it with "Add spending" on `/platform/ai`.
+- **What does not.** Jamy's own library work (no centre; kinds `test` and `audio`), which has its own monthly budget. **It is switched off** until a Jamy admin switches it on on `/platform/ai` (`app.ai_total.library_on`); the database refuses it, whatever the app or its keys.
+- **Calibration** (`scripts/assessment-calibration.mjs`) registers every call here first (`claim_calibration_ai`, kind `calibration`, no centre). Refused, no database, no 0090, or production's address: nothing is sent.
+- **Spending the database cannot see**, somebody using a key by hand: enter it with "Add spending". The limits on the keys are the wall against it.
 - **At the limit** drafting is refused with the reason, and marking waits (`ai_total`) without using an attempt; raising the limit wakes it. Alerts at 80% and 95%.
 - **It is per database.** Staging and production each have their own. **On production, set the real limit before opening to centres**, or AI stops at $30.
 - It is a second wall, not the only one: keep a limit on every key at the provider.
@@ -171,8 +172,9 @@ One limit over every paid AI call in the database: all centres, features, provid
 Drafts, uploads, tests and recordings go through `claim_ai_once` (`src/lib/ai/once.ts`). The server makes a fingerprint of everything that decides the answer (a file by its bytes); the browser sends an attempt id for each press of the button.
 
 - The same person asking for the same thing while it is being made is refused, whatever the attempt.
-- The same attempt after it finished gets the stored answer, free. This is for an answer lost on the way. Answers are kept a day.
-- A new press after an answer is a new draft, and is paid for: that is what "try again" is for. A page that was reloaded has a new attempt.
+- After it finished they get the stored answer, free, for a day: also after a reload, in another tab, or when the answer was lost on the way. The page says so.
+- **Another one is made only when asked for by name:** "Make a new one" on a draft, "Record again" on a recording. That request is protected in the same way.
+- Two things can still be paid twice, and both stay inside the limit: a call that timed out may have been charged by the provider, and the person tries again; and a recording whose file was replaced is made again.
 - A failure stores nothing. A request whose server died stops blocking after 15 minutes.
 - The Jamy library has the first rule only. Marking has its own: one live job per hand-in, and saved answers are not marked again.
 

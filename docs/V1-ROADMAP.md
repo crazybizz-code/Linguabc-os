@@ -98,6 +98,7 @@ The owner confirmed this order on 2026-11-19.
      - flag for review;
      - no leaving the test. Leaving full screen or switching tabs is recorded and warned.
    - **Timed like the exam:** listening audio plays once with no pausing, then 2 minutes to check; reading is 60 minutes. Answers submit automatically when time runs out, and the deadline is enforced on the server.
+   - **Speaking Examiner, part of V1:** the test asks fixed questions in the browser's voice today. A recorded examiner's voice and real follow-up questions: `docs/SPEAKING-EXAMINER-PLAN.md`.
 3. **Basic progress:**
    - Student 360 academic and administrative history
    - homework completion and results

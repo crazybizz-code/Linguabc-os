@@ -33,7 +33,7 @@ lost() { join -t'|' -j1 "$OUT/counts-$1" "$OUT/counts-$2" | awk -F'|' '$3 < $2 {
 # suite <label> <script> <people>: people = a suffix, so each run has its own centre and accounts
 suite() {
   local label=$1 name=$2 who=$3 tel dir="$WORK/app-$APP/tests/e2e" log="$OUT/$1-$2-$3.log"
-  case $who in s??) tel="${who#s}00" ;; s*) tel="${who#s}100" ;; *) tel="0$((${who#t} + 1))00" ;; esac   # phone numbers are unique too
+  case $who in s??) tel="${who#s}50" ;; s*) tel="${who#s}100" ;; *) tel="0$((${who#t} + 1))00" ;; esac   # phone numbers are unique too
   sed -E "s/qa\.([a-z]+)@linguabc\.test/qa.\1.$who@linguabc.test/g; s/qa\.\\$\{who\}@/qa.\${who}.$who@/; s/\+99890100/+9989$tel/g; s/QA (Assess|Pilot) Centre/QA \1 Centre $who/g" "$ROOT/tests/e2e/$name.mjs" > "$dir/.run-$who-$name.mjs"
   (cd "$WORK/app-$APP" && PSQL="$WORK/psql.sh" QA_OUT="$OUT/shots-$label-$name" QA_SHOTS="$OUT/shots-$label-$name" timeout 600 node --no-warnings "tests/e2e/.run-$who-$name.mjs") > "$log" 2>&1
   local code=$? ok bad; ok=$(grep -c '^PASS' "$log"); bad=$(grep -c '^FAIL' "$log")

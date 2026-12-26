@@ -38,6 +38,7 @@ Neither "app first" nor "all migrations first" is safe. The app changes over bet
 3. Deploy the **new app**. Check sign-in, one homework and one invitation.
 4. In `/platform/ai`, give each live centre its AI plan. Set the two Vault secrets of the marking worker (`docs/ASSESSMENT-STAGING.md`).
 5. Apply **0088**, then **0089** if the lead link is in the release.
+6. Apply **0090**, and only then deploy the app that needs it. Order, checks, settings and the way back: `docs/RELEASE-0090.md`.
 
 **Going back**
 - After step 2 or 3: redeploy the old app. Leave 0078-0087 in place: the old app works on them, and their rollbacks delete new data (AI marking history, chat, materials, subscriptions).

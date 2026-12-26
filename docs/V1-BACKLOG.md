@@ -19,7 +19,7 @@ Nothing here is on production unless it says so.
 | Telegram: parent bot, support bot | DONE | |
 | AI cost protection | PART | 0082 on staging; price of spoken answers; Fish |
 | AI assessment | PART | Full Writing (Task 1 + Task 2), calibration data (BLOCKED: founder) |
-| Speaking Examiner (Parts 1-3) | MISSING | stream A |
+| Speaking Examiner (Parts 1-3) | PART | the timed test, recordings and marking are built (0083). **Missing for V1:** a recorded examiner's voice, and follow-up questions on what the student said: `docs/SPEAKING-EXAMINER-PLAN.md` |
 | Public lead link and level test (`/c/<centre>`, 0089) | PART | on local branch `claude/lead-link`: tests pass; the founder checks the 20 questions, then staging |
 | Learning materials | MISSING | stream B |
 | Live classes (link per lesson) | MISSING | stream B |
@@ -38,6 +38,9 @@ Nothing here is on production unless it says so.
 | 0087 | C: subscription, onboarding, demo |
 | 0088 | D: hardening |
 | 0089 | public lead form and level test |
+| 0090 | the overall AI limit, no request paid twice |
+| 0091 | Speaking Examiner: recorded voice (planned) |
+| 0092 | Speaking Examiner: follow-up questions (planned) |
 
 ## Rules for parallel work
 - Translations go in `src/i18n/parts/<feature>.ts`, SQL tests in `supabase/tests/4x_*.sql` (picked up by `run.sh`), rollbacks in `supabase/rollback/`.

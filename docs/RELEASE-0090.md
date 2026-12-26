@@ -39,7 +39,7 @@ Stop at the first check that fails, and use the way back below.
 | App B misbehaves after step 2 | App A. Leave 0083–0087 | Nothing |
 | Data is damaged | Restore the verified backup | Everything since the backup |
 
-**Never:** app C without 0090 (drafting and recording are refused; nothing is spent), or app A on 0088 and later (students cannot be invited).
+**Never:** app C without 0090 (drafting and recording are refused and nothing is sent for them, but marking is held back only by each centre's budget), or app A on 0088 and later (students cannot be invited).
 
 ## Staging variables
 Vercel project `linguabc-os-staging`, Production scope (that project's "production" *is* staging). A change needs a new deployment.

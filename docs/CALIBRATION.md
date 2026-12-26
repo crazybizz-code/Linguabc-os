@@ -37,7 +37,7 @@ The script refuses any record without two blind mentor marks, consent and anonym
 
 Run this once the dataset exists and the Speaking and Writing Examiner keys and `AI_STUDENT_PRIVACY` are set (`.env.example`). The model is the release's own (`RELEASE_MODEL` in `src/lib/assessment/release.ts`), as in the app.
 
-These calls do not pass the app's budgets, so `--max-usd` is required and the run stops before it could go over. Add what a run cost on `/platform/ai` ("Add spending") afterwards, so the overall limit counts it.
+Every call is first registered in the **staging** database, against the overall AI limit (`claim_calibration_ai`, 0090). Set `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` of staging: without them, without 0090, or with production's address the script sends nothing. `--max-usd` is a second limit, for this run. Nothing has to be entered by hand afterwards.
 
 ```bash
 node --conditions=react-server scripts/assessment-calibration.mjs check  calibration/data.json
