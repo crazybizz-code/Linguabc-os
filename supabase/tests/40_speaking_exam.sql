@@ -180,7 +180,9 @@ select tests.assert((assessment_input(:'js', :'ts')->'items'->2->>'task') = 'spe
 select assessment_call_start(:'js', :'ts', 'q1', 'maker/reports-cost', 14000, 4524, true, 9600)->>'call' as c1 \gset
 :as_superuser
 select tests.assert((select reserved_usd = 0.1172 from ai_requests where id = :c1), 'one block and 9,600 audio tokens at $7');
-select tests.assert((select reserved_item_usd = 0.1172 from assessment_jobs where id = :'js'), 'the claim already held that');
+-- (0090) the claim held what each question allows: its seconds and five more
+select tests.assert((select abs(reserved_item_usd - (select avg(0.05 + 32 * (5 + (q->>'max_seconds')::int) * 7 / 1000000.0) from jsonb_array_elements(:'speaking'::jsonb) q)) < 0.0001
+  and reserved_item_usd between 0.06 and 0.08 from assessment_jobs where id = :'js'), 'the claim held each question''s own limit');
 :as_service_role
 select tests.assert((assessment_item_save(:'js', :'ts', q, tests.item('speak', a, b, c, d))->>'ok')::boolean, q)
   from (values ('q1', 6, 7, 6, 6), ('q2', 6, 6, 6, 7), ('q3', 7, 6, 6, 6)) v(q, a, b, c, d);
