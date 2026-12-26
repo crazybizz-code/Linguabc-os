@@ -64,6 +64,7 @@ No table lost or gained a row in the rollback of 0089 and 0088. Not covered loca
 | 20 | Marking worker wakes up | must | On production: `select name from vault.secrets` has `assessment_dispatch_secret`, `select jobname, active from cron.job` lists the job; hand in one test answer | NOT RUN |
 | 21 | Telegram bot | if it launches | `TELEGRAM_*` settings, `pg_net`, migration 0033, one linked test parent (`docs/TELEGRAM-BOT.md`) | NOT RUN |
 | 22 | Spending limit at OpenRouter | must | openrouter.ai, Keys: a limit on each production key | NOT RUN |
+| 22a | Overall AI limit in the app | must, with 0090 | `/platform/ai`, "Overall AI limit": the amount chosen for production, not the $30 it starts with | NOT RUN |
 | 23 | Spending limit at Fish Audio | must | fish.audio, Billing: a limit, or prepaid credit without automatic top-up | NOT RUN |
 | 24 | Every live centre has an AI plan | must | `/platform/ai`. Without one, AI drafting stops when 0081 is applied | NOT RUN |
 | 25 | Email sender | must | Supabase, Authentication, SMTP: a custom sender; an invitation and a password reset arrive at a Gmail and a Mail.ru address | NOT RUN |

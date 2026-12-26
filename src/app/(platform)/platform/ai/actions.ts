@@ -105,6 +105,28 @@ export async function savePlatformBudget(_: ActionState, form: FormData): Promis
   return { ok: true };
 }
 
+/** Jamy admin: the limit over all AI spending together (set_ai_total). */
+export async function saveTotal(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const cap = moneyOrNull(str(form.get("cap_usd")));
+  if (cap === "bad" || cap === null || cap > 1_000_000) return { error: "Give the limit in US dollars, and say whether it is for each month or in all." };
+  const { error } = await supabase.rpc("set_ai_total", { p_cap_usd: cap, p_period: str(form.get("period")) });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/platform/ai");
+  return { ok: true };
+}
+
+/** Jamy admin: paid AI work done outside the app, so that the limit counts it (add_ai_other_spend). */
+export async function addOtherSpend(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const usd = Number(str(form.get("usd")));
+  if (!Number.isFinite(usd) || usd === 0) return { error: "Give an amount in US dollars and what it was for." };
+  const { error } = await supabase.rpc("add_ai_other_spend", { p_usd: usd, p_note: str(form.get("note")) });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/platform/ai");
+  return { ok: true };
+}
+
 /** Jamy admin: read OpenRouter's monthly figure now (it is also read once a day). */
 export async function checkBill(): Promise<void> {
   await getPlatformContext();

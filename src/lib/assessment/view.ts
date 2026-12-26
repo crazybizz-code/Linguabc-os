@@ -58,6 +58,7 @@ const HOLD: Record<string, string> = {
   not_in_plan: "AI marking is not in the centre's plan. Mark this work yourself.",
   price_unknown: "Waiting: the AI model's price is not set.",
   ai_unconfigured: "AI is not configured yet.",
+  ai_total: "AI is paused: Jamy's overall AI limit is reached. Mark this work yourself, or wait.",
   ai_credits: "The AI account is out of credit.",
 };
 

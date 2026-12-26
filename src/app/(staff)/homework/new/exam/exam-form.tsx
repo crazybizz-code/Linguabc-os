@@ -9,6 +9,7 @@ import { TaskFigure } from "@/components/questions/figure";
 import { useT } from "@/i18n/client";
 import { LEVELS } from "@/lib/ai/draft";
 import { blankExam, examFigure, examProblem, type ExamDraft, type ExamKind, type Figure } from "@/lib/exams";
+import { useOnce } from "@/components/ai/use-once";
 import { draftExam, saveExamDraft } from "../actions";
 
 const area = `${inputClass} h-auto py-2 leading-relaxed`;
@@ -20,6 +21,7 @@ export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | 
   const [d, setD] = useState<ExamDraft>(() => blankExam(exam));
   const [ai, setAi] = useState(false);   // the text came from the AI (kept as the assignment's source)
   const [topic, setTopic] = useState("");
+  const once = useOnce();
   const [error, setError] = useState<string>();
   const [drafting, startDraft] = useTransition();
   const [saving, startSave] = useTransition();
@@ -45,7 +47,7 @@ export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | 
             </div>
             <button type="button" disabled={drafting || saving} className={buttonPrimary} onClick={() => startDraft(async () => {
               setError(undefined);
-              const r = await draftExam({ exam, kind: d.exam === "writing" ? d.kind : "academic", level: d.level, topic });
+              const r: { draft?: ExamDraft; error?: string } = await once((id) => draftExam({ exam, kind: d.exam === "writing" ? d.kind : "academic", level: d.level, topic }, id));
               if (r.error || !r.draft) setError(t(r.error ?? "Something went wrong. Try again."));
               else { setD(r.draft); setAi(true); }
             })}>

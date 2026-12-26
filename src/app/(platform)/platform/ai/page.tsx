@@ -3,7 +3,7 @@ import { Badge, buttonSecondary, Card, inputClass } from "@/components/ui/primit
 import { FieldLabel } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/workspace/form-dialog";
 import { todayISO } from "@/lib/dates";
-import { checkBill, saveAiDefaults, saveAiPlan, saveCenterAiLimits, saveModelPrice, savePlatformBudget } from "./actions";
+import { addOtherSpend, checkBill, saveAiDefaults, saveAiPlan, saveCenterAiLimits, saveModelPrice, savePlatformBudget, saveTotal } from "./actions";
 
 export const metadata = { title: "Jamy AI" };
 
@@ -21,6 +21,7 @@ type Costs = {
   bill: { month_usd: number; limit_usd: number | null; checked_at: string; recorded_usd: number } | null;
   alerts: { message: string; at: string; sent: boolean }[];
 };
+type Total = { cap_usd: number; period: "total" | "month"; spent_usd: number; unknown_usd: number; other_usd: number };
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 const FEATURE: Record<string, string> = {
@@ -51,15 +52,17 @@ export default async function PlatformAiPage() {
   const today = todayISO();
   const from = new Date(`${today}T12:00:00Z`);
   from.setUTCDate(from.getUTCDate() - 29);
-  const [{ data: usage }, { data: defaults }, { data: prices }, { data: planRows }, { data: costData }] = await Promise.all([
+  const [{ data: usage }, { data: defaults }, { data: prices }, { data: planRows }, { data: costData }, { data: totalData }] = await Promise.all([
     supabase.rpc("platform_ai_usage", { p_from: from.toISOString().slice(0, 10), p_to: today }),
     supabase.from("ai_limit_defaults").select("*").maybeSingle(),
     supabase.from("ai_model_prices").select("model, effective_from, input_usd_per_mtok, output_usd_per_mtok, reasoning_usd_per_mtok, audio_usd_per_mtok, source")
       .order("model").order("effective_from", { ascending: false }),
     supabase.from("ai_plans").select("code, name, assessments_per_day, assessments_per_month, monthly_budget_usd, no_budget_cap, features").order("code"),
     supabase.rpc("platform_ai_costs"),
+    supabase.rpc("ai_total"),
   ]);
   const costs = costData as Costs | null;
+  const total = totalData as Total | null;
   const plans = (planRows ?? []) as Plan[];
   const rows = (usage ?? []) as Row[];
   const d = defaults as { default_plan_code: string | null; reserve_usd_per_item: number; max_attempts: number;
@@ -75,6 +78,7 @@ export default async function PlatformAiPage() {
         </p>
       </div>
 
+      {total && <TotalCard t={t} c={total} />}
       {costs && <CostCard t={t} c={costs} />}
 
       <Card className="overflow-hidden">
@@ -229,6 +233,43 @@ export default async function PlatformAiPage() {
         </table>
       </Card>
     </div>
+  );
+}
+
+/** The limit over every centre, provider and feature together, except Jamy's own library work. */
+function TotalCard({ t, c }: { t: T; c: Total }) {
+  const usd = (n: number) => `$${Number(n).toFixed(2)}`;
+  const near = Number(c.spent_usd) >= Number(c.cap_usd) * 0.8;
+  return (
+    <Card className="flex items-start justify-between gap-4 p-5 text-[12.5px]">
+      <div>
+        <h2 className="text-[15px] font-semibold">{t("Overall AI limit")}</h2>
+        <p className="mt-1 text-muted-foreground">{t("All AI of all centres together. At the limit every centre's AI stops and marking waits. Jamy's own AI below is not part of it.")}</p>
+        <p className={`mt-2 tabular-nums ${near ? "text-[#9A5B1E]" : ""}`}>
+          {t(c.period === "month" ? "{spent} of {cap} used this month" : "{spent} of {cap} used in all. It never starts again by itself.", { spent: usd(c.spent_usd), cap: usd(c.cap_usd) })}
+        </p>
+        <p className="mt-1 text-muted-foreground tabular-nums">{t("Of that, {unknown} is reserved for calls whose cost is not known, and {other} is from outside the app or deleted centres.", { unknown: usd(c.unknown_usd), other: usd(c.other_usd) })}</p>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <FormDialog subtle trigger={t("Add spending")} title={t("AI spending outside the app")} submitLabel={t("Save")} action={addOtherSpend}>
+          <FieldLabel label={t("Amount (USD)")} hint={t("For example a calibration run. A minus corrects a mistake.")}>
+            <input name="usd" type="number" step="0.000001" required className={inputClass} />
+          </FieldLabel>
+          <FieldLabel label={t("What it was for")}><input name="note" required minLength={3} maxLength={200} className={inputClass} /></FieldLabel>
+        </FormDialog>
+        <FormDialog subtle trigger={t("Edit")} title={t("Overall AI limit")} submitLabel={t("Save")} action={saveTotal}>
+          <FieldLabel label={t("Limit (USD)")} hint={t("0 stops all AI of all centres.")}>
+            <input name="cap_usd" type="number" min={0} max={1000000} step="0.01" defaultValue={c.cap_usd} required className={inputClass} />
+          </FieldLabel>
+          <FieldLabel label={t("Counts")}>
+            <select name="period" defaultValue={c.period} className={inputClass}>
+              <option value="total">{t("Everything, for ever")}</option>
+              <option value="month">{t("Each month")}</option>
+            </select>
+          </FieldLabel>
+        </FormDialog>
+      </div>
+    </Card>
   );
 }
 

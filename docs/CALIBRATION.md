@@ -37,7 +37,7 @@ The script refuses any record without two blind mentor marks, consent and anonym
 
 Run this once the dataset exists and the Speaking and Writing Examiner keys and `AI_STUDENT_PRIVACY` are set (`.env.example`). The model is the release's own (`RELEASE_MODEL` in `src/lib/assessment/release.ts`), as in the app.
 
-These calls do not pass the app's budgets, so `--max-usd` is required and the run stops before it could go over. Add what a run cost to the AI total on `/platform/ai` afterwards, so the overall limit counts it.
+These calls do not pass the app's budgets, so `--max-usd` is required and the run stops before it could go over. Add what a run cost on `/platform/ai` ("Add spending") afterwards, so the overall limit counts it.
 
 ```bash
 node --conditions=react-server scripts/assessment-calibration.mjs check  calibration/data.json

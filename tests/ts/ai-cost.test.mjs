@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const db = { claim: null, claims: [], finished: [], uploads: 0, uploadError: null };
+const db = { claim: null, claims: [], finished: [], other: [], unknown: [], uploads: 0, uploadError: null };
 globalThis.__aiCostDb = db;
 // what the actions import from the framework and the session
 const STUBS = {
@@ -22,11 +22,11 @@ const STUBS = {
     const d = globalThis.__aiCostDb;
     const bucket = { upload: async () => { d.uploads++; return { error: d.uploadError }; }, remove: async () => ({}), createSignedUrl: async () => ({ data: { signedUrl: "x" } }) };
     export const staffWith = async () => ({ workspace: { centerId: "11111111-1111-4111-8111-111111111111" },
-      supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_ai_request") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
+      supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_ai_once") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
   "@/lib/auth/platform": `const d = globalThis.__aiCostDb;
     const bucket = { upload: async () => ({ error: null }), remove: async () => ({}), getPublicUrl: () => ({ data: { publicUrl: "x" } }), createSignedUrl: async () => ({ data: { signedUrl: "x" } }) };
-    export const getPlatformContext = async () => ({ userId: "u", supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_admin_ai_request") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
-  "@/lib/supabase/admin": `export const createAdminClient = () => ({ rpc: async (fn, a) => { globalThis.__aiCostDb.finished.push({ fn, ...a }); return { error: null }; } });`,
+    export const getPlatformContext = async () => ({ userId: "u", supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_ai_once") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
+  "@/lib/supabase/admin": `export const createAdminClient = () => ({ rpc: async (fn, a) => { const d = globalThis.__aiCostDb; if (fn === "finish_ai_usage" || fn === "record_ai_bill") d.finished.push({ fn, ...a }); else d.other.push({ fn, ...a }); return { data: fn === "ai_unknown_costs" ? d.unknown : null, error: null }; } });`,
   "@/lib/audio": `export const AUDIO_BUCKET = "b"; export const LIBRARY_AUDIO = "l"; export const audioUrl = async () => "x";`,
 };
 registerHooks({
@@ -54,8 +54,8 @@ before(async () => {
 });
 after(() => server.close());
 beforeEach(() => {
-  calls = []; db.claims.length = 0; db.finished.length = 0; db.uploads = 0; db.uploadError = null;
-  db.claim = async () => ({ data: 7, error: null });
+  calls = []; db.claims.length = 0; db.finished.length = 0; db.other.length = 0; db.unknown = []; db.uploads = 0; db.uploadError = null;
+  db.claim = async () => ({ data: { state: "run", id: 7 }, error: null });
   reply = (req, res) => answer(res, { title: "T", questions: [] });
 });
 const json = (res, o) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
@@ -89,7 +89,7 @@ test("a drafted speaking or writing test has the same gate, and leaves gaps to t
   assert.match((await a.draftExam({ exam: "speaking", kind: "", level: "B2", topic: "" })).error, /no AI plan/);
   assert.match((await a.draftExam({ exam: "reading", kind: "", level: "B2", topic: "" })).error, /wrong/);
   assert.equal(hit(), 0);
-  db.claim = async () => ({ data: 7, error: null }); db.claims.length = 0;
+  db.claim = async () => ({ data: { state: "run", id: 7 }, error: null }); db.claims.length = 0;
   reply = (_q, res) => answer(res, { title: "Trips", part1: ["Do you travel?", ""], part2_topic: "Describe a trip.", part2_points: ["where it was"], part2_ending: "and explain why.", part3: ["Why travel?"] });
   let r = await a.draftExam({ exam: "speaking", kind: "", level: "B2", topic: "travel" });
   let sent = JSON.parse(calls[0].body);
@@ -234,7 +234,7 @@ test("Jamy's own AI: no call without room in its budget, and the claim carries t
   for (const run of runs) assert.equal((await run()).error, message);
   assert.equal(hit(), 0);
   db.claims.length = 0;
-  db.claim = async () => ({ data: 9, error: null });
+  db.claim = async () => ({ data: { state: "run", id: 9 }, error: null });
   for (const i of [0, 2]) {
     calls = []; db.claims.length = 0;
     await runs[i]();
@@ -246,6 +246,74 @@ test("Jamy's own AI: no call without room in its budget, and the claim carries t
   db.claims.length = 0; reply = (_q, res) => res.end(Buffer.alloc(4000, 1));
   await runs[1](); await runs[3]();
   for (const c of db.claims) assert.deepEqual([c.p_kind, c.p_model, c.p_max_input], ["audio", "fish/s2.1-pro", Buffer.byteLength(SCRIPT)]);
+});
+
+/** claim_ai_once and finish_ai_once in memory (the real ones: supabase/tests/48_ai_total_and_once.sh). */
+function onceInMemory() {
+  const rows = []; let n = 0; db.other.length = 0;
+  db.claim = async (a) => {
+    for (const f of db.other.splice(0).filter((x) => x.fn === "finish_ai_once")) Object.assign(rows.find((r) => r.id === f.p_id), { finished: true, result: f.p_result });
+    const same = rows.filter((r) => r.print === a.p_fingerprint && r.kind === a.p_kind);
+    const done = same.find((r) => r.attempt === a.p_attempt && r.result);
+    if (done) return { data: { state: "done", result: done.result }, error: null };
+    if (same.some((r) => !r.finished)) return { data: { state: "running" }, error: null };
+    rows.push({ id: ++n, print: a.p_fingerprint, kind: a.p_kind, attempt: a.p_attempt });
+    return { data: { state: "run", id: n }, error: null };
+  };
+}
+
+test("the same request twice is sent and paid once, for every paid action", async () => {
+  const a = await actions(), t = await import("../../src/app/(platform)/platform/tests/actions.ts"), p = await import("../../src/app/(platform)/platform/podcasts/actions.ts");
+  const id = "33333333-3333-4333-8333-333333333333", other = "44444444-4444-4444-8444-444444444444";
+  const ask = (o) => form({ skill: "reading", level: "B1", count: "6", ...o });
+  const slow = (req, res) => setTimeout(() => (req.url.includes("tts") ? res.end(Buffer.alloc(2000, 1)) : answer(res, { title: "T", questions: [] })), 60);
+  const runs = {
+    draft: () => a.draftWithAI(ask({})), upload: () => a.draftFromUpload(upload()), audio: () => a.generateAudio(SCRIPT),
+    exam: () => a.draftExam({ exam: "writing", kind: "academic", level: "B2", topic: "" }),
+    section: () => t.draftSection("reading", 0, "B2", "x"), podcast: () => p.draftPodcast("B1", "x", "interview"), take: () => p.recordPodcast(SCRIPT),
+  };
+  for (const [name, run] of Object.entries(runs)) {
+    onceInMemory(); reply = slow; calls = []; db.finished.length = 0; db.other.length = 0;
+    const alone = await run(); const one = hit(); assert.ok(one > 0, name);
+    onceInMemory(); calls = []; db.finished.length = 0; db.other.length = 0;
+    const all = await Promise.all(Array.from({ length: 5 }, run));
+    assert.equal(hit(), one, `${name}: five at once cost as much as one`);
+    assert.equal(all.filter((r) => /already being made/.test(r.error ?? "")).length, 4, name);
+    assert.equal(db.finished.length, 1, name); assert.ok(alone);
+  }
+  // the answer was lost on the way: the same attempt gets it again, free; a new press is a new draft
+  onceInMemory(); reply = (q, res) => slow(q, res); calls = []; db.finished.length = 0;
+  const first = await a.draftWithAI(ask({ attempt: id })), again = await a.draftWithAI(ask({ attempt: id }));
+  assert.ok(first.draft); assert.deepEqual(again.draft, first.draft); assert.equal(hit(), 1); assert.equal(db.finished.length, 1);
+  await a.draftWithAI(ask({ attempt: other })); assert.equal(hit(), 2);
+  await a.draftWithAI(ask({ attempt: other, topic: "trains" })); assert.equal(hit(), 3, "another topic is another request");
+  // a failure is not an answer: the same attempt may try again
+  reply = (_q, res) => { res.statusCode = 400; res.end(); };
+  const r = [await a.draftWithAI(ask({ attempt: id, topic: "z" })), await a.draftWithAI(ask({ attempt: id, topic: "z" }))];
+  assert.ok(r.every((x) => /could not process/.test(x.error))); assert.equal(hit(), 5);
+  // two files that differ by one byte are two requests, and so is another level
+  db.claims.length = 0; reply = slow; onceInMemory();
+  const file = (text, level) => a.draftFromUpload(form({ skill: "reading", level, file: new File([text], "w.txt", { type: "text/plain" }) }));
+  await Promise.all([file("1. Pick one", "B1"), file("1. Pick two", "B1"), file("1. Pick one", "B2")]);
+  assert.equal(new Set(db.claims.map((c) => c.p_fingerprint)).size, 3);
+  assert.ok(db.claims.every((c) => /^[0-9a-f]{64}$/.test(c.p_fingerprint)));
+});
+
+test("unknown costs: the answer's id is kept, and OpenRouter's later figure replaces the reservation", async () => {
+  const { readOpenRouterBill } = await import("../../src/lib/ai/bill.ts"), a = await actions();
+  reply = (_q, res) => json(res, { id: "gen-9", choices: [{ message: { content: "{}" } }] });   // answered, no figure
+  await a.draftWithAI(form({ skill: "reading", level: "B1", count: "6" }));
+  assert.equal(last().p_charge_unknown, true);
+  assert.deepEqual(db.other.find((o) => o.fn === "note_ai_ref"), { fn: "note_ai_ref", p_id: 7, p_ref: "gen-9" });
+  const figures = { "gen-1": { total_cost: 0.0123, is_byok: false }, "gen-2": { total_cost: 0.001, is_byok: true, upstream_inference_cost: 0.02 },
+    "gen-3": { total_cost: 0.001, is_byok: true }, "gen-4": {}, "gen-5": null };
+  db.unknown = Object.keys(figures).map((ref, i) => ({ id: i + 1, ref })); db.other.length = 0;
+  reply = (req, res) => {
+    if (req.url.endsWith("/key")) return json(res, { data: { usage_monthly: 1, limit: 5 } });
+    const f = figures[new URL(req.url, "http://x").searchParams.get("id")]; if (!f) { res.statusCode = 404; return res.end("{}"); } json(res, { data: f });
+  };
+  assert.equal(await readOpenRouterBill(), "ok");
+  assert.deepEqual(db.other.filter((o) => o.fn === "reconcile_ai_cost").map((o) => [o.p_id, o.p_cost_usd]), [[1, 0.0123], [2, 0.021]], "a missing figure is never zero");
 });
 
 test("OpenRouter's bill: stored as it says, and nothing is stored when it cannot be read", async () => {
@@ -280,5 +348,7 @@ test("only the reviewed files reach a paid provider", () => {
   assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast|generateExam)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
   for (const p of admin) assert.match(files.find(([f]) => f === p)[1], /withAdminAi\(/);
   const src = files.find(([f]) => f === centre)[1];
-  assert.equal((src.match(/await claim\(ctx/g) ?? []).length, 2, "withAi and generateAudio claim first");
+  assert.equal((src.match(/await runOnce</g) ?? []).length, 2, "withAi and generateAudio claim first");
+  assert.deepEqual(using(/rpc\("claim_(admin_)?ai_request"/), [], "no way round claim_ai_once");
+  assert.deepEqual(using(/rpc\("claim_ai_once"/), ["src/lib/ai/once.ts"]);
 });

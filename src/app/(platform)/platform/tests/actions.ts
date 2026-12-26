@@ -33,9 +33,9 @@ export async function createTest(form: FormData): Promise<{ id?: string; error?:
 
 export async function draftSection(skill: TestSkill, part: number, lvl: string, topic: string): Promise<{ section?: SectionDraft; error?: string }> {
   if (!SPECS[skillOf(skill)][part]) return { error: "Unknown section." };
-  const r = await withAdminAi("test", sectionLimit(skillOf(skill), part), async () => {
+  const r = await withAdminAi("test", ["section", skill, part, lvl, topic], sectionLimit(skillOf(skill), part), async () => {
     const { section, usage } = await generateSection({ skill: skillOf(skill), part, level: level(lvl), topic: String(topic ?? "").slice(0, 200) });
-    return { value: section, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost, unknown: usage.unknown };
+    return { value: section, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost, unknown: usage.unknown, ref: usage.ref };
   });
   return { section: r.value, error: r.error };
 }
@@ -48,7 +48,7 @@ export async function recordSection(testId: string, script: string, previous?: s
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };
   const { supabase } = await getPlatformContext();
-  const r = await withAdminAi("audio", speechLimit(text, "test"), async () => {
+  const r = await withAdminAi("audio", ["test", testId, text, cast], speechLimit(text, "test"), async () => {
     const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: null, purpose: "test" });
     const path = `tests/${testId}/${crypto.randomUUID()}.mp3`;
     const { error } = await supabase.storage.from(LIBRARY_AUDIO).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });

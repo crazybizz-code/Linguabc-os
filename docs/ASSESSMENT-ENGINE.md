@@ -124,14 +124,14 @@ A plan now covers **all** paid AI of a centre, not only marking. It has a list o
 
 | Paid call | Gate in the database |
 |---|---|
-| Assignment draft, question extraction, homework audio (`homework/new/actions.ts`) | `claim_ai_request`: role, plan, feature, 20 an hour, 200 a day, budget |
+| Assignment draft, question extraction, homework audio (`homework/new/actions.ts`) | `claim_ai_once` (0090), then `claim_ai_request`: role, plan, feature, 20 an hour, 200 a day, budget |
 | Written and spoken marking (worker) | `assessment_claim`: plan, feature, plan limits, budget |
-| Jamy's own tests, library audio, podcasts, studio recordings (`/platform`) | `claim_admin_ai_request`: Jamy admins only, 120 an hour, Jamy's own monthly budget (0082; no centre pays) |
+| Jamy's own tests, library audio, podcasts, studio recordings (`/platform`) | `claim_ai_once` (0090), then `claim_admin_ai_request`: Jamy admins only, 120 an hour, Jamy's own monthly budget (0082; no centre pays) |
 | Studio worker for a centre | refused in the app; `enqueue_audio_job` also checks the plan |
 
 - **Reserve, call, settle.** The claim runs under the same per-centre lock as marking and stores `reserved_usd`: the most the request can cost (its token limits, or the bytes of the script) at the model's price. An unpriced model is refused under a budget unless the provider reports its cost. `finish_ai_usage` then replaces the reservation with the real cost.
-- **What a failed call costs** is recorded as it was: refused by the provider = 0; answered but unusable = the real cost; timeout, lost connection, broken-off answer or gateway timeout (504, 524) = **unknown**, and the reservation stays counted until the month ends. Turns of a recording that were spoken are counted even if the recording fails or cannot be saved. A request whose server died is held for 15 minutes, then counted at its reservation.
-- **No blind repeats.** Within one request only 429 and plain 5xx answers are tried again (once). A call that may already have been billed is not.
+- **What a failed call costs** is recorded as it was: refused by the provider = 0; answered but unusable = the real cost; timeout, lost connection, broken-off answer, an answer without a cost, or any 5xx except 503 = **unknown**, and the reservation stays counted until the month ends. Turns of a recording that were spoken are counted even if the recording fails or cannot be saved. A request whose server died is held for 15 minutes, then counted at its reservation.
+- **No blind repeats.** Within one request only 429 and 503 answers are tried again (once). A call that may already have been billed is not.
 - **Who can change it.** Plans, features, end dates, prices and defaults: Jamy admins only (`save_ai_plan`, `save_center_ai_plan`). An owner cannot write these tables or call the functions (tested). `ai_access` tells a page what to show; it is not the gate.
 - **Without a plan** everything that is not AI still works: "Write it yourself" (`/homework/new/write`), the Jamy Library, assigning, marking by hand.
 - `tests/ts/ai-cost.test.mjs` fails when a new file starts calling a paid provider, until it is reviewed.
@@ -156,13 +156,38 @@ One `pg_net` request to the dispatch route failed with `Error in the HTTP2 frami
 
 To look for it: `select created, error_msg from net._http_response where error_msg is not null order by created desc` (kept about 6 hours).
 
+### The overall limit (migration 0090)
+One limit over every paid AI call in the database: all centres, features, providers, second attempts and marking. It starts at **$30 in all and does not reset**, not on 1 January either; a Jamy admin sets it on `/platform/ai`, in all or for each month.
+
+- **Where.** A trigger on `ai_requests`, because every paid call is a row there before it is sent. Requests ask one at a time under one lock, so together they cannot pass it (tested with racing requests).
+- **What counts.** The real cost; without one, the reservation; rows from before reservations, $0.05. Everything spent before 0090 counts. Rows deleted with their centre stay counted (`app.ai_other_spend`).
+- **What does not.** Jamy's own library work (no centre; kinds `test` and `audio`), which has its own monthly budget.
+- **Work outside the app** (`scripts/assessment-calibration.mjs`) is not seen by the database: add it with "Add spending" on `/platform/ai`.
+- **At the limit** drafting is refused with the reason, and marking waits (`ai_total`) without using an attempt; raising the limit wakes it. Alerts at 80% and 95%.
+- **It is per database.** Staging and production each have their own. **On production, set the real limit before opening to centres**, or AI stops at $30.
+- It is a second wall, not the only one: keep a limit on every key at the provider.
+
+### The same request twice (migration 0090)
+Drafts, uploads, tests and recordings go through `claim_ai_once` (`src/lib/ai/once.ts`). The server makes a fingerprint of everything that decides the answer (a file by its bytes); the browser sends an attempt id for each press of the button.
+
+- The same person asking for the same thing while it is being made is refused, whatever the attempt.
+- The same attempt after it finished gets the stored answer, free. This is for an answer lost on the way. Answers are kept a day.
+- A new press after an answer is a new draft, and is paid for: that is what "try again" is for. A page that was reloaded has a new attempt.
+- A failure stores nothing. A request whose server died stops blocking after 15 minutes.
+- The Jamy library has the first rule only. Marking has its own: one live job per hand-in, and saved answers are not marked again.
+
+**The app needs 0090.** Without it drafting and recording are refused, never sent unprotected. Apply 0090 after 0089 and before this app.
+
+### Unknown costs, read later (migration 0090)
+A call of unknown cost keeps OpenRouter's id of the answer when there was one. Once a day, with the bill, `bill.ts` asks OpenRouter what it charged and replaces the reservation. What cannot be read back stays counted at its reservation: timeouts (no id), and Fish Audio (no such request; compare its usage page by hand).
+
 ### Audio: what the reservation assumes (migration 0083)
 OpenRouter's `max_price` has a price for prompt and completion tokens. Its documentation does not say how it treats audio input, so a spoken answer's audio is reserved on its own:
 
 - **Length.** Measured by the server from the file's own audio packets before anything is sent (`src/lib/assessment/duration.ts`): Opus in WebM, Ogg or MP4, and AAC in MP4, which is all the recorder makes. File size, file name and header times are not trusted. Over 305 seconds: not sent, flag `audio_too_long`. A length that cannot be read: not sent, flag `unassessable`; the mentor marks it.
-- **Tokens.** 32 tokens a second (the figure Google gives for Gemini). The call is registered with the real length; `assessment_claim` still holds 9,600 tokens (300 seconds) for each spoken answer until then.
+- **Tokens.** 32 tokens a second (the figure Google gives for Gemini). The call is registered with the real length; until then `assessment_claim` holds what the question allows (`max_seconds` and 5 more; 120 seconds if it has none), since 0090. Before, it always held 300 seconds.
 - **Price.** $7 per million audio tokens (`AUDIO_PRICE` in `gemini.ts`, the same number in `app.ai_reservation`), or the price list's audio price when that is higher.
-- **Result.** $0.0672 for the audio plus the $0.05 block for the text: **$0.1172 for each spoken answer** when the job is claimed; the call itself is registered with the measured length (a 60-second answer: $0.0634). A speaking test is marked in batches of 6 answers, so it holds at most $0.70 at once; what an answer really cost replaces its reservation.
+- **Result.** the $0.05 block for the text plus $0.000224 a second: $0.0612 for a 45-second question, $0.0780 for two minutes, at most $0.1172 for five. The call is registered with the measured length, and what it really cost replaces that. A batch of 6 answers of 45 seconds holds $0.37 (before 0090: $0.70).
 
 Before 0083 audio was counted as text: a long answer held $0.10 in all, enough only while audio cost less than about $6 per million. For a provider that does not report cost, audio was also priced as text; now it has the audio price.
 

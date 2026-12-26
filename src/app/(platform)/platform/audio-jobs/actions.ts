@@ -52,7 +52,7 @@ export async function startStudioJob(engine: string, script: string, cast: Cast,
   const jobTarget = jobTargetOf(target);
   const { supabase } = await getPlatformContext();
   // Counted as admin voice usage (no Fish bytes); the job itself runs on the worker.
-  const r = await withAdminAi("audio", WORKER_JOB, async () => {
+  const r = await withAdminAi("audio", ["job", engine, draftKey, text, cast], WORKER_JOB, async () => {
     const started = await startAudioJob(supabase, { engine, script: text, cast: cast && typeof cast === "object" ? cast : {}, target: jobTarget, draftKey, answers: checks });
     return { value: started, model: `${engine}/job`, prompt: 0, completion: 0, cost: null, unknown: true };
   });
@@ -77,7 +77,7 @@ export async function retryStudioJob(jobId: string, script: string, cast: Cast, 
   if (!checks) return { error: "The answer key could not be checked. Fix the answers and try again." };
   const { supabase } = await getPlatformContext();
   // A retry runs the worker again, so it counts like a new recording.
-  const r = await withAdminAi("audio", WORKER_JOB, async () => ({
+  const r = await withAdminAi("audio", ["retry", jobId, script, cast], WORKER_JOB, async () => ({
     value: await retryAudioJob(supabase, jobId, String(script ?? "").trim(), cast && typeof cast === "object" ? cast : {}, checks),
     model: "worker/retry", prompt: 0, completion: 0, cost: null, unknown: true,
   }));

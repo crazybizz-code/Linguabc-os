@@ -873,6 +873,7 @@ export type Database = {
       }
       ai_requests: {
         Row: {
+          provider_ref: string | null
           reserved_usd: number
           reasoning_tokens: number | null
           audio_tokens: number | null
@@ -891,6 +892,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          provider_ref?: string | null
           reserved_usd?: number
           reasoning_tokens?: number | null
           audio_tokens?: number | null
@@ -909,6 +911,7 @@ export type Database = {
           user_id: string | null
         }
         Update: {
+          provider_ref?: string | null
           reserved_usd?: number
           reasoning_tokens?: number | null
           audio_tokens?: number | null
@@ -3311,6 +3314,14 @@ export type Database = {
       platform_reset_demo: { Args: { p_center: string }; Returns: undefined }
       platform_delete_demo: { Args: { p_center: string }; Returns: undefined }
       platform_ai_costs: { Args: never; Returns: Json }
+      ai_total: { Args: never; Returns: Json }
+      set_ai_total: { Args: { p_cap_usd: number; p_period: string }; Returns: undefined }
+      add_ai_other_spend: { Args: { p_usd: number; p_note: string }; Returns: undefined }
+      claim_ai_once: { Args: { p_center: string | null; p_kind: string; p_fingerprint: string; p_attempt: string; p_model: string; p_max_input: number; p_max_output: number; p_cost_reported?: boolean }; Returns: Json }
+      finish_ai_once: { Args: { p_id: number; p_result?: Json }; Returns: undefined }
+      note_ai_ref: { Args: { p_id: number; p_ref: string }; Returns: undefined }
+      ai_unknown_costs: { Args: { p_limit?: number }; Returns: { id: number; ref: string }[] }
+      reconcile_ai_cost: { Args: { p_id: number; p_cost_usd: number }; Returns: boolean }
       record_ai_bill: { Args: { p_provider: string; p_month_usd: number; p_limit_usd: number | null }; Returns: undefined }
       assessment_call_start: {
         Args: { p_job: string; p_token: string; p_question: string; p_model: string; p_max_input: number; p_max_output: number; p_cost_reported?: boolean; p_max_audio?: number }

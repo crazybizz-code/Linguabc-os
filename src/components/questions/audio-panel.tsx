@@ -7,6 +7,7 @@ import { buttonPrimary, buttonSecondary, inputClass } from "@/components/ui/prim
 import { useT } from "@/i18n/client";
 import { defaultCast, speakersOf, type Cast, type Voice } from "@/lib/ai/script";
 import { useAudioJob } from "./use-audio-job";
+import { useOnce } from "@/components/ai/use-once";
 
 /** An engine offered in the Jamy Audio Studio (platform admins only; see src/lib/ai/engines.ts). */
 export type StudioEngineOption = { id: string; label: string; voices: Voice[]; async: boolean };
@@ -42,7 +43,7 @@ export type RecoveredStudioJob = { id: string; provider: string; status: string;
  */
 export function AudioPanel({ script, audioPath, initialUrl, voices, record, onChange, engines, jobs, onSeconds }: {
   script: string; audioPath?: string; initialUrl?: string; voices: Voice[];
-  record: (script: string, previous?: string, cast?: Cast) => Promise<{ path?: string; url?: string; error?: string }>;
+  record: (script: string, previous?: string, cast?: Cast, attempt?: string) => Promise<{ path?: string; url?: string; error?: string }>;
   onChange: (path: string | undefined) => void;
   engines?: StudioEngineOption[];
   jobs?: StudioJobs;
@@ -65,6 +66,7 @@ export function AudioPanel({ script, audioPath, initialUrl, voices, record, onCh
   const [recovered, setRecovered] = useState<RecoveredStudioJob>();
   const [offer, setOffer] = useState<{ path: string; url?: string; seconds?: number }>();
   const job = useAudioJob(jobId, jobNonce);
+  const once = useOnce();
   const asked = useRef(false);
   const handled = useRef<string>("");
   const running = Boolean(job && (job.status === "queued" || job.status === "processing"));
@@ -140,7 +142,7 @@ export function AudioPanel({ script, audioPath, initialUrl, voices, record, onCh
       if (r.error) setError(t(r.error));
       return;
     }
-    const r = await record(script, audioPath, cast);
+    const r: { path?: string; url?: string; error?: string } = await once((id) => record(script, audioPath, cast, id));
     if (r.error || !r.path) { setError(t(r.error ?? "Something went wrong. Try again.")); return; }
     setUrl(r.url); setMadeFrom(script); onChange(r.path);
   });

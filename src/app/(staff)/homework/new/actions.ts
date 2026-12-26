@@ -1,11 +1,11 @@
 "use server";
 
 import mammoth from "mammoth";
-import { recordAiUsage, usageOf } from "@/lib/ai/usage";
+import { runOnce } from "@/lib/ai/once";
 import { revalidatePath } from "next/cache";
 import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured } from "@/lib/ai/features";
-import { AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
+import { AiFailed, type Part, type Usage } from "@/lib/ai/gemini";
 import { extractDraft, extractLimit, generateDraft, generateLimit, LEVELS, SKILLS, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
 import { examLimit, generateExam } from "@/lib/ai/exam-draft";
 import { examOf, examProblem, examQuestions, type ExamDraft } from "@/lib/exams";
@@ -25,42 +25,16 @@ const pick = <T extends string>(v: string, list: readonly T[], fallback: T): T =
 const MAX_PDF_PAGES = 12;
 const MAX_TEXT_CHARS = 30000;
 
-type Ctx = NonNullable<Awaited<ReturnType<typeof staffWith>>>;
-
-/**
- * The only way to a paid call for a centre: the database checks the role,
- * the centre's AI plan, the feature, the limits and the budget, and reserves
- * the most this request can cost. No id, no call.
- */
-async function claim({ supabase, workspace }: Ctx, kind: "generate" | "extract" | "audio", most: AiLimit): Promise<{ id: number; error?: undefined } | { id?: undefined; error: string }> {
-  const { data: id, error } = await supabase.rpc("claim_ai_request", {
-    p_center: workspace.centerId, p_kind: kind, p_model: most.model, p_max_input: most.input, p_max_output: most.output, p_cost_reported: most.costReported,
-  });
-  if (!error && id != null) return { id };
-  return { error: error?.hint === "ai_plan" ? error.message : "You don't have permission to do that." };
-}
-
-/** Claims, runs the AI call, and records what it really cost. */
-async function withAi<D = Draft>(kind: "generate" | "extract", most: AiLimit, run: () => Promise<{ draft: D; usage: Usage }>): Promise<{ draft?: D; error?: string }> {
+/** Runs one paid drafting request for the caller's centre (src/lib/ai/once.ts). */
+async function withAi<D = Draft>(kind: "generate" | "extract", what: unknown[], attempt: unknown, limit: AiLimit, run: () => Promise<{ draft: D; usage: Usage }>): Promise<{ draft?: D; error?: string }> {
   if (!aiConfigured(kind === "extract" ? "extraction" : "homework_generation")) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
-  const { id, error } = await claim(ctx, kind, most);
-  if (id == null) return { error };
-  try {
+  const r = await runOnce<D>(ctx.supabase, { center: ctx.workspace.centerId, kind, what, attempt, limit }, async () => {
     const { draft, usage } = await run();
-    await recordAiUsage(id, usage, true);
-    return { draft };
-  } catch (e) {
-    await recordAiUsage(id, usageOf(e), false);
-    return { error: aiError(e) };
-  }
-}
-
-function aiError(e: unknown) {
-  if (e instanceof AiUnavailable) return e.message;
-  console.error(e);
-  return "Something went wrong. Try again.";
+    return { value: draft, usage };
+  });
+  return { draft: r.value, error: r.error };
 }
 
 export async function draftWithAI(form: FormData): Promise<DraftResult> {
@@ -69,7 +43,7 @@ export async function draftWithAI(form: FormData): Promise<DraftResult> {
   const count = Math.min(15, Math.max(1, Number(str(form.get("count"))) || 6));
   const focus = str(form.get("focus")).slice(0, 300);
   const topic = str(form.get("topic")).slice(0, 200);
-  return withAi("generate", generateLimit({ skill, count }), () => generateDraft({ skill, level, focus, topic, count }));
+  return withAi("generate", ["homework", skill, level, focus, topic, count], form.get("attempt"), generateLimit({ skill, count }), () => generateDraft({ skill, level, focus, topic, count }));
 }
 
 export async function draftFromUpload(form: FormData): Promise<DraftResult> {
@@ -108,7 +82,7 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
     return { error: "Upload a PDF, Word (.docx), text file or a photo (PNG/JPG)." };
   }
 
-  return withAi("extract", extractLimit(part), () => extractDraft({ file: part, skill, level }));
+  return withAi("extract", [skill, level, bytes], form.get("attempt"), extractLimit(part), () => extractDraft({ file: part, skill, level }));
 }
 
 export type AudioResult = { path?: string; url?: string; error?: string };
@@ -121,7 +95,7 @@ const AUDIO_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp3$/;
  * assignment) and a short-lived link for the preview player. A previous
  * preview the mentor is replacing is removed if no assignment uses it.
  */
-export async function generateAudio(script: string, previous?: string, cast?: Cast): Promise<AudioResult> {
+export async function generateAudio(script: string, previous?: string, cast?: Cast, attempt?: string): Promise<AudioResult> {
   if (!audioConfigured("centre")) return { error: notConfiguredMessage() };
   const text = String(script ?? "").trim();
   if (text.length < 20) return { error: "Write the script first." };
@@ -130,38 +104,33 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase, workspace } = ctx;
-  const { id, error } = await claim(ctx, "audio", speechLimit(text));
-  if (id == null) return { error };
-
-  // Billed UTF-8 bytes (turns reused from the segment cache excluded) go in the prompt column.
-  let spent: Usage | null = null;
-  try {
-    const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: workspace.centerId, purpose: "homework" });
-    spent = { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null, unknown: speech.unknown };
+  const voices = cast && typeof cast === "object" ? cast : {};
+  const r = await runOnce<{ path: string }>(supabase, { center: workspace.centerId, kind: "audio", what: ["homework", text, voices], attempt, limit: speechLimit(text) }, async () => {
+    const speech = await speak(text, voices, { supabase, centerId: workspace.centerId, purpose: "homework" });
+    // Billed UTF-8 bytes (turns reused from the segment cache excluded) go in the prompt column.
+    const usage: Usage = { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null, unknown: speech.unknown };
     const path = `${workspace.centerId}/${crypto.randomUUID()}.mp3`;
-    const { error: upErr } = await supabase.storage.from(AUDIO_BUCKET).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });
-    if (upErr) {
-      console.error("Audio upload failed", upErr.message);
-      throw new AiUnavailable("The audio could not be saved. Try again.");
+    const { error } = await supabase.storage.from(AUDIO_BUCKET).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });
+    if (error) {
+      console.error("Audio upload failed", error.message);
+      throw new AiFailed("The audio could not be saved. Try again.", "ai_error", usage);   // spoken but not saved is still paid for
     }
-    await recordAiUsage(id, spent, true);
-    if (previous && AUDIO_PATH.test(previous) && previous.startsWith(`${workspace.centerId}/`)) {
-      await supabase.storage.from(AUDIO_BUCKET).remove([previous]);
-    }
-    return { path, url: (await audioUrl(supabase, path)) ?? undefined };
-  } catch (e) {
-    await recordAiUsage(id, spent ?? usageOf(e), false);   // spoken but not saved is still paid for
-    return { error: aiError(e) };
+    return { value: { path }, usage };
+  });
+  const path = r.value?.path;
+  if (!path) return { error: r.error };
+  if (previous && previous !== path && AUDIO_PATH.test(previous) && previous.startsWith(`${workspace.centerId}/`)) {
+    await supabase.storage.from(AUDIO_BUCKET).remove([previous]);
   }
+  return { path, url: (await audioUrl(supabase, path)) ?? undefined };
 }
 
 /** A speaking or writing test, drafted under the same plan, limits and budget as any other draft. */
-export async function draftExam(input: { exam: string; kind: string; level: string; topic: string }): Promise<{ draft?: ExamDraft; error?: string }> {
+export async function draftExam(input: { exam: string; kind: string; level: string; topic: string }, attempt?: string): Promise<{ draft?: ExamDraft; error?: string }> {
   const exam = examOf(input.exam);
   if (!exam) return { error: "Something went wrong. Try again." };
-  return withAi("generate", examLimit(), () => generateExam({
-    exam, kind: input.kind === "general" ? "general" : "academic", level: pick<Level>(String(input.level), LEVELS, "B2"), topic: String(input.topic ?? "").trim().slice(0, 200),
-  }));
+  const ask = { exam, kind: input.kind === "general" ? "general" as const : "academic" as const, level: pick<Level>(String(input.level), LEVELS, "B2"), topic: String(input.topic ?? "").trim().slice(0, 200) };
+  return withAi("generate", ["exam", ask], attempt, examLimit(), () => generateExam(ask));
 }
 
 /** Saves a test as an assignment; the database checks its shape and who may save it. */

@@ -18,7 +18,9 @@ export class AiUnavailable extends Error {
   readonly code: AiErrorCode;
   /** The provider may have charged for the call, but nobody can say how much (a timeout, a lost connection). */
   readonly chargeUnknown: boolean;
-  constructor(message: string, code: AiErrorCode = "ai_error", chargeUnknown = false) { super(message); this.code = code; this.chargeUnknown = chargeUnknown; }
+  /** The provider's id of the answer, if it gave one. */
+  readonly ref?: string;
+  constructor(message: string, code: AiErrorCode = "ai_error", chargeUnknown = false, ref?: string) { super(message); this.code = code; this.chargeUnknown = chargeUnknown; this.ref = ref; }
 }
 
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
@@ -31,9 +33,10 @@ type Opts = { feature: AiFeature; /** Marking: the engine release's model. */ mo
  * Token counts as the provider reports them. prompt includes audio tokens and
  * completion includes reasoning tokens. cost is the provider's own figure
  * (OpenRouter), null when it reports none (Gemini API). unknown: part of the
- * charge cannot be known, so the request keeps its whole reservation.
+ * charge cannot be known, so the request keeps its whole reservation. ref: the
+ * provider's id of the answer, with which the real charge can be read later.
  */
-export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean };
+export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean; ref?: string };
 /**
  * The highest price (US dollars per million tokens) accepted from OpenRouter:
  * above it the request is refused before it runs, and costs nothing. This is
@@ -90,7 +93,7 @@ async function failure(res: Response): Promise<never> {
   if (res.status === 404) { console.error("AI: no provider allowed", detail); throw new AiUnavailable("No AI service meets the privacy and price rules for this work. Tell Jamy.", "ai_unconfigured"); }
   if (res.status >= 400 && res.status < 500) { console.error("AI request error", res.status, detail); throw new AiUnavailable("The AI could not process this request. Check the file and try again.", "ai_bad_request"); }
   // any other 5xx: the model may have run before something behind it broke
-  throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy", true);
+  throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy", true, res.headers.get("x-generation-id") ?? undefined);
 }
 
 /**
@@ -105,7 +108,7 @@ const dollars = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && 
 /** The body of an answered (billed) request; one that breaks off has an unknown charge. */
 async function readJson<T>(res: Response): Promise<T> {
   try { return (await res.json()) as T; }
-  catch { throw new AiUnavailable("The AI returned an unreadable answer. Try again.", "ai_unreadable", true); }
+  catch { throw new AiUnavailable("The AI returned an unreadable answer. Try again.", "ai_unreadable", true, res.headers.get("x-generation-id") ?? undefined); }
 }
 
 const AUDIO_FORMAT: Record<string, string> = {
@@ -144,7 +147,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
     const res = await post(`${base}/api/v1/chat/completions`, headers, body);
     if (res.ok) {
       const data = await readJson<{
-        choices?: { message?: { content?: string }; finish_reason?: string; error?: { message?: string } }[]; error?: { message?: string };
+        id?: string; choices?: { message?: { content?: string }; finish_reason?: string; error?: { message?: string } }[]; error?: { message?: string };
         usage?: {
           prompt_tokens?: number; completion_tokens?: number; cost?: number; is_byok?: boolean; cost_details?: { upstream_inference_cost?: number | null };
           prompt_tokens_details?: { audio_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number };
@@ -157,6 +160,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
         model: data.model ?? model, prompt: u.prompt_tokens ?? 0, completion: u.completion_tokens ?? 0,
         reasoning: u.completion_tokens_details?.reasoning_tokens ?? 0, audio: u.prompt_tokens_details?.audio_tokens ?? 0,
         cost: fee === null || upstream === null ? null : dollars(fee + upstream),
+        ref: typeof data.id === "string" ? data.id : undefined,
       };
       // answered, but nobody said what it cost: unknown, never free
       if (usage.cost === null && (u.is_byok || usage.prompt + usage.completion === 0)) usage.unknown = true;

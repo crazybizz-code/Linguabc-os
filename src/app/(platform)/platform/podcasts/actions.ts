@@ -20,9 +20,9 @@ const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't ha
 
 export async function draftPodcast(lvl: string, topic: string, format: string): Promise<{ draft?: PodcastDraft; error?: string }> {
   const f = (FORMATS as readonly string[]).includes(format) ? format : FORMATS[Math.floor(Math.random() * FORMATS.length)];
-  const r = await withAdminAi("test", podcastLimit(level(lvl)), async () => {
+  const r = await withAdminAi("test", ["podcast", lvl, topic, format], podcastLimit(level(lvl)), async () => {
     const { draft, usage } = await generatePodcast({ level: level(lvl), topic: String(topic ?? "").slice(0, 200), format: f });
-    return { value: draft, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost, unknown: usage.unknown };
+    return { value: draft, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost, unknown: usage.unknown, ref: usage.ref };
   });
   return { draft: r.value, error: r.error };
 }
@@ -34,7 +34,7 @@ export async function recordPodcast(script: string, previous?: string, cast?: Ca
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };
   const { supabase } = await getPlatformContext();
-  const r = await withAdminAi("audio", speechLimit(text, "podcast"), async () => {
+  const r = await withAdminAi("audio", ["podcast", text, cast], speechLimit(text, "podcast"), async () => {
     const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: null, purpose: "podcast" });
     const path = `podcasts/${crypto.randomUUID()}.mp3`;
     const { error } = await supabase.storage.from(BUCKET).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });

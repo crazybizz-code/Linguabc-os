@@ -3,8 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AiFailed, AiUnavailable, type Usage } from "./gemini";
 
 /**
- * Records the outcome of one AI request claimed with claim_ai_request or
- * claim_admin_ai_request. Written by the server with the service role
+ * Records the outcome of one AI request claimed with claim_ai_once (./once.ts). Written by the server with the service role
  * (finish_ai_usage, migration 0078): users cannot report their own usage.
  * The cost is the provider's figure when it gave one; otherwise the
  * database computes it from the price list, or marks it unknown.
@@ -17,6 +16,7 @@ export async function recordAiUsage(id: number, usage: Usage | null, ok: boolean
     p_reasoning: usage?.reasoning ?? 0, p_audio: usage?.audio ?? 0, p_provider_cost: usage?.cost ?? null, p_ok: ok,
     p_charge_unknown: usage?.unknown ?? false,
   });
+  if (usage?.unknown && usage.ref) await admin.rpc("note_ai_ref", { p_id: id, p_ref: usage.ref });   // so that bill.ts can read the real figure
   if (error) console.error("AI usage not recorded");   // fixed text: no request details in logs
 }
 
@@ -30,5 +30,5 @@ const UNKNOWN: Usage = { model: "", prompt: 0, completion: 0, reasoning: 0, audi
 export function usageOf(e: unknown): Usage | null {
   if (e instanceof AiFailed) return e.usage;
   if (e instanceof AiUnavailable && !e.chargeUnknown) return null;
-  return UNKNOWN;
+  return { ...UNKNOWN, ref: e instanceof AiUnavailable ? e.ref : undefined };
 }

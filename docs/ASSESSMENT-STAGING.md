@@ -26,7 +26,7 @@ On the local stack, pg_cron is created inside the migration run while its schedu
 | P5 | Vault secret `assessment_dispatch_secret`, 32+ random characters | absent | founder |
 | P6 | Vercel env `ASSESSMENT_DISPATCH_SECRET` (same value as P5), Production and Preview | absent | founder |
 | P7 | Vercel env `SUPABASE_SECRET_KEY` (server only; already used by Telegram) | present | — |
-| P8 | AI key (`OPENROUTER_API_KEY` or the Gemini key), model id, and the model's price in `/platform/ai` unless the provider reports cost (OpenRouter does) | key present for drafts; price not entered | founder |
+| P8 | AI keys (`.env.example`: one per feature, or the shared `OPENROUTER_API_KEY`) and `AI_STUDENT_PRIVACY`, and the model's price in `/platform/ai` unless the provider reports cost (OpenRouter does) | key present for drafts; price not entered | founder |
 | P9 | At least one AI plan (`/platform/ai` → AI plans) and the plan assigned to the pilot centre, or a default plan. **No plan = no assessment** (`no_plan` hold) | none | founder decides the tiers |
 | P10 | Function limit 300 s on the dispatch route (`maxDuration = 300`) — needs a Vercel plan that allows it | check the plan | founder |
 | P11 | Migration 0078 applied (by the same MCP `apply_migration` route as 0001–0077, never `db push`; see `docs/DEPLOY-TELEGRAM-MIGRATIONS.md`) | not applied | founder approves |

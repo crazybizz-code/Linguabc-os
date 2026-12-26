@@ -7,12 +7,13 @@ import { FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, Card, inputClass } from "@/components/ui/primitives";
 import { FormError } from "@/components/workspace/form-dialog";
 import { useT } from "@/i18n/client";
-import { draftFromUpload, draftWithAI, generateAudio, saveDraft } from "./actions";
+import { draftFromUpload, draftWithAI, generateAudio, saveDraft, type DraftResult } from "./actions";
 import { emptyQuestion, type Draft, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
 import { QuestionEditor, questionProblem, TYPE_ORDER, typeLabel } from "./question-editor";
 import type { QuestionType } from "@/lib/questions";
 import { MAX_SCRIPT_CHARS, type Voice } from "@/lib/ai/script";
 import { AudioPanel } from "@/components/questions/audio-panel";
+import { useOnce } from "@/components/ai/use-once";
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 const SKILLS = ["reading", "listening", "writing", "speaking", "vocabulary", "grammar"];
@@ -45,13 +46,14 @@ function Working({ label }: { label: string }) {
 export function UploadFlow({ voices }: { voices: Voice[] }) {
   const t = useT();
   const [draft, setDraft] = useState<Draft>();
+  const once = useOnce();
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   if (draft) return <DraftEditor initial={draft} source="upload" voices={voices} onRestart={() => setDraft(undefined)} />;
   if (pending) return <Working label={t("Reading your worksheet and preparing questions — this can take up to a minute.")} />;
   return (
     <Card className="max-w-2xl p-6">
-      <form action={(f) => start(async () => { setError(undefined); const r = await draftFromUpload(f); if (r.error) setError(t(r.error)); else setDraft(r.draft); })} className="space-y-4">
+      <form action={(f) => start(async () => { setError(undefined); const r: DraftResult = await once((id) => { f.set("attempt", id); return draftFromUpload(f); }); if (r.error) setError(t(r.error)); else setDraft(r.draft); })} className="space-y-4">
         <FormError message={error} />
         <FieldLabel label={t("Worksheet")} hint={t("PDF, Word (.docx), text or a photo (PNG/JPG), up to 4 MB.")}>
           <input name="file" type="file" required accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp"
@@ -70,13 +72,14 @@ export function UploadFlow({ voices }: { voices: Voice[] }) {
 export function AiFlow({ voices }: { voices: Voice[] }) {
   const t = useT();
   const [draft, setDraft] = useState<Draft>();
+  const once = useOnce();
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   if (draft) return <DraftEditor initial={draft} source="ai" voices={voices} onRestart={() => setDraft(undefined)} />;
   if (pending) return <Working label={t("Writing your assignment — this usually takes 10–30 seconds.")} />;
   return (
     <Card className="max-w-2xl p-6">
-      <form action={(f) => start(async () => { setError(undefined); const r = await draftWithAI(f); if (r.error) setError(t(r.error)); else setDraft(r.draft); })} className="space-y-4">
+      <form action={(f) => start(async () => { setError(undefined); const r: DraftResult = await once((id) => { f.set("attempt", id); return draftWithAI(f); }); if (r.error) setError(t(r.error)); else setDraft(r.draft); })} className="space-y-4">
         <FormError message={error} />
         <SkillLevel />
         <FieldLabel label={t("Sub-skill or focus")} hint={t("e.g. Matching headings, past perfect, Task 2 opinion essay")}>

@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec === "server-only") return { url: "data:text/javascript,", shortCircuit: true, format: "module" };
-    if (spec === "@/lib/supabase/admin") return { url: `data:text/javascript,${encodeURIComponent("export const createAdminClient = () => ({ rpc: async (fn, a) => { globalThis.__bill.push(a); return { error: null }; } });")}`, shortCircuit: true, format: "module" };
+    if (spec === "@/lib/supabase/admin") return { url: `data:text/javascript,${encodeURIComponent("export const createAdminClient = () => ({ rpc: async (fn, a) => { if (fn === 'record_ai_bill') globalThis.__bill.push(a); return { error: null }; } });")}`, shortCircuit: true, format: "module" };
     let base = spec.startsWith("@/") ? join(ROOT, "src", spec.slice(2)) : null;
     if (!base && spec.startsWith(".") && ctx.parentURL?.includes("/src/")) base = fileURLToPath(new URL(spec, ctx.parentURL));
     if (base && !existsSync(base) && existsSync(`${base}.ts`)) return { url: pathToFileURL(`${base}.ts`).href, shortCircuit: true, format: "module-typescript" };

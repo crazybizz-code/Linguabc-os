@@ -29,7 +29,7 @@ import { measureRecording } from "./duration.ts";
 import type { TaskKind } from "./rubrics.ts";
 import type { MarkingFeature } from "../ai/features.ts";
 
-export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean };
+export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean; ref?: string };
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 type RpcResult = { data: unknown; error: { message: string } | null };
 export type EngineDeps = {
@@ -177,12 +177,13 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
       if (e.reason !== "calls_lost") return e.reason;   // stale, or held: the database already put the job back
       return report(deps, job, token, "calls_lost", usage);
     }
-    const err = e as { code?: unknown; usage?: Usage; chargeUnknown?: unknown };
+    const err = e as { code?: unknown; usage?: Usage; chargeUnknown?: unknown; ref?: string };
     const code = typeof err?.code === "string" && /^[a-z_]{1,40}$/.test(err.code) ? err.code : "ai_error";
     // the call that failed: billed; or, after a timeout or lost connection, perhaps billed (unknown, never free); or refused (free)
     if (open != null) {
       const u = err?.usage && typeof err.usage === "object" ? err.usage
-        : { model, ...NOTHING, unknown: err?.chargeUnknown === true || typeof err?.code !== "string" };
+        : { model, ...NOTHING, unknown: err?.chargeUnknown === true || typeof err?.code !== "string", ref: err?.ref };
+      if (u.unknown && u.ref) await deps.rpc("note_ai_ref", { p_id: open, p_ref: u.ref });   // its real cost can be read later (bill.ts)
       usage.push(usageRow(u, false, open));
     }
     if (code === "ai_error") deps.log?.("assessment job error");   // fixed text: no student data in logs
