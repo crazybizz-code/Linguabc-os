@@ -1,10 +1,11 @@
 // Speaking and writing tests (0083): the editor's fields to stored questions,
 // the Task 1 figures, and what the assessment engine sends and reserves.
 import { test } from "node:test";
+import { webm } from "./fixtures/webm.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { blankExam, chartValues, examFigure, examinerLine, examProblem, examQuestions, parseTable, tableText } from "../../src/lib/exams.ts";
-import { MAX_AUDIO_TOKENS, runAssessments } from "../../src/lib/assessment/engine.ts";
+import { TOKENS_PER_SECOND, runAssessments } from "../../src/lib/assessment/engine.ts";
 import { PROMPT_VERSION } from "../../src/lib/assessment/release.ts";
 import { buildViews, FLAG_LABEL } from "../../src/lib/assessment/view.ts";
 import { speaking } from "../../src/i18n/parts/speaking.ts";
@@ -48,19 +49,21 @@ test("a table can be pasted from a spreadsheet or typed", () => {
 });
 
 // the engine with everything around it faked
-async function engine(items, passage = null) {
-  const seen = { starts: [], prompts: [] };
+const TONE = new Uint8Array(readFileSync(new URL("fixtures/audio/chrome.webm", import.meta.url)));   // 2.2 seconds, from Chromium's recorder
+async function engine(items, passage = null, file = TONE) {
+  const seen = { starts: [], prompts: [], saved: [], sent: [] };
   let claimed = false;
   await runAssessments({
-    log: () => {}, remove: async () => true, download: async () => new Uint8Array(4000),
+    log: () => {}, remove: async () => true, download: async () => file,
     rpc: async (fn, a) => {
       if (fn === "assessment_claim") { if (claimed) return { data: [], error: null }; claimed = true; return { data: [{ job: "j", token: "t", items: 6 }], error: null }; }
       if (fn === "assessment_input") return { data: { center_id: "c", submission_id: "s", level: "B2", skill: "writing", passage, answers_hash: "h", engine_version: PROMPT_VERSION, items, done: [] }, error: null };
       if (fn === "assessment_call_start") { seen.starts.push(a); return { data: { ok: true, call: seen.starts.length }, error: null }; }
+      if (fn === "assessment_item_save") seen.saved.push(a);
       return { data: { ok: true, state: "completed" }, error: null };
     },
     ai: { configured: () => true, model: () => ({ model: "m", costReported: true }), generateJson: async (parts) => {
-      seen.prompts.push(parts[0].text);
+      seen.prompts.push(parts[0].text); seen.sent.push(parts[1]);
       return { data: {}, usage: { model: "m", prompt: 1, completion: 1, reasoning: 0, audio: 0, cost: 0 } };
     } },
   }, { budgetMs: 60_000, maxJobs: 1 });
@@ -73,15 +76,27 @@ test("the assessor of Task 1 gets its figures, and of a written answer no audio 
   assert.equal("p_max_audio" in s.starts[0], false);
 });
 
-test("a short recording is reserved as the longest one, at the same audio price in the app and the database", async () => {
-  const s = await engine([{ id: "q1", type: "speak", task: "speaking_p1", prompt: "Do you cook?", audio_path: "p.ogg" }]);
-  assert.equal(MAX_AUDIO_TOKENS, 9600);
-  assert.equal(s.starts[0].p_max_audio, MAX_AUDIO_TOKENS);
-  assert.ok(s.starts[0].p_max_input - MAX_AUDIO_TOKENS < 7500, "the text fits one block");
+const spoken = [{ id: "q1", type: "speak", task: "speaking_p1", prompt: "Do you cook?", audio_path: "p.mp3" }];
+test("a recording is reserved for as long as it really is, at the same audio price in the app and the database", async () => {
+  const s = await engine(spoken);
+  assert.equal(s.starts[0].p_max_audio, Math.ceil(2.16 * TOKENS_PER_SECOND));
+  assert.equal(s.sent[0].inlineData.mimeType, "audio/webm", "named by what it is, not by its file name");
+  assert.ok(s.starts[0].p_max_input - s.starts[0].p_max_audio < 7500, "the text fits one block");
+  const full = await engine(spoken, null, webm(5000));   // 300 seconds
+  assert.equal(full.starts[0].p_max_audio, 9600);
   const price = Number(/AUDIO_PRICE = ([\d.]+)/.exec(read("src/lib/ai/gemini.ts"))[1]);
   const sql = read("supabase/migrations/0083_speaking_exam.sql");
   assert.match(sql, new RegExp(`x\\.a \\* greatest\\(${price},`));
   assert.match(sql, /p_model, 17100, 4524, .* true, 9600\)/, "the claim holds as much as the call will");
+});
+
+test("a recording that is too long, or whose length cannot be read, is never sent", async () => {
+  // an hour at a very low bit rate is under the 5 MB limit
+  for (const [file, flag] of [[webm(60_000), "audio_too_long"], [webm(5100), "audio_too_long"], [new Uint8Array(4000), "unassessable"], [new Uint8Array(200), "no_audio"]]) {
+    const s = await engine(spoken, null, file);
+    assert.equal(s.starts.length + s.prompts.length, 0, flag);
+    assert.deepEqual([s.saved[0].p_item, s.saved[0].p_flags], [null, [flag]]);
+  }
 });
 
 test("the estimate and its warning reach the mentor's screen, and every text has both languages", () => {

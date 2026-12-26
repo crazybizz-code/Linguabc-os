@@ -25,6 +25,7 @@
 import type { CleanItem, Flag } from "./validate.ts";
 import { ENGINES, type Engine } from "./engines.ts";
 import { injectionSuspected, newNonce } from "./prompt.ts";
+import { measureRecording } from "./duration.ts";
 import type { TaskKind } from "./rubrics.ts";
 
 export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean };
@@ -49,9 +50,8 @@ const LEASE_SECONDS = 240;
 const RENEW_EVERY_MS = 60_000;
 /** A job stops starting new questions after this long and yields, so one run stays inside the route's time limit. */
 const JOB_BUDGET_MS = 150_000;
-const MAX_AUDIO_BYTES = 5 * 1024 * 1024;    // per recording: five minutes at 128 kbit/s (the recorder asks for 48)
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024;    // per recording: five minutes at 128 kbit/s (the recorder asks for 48); not a measure of its length
 const MIN_AUDIO_BYTES = 1000;               // less is an empty container, not a recording (the recorder refuses under 2000)
-const MIME: Record<string, string> = { m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", webm: "audio/webm", mp3: "audio/mpeg", wav: "audio/wav" };
 
 /** Errors worth another attempt; the rest fail the job (or, for credits and a missing key, hold it in SQL). */
 const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai_error", "invalid_output", "worker_timeout", "storage_error", "engine_missing"]);
@@ -200,12 +200,11 @@ type Ask = (maxInput: number, maxAudio: number, maxOutput: number, send: () => P
 const textTokens = (system: string, part: Part, schema: unknown) =>
   Math.ceil((system.length + ("text" in part ? part.text.length : 0) + JSON.stringify(schema).length) / 2.5);
 /**
- * The most audio tokens a recording can be: the longest answer a question
- * allows (300 seconds, app.check_questions) at 32 tokens a second. The length
- * of a file cannot be told from its size, so every recording counts as this.
- * (A file made by hand can be longer: docs/ASSESSMENT-ENGINE.md, "Audio".)
+ * The longest answer a question allows is 300 seconds (app.check_questions);
+ * the recorder may overrun by a moment. A file that measures longer is not
+ * from the recorder and is never sent. Audio is 32 tokens a second.
  */
-export const MAX_AUDIO_TOKENS = 300 * 32;
+export const MAX_AUDIO_SECONDS = 300, GRACE_SECONDS = 5, TOKENS_PER_SECOND = 32;
 
 /**
  * Asks the AI about one question. Returns the checked item and its flags,
@@ -218,6 +217,7 @@ async function assessItem(deps: EngineDeps, engine: Engine, input: Input, it: In
   const nonce = newNonce();
   let parts: Part[];
   let system: string;
+  let audio = 0;   // tokens
   const passage = it.material ?? input.passage;   // a question's own figures, or the assignment's passage
   if (it.type === "open") {
     const answer = it.answer ?? "";
@@ -229,14 +229,17 @@ async function assessItem(deps: EngineDeps, engine: Engine, input: Input, it: In
     const file = it.audio_path ? await deps.download(it.audio_path) : null;
     if (!file || file.byteLength < MIN_AUDIO_BYTES) return { item: null, flags: ["no_audio"] };
     if (file.byteLength > MAX_AUDIO_BYTES) return { item: null, flags: ["audio_too_long"] };
-    const ext = (it.audio_path ?? "").split(".").pop() ?? "";
+    // its length and format come from the file itself, never from its name or size
+    const rec = measureRecording(file);
+    if (!rec) return { item: null, flags: ["unassessable"] };
+    if (rec.seconds > MAX_AUDIO_SECONDS + GRACE_SECONDS) return { item: null, flags: ["audio_too_long"] };
+    audio = Math.ceil(rec.seconds * TOKENS_PER_SECOND);
     const p = engine.speakingPrompt({ task, prompt: it.prompt, level: input.level }, nonce);
     system = p.system;
-    parts = [{ text: p.user }, { inlineData: { mimeType: MIME[ext] ?? "audio/webm", data: Buffer.from(file).toString("base64") } }];
+    parts = [{ text: p.user }, { inlineData: { mimeType: rec.mime, data: Buffer.from(file).toString("base64") } }];
   }
   const maxOutput = it.type === "open" ? 2000 : 3500, reasoningBudget = 1024;
   const schema = engine.outputSchema(task);
-  const audio = it.type === "speak" ? MAX_AUDIO_TOKENS : 0;
   const data = await ask(textTokens(system, parts[0], schema) + audio, audio, maxOutput + reasoningBudget,
     () => deps.ai.generateJson(parts, schema, { system, temperature: 0.1, maxOutput, reasoningBudget }));
   const checked = engine.checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null, task, audio: it.type === "speak", material: !!passage?.trim() });

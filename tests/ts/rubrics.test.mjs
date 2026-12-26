@@ -271,12 +271,13 @@ test("Academic Task 1 without its data, and short answers per task, go to a ment
 });
 
 // ------------------------------------------------------------ the engine
-function harness({ items, audio = 4000, reply, passage = null, version = PROMPT_VERSION, engines }) {
+const TONE = new Uint8Array(readFileSync(new URL("fixtures/audio/chrome.webm", import.meta.url)));
+function harness({ items, audio = TONE, reply, passage = null, version = PROMPT_VERSION, engines }) {
   const seen = { saved: [], ai: [], complete: null, fail: null, claim: null };
   let claimed = false;
   const deps = {
     log: () => {}, remove: async () => true,
-    download: async () => (audio ? new Uint8Array(audio) : null),
+    download: async () => (typeof audio === "number" ? (audio ? new Uint8Array(audio) : null) : audio),
     ...(engines ? { engines } : {}),
     rpc: async (fn, a) => {
       if (fn === "assessment_claim") { seen.claim ??= a; if (claimed) return { data: [], error: null }; claimed = true; return { data: [{ job: "j", token: "t", items: 6 }], error: null }; }

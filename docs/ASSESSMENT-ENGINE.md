@@ -159,17 +159,16 @@ To look for it: `select created, error_msg from net._http_response where error_m
 ### Audio: what the reservation assumes (migration 0083)
 OpenRouter's `max_price` has a price for prompt and completion tokens. Its documentation does not say how it treats audio input, so a spoken answer's audio is reserved on its own:
 
-- **Length.** The longest answer a question allows is 300 seconds. The app cannot tell a recording's length from its size, so every spoken answer is reserved as 300 seconds.
-- **Tokens.** 32 tokens a second (the figure Google gives for Gemini): 9,600. `MAX_AUDIO_TOKENS` in `engine.ts`, the same number in `assessment_claim`.
+- **Length.** Measured by the server from the file's own audio packets before anything is sent (`src/lib/assessment/duration.ts`): Opus in WebM, Ogg or MP4, and AAC in MP4, which is all the recorder makes. File size, file name and header times are not trusted. Over 305 seconds: not sent, flag `audio_too_long`. A length that cannot be read: not sent, flag `unassessable`; the mentor marks it.
+- **Tokens.** 32 tokens a second (the figure Google gives for Gemini). The call is registered with the real length; `assessment_claim` still holds 9,600 tokens (300 seconds) for each spoken answer until then.
 - **Price.** $7 per million audio tokens (`AUDIO_PRICE` in `gemini.ts`, the same number in `app.ai_reservation`), or the price list's audio price when that is higher.
-- **Result.** $0.0672 for the audio plus the $0.05 block for the text: **$0.1172 for each spoken answer**, held when the job is claimed and again when the call is registered. A speaking test is marked in batches of 6 answers, so it holds at most $0.70 at once; what an answer really cost replaces its reservation.
+- **Result.** $0.0672 for the audio plus the $0.05 block for the text: **$0.1172 for each spoken answer** when the job is claimed; the call itself is registered with the measured length (a 60-second answer: $0.0634). A speaking test is marked in batches of 6 answers, so it holds at most $0.70 at once; what an answer really cost replaces its reservation.
 
 Before 0083 audio was counted as text: a long answer held $0.10 in all, enough only while audio cost less than about $6 per million. For a provider that does not report cost, audio was also priced as text; now it has the audio price.
 
 **These are assumptions. Nothing here was checked against the real provider or a real bill.** The reservation is not a ceiling when:
 - the model bills audio above $7 per million and the price list does not say so. Check the audio price before changing the model;
-- the model counts more than 32 tokens a second;
-- a student uploads, outside our recorder, a file longer than 5 minutes at a very low bit rate. Files over 5 MB are refused, but 5 MB can still hold more than an hour of such audio. The real cost is recorded and counts against the budget, and `app.ai_cost_watch` compares the totals.
+- the model counts more than 32 tokens a second.
 
 ## Speaking and writing tests (migration 0083)
 A test is an ordinary assignment with `content.exam` = `speaking` or `writing`. It is created at `/homework/new/exam` (by hand, or from an AI draft claimed as `generate`), approved, set for a group and marked through the same paths as other homework. The rubrics, prompts and engine release did not change.
