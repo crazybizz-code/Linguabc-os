@@ -28,6 +28,8 @@ Cost, at Fish Audio's $15 a million bytes: a test is about 1,500 bytes, **about 
 **Done when:** a test plays the same voice on Chrome, Safari on an iPhone and Android; with the network cut it goes on with text; assigning it to 100 students records nothing.
 
 ## Step 2: follow-up questions
+_Waits for a new model: today's has no zero-retention provider that hears audio (`docs/AI-PRIVACY-OPTIONS.md`). The cost below was estimated for it._
+
 **Where:** one after the Part 2 talk, and one after each of the first three Part 3 answers. At most **4 a test**. Part 1 stays fixed, as in the real test.
 
 **How one is made**

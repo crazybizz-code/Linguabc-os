@@ -76,16 +76,16 @@ Vercel project `linguabc-os-staging`, Production scope (that project's "producti
 | `ASSESSMENT_DISPATCH_SECRET` | the same as Vault's `assessment_dispatch_secret` |
 | `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `FISH_AUDIO_API_KEY` | **absent** |
 
-**Step 7 (app C).** Add. The key limits are a proposal: they must not reset, and together stay under $29.90.
+**Step 7 (app C).** Add. The key limits are a proposal: they must not reset, and together fit the OpenRouter workspace "Jamy Staging", which has $12 for its lifetime.
 
 | Variable | Value on staging | Limit at the provider |
 |---|---|---|
 | `AI_REQUIRE_FEATURE_KEYS` | `on` | |
-| `AI_SPEAKING_EXAM_OPENROUTER_API_KEY` | its own staging key (also used by speaking calibration) | $10 |
-| `AI_WRITING_EXAM_OPENROUTER_API_KEY` | its own staging key (also used by writing calibration) | $6 |
-| `AI_HOMEWORK_MARKING_OPENROUTER_API_KEY` | its own staging key | $4 |
-| `AI_HOMEWORK_GENERATION_OPENROUTER_API_KEY` | its own staging key | $3 |
-| `AI_EXTRACTION_OPENROUTER_API_KEY` | its own staging key | $2 |
+| `AI_SPEAKING_EXAM_OPENROUTER_API_KEY` | its own staging key (also used by speaking calibration) | $3 |
+| `AI_WRITING_EXAM_OPENROUTER_API_KEY` | its own staging key (also used by writing calibration) | $4 |
+| `AI_HOMEWORK_MARKING_OPENROUTER_API_KEY` | its own staging key | $2 |
+| `AI_HOMEWORK_GENERATION_OPENROUTER_API_KEY` | its own staging key | $1.50 |
+| `AI_EXTRACTION_OPENROUTER_API_KEY` | its own staging key | $1.50 |
 | `CENTRE_TTS_FISH_API_KEY` | its own staging key | $4: prepaid, no automatic top-up |
 | `AUDIO_SEGMENT_CACHE` | `off` (0029 is not applied) | |
 | `AI_LIBRARY_TEXT_OPENROUTER_API_KEY`, `LIBRARY_TTS_FISH_API_KEY` | **absent** during launch testing | |
@@ -121,11 +121,11 @@ Then on `/platform/ai`: **set the overall limit for production** (it starts at $
 Set by Vercel or for local tests only, never by hand on a deployment: `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `NEXT_PUBLIC_VERCEL_ENV`, `NODE_ENV`, `OPENROUTER_BASE_URL`, `GEMINI_BASE_URL`, `FISH_AUDIO_BASE_URL`, `TELEGRAM_API_BASE`. Old names still read: `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## Student privacy
-**State: NOT CONFIRMED.** Marking waits while `AI_STUDENT_PRIVACY` is not `confirmed`. Do this for the staging keys, and again for production's.
+**State: NOT CONFIRMED, and step 3 below has failed (26 December 2026).** The marking model has no strict zero-retention provider, and it retires on 28 January 2027. Options and the proposed new engine: `docs/AI-PRIVACY-OPTIONS.md`. Until then marking waits, and so do drafting and extraction if zero retention is on for the whole workspace. Marking waits while `AI_STUDENT_PRIVACY` is not `confirmed`. Do this for the staging keys, and again for production's.
 
 1. OpenRouter, Settings, Privacy: switch **off** every permission for providers that train on or publish prompts, and **off** input and output logging.
 2. Make a guardrail "student work" and attach it to the four private keys (speaking exam, writing exam, homework marking, extraction). In it: zero data retention required for Google models; `allow_safety_retention_google` **false**, set by hand (the documentation gives different defaults for creating and for changing a guardrail); allowed models: only `google/gemini-3.7-flash`.
-3. Read `https://openrouter.ai/api/v1/endpoints/zdr` (public, free). It must list an endpoint of `google/gemini-3.7-flash` that takes audio. _Not checked: openrouter.ai cannot be reached from the environment this was prepared in._
+3. `node scripts/zdr-check.mjs <model>` (free, no key): the model must have a strict provider. A listing with Safety Retention does not count. **Result for `google/gemini-3.7-flash`: none.**
 4. **If it lists none, stop.** Marking will wait with "No AI service meets the privacy and price rules". The choices are then the founder's: accept Google's safety retention (flagged prompts kept up to 90 days) and say so in the privacy policy; or our own Google Cloud agreement through OpenRouter. Another model means a new calibration.
 5. With a go-ahead for paid calls: one invented essay and one recording of an adult colleague, never a student's. In OpenRouter's Activity, open both and write down the provider that served them. It must be on the list of step 3.
 6. Save screenshots of steps 1, 2 and 5 with the date and the name of who checked. Only then set `AI_STUDENT_PRIVACY=confirmed` and deploy.

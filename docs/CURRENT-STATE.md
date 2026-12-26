@@ -5,6 +5,7 @@ _Last updated: 2026-12-26. Update this file at the end of every working session.
 ## 2026-12-26: AI protection (branch `claude/serene-babbage-4ce5ou`)
 - On top of `claude/release-order`: an overall AI limit ($30 in all), no request paid twice, own keys per feature, a pinned marking model, private routing, real audio length. Needs migration **0090**. **Nothing is applied or deployed.**
 - **Next:** the CTO confirms the staging backup, then the order in `docs/RELEASE-0090.md` (rehearsal, settings, way back, privacy). Student privacy is **not confirmed**, so marking will wait. The Jamy library's AI is off.
+- **The marking model must be replaced:** no strict zero-retention provider, and it retires on 28 January 2027. Proposal, awaiting the founder: `docs/AI-PRIVACY-OPTIONS.md`.
 - Speaking Examiner follow-ups and voice: planned, not built (`docs/SPEAKING-EXAMINER-PLAN.md`).
 
 ## 2026-11-25: final V1 pilot scope (supersedes the older plan below)
