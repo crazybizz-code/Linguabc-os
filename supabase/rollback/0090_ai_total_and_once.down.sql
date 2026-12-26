@@ -3,7 +3,9 @@
 -- app first: the newer app drafts and records only through claim_ai_once.
 --
 -- AFTER THIS nothing limits AI spending as a whole: only each centre's
--- monthly budget, Jamy's own, and the limits set at the providers.
+-- monthly budget, Jamy's own, and the limits set at the providers. The Jamy
+-- library's AI is on again (set its monthly budget to 0 to keep it off), and
+-- calibration runs are refused (their claim is gone).
 --
 -- DATA LOSS: the overall limit, the spending entered by hand or kept from
 -- deleted centres, stored answers of repeated requests, provider references.
@@ -61,14 +63,20 @@ begin
   perform app.p6_patch(g, $o$sum(case when q.type = 'speak' then coalesce(case when p_cost_reported then app.ai_speaking_reservation(p_model, j.submission_id, q.id, lim.reserve_usd_per_item) end,
                                                                  v_speak_usd, lim.reserve_usd_per_item)$o$,
     $n$sum(case when q.type = 'speak' then coalesce(v_speak_usd, lim.reserve_usd_per_item)$n$);
+  perform app.p6_patch('app.ai_platform_spend()', $o$where r.center_id is null and r.kind <> 'calibration' and$o$, $n$where r.center_id is null and$n$);
   perform app.p6_patch('public.assessment_input(uuid, uuid)', $o$'engine_version', j.engine_version, 'exam', a.content->>'exam',$o$, $n$'engine_version', j.engine_version,$n$);
 end $p$;
 
-drop function public.claim_ai_once(uuid, text, text, uuid, text, int, int, boolean), public.finish_ai_once(bigint, jsonb), public.note_ai_ref(bigint, text),
-  public.ai_unknown_costs(int), public.reconcile_ai_cost(bigint, numeric), public.ai_total(), public.set_ai_total(numeric, text), public.add_ai_other_spend(numeric, text);
+drop function public.claim_ai_once(uuid, text, text, uuid, text, int, int, boolean, boolean), public.claim_calibration_ai(text, int, int, int), public.finish_ai_once(bigint, jsonb), public.note_ai_ref(bigint, text),
+  public.ai_unknown_costs(int), public.reconcile_ai_cost(bigint, numeric), public.ai_total(), public.set_ai_total(numeric, text, boolean), public.add_ai_other_spend(numeric, text);
 drop function app.ai_speaking_reservation(text, uuid, text, numeric), app.ai_total_guard(), app.ai_total_keep(), app.ai_total_room(numeric), app.ai_total_spent(),
   app.ai_total_since(), app.ai_counted(public.ai_requests);
 drop table app.ai_once, app.ai_other_spend, app.ai_total;
 drop index public.ai_requests_created_idx;
+-- calibration calls stay, as marking calls without a centre
+update public.ai_requests set kind = 'assessment' where kind = 'calibration';
+alter table public.ai_requests drop constraint ai_requests_kind_check;
+alter table public.ai_requests add constraint ai_requests_kind_check
+  check (kind = any (array['generate', 'extract', 'audio', 'test', 'feedback', 'speaking', 'assessment']));
 alter table public.ai_requests drop column provider_ref;
 drop function app.p6_patch(regprocedure, text, text);

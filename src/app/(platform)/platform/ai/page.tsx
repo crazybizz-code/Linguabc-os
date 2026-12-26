@@ -21,7 +21,7 @@ type Costs = {
   bill: { month_usd: number; limit_usd: number | null; checked_at: string; recorded_usd: number } | null;
   alerts: { message: string; at: string; sent: boolean }[];
 };
-type Total = { cap_usd: number; period: "total" | "month"; spent_usd: number; unknown_usd: number; other_usd: number };
+type Total = { library_on: boolean; cap_usd: number; period: "total" | "month"; spent_usd: number; unknown_usd: number; other_usd: number };
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 const FEATURE: Record<string, string> = {
@@ -249,6 +249,7 @@ function TotalCard({ t, c }: { t: T; c: Total }) {
           {t(c.period === "month" ? "{spent} of {cap} used this month" : "{spent} of {cap} used in all. It never starts again by itself.", { spent: usd(c.spent_usd), cap: usd(c.cap_usd) })}
         </p>
         <p className="mt-1 text-muted-foreground tabular-nums">{t("Of that, {unknown} is reserved for calls whose cost is not known, and {other} is from outside the app or deleted centres.", { unknown: usd(c.unknown_usd), other: usd(c.other_usd) })}</p>
+        <p className="mt-1 text-muted-foreground">{t(c.library_on ? "AI for the Jamy library is on" : "AI for the Jamy library is off: no drafts and no recordings.")}</p>
       </div>
       <div className="flex shrink-0 gap-2">
         <FormDialog subtle trigger={t("Add spending")} title={t("AI spending outside the app")} submitLabel={t("Save")} action={addOtherSpend}>
@@ -267,6 +268,7 @@ function TotalCard({ t, c }: { t: T; c: Total }) {
               <option value="month">{t("Each month")}</option>
             </select>
           </FieldLabel>
+          <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" name="library_on" defaultChecked={c.library_on} /> {t("AI for the Jamy library is on")}</label>
         </FormDialog>
       </div>
     </Card>

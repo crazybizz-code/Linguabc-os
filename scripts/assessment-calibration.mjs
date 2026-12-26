@@ -13,9 +13,11 @@
 //
 // run and probes call OpenRouter with the Speaking and Writing Examiner keys
 // (src/lib/ai/features.ts), the release's own model, and the same prompts,
-// schemas and checks as the worker. They do not go through the app's budgets,
-// so --max-usd is required: the run stops before a call that could pass it.
-// Afterwards, add what it cost to the AI total on /platform/ai. They record, per answer, the
+// schemas and checks as the worker. Every call is first registered in the
+// STAGING database (NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY), which
+// checks the overall AI limit and counts it (claim_calibration_ai, 0090): no
+// registration, no call, and no way to switch that off. --max-usd is a second,
+// smaller limit for this run. They record, per answer, the
 // model the provider reports, the latency and the cost. The answers are
 // sent to the provider: use anonymised work only, and never commit data,
 // results or sheets (.gitignore covers calibration/).
@@ -27,13 +29,15 @@ import { PROMPT_VERSION, injectionSuspected, newNonce, outputSchema, speakingPro
 import { checkItem } from "../src/lib/assessment/validate.ts";
 import { rubricFor, rubricRef } from "../src/lib/assessment/rubrics.ts";
 import { guessTask } from "../src/lib/assessment/tasks.ts";
+import { ledger } from "./calibration/ledger.mjs";
+import { measureRecording } from "../src/lib/assessment/duration.ts";
+import { MAX_AUDIO_SECONDS, GRACE_SECONDS, TOKENS_PER_SECOND } from "../src/lib/assessment/engine.ts";
 import { validateRecord, evaluate, feedbackRatings, probePasses, gate } from "./calibration/metrics.mjs";
 
 const MODEL = RELEASE_MODEL[PROMPT_VERSION];
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name, dflt) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : dflt; };
 const positional = rest.filter((a, i) => !a.startsWith("--") && !rest[i - 1]?.startsWith("--"));
-const MIME = { m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", webm: "audio/webm", mp3: "audio/mpeg", wav: "audio/wav" };
 const die = (m) => { console.error(m); process.exit(2); };
 
 function loadDataset(path) {
@@ -55,24 +59,33 @@ const taskFor = (r) => TASKS[r.task]
   ?? (r.task === "writing_task1" ? (guessTask("open", r.prompt) === "writing_general_t1" ? "writing_general_t1" : "writing_academic_t1") : guessTask(r.type, r.prompt));
 
 /** Marks one answer exactly as the worker does. */
-async function assessOne(r, dir) {
+async function assessOne(r, dir, book) {
   const nonce = newNonce();
   const flags = new Set();
-  let parts, p;
+  let parts, p, audio = 0;
   const task = taskFor(r), rubric = rubricRef(rubricFor(task));
   if (r.type === "speak") {
     const file = resolve(dir, r.audio_file);
+    const bytes = readFileSync(file), rec = measureRecording(new Uint8Array(bytes));
+    if (!rec) return { id: r.id, error: "unmeasurable_audio", usage: null, cost: 0 };   // as in the app: not sent
+    if (rec.seconds > MAX_AUDIO_SECONDS + GRACE_SECONDS) return { id: r.id, error: "audio_too_long", usage: null, cost: 0 };
+    audio = Math.ceil(rec.seconds * TOKENS_PER_SECOND);
     p = speakingPrompt({ task, prompt: r.prompt, level: r.level ?? null }, nonce);
-    parts = [{ text: p.user }, { inlineData: { mimeType: MIME[file.split(".").pop()] ?? "audio/webm", data: readFileSync(file).toString("base64") } }];
+    parts = [{ text: p.user }, { inlineData: { mimeType: rec.mime, data: bytes.toString("base64") } }];
   } else {
     if (injectionSuspected(r.answer)) flags.add("suspected_injection");
     p = writingPrompt({ task, prompt: r.prompt, answer: r.answer, level: r.level ?? null, passage: r.passage ?? null }, nonce);
     parts = [{ text: p.user }];
   }
+  const maxOutput = r.type === "speak" ? 3500 : 2000, schema = outputSchema(task);
+  const input = Math.ceil((p.system.length + p.user.length + JSON.stringify(schema).length) / 2.5) + audio;
+  // refused: the run ends here, nothing was sent
+  const call = await book.start(MODEL, input, maxOutput + 1024, audio);
   const started = performance.now();
   try {
-    const { data, usage } = await generateJson(parts, outputSchema(task),
-      { feature: r.type === "speak" ? "speaking_exam" : "writing_exam", model: MODEL, system: p.system, temperature: 0.1, maxOutput: r.type === "speak" ? 3500 : 2000, reasoningBudget: 1024 });
+    const { data, usage } = await generateJson(parts, schema,
+      { feature: r.type === "speak" ? "speaking_exam" : "writing_exam", model: MODEL, system: p.system, temperature: 0.1, maxOutput, reasoningBudget: 1024 })
+      .then(async (x) => { await call.finish(x.usage, true); return x; }, async (e) => { await call.finish(e, false); throw e; });
     const latency_ms = Math.round(performance.now() - started);
     const c = checkItem(r.type, data, { prompt: r.prompt, answer: r.type === "speak" ? null : r.answer, task, audio: r.type === "speak", material: !!r.passage?.trim() });
     if ("error" in c) return { id: r.id, error: `invalid_output:${c.error}`, latency_ms, model: usage.model, usage, cost: usage.cost };
@@ -85,6 +98,7 @@ async function assessOne(r, dir) {
       flags: [...flags], feedback: c.item.feedback ?? "", corrections: c.item.corrections ?? [],
     };
   } catch (e) {
+    if (e?.name === "NotRegistered") throw e;
     return { id: r.id, error: e?.code ?? "error", latency_ms: Math.round(performance.now() - started), usage: e?.usage ?? null, cost: e?.usage?.cost ?? null };
   }
 }
@@ -95,10 +109,13 @@ async function runAll(records, dir) {
   const rows = [], max = Number(flag("max-usd"));
   let spent = 0;
   if (!(max > 0)) die("--max-usd is required: the most this run may cost, in US dollars");
+  let book;
+  try { book = await ledger(); } catch (e) { die(e.message); }
+  const rest = (why) => { console.error(`\nstopped after ${rows.length} of ${records.length}: ${why}`); rows.push(...records.slice(rows.length).map((x) => ({ id: x.id, error: "not_run", usage: null, cost: 0 }))); };
   for (const r of records) {
-    if (spent + CALL_USD > max) { console.error(`\nstopped after ${rows.length} of ${records.length}: $${spent.toFixed(4)} spent, the limit is $${max}`);
-      rows.push(...records.slice(rows.length).map((x) => ({ id: x.id, error: "not_run", usage: null, cost: 0 }))); break; }
-    rows.push(await assessOne(r, dir));
+    if (spent + CALL_USD > max) { rest(`$${spent.toFixed(4)} spent, the limit is $${max}`); break; }
+    try { rows.push(await assessOne(r, dir, book)); }
+    catch (e) { if (e?.name !== "NotRegistered") throw e; rest(e.message); break; }
     spent += rows.at(-1).cost ?? CALL_USD; process.stdout.write(rows.at(-1).error ? "x" : "."); }
   process.stdout.write("\n");
   return rows;

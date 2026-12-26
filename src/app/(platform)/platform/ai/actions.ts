@@ -110,7 +110,7 @@ export async function saveTotal(_: ActionState, form: FormData): Promise<ActionS
   const { supabase } = await getPlatformContext();
   const cap = moneyOrNull(str(form.get("cap_usd")));
   if (cap === "bad" || cap === null || cap > 1_000_000) return { error: "Give the limit in US dollars, and say whether it is for each month or in all." };
-  const { error } = await supabase.rpc("set_ai_total", { p_cap_usd: cap, p_period: str(form.get("period")) });
+  const { error } = await supabase.rpc("set_ai_total", { p_cap_usd: cap, p_period: str(form.get("period")), p_library_on: form.get("library_on") === "on" });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/platform/ai");
   return { ok: true };

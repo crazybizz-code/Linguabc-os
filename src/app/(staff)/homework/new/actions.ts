@@ -17,7 +17,8 @@ import { storedAnswers, storedGroups, storedQuestions } from "@/lib/ai/draft-sto
 import { PdfUnreadable, pdfPages } from "@/lib/ai/pdf";
 import { publicDbError } from "@/lib/db-error";
 
-export type DraftResult = { draft?: Draft; error?: string };
+/** replayed: made earlier today for the same request, and given again free. */
+export type DraftResult = { draft?: Draft; replayed?: boolean; error?: string };
 const MAX_FILE = 4 * 1024 * 1024;
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const pick = <T extends string>(v: string, list: readonly T[], fallback: T): T => ((list as readonly string[]).includes(v) ? (v as T) : fallback);
@@ -26,16 +27,18 @@ const MAX_PDF_PAGES = 12;
 const MAX_TEXT_CHARS = 30000;
 
 /** Runs one paid drafting request for the caller's centre (src/lib/ai/once.ts). */
-async function withAi<D = Draft>(kind: "generate" | "extract", what: unknown[], attempt: unknown, limit: AiLimit, run: () => Promise<{ draft: D; usage: Usage }>): Promise<{ draft?: D; error?: string }> {
+async function withAi<D = Draft>(kind: "generate" | "extract", what: unknown[], ask: { attempt: unknown; fresh: boolean }, limit: AiLimit, run: () => Promise<{ draft: D; usage: Usage }>): Promise<{ draft?: D; replayed?: boolean; error?: string }> {
   if (!aiConfigured(kind === "extract" ? "extraction" : "homework_generation")) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
-  const r = await runOnce<D>(ctx.supabase, { center: ctx.workspace.centerId, kind, what, attempt, limit }, async () => {
+  const r = await runOnce<D>(ctx.supabase, { center: ctx.workspace.centerId, kind, what, ...ask, limit }, async () => {
     const { draft, usage } = await run();
     return { value: draft, usage };
   });
-  return { draft: r.value, error: r.error };
+  return { draft: r.value, replayed: r.replayed, error: r.error };
 }
+
+const askOf = (form: FormData) => ({ attempt: form.get("attempt"), fresh: form.get("fresh") === "1" });
 
 export async function draftWithAI(form: FormData): Promise<DraftResult> {
   const skill = pick<Skill>(str(form.get("skill")), SKILLS, "reading");
@@ -43,7 +46,7 @@ export async function draftWithAI(form: FormData): Promise<DraftResult> {
   const count = Math.min(15, Math.max(1, Number(str(form.get("count"))) || 6));
   const focus = str(form.get("focus")).slice(0, 300);
   const topic = str(form.get("topic")).slice(0, 200);
-  return withAi("generate", ["homework", skill, level, focus, topic, count], form.get("attempt"), generateLimit({ skill, count }), () => generateDraft({ skill, level, focus, topic, count }));
+  return withAi("generate", ["homework", skill, level, focus, topic, count], askOf(form), generateLimit({ skill, count }), () => generateDraft({ skill, level, focus, topic, count }));
 }
 
 export async function draftFromUpload(form: FormData): Promise<DraftResult> {
@@ -82,7 +85,7 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
     return { error: "Upload a PDF, Word (.docx), text file or a photo (PNG/JPG)." };
   }
 
-  return withAi("extract", [skill, level, bytes], form.get("attempt"), extractLimit(part), () => extractDraft({ file: part, skill, level }));
+  return withAi("extract", [skill, level, bytes], askOf(form), extractLimit(part), () => extractDraft({ file: part, skill, level }));
 }
 
 export type AudioResult = { path?: string; url?: string; error?: string };
@@ -95,7 +98,7 @@ const AUDIO_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp3$/;
  * assignment) and a short-lived link for the preview player. A previous
  * preview the mentor is replacing is removed if no assignment uses it.
  */
-export async function generateAudio(script: string, previous?: string, cast?: Cast, attempt?: string): Promise<AudioResult> {
+export async function generateAudio(script: string, previous?: string, cast?: Cast, attempt?: string, fresh?: boolean): Promise<AudioResult> {
   if (!audioConfigured("centre")) return { error: notConfiguredMessage() };
   const text = String(script ?? "").trim();
   if (text.length < 20) return { error: "Write the script first." };
@@ -105,7 +108,7 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
   if (!ctx) return { error: ROLE_CANNOT };
   const { supabase, workspace } = ctx;
   const voices = cast && typeof cast === "object" ? cast : {};
-  const r = await runOnce<{ path: string }>(supabase, { center: workspace.centerId, kind: "audio", what: ["homework", text, voices], attempt, limit: speechLimit(text) }, async () => {
+  const make = (ask: { attempt?: string; fresh: boolean }) => runOnce<{ path: string }>(supabase, { center: workspace.centerId, kind: "audio", what: ["homework", text, voices], ...ask, limit: speechLimit(text) }, async () => {
     const speech = await speak(text, voices, { supabase, centerId: workspace.centerId, purpose: "homework" });
     // Billed UTF-8 bytes (turns reused from the segment cache excluded) go in the prompt column.
     const usage: Usage = { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null, unknown: speech.unknown };
@@ -117,20 +120,24 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
     }
     return { value: { path }, usage };
   });
+  let r = await make({ attempt, fresh: fresh === true });
+  let url = await audioUrl(supabase, r.value?.path);
+  // an earlier recording whose file is gone (it was replaced) has to be made again
+  if (r.replayed && !url) { r = await make({ fresh: true }); url = await audioUrl(supabase, r.value?.path); }
   const path = r.value?.path;
   if (!path) return { error: r.error };
   if (previous && previous !== path && AUDIO_PATH.test(previous) && previous.startsWith(`${workspace.centerId}/`)) {
     await supabase.storage.from(AUDIO_BUCKET).remove([previous]);
   }
-  return { path, url: (await audioUrl(supabase, path)) ?? undefined };
+  return { path, url: url ?? undefined };
 }
 
 /** A speaking or writing test, drafted under the same plan, limits and budget as any other draft. */
-export async function draftExam(input: { exam: string; kind: string; level: string; topic: string }, attempt?: string): Promise<{ draft?: ExamDraft; error?: string }> {
+export async function draftExam(input: { exam: string; kind: string; level: string; topic: string }, attempt?: string, fresh?: boolean): Promise<{ draft?: ExamDraft; replayed?: boolean; error?: string }> {
   const exam = examOf(input.exam);
   if (!exam) return { error: "Something went wrong. Try again." };
   const ask = { exam, kind: input.kind === "general" ? "general" as const : "academic" as const, level: pick<Level>(String(input.level), LEVELS, "B2"), topic: String(input.topic ?? "").trim().slice(0, 200) };
-  return withAi("generate", ["exam", ask], attempt, examLimit(), () => generateExam(ask));
+  return withAi("generate", ["exam", ask], { attempt, fresh: fresh === true }, examLimit(), () => generateExam(ask));
 }
 
 /** Saves a test as an assignment; the database checks its shape and who may save it. */

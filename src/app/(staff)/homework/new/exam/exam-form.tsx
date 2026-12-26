@@ -9,6 +9,7 @@ import { TaskFigure } from "@/components/questions/figure";
 import { useT } from "@/i18n/client";
 import { LEVELS } from "@/lib/ai/draft";
 import { blankExam, examFigure, examProblem, type ExamDraft, type ExamKind, type Figure } from "@/lib/exams";
+import { EarlierDraft } from "../drafting";
 import { useOnce } from "@/components/ai/use-once";
 import { draftExam, saveExamDraft } from "../actions";
 
@@ -23,8 +24,15 @@ export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | 
   const [topic, setTopic] = useState("");
   const once = useOnce();
   const [error, setError] = useState<string>();
+  const [earlier, setEarlier] = useState(false);   // this draft was made before, and given again
   const [drafting, startDraft] = useTransition();
   const [saving, startSave] = useTransition();
+  const write = (fresh: boolean) => startDraft(async () => {
+    setError(undefined);
+    const r: { draft?: ExamDraft; replayed?: boolean; error?: string } = await once((id) => draftExam({ exam, kind: d.exam === "writing" ? d.kind : "academic", level: d.level, topic }, id, fresh));
+    if (r.error || !r.draft) setError(t(r.error ?? "Something went wrong. Try again."));
+    else { setD(r.draft); setAi(true); setEarlier(Boolean(r.replayed)); }
+  });
   const set = (patch: Record<string, string | number>) => setD((x) => ({ ...x, ...patch }) as ExamDraft);
   const problem = examProblem(d);
   const figure = d.exam === "writing" && !problem ? examFigure(d) : null;
@@ -45,16 +53,12 @@ export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | 
             <div className="min-w-[220px] flex-1">
               <FieldLabel label={t("Topic")} hint={t("Optional")}><input value={topic} maxLength={200} onChange={(e) => setTopic(e.target.value)} className={inputClass} /></FieldLabel>
             </div>
-            <button type="button" disabled={drafting || saving} className={buttonPrimary} onClick={() => startDraft(async () => {
-              setError(undefined);
-              const r: { draft?: ExamDraft; error?: string } = await once((id) => draftExam({ exam, kind: d.exam === "writing" ? d.kind : "academic", level: d.level, topic }, id));
-              if (r.error || !r.draft) setError(t(r.error ?? "Something went wrong. Try again."));
-              else { setD(r.draft); setAi(true); }
-            })}>
+            <button type="button" disabled={drafting || saving} className={buttonPrimary} onClick={() => write(false)}>
               {drafting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {t(drafting ? "Writing the test…" : "Write a draft")}
             </button>
           </div>
         )}
+        {earlier && <EarlierDraft busy={drafting} onAnother={() => write(true)} />}
         <p className="text-[12px] text-muted-foreground">{t("The draft replaces what is below. Check it before you save: you are responsible for the questions.")}</p>
       </Card>
 

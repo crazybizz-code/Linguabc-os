@@ -27,7 +27,7 @@ const STUBS = {
     const bucket = { upload: async () => ({ error: null }), remove: async () => ({}), getPublicUrl: () => ({ data: { publicUrl: "x" } }), createSignedUrl: async () => ({ data: { signedUrl: "x" } }) };
     export const getPlatformContext = async () => ({ userId: "u", supabase: { storage: { from: () => bucket }, rpc: async (fn, a) => { if (fn !== "claim_ai_once") return { data: null, error: { message: "no " + fn } }; d.claims.push(a); return d.claim(a); } } });`,
   "@/lib/supabase/admin": `export const createAdminClient = () => ({ rpc: async (fn, a) => { const d = globalThis.__aiCostDb; if (fn === "finish_ai_usage" || fn === "record_ai_bill") d.finished.push({ fn, ...a }); else d.other.push({ fn, ...a }); return { data: fn === "ai_unknown_costs" ? d.unknown : null, error: null }; } });`,
-  "@/lib/audio": `export const AUDIO_BUCKET = "b"; export const LIBRARY_AUDIO = "l"; export const audioUrl = async () => "x";`,
+  "@/lib/audio": `export const AUDIO_BUCKET = "b"; export const LIBRARY_AUDIO = "l"; export const audioUrl = async (_s, path) => (path && !globalThis.__aiCostDb.noFile ? "x" : null);`,
 };
 registerHooks({
   resolve(spec, ctx, next) {
@@ -254,9 +254,9 @@ function onceInMemory() {
   db.claim = async (a) => {
     for (const f of db.other.splice(0).filter((x) => x.fn === "finish_ai_once")) Object.assign(rows.find((r) => r.id === f.p_id), { finished: true, result: f.p_result });
     const same = rows.filter((r) => r.print === a.p_fingerprint && r.kind === a.p_kind);
-    const done = same.find((r) => r.attempt === a.p_attempt && r.result);
-    if (done) return { data: { state: "done", result: done.result }, error: null };
     if (same.some((r) => !r.finished)) return { data: { state: "running" }, error: null };
+    const done = same.findLast((r) => (r.attempt === a.p_attempt || !a.p_fresh) && r.result);
+    if (done) return { data: { state: "done", result: done.result }, error: null };
     rows.push({ id: ++n, print: a.p_fingerprint, kind: a.p_kind, attempt: a.p_attempt });
     return { data: { state: "run", id: n }, error: null };
   };
@@ -281,16 +281,26 @@ test("the same request twice is sent and paid once, for every paid action", asyn
     assert.equal(all.filter((r) => /already being made/.test(r.error ?? "")).length, 4, name);
     assert.equal(db.finished.length, 1, name); assert.ok(alone);
   }
-  // the answer was lost on the way: the same attempt gets it again, free; a new press is a new draft
+  // the answer was lost on the way, or the page was reloaded (a new attempt): the same answer, free
   onceInMemory(); reply = (q, res) => slow(q, res); calls = []; db.finished.length = 0;
   const first = await a.draftWithAI(ask({ attempt: id })), again = await a.draftWithAI(ask({ attempt: id }));
   assert.ok(first.draft); assert.deepEqual(again.draft, first.draft); assert.equal(hit(), 1); assert.equal(db.finished.length, 1);
-  await a.draftWithAI(ask({ attempt: other })); assert.equal(hit(), 2);
+  const reloaded = await a.draftWithAI(ask({ attempt: other })); assert.equal(reloaded.replayed, true); assert.equal(first.replayed, undefined); assert.equal(hit(), 1);
+  // another one only when it is asked for, and that one is not made twice either
+  const fresh = ask({ attempt: other, fresh: "1" });
+  assert.equal((await a.draftWithAI(fresh)).replayed, undefined); assert.equal(hit(), 2);
+  assert.equal((await a.draftWithAI(fresh)).replayed, true); assert.equal(hit(), 2);
   await a.draftWithAI(ask({ attempt: other, topic: "trains" })); assert.equal(hit(), 3, "another topic is another request");
   // a failure is not an answer: the same attempt may try again
   reply = (_q, res) => { res.statusCode = 400; res.end(); };
   const r = [await a.draftWithAI(ask({ attempt: id, topic: "z" })), await a.draftWithAI(ask({ attempt: id, topic: "z" }))];
   assert.ok(r.every((x) => /could not process/.test(x.error))); assert.equal(hit(), 5);
+  // a recording: a reload gets it again, "Record again" makes a new take, and a file that is gone is made again
+  onceInMemory(); reply = slow; calls = [];
+  const take = await a.generateAudio(SCRIPT, undefined, undefined, id), once = hit();
+  assert.equal((await a.generateAudio(SCRIPT, undefined, undefined, other)).path, take.path); assert.equal(hit(), once);
+  assert.notEqual((await a.generateAudio(SCRIPT, take.path, undefined, other, true)).path, take.path); assert.equal(hit(), 2 * once);
+  db.noFile = true; await a.generateAudio(SCRIPT, undefined, undefined, id); assert.equal(hit(), 3 * once); db.noFile = false;
   // two files that differ by one byte are two requests, and so is another level
   db.claims.length = 0; reply = slow; onceInMemory();
   const file = (text, level) => a.draftFromUpload(form({ skill: "reading", level, file: new File([text], "w.txt", { type: "text/plain" }) }));
@@ -348,7 +358,7 @@ test("only the reviewed files reach a paid provider", () => {
   assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast|generateExam)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
   for (const p of admin) assert.match(files.find(([f]) => f === p)[1], /withAdminAi\(/);
   const src = files.find(([f]) => f === centre)[1];
-  assert.equal((src.match(/await runOnce</g) ?? []).length, 2, "withAi and generateAudio claim first");
+  assert.equal((src.match(/\brunOnce</g) ?? []).length, 2, "withAi and generateAudio claim first");
   assert.deepEqual(using(/rpc\("claim_(admin_)?ai_request"/), [], "no way round claim_ai_once");
   assert.deepEqual(using(/rpc\("claim_ai_once"/), ["src/lib/ai/once.ts"]);
 });

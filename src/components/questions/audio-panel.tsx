@@ -43,7 +43,7 @@ export type RecoveredStudioJob = { id: string; provider: string; status: string;
  */
 export function AudioPanel({ script, audioPath, initialUrl, voices, record, onChange, engines, jobs, onSeconds }: {
   script: string; audioPath?: string; initialUrl?: string; voices: Voice[];
-  record: (script: string, previous?: string, cast?: Cast, attempt?: string) => Promise<{ path?: string; url?: string; error?: string }>;
+  record: (script: string, previous?: string, cast?: Cast, attempt?: string, fresh?: boolean) => Promise<{ path?: string; url?: string; error?: string }>;
   onChange: (path: string | undefined) => void;
   engines?: StudioEngineOption[];
   jobs?: StudioJobs;
@@ -142,7 +142,7 @@ export function AudioPanel({ script, audioPath, initialUrl, voices, record, onCh
       if (r.error) setError(t(r.error));
       return;
     }
-    const r: { path?: string; url?: string; error?: string } = await once((id) => record(script, audioPath, cast, id));
+    const r: { path?: string; url?: string; error?: string } = await once((id) => record(script, audioPath, cast, id, Boolean(audioPath)));   // "Record again" is a new take; the first press after a reload is not
     if (r.error || !r.path) { setError(t(r.error ?? "Something went wrong. Try again.")); return; }
     setUrl(r.url); setMadeFrom(script); onChange(r.path);
   });

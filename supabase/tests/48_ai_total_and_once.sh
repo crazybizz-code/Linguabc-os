@@ -29,7 +29,8 @@ insert into center_ai_limits (center_id, plan_code) values (:'ca', 'pilot') on c
 update center_ai_limits set plan_code = 'pilot', features = '{assessment,generate,extract,audio}', monthly_budget_usd = null, no_budget_cap = true, valid_until = null where center_id = :'ca';
 delete from app.ai_once; delete from ai_requests; delete from app.ai_other_spend;
 create temp table fp as select repeat('a', 64) as a, repeat('b', 64) as b; grant select on fp to public;
-select tests.assert((select cap_usd = 30 and period = 'total' from app.ai_total), 'starts at $30 in all');
+update app.ai_total set library_on = default;   -- section 10 had switched it on
+select tests.assert((select cap_usd = 30 and period = 'total' and not library_on from app.ai_total), 'starts at $30 in all, library off');
 
 \echo '90a. the overall limit counts everything, but the Jamy library, and does not start again in January'
 insert into ai_requests (center_id, kind, created_at, reserved_usd, cost_usd, cost_status, ok, finished_at) values
@@ -46,12 +47,18 @@ select set_ai_total(100, 'month');
 select tests.assert(app.ai_total_since() = app.ai_platform_month() and app.ai_total_spent() <= 14.05 - 10, 'by the month, only when a Jamy admin says so');
 :as_jamy
 select set_ai_total(14.10, 'total');
+:as_server
+select tests.expect_fail('select claim_calibration_ai(''x/y'', 9000, 4524)', 'overall AI limit');   -- $0.10: calibration asks the same limit
 :as_mentor
 select tests.expect_fail(format('select claim_ai_request(%L, ''generate'', ''x/y'', 4000, 9000, true)', :'ca'), 'overall AI limit');   -- $0.10
 select tests.assert((claim_ai_request(:'ca', 'generate', 'x/y', 4000, 4000, true)) > 0, 'the last $0.05 fits');
 select tests.expect_fail(format('select claim_ai_request(%L, ''generate'', ''x/y'', 1, 1, true)', :'ca'), 'overall AI limit');
 select tests.expect_fail(format('select claim_ai_once(%L, ''generate'', repeat(''c'', 64), gen_random_uuid(), ''x/y'', 1, 1, true)', :'ca'), 'overall AI limit');
 :as_jamy
+select tests.expect_fail('select claim_admin_ai_request(''test'', ''x/y'', 1, 1, true)', 'library is switched off');
+select tests.expect_fail('select claim_ai_once(null, ''audio'', repeat(''c'', 64), gen_random_uuid(), ''x/y'', 1, 1, true)', 'library is switched off');
+select tests.assert(ai_total()->>'library_on' = 'false', 'off until somebody says otherwise');
+select set_ai_total(14.10, 'total', true);
 select tests.assert(claim_admin_ai_request('test', 'x/y', 1, 1, true) > 0, 'the library has its own budget');
 select tests.assert((ai_total()->>'spent_usd')::numeric = 14.10 and (ai_total()->>'unknown_usd')::numeric = 4, 'the page');
 :as_super
@@ -66,6 +73,7 @@ select tests.expect_fail('select add_ai_other_spend(-10, ''mine'')', 'forbidden|
 select tests.expect_fail('select * from app.ai_total', 'permission denied');
 select tests.expect_fail('select finish_ai_once(1, null)', 'permission denied');
 select tests.expect_fail('select reconcile_ai_cost(1, 0)', 'permission denied');
+select tests.expect_fail('select claim_calibration_ai(''x/y'', 1, 1)', 'permission denied');
 :as_jamy
 select tests.expect_fail('select set_ai_total(-1, ''total'')', 'limit in US dollars');
 select tests.expect_fail('select set_ai_total(null, ''total'')', 'limit in US dollars');
@@ -94,18 +102,33 @@ select finish_ai_once(((:'r1')::jsonb->>'id')::bigint, '{"title":"T"}');
 :as_mentor
 select tests.assert(claim_ai_once(:'ca', 'generate', (select a from fp), '11111111-1111-4111-8111-111111111111', 'x/y', 4000, 4000, true) = '{"state": "done", "result": {"title": "T"}}', 'the lost answer comes back');
 select claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true) as r2 \gset
-select tests.assert((:'r2')::jsonb->>'state' = 'run', 'a new press after an answer is a new draft');
+select tests.assert((:'r2')::jsonb->>'state' = 'done', 'a reloaded page (a new attempt) gets the same answer, free');
+select claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true, true) as r2 \gset
+select tests.assert((:'r2')::jsonb->>'state' = 'run', 'another one, when it is asked for');
+select tests.assert(claim_ai_once(:'ca', 'generate', (select a from fp), gen_random_uuid(), 'x/y', 4000, 4000, true)->>'state' = 'running'
+  and claim_ai_once(:'ca', 'generate', (select a from fp), gen_random_uuid(), 'x/y', 4000, 4000, true, true)->>'state' = 'running', 'while it is made, nothing else is');
 :as_server
 -- a failure leaves nothing to replay: the same attempt may run again
 select finish_ai_usage(((:'r2')::jsonb->>'id')::bigint, '', 0, 0, 0, 0, null, false, true);
 select finish_ai_once(((:'r2')::jsonb->>'id')::bigint, null);
 :as_mentor
-select claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true) as r3 \gset
+select tests.assert(claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true)->>'state' = 'done', 'after a failed new one, the old answer is still there');
+select claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true, true) as r3 \gset
 select tests.assert((:'r3')::jsonb->>'state' = 'run', 'after a failure');
 :as_super
 update app.ai_once set created_at = now() - interval '16 minutes' where request_id = ((:'r3')::jsonb->>'id')::bigint;
 :as_mentor
-select tests.assert(claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true)->>'state' = 'run', 'a server that vanished does not block for ever');
+select claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true, true) as r4 \gset
+select tests.assert((:'r4')::jsonb->>'state' = 'run', 'a server that vanished does not block for ever');
+:as_server
+select finish_ai_once(((:'r4')::jsonb->>'id')::bigint, '{"title":"T2"}');
+:as_mentor
+select tests.assert(claim_ai_once(:'ca', 'generate', (select a from fp), '22222222-2222-4222-8222-222222222222', 'x/y', 4000, 4000, true, true)->'result'->>'title' = 'T2', 'the new one is not made twice either');
+select tests.assert(claim_ai_once(:'ca', 'generate', (select a from fp), gen_random_uuid(), 'x/y', 4000, 4000, true)->'result'->>'title' = 'T2', 'and is the newest');
+:as_super
+update app.ai_once set created_at = created_at - interval '25 hours' where result is not null;
+:as_mentor
+select tests.assert(claim_ai_once(:'ca', 'generate', (select a from fp), gen_random_uuid(), 'x/y', 4000, 4000, true)->>'state' = 'run', 'after a day it is made again');
 :as_student
 select tests.expect_fail(format('select claim_ai_once(%L, ''generate'', repeat(''a'', 64), gen_random_uuid(), ''x/y'', 1, 1, true)', :'ca'), 'forbidden|permission');
 :as_other
@@ -113,6 +136,7 @@ select tests.expect_fail(format('select claim_ai_once(%L, ''generate'', repeat('
 select tests.expect_fail('select claim_ai_once(null, ''test'', repeat(''a'', 64), gen_random_uuid(), ''x/y'', 1, 1, true)', 'forbidden|permission');
 select tests.expect_fail('select * from app.ai_once', 'permission denied');
 :as_jamy
+select set_ai_total(1000, 'total', true);
 select tests.assert(claim_ai_once(null, 'test', (select a from fp), gen_random_uuid(), 'x/y', 1, 1, true)->>'state' = 'run' and claim_ai_once(null, 'test', (select a from fp), gen_random_uuid(), 'x/y', 1, 1, true)->>'state' = 'running', 'the library too');
 
 \echo '90d. an unknown cost is counted at its reservation until the provider''s figure is read'
@@ -124,6 +148,20 @@ select tests.assert(reconcile_ai_cost(((:'r2')::jsonb->>'id')::bigint, 0.0042) a
 select tests.assert(not reconcile_ai_cost(((:'r1')::jsonb->>'id')::bigint, 0), 'a known cost is never changed');
 :as_super
 select tests.assert((select cost_usd = 0.0042 and cost_status = 'provider' from ai_requests where id = ((:'r2')::jsonb->>'id')::bigint), 'recorded');
+
+\echo '90i. calibration from outside the app is registered, counted and recorded like any call'
+select tests.assert((select spent + held from app.ai_platform_spend()) >= 0, 'library spending');
+create temp table before90 as select app.ai_total_spent() as total, (select spent + held from app.ai_platform_spend()) as library; grant select on before90 to public;
+:as_server
+select claim_calibration_ai('x/y', 7500 + 1440, 4524, 1440) as k \gset
+:as_super
+select tests.assert((select kind = 'calibration' and center_id is null and reserved_usd = 0.06008 from ai_requests where id = :k), 'registered before it is sent');
+select tests.assert(app.ai_total_spent() = (select total from before90) + 0.06008, 'counted at once');
+:as_server
+select finish_ai_usage(:k, 'x/y', 500, 900, 0, 400, 0.0035, true, false);
+:as_super
+select tests.assert(app.ai_total_spent() = (select total from before90) + 0.0035, 'then at its cost');
+select tests.assert((select spent + held from app.ai_platform_spend()) = (select library from before90), 'not from the library''s budget');
 
 \echo '90e. a spoken answer is reserved for as long as its question allows'
 select tests.assert(app.ai_speaking_reservation('x/y', gen_random_uuid(), 'q', 0.05) = 0.05 + 125 * 32 * 7 / 1000000.0, 'two minutes when nothing is said');
@@ -203,7 +241,7 @@ for f in migrations/0088_*.sql migrations/0089_*.sql; do step "$f" "$f"; done
 psql -q -d postgres -c "create database ${R}_ref template $R" >/dev/null
 step migrations/$M.sql "0090 does not apply"
 open=$(psql -qtA -d "$R" -c "select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('app', 'public')
-  and (p.proname in ('finish_ai_once', 'note_ai_ref', 'ai_unknown_costs', 'reconcile_ai_cost', 'ai_counted', 'ai_speaking_reservation') or p.proname like 'ai_total\_%')
+  and (p.proname in ('finish_ai_once', 'note_ai_ref', 'ai_unknown_costs', 'reconcile_ai_cost', 'claim_calibration_ai', 'ai_counted', 'ai_speaking_reservation') or p.proname like 'ai_total\_%')
   and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))")
 [ -z "$open" ] || fail "internal functions are open: $open"
 step rollback/$M.down.sql "the rollback does not run"

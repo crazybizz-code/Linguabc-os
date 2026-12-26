@@ -22,6 +22,7 @@ export type OnceRequest = {
   kind: "generate" | "extract" | "audio" | "test";
   what: unknown[];            // everything that decides the answer
   attempt?: unknown;          // one press of the button in the browser (src/components/ai/use-once.ts)
+  fresh?: boolean;            // the person asked for another one: only then is an answer made again
   limit: AiLimit;
 };
 
@@ -29,14 +30,15 @@ export type OnceRequest = {
  * The only way to a paid drafting or voice call. The database checks the
  * role, plan, limits and budgets, reserves the most the call can cost, and
  * refuses a second copy of a request that is still being made (claim_ai_once,
- * 0090). An attempt that was already answered is answered again from what was
- * stored, free. Without that function nothing is sent.
+ * 0090). What was already made in the last day is given again from what was
+ * stored, free (`replayed`), also after a reload; `fresh` asks for another
+ * one. Without that function nothing is sent.
  */
 export async function runOnce<T>(supabase: Awaited<ReturnType<typeof createClient>>, q: OnceRequest, run: () => Promise<{ value: T; usage: Usage }>): Promise<{ value?: T; replayed?: boolean; error?: string }> {
   const attempt = typeof q.attempt === "string" && UUID.test(q.attempt) ? q.attempt : crypto.randomUUID();
   const { data, error } = await supabase.rpc("claim_ai_once", {
     p_center: q.center, p_kind: q.kind, p_fingerprint: fingerprint([q.kind, ...q.what]), p_attempt: attempt,
-    p_model: q.limit.model, p_max_input: q.limit.input, p_max_output: q.limit.output, p_cost_reported: q.limit.costReported,
+    p_model: q.limit.model, p_max_input: q.limit.input, p_max_output: q.limit.output, p_cost_reported: q.limit.costReported, p_fresh: q.fresh === true,
   });
   const c = data as { state?: string; id?: number; result?: unknown } | null;
   if (!error && c?.state === "done") return { value: c.result as T, replayed: true };

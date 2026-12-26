@@ -4,6 +4,9 @@
 \set ON_ERROR_STOP 1
 \o /dev/null
 
+-- the Jamy library's AI is off after 0090 (48_ai_total_and_once.sh tests that); these sections use it
+update app.ai_total set library_on = true;
+
 -- ---------------------------------------------------------------- harness
 create schema tests;
 grant usage on schema tests to authenticated, anon, service_role;

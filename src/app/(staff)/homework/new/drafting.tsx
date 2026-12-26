@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Sparkles, Upload } from "lucide-react";
 import { FieldLabel } from "@/components/ui/dialog";
-import { buttonPrimary, Card, inputClass } from "@/components/ui/primitives";
+import { buttonPrimary, buttonSecondary, Card, inputClass } from "@/components/ui/primitives";
 import { FormError } from "@/components/workspace/form-dialog";
 import { useT } from "@/i18n/client";
 import { draftFromUpload, draftWithAI, generateAudio, saveDraft, type DraftResult } from "./actions";
@@ -43,17 +43,38 @@ function Working({ label }: { label: string }) {
   );
 }
 
+/** The same request was already answered today: the same draft, free. Another one is a choice. */
+export function EarlierDraft({ busy, error, onAnother }: { busy: boolean; error?: string; onAnother: () => void }) {
+  const t = useT();
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border/70 bg-[#FCF8F4] p-4 text-[13px]">
+      <p>{t("You asked for exactly this in the last 24 hours, so here it is again. It was not paid for twice.")}{error && <span role="alert" className="block text-[#B4483D]">{error}</span>}</p>
+      <button type="button" disabled={busy} onClick={onAnother} className={buttonSecondary}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {t("Make a new one")}</button>
+    </div>
+  );
+}
+
 export function UploadFlow({ voices }: { voices: Voice[] }) {
   const t = useT();
   const [draft, setDraft] = useState<Draft>();
+  const [asked, setAsked] = useState<FormData>();     // what this draft was made from
+  const [earlier, setEarlier] = useState(false);      // it was made before, and given again
+  const [round, setRound] = useState(0);
   const once = useOnce();
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
-  if (draft) return <DraftEditor initial={draft} source="upload" voices={voices} onRestart={() => setDraft(undefined)} />;
+  const send = (f: FormData) => start(async () => {
+    setError(undefined);
+    const r: DraftResult = await once((id) => { f.set("attempt", id); return draftFromUpload(f); });
+    if (r.error) { setError(t(r.error)); return; }
+    setDraft(r.draft); setAsked(f); setEarlier(Boolean(r.replayed)); setRound((n) => n + 1);
+  });
+  const another = asked && earlier ? <EarlierDraft busy={pending} error={error} onAnother={() => { asked.set("fresh", "1"); send(asked); }} /> : null;
+  if (draft) return <div className="space-y-4">{another}<DraftEditor key={round} initial={draft} source="upload" voices={voices} onRestart={() => setDraft(undefined)} /></div>;
   if (pending) return <Working label={t("Reading your worksheet and preparing questions — this can take up to a minute.")} />;
   return (
     <Card className="max-w-2xl p-6">
-      <form action={(f) => start(async () => { setError(undefined); const r: DraftResult = await once((id) => { f.set("attempt", id); return draftFromUpload(f); }); if (r.error) setError(t(r.error)); else setDraft(r.draft); })} className="space-y-4">
+      <form action={send} className="space-y-4">
         <FormError message={error} />
         <FieldLabel label={t("Worksheet")} hint={t("PDF, Word (.docx), text or a photo (PNG/JPG), up to 4 MB.")}>
           <input name="file" type="file" required accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp"
@@ -72,14 +93,24 @@ export function UploadFlow({ voices }: { voices: Voice[] }) {
 export function AiFlow({ voices }: { voices: Voice[] }) {
   const t = useT();
   const [draft, setDraft] = useState<Draft>();
+  const [asked, setAsked] = useState<FormData>();     // what this draft was made from
+  const [earlier, setEarlier] = useState(false);      // it was made before, and given again
+  const [round, setRound] = useState(0);
   const once = useOnce();
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
-  if (draft) return <DraftEditor initial={draft} source="ai" voices={voices} onRestart={() => setDraft(undefined)} />;
+  const send = (f: FormData) => start(async () => {
+    setError(undefined);
+    const r: DraftResult = await once((id) => { f.set("attempt", id); return draftWithAI(f); });
+    if (r.error) { setError(t(r.error)); return; }
+    setDraft(r.draft); setAsked(f); setEarlier(Boolean(r.replayed)); setRound((n) => n + 1);
+  });
+  const another = asked && earlier ? <EarlierDraft busy={pending} error={error} onAnother={() => { asked.set("fresh", "1"); send(asked); }} /> : null;
+  if (draft) return <div className="space-y-4">{another}<DraftEditor key={round} initial={draft} source="ai" voices={voices} onRestart={() => setDraft(undefined)} /></div>;
   if (pending) return <Working label={t("Writing your assignment — this usually takes 10–30 seconds.")} />;
   return (
     <Card className="max-w-2xl p-6">
-      <form action={(f) => start(async () => { setError(undefined); const r: DraftResult = await once((id) => { f.set("attempt", id); return draftWithAI(f); }); if (r.error) setError(t(r.error)); else setDraft(r.draft); })} className="space-y-4">
+      <form action={send} className="space-y-4">
         <FormError message={error} />
         <SkillLevel />
         <FieldLabel label={t("Sub-skill or focus")} hint={t("e.g. Matching headings, past perfect, Task 2 opinion essay")}>
