@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
+import { answerZdr } from "./fixtures/zdr.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const db = { claim: null, claims: [], finished: [], other: [], unknown: [], uploads: 0, uploadError: null };
@@ -43,12 +44,13 @@ let server, calls, reply;
 const hit = () => calls.length;
 before(async () => {
   server = createServer((req, res) => {
+    if (answerZdr(req, res)) return;   // free, and says nothing about the request
     let body = ""; req.on("data", (c) => { body += c; });
     req.on("end", () => { calls.push({ url: req.url, body }); reply(req, res, calls.length); });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  Object.assign(process.env, { OPENROUTER_API_KEY: "k", OPENROUTER_BASE_URL: base, OPENROUTER_MODEL: "maker/model", FISH_AUDIO_API_KEY: "k", FISH_AUDIO_BASE_URL: base, AUDIO_SEGMENT_CACHE: "off" });
+  Object.assign(process.env, { OPENROUTER_API_KEY: "k", OPENROUTER_BASE_URL: base, OPENROUTER_MODEL: "maker/model", AI_EXTRACTION_MODEL: "google/gemini-3.7-flash", FISH_AUDIO_API_KEY: "k", FISH_AUDIO_BASE_URL: base, AUDIO_SEGMENT_CACHE: "off" });
   process.env.AI_STUDENT_PRIVACY = "confirmed";
   delete process.env.AUDIO_PROVIDER; delete process.env.FISH_AUDIO_MODEL;
 });
@@ -350,12 +352,13 @@ test("only the reviewed files reach a paid provider", () => {
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : []; });
   const files = walk(join(ROOT, "src")).map((p) => [relative(ROOT, p), readFileSync(p, "utf8")]);
   const using = (re) => files.filter(([p, s]) => !p.startsWith("src/components/") && re.test(s)).map(([p]) => p).sort();   // (components run in the browser and hold no keys)
-  assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/bill.ts", "src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/audio-jobs.ts"]);
+  assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|stt\.speech\.microsoft|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/azure-speech.ts", "src/lib/ai/bill.ts", "src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/ai/zdr.ts", "src/lib/audio-jobs.ts"]);
   assert.deepEqual(using(/process\.env\.(\w*(OPENROUTER|GEMINI|FISH|FISH_AUDIO)_API_KEY|OPENROUTER_MODEL|GEMINI_MODEL)/), [], "keys and models are read through features.ts only");
-  assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/exam-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/worker.ts"]);
+  assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/exam-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/providers.ts", "src/lib/assessment/speech/providers.ts", "src/lib/assessment/worker.ts"]);
+  assert.deepEqual(using(/azure-speech["']/), [], "Azure is reached by the calibration script only");
   const admin = ["src/app/(platform)/platform/podcasts/actions.ts", "src/app/(platform)/platform/tests/actions.ts"];
   const centre = "src/app/(staff)/homework/new/actions.ts";
-  assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast|generateExam)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
+  assert.deepEqual(using(/\b(speak|speakScript|speakWithQwen|generateDraft|extractDraft|generateSection|generatePodcast|generateExam|homeworkGenerator\.(homework|exam)|fileExtractor\.extract)\(/).filter((p) => !p.startsWith("src/lib/ai/")), [...admin, centre].sort());
   for (const p of admin) assert.match(files.find(([f]) => f === p)[1], /withAdminAi\(/);
   const src = files.find(([f]) => f === centre)[1];
   assert.equal((src.match(/\brunOnce</g) ?? []).length, 2, "withAi and generateAudio claim first");

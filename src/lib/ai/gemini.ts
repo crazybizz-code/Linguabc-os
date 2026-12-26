@@ -1,6 +1,8 @@
 import "server-only";
 import { toGoogleSchema } from "./google-schema.ts";
 import { draftModel, geminiKey, isMarking, isPrivate, openRouterKey, providerFor, type AiFeature, type DraftFeature } from "./features.ts";
+import { routeOf, type Route, type Takes } from "./routes.ts";
+import { strictHosts } from "./zdr.ts";
 
 /**
  * Minimal LLM client for structured JSON (REST, no SDK). Server-only: keys
@@ -42,7 +44,8 @@ export type Usage = { model: string; prompt: number; completion: number; reasoni
  * above it the request is refused before it runs, and costs nothing. This is
  * what makes a reservation a ceiling: 7,500 tokens in and 5,000 out at these
  * prices are $0.05, the block app.ai_reservation counts in (0082). A dearer
- * model needs a change here and there. OpenRouter does not say whether this
+ * model has its own maximum (./routes.ts) and a price in the database (0091),
+ * which the reservation then uses. OpenRouter does not say whether this
  * limits the price of audio input, so AUDIO_PRICE covers that.
  */
 export const MAX_PRICE = { prompt: 2, completion: 7 };
@@ -90,7 +93,7 @@ async function failure(res: Response): Promise<never> {
   if (res.status === 503) { console.error("AI unavailable", detail); throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy"); }
   if (res.status === 401 || res.status === 403) { console.error("AI auth error", res.status, detail); throw new AiUnavailable("The AI key was rejected. Check the key in the hosting settings.", "ai_auth"); }
   // nobody may take this request: privacy, price or model. Never sent somewhere else instead.
-  if (res.status === 404) { console.error("AI: no provider allowed", detail); throw new AiUnavailable("No AI service meets the privacy and price rules for this work. Tell Jamy.", "ai_unconfigured"); }
+  if (res.status === 404) { console.error("AI: no provider allowed", detail); throw new AiUnavailable(NO_HOST, "ai_unconfigured"); }
   if (res.status >= 400 && res.status < 500) { console.error("AI request error", res.status, detail); throw new AiUnavailable("The AI could not process this request. Check the file and try again.", "ai_bad_request"); }
   // any other 5xx: the model may have run before something behind it broke
   throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy", true, res.headers.get("x-generation-id") ?? undefined);
@@ -115,8 +118,39 @@ const AUDIO_FORMAT: Record<string, string> = {
   "audio/mp4": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/webm": "webm",
 };
 
+const NO_HOST = "No AI service meets the privacy and price rules for this work. Tell Jamy.";
+const kindOf = (p: Part): Takes => "text" in p ? "text" : AUDIO_FORMAT[p.inlineData.mimeType] ? "audio" : p.inlineData.mimeType === "application/pdf" ? "file" : "image";
+
+/**
+ * The hosts one request may use. Personal work: only a model we know, and only
+ * those of its hosts that keep nothing right now; without one, nothing is sent.
+ */
+async function hostsFor(feature: AiFeature, model: string): Promise<{ route: Route | null; hosts: readonly string[] | null }> {
+  const route = routeOf(model);
+  if (!isPrivate(feature)) return { route, hosts: route?.hosts ?? null };
+  const hosts = route ? await strictHosts(route) : [];
+  if (!hosts.length) {
+    console.error("AI: no zero-retention host for", model);
+    throw new AiUnavailable(NO_HOST, "ai_unconfigured");
+  }
+  return { route, hosts };
+}
+
+/** Can this feature's request be sent at all? Asked before anything is registered or reserved. */
+export async function aiReady(feature: AiFeature, model?: string): Promise<boolean> {
+  const p = providerFor(feature);
+  if (p !== "openrouter") return p !== null;
+  try { await hostsFor(feature, modelOf({ feature, model, maxOutput: 0 })); return true; } catch { return false; }
+}
+
 async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, opts: Opts): Promise<AiResult<T>> {
   const base = process.env.OPENROUTER_BASE_URL || "https://openrouter.ai";
+  const model = modelOf(opts);
+  const { route, hosts } = await hostsFor(opts.feature, model);
+  if (route && !parts.every((p) => route.takes.includes(kindOf(p)))) {
+    console.error("AI: this model cannot read such a file", model);
+    throw new AiUnavailable("The AI service in use cannot read this kind of file. Tell Jamy.", "ai_unconfigured");
+  }
   const content = parts.map((p) => {
     if ("text" in p) return { type: "text", text: p.text };
     // audio goes as input_audio with a format name (m4a, ogg, mp3, wav, webm)
@@ -127,18 +161,17 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
       ? { type: "file", file: { filename: "worksheet.pdf", file_data: url } }
       : { type: "image_url", image_url: { url } };
   });
-  const model = modelOf(opts);
   const budget = opts.reasoningBudget ?? 1024;
   const body = {
     model,
     messages: [...(opts.system ? [{ role: "system", content: opts.system }] : []), { role: "user", content }],
-    temperature: opts.temperature ?? 0.4,
+    ...((route?.temperature ?? true) && { temperature: opts.temperature ?? 0.4 }),
     response_format: { type: "json_schema", json_schema: { name: "assignment", strict: false, schema } },
-    max_tokens: opts.maxOutput + budget,
-    reasoning: { max_tokens: budget, exclude: true },
+    [route?.cap ?? "max_tokens"]: opts.maxOutput + budget,   // the answer and the reasoning together
+    ...(route?.reasoning !== null && { reasoning: route?.reasoning === "effort" ? { effort: "low", exclude: true } : { max_tokens: budget, exclude: true } }),
     usage: { include: true },
     // these hold for every provider OpenRouter may choose or fall back to; with none left it answers 404
-    provider: { require_parameters: true, max_price: MAX_PRICE, data_collection: "deny", ...(isPrivate(opts.feature) && { zdr: true }) },
+    provider: { require_parameters: true, max_price: route?.maxPrice ?? MAX_PRICE, ...(hosts && { only: hosts }), data_collection: "deny", ...(isPrivate(opts.feature) && { zdr: true }) },
     // the model reads the PDF itself: the alternative is a paid text reader at a third company
     ...(content.some((c) => c.type === "file") && { plugins: [{ id: "file-parser", pdf: { engine: "native" } }] }),
   };

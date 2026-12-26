@@ -50,10 +50,16 @@ export function providerFor(f: AiFeature): "openrouter" | "google" | null {
 export const aiConfigured = (f: AiFeature) => providerFor(f) !== null;
 
 const DRAFT_MODEL: Record<DraftFeature, string> = { homework_generation: "AI_GENERATION_MODEL", extraction: "AI_EXTRACTION_MODEL", library_text: "AI_LIBRARY_MODEL" };
+/**
+ * The cheapest model with a zero-retention host that can do the job: writing
+ * needs only text; a worksheet may be a PDF, which Mistral Large does not take.
+ * Teachers check every draft before it is used, so no calibration decides this.
+ */
+const DRAFT_DEFAULT: Record<DraftFeature, string> = { homework_generation: "mistralai/mistral-large-4-0", extraction: "openai/gpt-6.1-terra", library_text: "google/gemini-3.7-flash" };
 /** The model a drafting request will go to, and whether the provider reports each request's cost. */
 export const draftModel = (f: DraftFeature) => providerFor(f) === "google"
   ? { model: env("GEMINI_MODEL") ?? "gemini-3.7-flash", costReported: false }
-  : { model: env(DRAFT_MODEL[f]) ?? env("OPENROUTER_MODEL") ?? "google/gemini-3.7-flash", costReported: true };
+  : { model: env(DRAFT_MODEL[f]) ?? env("OPENROUTER_MODEL") ?? DRAFT_DEFAULT[f], costReported: true };
 
 /** Recordings: a centre's homework, or Jamy's library. */
 export type VoiceUser = "centre" | "library";

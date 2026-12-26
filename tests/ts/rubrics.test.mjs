@@ -316,7 +316,10 @@ test("engine: each answer is marked with its task's rubric and the result is sta
 });
 
 test("engine: a job is marked with the release it was created with, not the newest one", async () => {
-  const mark = (version, letter) => ({ ...ENGINES[0], version, writingPrompt: () => ({ system: `rules of ${version}`, user: "u" }), stamp: () => `${version}+r1.1.0:${letter}` });
+  const mark = (version, letter) => ({ ...ENGINES[0], version, homework: { kind: "homework", models: ["m"], mark: async (a, s, call) => {
+    const data = await call({ model: "m", input: 1, audio: 0, output: 1, send: () => s.generateJson([], outputSchema(a.task), { feature: a.feature, model: "m", system: `rules of ${version}`, maxOutput: 1 }) });
+    return checkItem("open", data, { prompt: a.prompt, answer: a.answer, task: a.task });
+  } }, stamp: () => `${version}+r1.1.0:${letter}` });
   const engines = [mark("v-old", "t"), mark("v-new", "t")];
   const items = [1, 2, 3, 4].map((n) => ({ id: `q${n}`, type: "open", prompt: "Discuss both views and give your opinion", answer: essay(260) }));
   for (const version of ["v-old", "v-new"]) {

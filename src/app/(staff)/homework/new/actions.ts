@@ -6,8 +6,8 @@ import { revalidatePath } from "next/cache";
 import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured } from "@/lib/ai/features";
 import { AiFailed, type Part, type Usage } from "@/lib/ai/gemini";
-import { extractDraft, extractLimit, generateDraft, generateLimit, LEVELS, SKILLS, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
-import { examLimit, generateExam } from "@/lib/ai/exam-draft";
+import { LEVELS, SKILLS, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
+import { fileExtractor, homeworkGenerator } from "@/lib/ai/drafters";
 import { examOf, examProblem, examQuestions, type ExamDraft } from "@/lib/exams";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
 import { audioConfigured, notConfiguredMessage, speak, speechLimit } from "@/lib/ai/voice";
@@ -31,6 +31,7 @@ async function withAi<D = Draft>(kind: "generate" | "extract", what: unknown[], 
   if (!aiConfigured(kind === "extract" ? "extraction" : "homework_generation")) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
+  if (!(await (kind === "extract" ? fileExtractor : homeworkGenerator).ready())) return { error: "No AI service meets the privacy and price rules for this work. Tell Jamy." };
   const r = await runOnce<D>(ctx.supabase, { center: ctx.workspace.centerId, kind, what, ...ask, limit }, async () => {
     const { draft, usage } = await run();
     return { value: draft, usage };
@@ -46,7 +47,7 @@ export async function draftWithAI(form: FormData): Promise<DraftResult> {
   const count = Math.min(15, Math.max(1, Number(str(form.get("count"))) || 6));
   const focus = str(form.get("focus")).slice(0, 300);
   const topic = str(form.get("topic")).slice(0, 200);
-  return withAi("generate", ["homework", skill, level, focus, topic, count], askOf(form), generateLimit({ skill, count }), () => generateDraft({ skill, level, focus, topic, count }));
+  return withAi("generate", ["homework", skill, level, focus, topic, count], askOf(form), homeworkGenerator.homeworkLimit({ skill, count }), () => homeworkGenerator.homework({ skill, level, focus, topic, count }));
 }
 
 export async function draftFromUpload(form: FormData): Promise<DraftResult> {
@@ -85,7 +86,8 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
     return { error: "Upload a PDF, Word (.docx), text file or a photo (PNG/JPG)." };
   }
 
-  return withAi("extract", [skill, level, bytes], askOf(form), extractLimit(part), () => extractDraft({ file: part, skill, level }));
+  if (!fileExtractor.takes(part)) return { error: "The AI in use cannot read this kind of file. Upload a photo or a text file." };
+  return withAi("extract", [skill, level, bytes], askOf(form), fileExtractor.limit(part), () => fileExtractor.extract({ file: part, skill, level }));
 }
 
 export type AudioResult = { path?: string; url?: string; error?: string };
@@ -137,7 +139,7 @@ export async function draftExam(input: { exam: string; kind: string; level: stri
   const exam = examOf(input.exam);
   if (!exam) return { error: "Something went wrong. Try again." };
   const ask = { exam, kind: input.kind === "general" ? "general" as const : "academic" as const, level: pick<Level>(String(input.level), LEVELS, "B2"), topic: String(input.topic ?? "").trim().slice(0, 200) };
-  return withAi("generate", ["exam", ask], { attempt, fresh: fresh === true }, examLimit(), () => generateExam(ask));
+  return withAi("generate", ["exam", ask], { attempt, fresh: fresh === true }, homeworkGenerator.examLimit(), () => homeworkGenerator.exam(ask));
 }
 
 /** Saves a test as an assignment; the database checks its shape and who may save it. */

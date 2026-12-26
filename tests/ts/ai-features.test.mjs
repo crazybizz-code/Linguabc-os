@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { ENGINES } from "../../src/lib/assessment/engines.ts";
 import { RELEASE_MODEL, RELEASES } from "../../src/lib/assessment/release.ts";
+import { answerZdr, zdrRows } from "./fixtures/zdr.mjs";
 import { runAssessments } from "../../src/lib/assessment/engine.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -24,7 +25,11 @@ registerHooks({
   },
 });
 globalThis.__bill = [];
-const { generateJson } = await import("../../src/lib/ai/gemini.ts");
+const { generateJson, aiReady } = await import("../../src/lib/ai/gemini.ts");
+const { forgetZdrList } = await import("../../src/lib/ai/zdr.ts");
+const { engine, oneModel } = await import("../../src/lib/assessment/engines.ts");
+const PINNED = RELEASE_MODEL[ENGINES[0].version];
+let zdr;   // the public list the stand-in gives
 const F = await import("../../src/lib/ai/features.ts");
 const { readOpenRouterBill } = await import("../../src/lib/ai/bill.ts");
 const { speakScript } = await import("../../src/lib/ai/fish.ts");
@@ -36,14 +41,14 @@ const MARKING = ["speaking_exam", "writing_exam", "homework_marking"];
 const FEATURES = Object.keys(F.AI_KEYS);
 const ok = (_q, res) => res.end(JSON.stringify({ model: "m", choices: [{ message: { content: "{}" } }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0.001 } }));
 before(async () => {
-  server = createServer((req, res) => { let b = ""; req.on("data", (c) => { b += c; }); req.on("end", () => {
+  server = createServer((req, res) => { if (zdr && answerZdr(req, res, zdr)) return; let b = ""; req.on("data", (c) => { b += c; }); req.on("end", () => {
     seen.push({ url: req.url, key: (req.headers.authorization ?? req.headers["x-goog-api-key"] ?? "").replace("Bearer ", ""), body: b ? JSON.parse(b) : null }); reply(req, res); }); });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   process.env.OPENROUTER_BASE_URL = process.env.GEMINI_BASE_URL = process.env.FISH_AUDIO_BASE_URL = `http://127.0.0.1:${server.address().port}`;
 });
 after(() => server.close());
-beforeEach(() => { for (const k of ALL) delete process.env[k]; seen = []; reply = ok; globalThis.__bill.length = 0; });
-const ask = (feature, over = {}) => generateJson([{ text: "x" }], {}, { feature, maxOutput: 10, ...(MARKING.includes(feature) ? { model: "pinned/model" } : {}), ...over });
+beforeEach(() => { forgetZdrList(); zdr = zdrRows(); for (const k of ALL) delete process.env[k]; seen = []; reply = ok; globalThis.__bill.length = 0; });
+const ask = (feature, over = {}) => generateJson([{ text: "x" }], {}, { feature, maxOutput: 10, ...(MARKING.includes(feature) ? { model: PINNED } : {}), ...over });
 
 test("every feature pays with its own key", async () => {
   process.env.AI_STUDENT_PRIVACY = "confirmed"; process.env.OPENROUTER_API_KEY = "shared";
@@ -101,10 +106,10 @@ test("privacy: nothing is sent when it cannot be guaranteed", async () => {
 });
 
 test("models: drafting reads the environment, marking never does", async () => {
-  Object.assign(process.env, { AI_STUDENT_PRIVACY: "confirmed", OPENROUTER_API_KEY: "k", OPENROUTER_MODEL: "cheap/one", AI_LIBRARY_MODEL: "library/one" });
+  Object.assign(process.env, { AI_STUDENT_PRIVACY: "confirmed", OPENROUTER_API_KEY: "k", OPENROUTER_MODEL: "cheap/one", AI_EXTRACTION_MODEL: "openai/gpt-6.1-terra", AI_LIBRARY_MODEL: "library/one" });
   for (const f of FEATURES) await ask(f);
   assert.deepEqual(Object.fromEntries(FEATURES.map((f, i) => [f, seen[i].body.model])),
-    { speaking_exam: "pinned/model", writing_exam: "pinned/model", homework_marking: "pinned/model", homework_generation: "cheap/one", extraction: "cheap/one", library_text: "library/one" });
+    { speaking_exam: PINNED, writing_exam: PINNED, homework_marking: PINNED, homework_generation: "cheap/one", extraction: "openai/gpt-6.1-terra", library_text: "library/one" });
   await assert.rejects(ask("writing_exam", { model: undefined }), { code: "ai_unconfigured" }, "no default for marking");
   // the releases: a pin is only ever added (a change here is a new release after calibration)
   assert.deepEqual(RELEASE_MODEL, { "assess-2026-12.2": "google/gemini-3.7-flash" });
@@ -115,7 +120,7 @@ test("models: drafting reads the environment, marking never does", async () => {
 
 test("marking: each release's jobs are claimed, reserved and marked with its own model and the exam's key", async () => {
   const jobs = [{ version: "old", exam: "speaking" }, { version: "new", exam: "writing" }, { version: "new" }], done = [], used = [], starts = [];
-  const engines = ["old", "new"].map((version) => ({ ...ENGINES[0], version, model: `model/${version}` }));
+  const engines = ["old", "new"].map((version) => engine(version, `model/${version}`, oneModel(`model/${version}`, "1.1.0"), { prompt: version, rubrics: "1.1.0" }));
   let now;
   const rpc = async (fn, a) => {
     if (fn === "assessment_claim") { now = jobs.find((j) => !done.includes(j) && a.p_versions.includes(j.version)); if (!now) return { data: [], error: null }; assert.equal(a.p_model, `model/${now.version}`); done.push(now); return { data: [{ job: "j", token: "t", items: 6 }], error: null }; }

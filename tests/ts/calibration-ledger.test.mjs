@@ -8,11 +8,13 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { answerZdr } from "./fixtures/zdr.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 let server, base, log, room;
 before(async () => {
   server = createServer((req, res) => {
+    if (answerZdr(req, res)) return;
     let b = ""; req.on("data", (c) => { b += c; });
     req.on("end", () => {
       const name = req.url.split("/").pop(); log.push({ name, body: JSON.parse(b || "{}") });

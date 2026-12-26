@@ -22,15 +22,12 @@
  * Besides that it reads only the recordings, at paths the database has
  * checked belong to the student and the homework.
  */
-import type { CleanItem, Flag } from "./validate.ts";
 import { ENGINES, type Engine } from "./engines.ts";
-import { injectionSuspected, newNonce } from "./prompt.ts";
-import { measureRecording } from "./duration.ts";
-import type { TaskKind } from "./rubrics.ts";
+import { unmarked, type Caller, type Marked, type Services, type Usage } from "./providers.ts";
+import type { ResolvedTask } from "./tasks.ts";
 import type { MarkingFeature } from "../ai/features.ts";
 
-export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean; ref?: string };
-type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+export { GRACE_SECONDS, MAX_AUDIO_SECONDS, TOKENS_PER_SECOND, type Usage } from "./providers.ts";
 type RpcResult = { data: unknown; error: { message: string } | null };
 export type EngineDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<RpcResult>;
@@ -38,10 +35,10 @@ export type EngineDeps = {
   remove: (paths: string[]) => Promise<boolean>;
   /** The releases this worker can run; every one the app has (engines.ts), except in tests. */
   engines?: readonly Engine[];
-  ai: {
+  ai: Pick<Services, "generateJson" | "speech"> & {
     configured: (feature: MarkingFeature) => boolean;
-    /** Throws errors with a `code` (AiErrorCode) and, when the provider billed the call, a `usage`. */
-    generateJson: (parts: Part[], schema: Record<string, unknown>, opts: { feature: MarkingFeature; model: string; system?: string; temperature?: number; maxOutput: number; reasoningBudget?: number }) => Promise<{ data: unknown; usage: Usage }>;
+    /** Whether every one of these models has a host that may see students' work right now. Asked before a call is registered. */
+    ready?: (feature: MarkingFeature, models: readonly string[]) => Promise<boolean>;
   };
   log?: (message: string) => void;
 };
@@ -50,8 +47,6 @@ const LEASE_SECONDS = 240;
 const RENEW_EVERY_MS = 60_000;
 /** A job stops starting new questions after this long and yields, so one run stays inside the route's time limit. */
 const JOB_BUDGET_MS = 150_000;
-const MAX_AUDIO_BYTES = 5 * 1024 * 1024;    // per recording: five minutes at 128 kbit/s (the recorder asks for 48); not a measure of its length
-const MIN_AUDIO_BYTES = 1000;               // less is an empty container, not a recording (the recorder refuses under 2000)
 
 /** Errors worth another attempt; the rest fail the job (or, for credits and a missing key, hold it in SQL). */
 const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai_error", "invalid_output", "worker_timeout", "storage_error", "engine_missing"]);
@@ -112,7 +107,7 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
   const usage: UsageRow[] = [];   // AI calls not yet recorded with a save
   const started = Date.now();
   let lost = false;
-  let model = "";                   // the job's release's
+  let model = "";                   // of the call being made
   let open: number | null = null;   // the registered AI call whose outcome is not known yet
   const renew = setInterval(async () => {
     const { data } = await deps.rpc("assessment_renew", { p_job: job, p_token: token, p_lease_seconds: LEASE_SECONDS });
@@ -127,22 +122,22 @@ async function runJob(deps: EngineDeps, job: string, token: string, allowed: num
     // the release the job was created with, for every batch and retry of it
     const engine = (deps.engines ?? ENGINES).find((e) => e.version === inp.engine_version);
     if (!engine) throw new JobError("engine_missing");
-    model = engine.model;
     const feature = featureOf(inp);
     if (!deps.ai.configured(feature)) throw new JobError("ai_unconfigured");
     const tasks = new Map(inp.items.map((it) => [it.id, engine.resolveTask(it.type, it.prompt, it.task)]));
     let marked = 0;
     for (const it of todo) {
       if (lost || marked >= allowed || Date.now() - started >= jobBudgetMs) break;
-      const r = await assessItem(deps, engine, feature, inp, it, tasks.get(it.id)!.task, async (maxInput, maxAudio, maxOutput, send) => {
+      const r = await markItem(deps, engine, feature, inp, it, tasks.get(it.id)!, async (c) => {
+        model = c.model;
         const { data: s, error: cErr } = await deps.rpc("assessment_call_start", {
-          p_job: job, p_token: token, p_question: it.id, p_model: engine.model, p_max_input: maxInput, p_max_output: maxOutput, p_cost_reported: true,
-          ...(maxAudio ? { p_max_audio: maxAudio } : {}),
+          p_job: job, p_token: token, p_question: it.id, p_model: c.model, p_max_input: c.input, p_max_output: c.output, p_cost_reported: c.costReported ?? true,
+          ...(c.audio ? { p_max_audio: c.audio } : {}),
         });
         const start = (s ?? {}) as { ok?: boolean; reason?: string; call?: number };
         if (cErr || !start.ok || start.call == null) throw new NotSent(cErr ? "error" : start.reason ?? "error");
         open = start.call;
-        const r = await send();
+        const r = await c.send();
         usage.push(usageRow(r.usage, true, open));
         open = null;
         return r.data;
@@ -202,59 +197,20 @@ async function report(deps: EngineDeps, job: string, token: string, code: string
   return d.ok ? (d.state ?? "failed") : "stale";
 }
 
-/** maxAudio is the part of maxInput that is audio (it has its own price). */
-type Ask = (maxInput: number, maxAudio: number, maxOutput: number, send: () => Promise<{ data: unknown; usage: Usage }>) => Promise<unknown>;
-/** Rounded up: English is about four letters a token, Uzbek and Russian about two and a half. */
-const textTokens = (system: string, part: Part, schema: unknown) =>
-  Math.ceil((system.length + ("text" in part ? part.text.length : 0) + JSON.stringify(schema).length) / 2.5);
 /**
- * The longest answer a question allows is 300 seconds (app.check_questions);
- * the recorder may overrun by a moment. A file that measures longer is not
- * from the recorder and is never sent. Audio is 32 tokens a second.
+ * Marks one answer with the part of the release that is for it. `call`
+ * registers each paid call with its largest size, sends it and records it;
+ * an output that breaks the rules throws invalid_output (retried by SQL).
+ * Work the release has no part for costs nothing and goes to the mentor.
  */
-export const MAX_AUDIO_SECONDS = 300, GRACE_SECONDS = 5, TOKENS_PER_SECOND = 32;
-
-/**
- * Asks the AI about one question. Returns the checked item and its flags,
- * or a null item with the reason when the question cannot be assessed (no
- * recording, or a criterion the AI could not judge). `ask` registers the call with its largest size, sends it
- * and records it; an output that breaks the rules throws invalid_output (retried by SQL).
- */
-async function assessItem(deps: EngineDeps, engine: Engine, feature: MarkingFeature, input: Input, it: InputItem, task: TaskKind, ask: Ask): Promise<{ item: CleanItem | null; flags: Flag[] }> {
-  const flags = new Set<Flag>();
-  const nonce = newNonce();
-  let parts: Part[];
-  let system: string;
-  let audio = 0;   // tokens
-  const passage = it.material ?? input.passage;   // a question's own figures, or the assignment's passage
-  if (it.type === "open") {
-    const answer = it.answer ?? "";
-    if (injectionSuspected(answer)) flags.add("suspected_injection");
-    const p = engine.writingPrompt({ task, prompt: it.prompt, answer, level: input.level, passage }, nonce);
-    system = p.system;
-    parts = [{ text: p.user }];
-  } else {
-    const file = it.audio_path ? await deps.download(it.audio_path) : null;
-    if (!file || file.byteLength < MIN_AUDIO_BYTES) return { item: null, flags: ["no_audio"] };
-    if (file.byteLength > MAX_AUDIO_BYTES) return { item: null, flags: ["audio_too_long"] };
-    // its length and format come from the file itself, never from its name or size
-    const rec = measureRecording(file);
-    if (!rec) return { item: null, flags: ["unassessable"] };
-    if (rec.seconds > MAX_AUDIO_SECONDS + GRACE_SECONDS) return { item: null, flags: ["audio_too_long"] };
-    audio = Math.ceil(rec.seconds * TOKENS_PER_SECOND);
-    const p = engine.speakingPrompt({ task, prompt: it.prompt, level: input.level }, nonce);
-    system = p.system;
-    parts = [{ text: p.user }, { inlineData: { mimeType: rec.mime, data: Buffer.from(file).toString("base64") } }];
-  }
-  const maxOutput = it.type === "open" ? 2000 : 3500, reasoningBudget = 1024;
-  const schema = engine.outputSchema(task);
-  const data = await ask(textTokens(system, parts[0], schema) + audio, audio, maxOutput + reasoningBudget,
-    () => deps.ai.generateJson(parts, schema, { feature, model: engine.model, system, temperature: 0.1, maxOutput, reasoningBudget }));
-  const checked = engine.checkItem(it.type, data, { prompt: it.prompt, answer: it.type === "open" ? (it.answer ?? "") : null, task, audio: it.type === "speak", material: !!passage?.trim() });
-  if ("error" in checked) throw new JobError("invalid_output");
-  if (it.type === "speak" && injectionSuspected(checked.item?.transcript ?? "")) flags.add("suspected_injection");
-  checked.flags.forEach((f) => flags.add(f));
-  return { item: checked.item, flags: [...flags] };
+async function markItem(deps: EngineDeps, engine: Engine, feature: MarkingFeature, input: Input, it: InputItem, { task }: ResolvedTask, call: Caller): Promise<Marked> {
+  const about = { feature, task, prompt: it.prompt, level: input.level };
+  const part = it.type === "speak" ? engine.speaking : input.exam === "writing" ? engine.writing : engine.homework;
+  if (!part) return unmarked("unassessable");
+  // no host may see it now: the job waits, unspent. Never another model.
+  if (deps.ai.ready && !(await deps.ai.ready(feature, part.models))) throw new JobError("ai_unconfigured");
+  if (part.kind === "speaking") return part.mark({ ...about, file: it.audio_path ? await deps.download(it.audio_path) : null }, deps.ai, call);
+  return part.mark({ ...about, answer: it.answer ?? "", passage: it.material ?? input.passage }, deps.ai, call);   // a question's own figures, or the assignment's passage
 }
 
 /**

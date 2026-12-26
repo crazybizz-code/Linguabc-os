@@ -69,7 +69,7 @@ export function newNonce(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const rubricText = (r: Rubric) => r.criteria.map((c) => [
+export const rubricText = (r: Rubric) => r.criteria.map((c) => [
   `## ${c.name}${c.needsAudio ? " (from the recording only)" : ""}`,
   ...c.lookFor.map((l) => `- ${l}`),
   ...([9, 8, 7, 6, 5, 4, 3, 2, 1] as const).map((b) => `Band ${b}: ${c.anchors[b]}`),
