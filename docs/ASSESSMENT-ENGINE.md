@@ -86,6 +86,25 @@ Marking uses **Jamy-authored rubrics** in the prompt. This is prompt and rubric 
 - **Deploy 0080 before the app.** Between the two, jobs wait in the queue: the old app claims nothing after 0080, and the new app claims nothing before it. Hand-ins are never blocked. Work already in the queue is pinned to the current release and marked again from the start.
 - **The staff page** follows running checks by itself (the same polling as the student page) and has a message for each state: waiting, running, trying again, on hold (with the reason), ready, no score, failed, cancelled. When a second opinion fails, it says the result shown is the earlier one. What the mentor has typed is never replaced.
 
+### One engine in parts (26 December 2026, no change to results)
+A release is made of separate providers behind their own interfaces (`src/lib/assessment/providers.ts`); the queue, the limits, the ledger and the mentor's review are the same for all.
+
+| Interface | Marks or makes | In release `assess-2026-12.2` | Candidates (cannot mark students' work) |
+|---|---|---|---|
+| `WritingAssessor` | writing tests | Gemini 3.7 Flash | GPT-6.1 Sol, GPT-6.1 Terra, Claude Sonnet 5.6, Mistral Large 4 |
+| `HomeworkMarker` | written homework | the same | the same four |
+| `SpeakingAssessor` | every spoken answer | the same; **switched off**, see below | Azure Speech, Voxtral or MiMo for the sound, plus one of the four for the language |
+| `HomeworkGenerator` | drafts (`AI_GENERATION_MODEL`) | Mistral Large 4 | any registered model |
+| `FileExtractor` | uploads (`AI_EXTRACTION_MODEL`) | GPT-6.1 Terra | any registered model that takes files |
+
+- **Old results keep their engine.** Jobs stay pinned to the release they were created with (0080). The worker runs only `ENGINES`. A candidate is not in that list, the database does not know its name, and no file of the app imports it (tested).
+- **No silent change.** If a release's model has no strict host, its jobs wait. No other model takes over. Today that is so for `assess-2026-12.2`: **AI marks nothing until a calibrated release exists, and mentors mark.**
+- **Speaking in two steps.** Something that hears the original recording gives the transcript, the facts about delivery and, if it is a model that can, a pronunciation band. A text model then judges the other three criteria and is never told or asked about pronunciation. If it marks it anyway, the answer is thrown away. Azure's scores measure closeness to a reference accent: they are kept as evidence and never become a band. So with Azure alone there is no complete result, and the mentor gives the pronunciation band.
+- **A new release:** pass the gate in `docs/CALIBRATION.md`; add the winner to `release.ts` and `engines.ts` under a new name; deploy; make it current in the database.
+
+### Speaking is marked by mentors for now (migration 0091)
+`app.ai_total.speaking_on` is **false**. While it is, no job is queued for work with a spoken answer, waiting ones are cancelled, a retry is refused and no paid call can be registered, whatever app is running. The mentor listens to the recordings, may give a band for each criterion, and Jamy works out the band and the score as it does for its own results (`src/lib/assessment/by-hand.ts`). A Jamy admin switches it on at `/platform/ai` with a reason, after calibration and after recordings can be converted.
+
 ### Flags that always send work to a mentor
 The flags come from three places: model output (`off_topic`, `not_english`, `unassessable`), server checks (`suspected_injection`, `too_short`, `outlier`, `inconsistent`, `unverified_quotes`, `no_audio`, `audio_too_long`) and the database (an answer saved without a result keeps its own flag, and the final score stays empty). A flagged result is never auto-released, and neither is a result from a mentor's "Ask AI again". The model's self-reported confidence is not used at all.
 

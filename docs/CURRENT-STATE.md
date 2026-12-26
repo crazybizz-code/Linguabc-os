@@ -2,11 +2,12 @@
 
 _Last updated: 2026-12-26. Update this file at the end of every working session._
 
-## 2026-12-26: AI protection (branch `claude/serene-babbage-4ce5ou`)
-- On top of `claude/release-order`: an overall AI limit ($30 in all), no request paid twice, own keys per feature, a pinned marking model, private routing, real audio length. Needs migration **0090**. **Nothing is applied or deployed.**
-- **Next:** the CTO confirms the staging backup, then the order in `docs/RELEASE-0090.md` (rehearsal, settings, way back, privacy). Student privacy is **not confirmed**, so marking will wait. The Jamy library's AI is off.
-- **The marking model must be replaced:** no strict zero-retention provider, and it retires on 28 January 2027. Proposal, awaiting the founder: `docs/AI-PRIVACY-OPTIONS.md`.
-- Speaking Examiner follow-ups and voice: planned, not built (`docs/SPEAKING-EXAMINER-PLAN.md`).
+## 2026-12-26: AI protection and the assessment engine in parts (branch `claude/serene-babbage-4ce5ou`)
+- On top of `claude/release-order`. Migrations **0090, 0091, 0092**. **Nothing is applied or deployed, no paid AI call was made.**
+- 0090: an overall AI limit ($30 in all), no request paid twice, own keys per feature. 0091: AI marks for speaking off until proven. 0092: follow-up questions and the examiner's recorded voice.
+- **At launch mentors mark** writing, speaking and written homework. The old marking model has no strict zero-retention host; the new ones are candidates until calibration (`docs/CALIBRATION.md`) chooses one.
+- **Next:** the CTO confirms the staging backup, then the order in `docs/RELEASE-0090.md`. In parallel: collect 80 written answers and 50 recordings with consent, and two mentors to mark them.
+- Open: `AI_STUDENT_PRIVACY` not confirmed; recordings (WebM, MP4) must become WAV or MP3 for the new speaking models; the examiner's voice is not chosen; drafting models not yet tried for real.
 
 ## 2026-11-25: final V1 pilot scope (supersedes the older plan below)
 - The founder set the final V1 scope: a 14-day pilot for one centre, 25 Nov → **9 Dec 2026**. Parents use a **Telegram bot** instead of the web portal (the portal stays in the repo). No Click/Payme/Uzum, no new TTS engines, PR #34 not merged, content targets deferred. Audit, readiness matrix, bot design and day-by-day plan: **`docs/V1-PILOT-PLAN.md`** (Uzbek).

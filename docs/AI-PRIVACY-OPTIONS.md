@@ -1,6 +1,6 @@
 # Marking with zero retention: options and a new engine
 
-_26 December 2026. A proposal: no model was changed, no paid call made, nothing deployed. `AI_STUDENT_PRIVACY` stays empty. OpenRouter facts were read from its public list that day (`scripts/zdr-check.mjs` repeats the check, free). Facts marked † come from search extracts of the provider's own pages, which cannot be opened from here: read the page before signing anything._
+_**Approved on 26 December 2026 and built as candidates** (`src/lib/assessment/candidates.ts`): what was built, and how it differs from section "The new engine", is in `docs/ASSESSMENT-ENGINE.md`, "One engine in parts". The text below is the proposal: no model was changed, no paid call made, nothing deployed. `AI_STUDENT_PRIVACY` stays empty. OpenRouter facts were read from its public list that day (`scripts/zdr-check.mjs` repeats the check, free). Facts marked † come from search extracts of the provider's own pages, which cannot be opened from here: read the page before signing anything._
 
 ## What is true
 1. **Our marking model has no strict route.** `google/gemini-3.7-flash` is on OpenRouter's list three times, all with Safety Retention. Google asks for that on Vertex since 18 October 2026 and may keep flagged prompts for up to 90 days. No other Gemini model that could mark is strict either (49 routes, all Safety Retention).
@@ -68,6 +68,8 @@ Old releases and their results stay as they are.
 5. **Unchanged:** the mentor approves every result, "estimated band" on every screen, automatic release off for every centre, injection checks, length limits.
 
 ## Calibration
+_`docs/CALIBRATION.md` has the final protocol and commands; it replaces the numbers here._
+
 The gates, two blind mentors and consent stay as in `docs/CALIBRATION.md`.
 
 | Step | What | Cost, about |
@@ -80,7 +82,7 @@ The gates, two blind mentors and consent stay as in `docs/CALIBRATION.md`.
 
 For speaking, add: Uzbek and Russian accents that are easy to understand must not score below an equal native-like speaker (IELTS judges intelligibility), and the same recording marked three times stays within half a band.
 
-**The $12 workspace budget covers this once**, with $5 left for tests. Set the key limits to fit it: speaking $3, writing $4, homework marking $2, drafting $1.50, extraction $1.50.
+**The $12 workspace budget covers this once**, with $5 left for tests. The founder set the key limits: speaking $5, writing $3, homework marking $1, drafting $1, extraction $1.
 
 What it waits for: 80 anonymised written answers, 50 recordings, two mentors' marks. **The work, not the money, decides the date.** With 28 January fixed, writing is realistic for launch as mentor-approved drafts; speaking may follow.
 

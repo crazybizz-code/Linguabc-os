@@ -121,6 +121,7 @@ A few specific rules:
   - `app/(auth)/actions.ts`: phone → email at sign-in and the phone check at registration.
   - Existing before 0078: the Telegram bot, support bot, audio-job callback and health check (see each route for its own checks).
   - **Assessment worker** (`src/lib/assessment/worker.ts`, branch with 0078): only the worker functions granted to `service_role` alone (`assessment_claim`, `_renew`, `_input`, `_complete`, `_fail`, `speaking_audio_due`, `_purged`) and the `speaking-answers` bucket. `assessment_input` never returns answer keys. Details: `docs/ASSESSMENT-ENGINE.md`.
+  - **Speaking examiner** (`src/lib/speaking-exam/examiner.ts`, 0092): `claim_followup` and `save_followup` (service role alone; the page's action first finds the submission through the student's own session), one recording from `speaking-answers` for a claimed follow-up, and the private `examiner-voice` bucket with `examiner_clips`. Links to clips are made only after `start_exam` accepted the student.
   - **AI usage** (`src/lib/ai/usage.ts`): `finish_ai_usage`, so cost and tokens are written by the server. Users can no longer report their own AI cost (`finish_ai_request` is revoked from `authenticated` in 0078); an unknown cost is `NULL` with `cost_status = 'unknown'`, never 0.
 - `ASSESSMENT_DISPATCH_SECRET` (Vercel) and the Vault secret `assessment_dispatch_secret` must match; `/api/assessments/dispatch` refuses anything else.
 - The Supabase URL and publishable key are public by design, but they are **not** defaults: each deployment must set its own, and only `NEXT_PUBLIC_APP_STAGE=production` (never a Vercel Preview) may point at the production project. The check runs at build time and on every request (`src/lib/supabase/config-check.ts`); the server secret key must belong to the same project.
@@ -128,14 +129,17 @@ A few specific rules:
 ## AI providers
 Which key, model and privacy rule each AI feature uses is decided in one file, `src/lib/ai/features.ts`.
 
-- **Every OpenRouter request** carries `data_collection: "deny"` (no provider that trains on prompts) and a highest price. Both hold for any provider OpenRouter falls back to. There is no second model.
+- **Every OpenRouter request** carries `data_collection: "deny"` (no provider that trains on prompts) and a highest price. There is no second model. Each model may run only on the hosts named in `src/lib/ai/routes.ts` (`provider.only`).
 - **Students' writing and voices, and uploaded worksheets**, also carry `zdr: true` (zero data retention). They never go through the Gemini API key, where a request cannot ask for that. If no provider qualifies, OpenRouter answers 404: nothing is sent elsewhere, and marking goes on hold.
+- **Checked before every private request.** The app reads OpenRouter's public list of zero-retention hosts (`src/lib/ai/zdr.ts`, kept for an hour). A named host must be on it, without Safety Retention, at our price or below. Otherwise, or if the list cannot be read, nothing is sent.
 - **What a request cannot guarantee.** OpenRouter has a class it calls Safety Retention: endpoints that keep prompts flagged for abuse (for Google models on Vertex, up to 90 days by Google's rules). Whether `zdr: true` includes them is decided by the *account's* privacy settings or a guardrail (`allow_safety_retention_google`), and self-serve accounts allow them unless told otherwise. So:
   1. open the OpenRouter privacy settings, or the guardrail on the three marking keys and the extraction key;
   2. choose: ZDR only, or accept Safety Retention for Google models (then say so in the privacy policy);
   3. send one paid test on staging. With ZDR only, no Gemini endpoint may be left, and marking stays on hold;
   4. set `AI_STUDENT_PRIVACY=confirmed`. Without it no student's work is sent.
-- **Voice** (Fish Audio) gets listening scripts only, never students' work.
+- **Voice** (Fish Audio) gets listening scripts and the examiner's questions only, never students' work.
+- **AI marks for speaking are off in the database** (0091), and so are AI follow-up questions (0092). Both are switched by a Jamy admin with a reason, in the audit log.
+- **Azure Speech** can be reached only by the calibration script, never by the app (tested).
 
 ## Production QA rules
 - The Supabase project is production and there's no staging.
