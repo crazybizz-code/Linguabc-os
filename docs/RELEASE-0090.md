@@ -9,7 +9,29 @@ _26 December 2026. **Nothing here has been applied or deployed.** Every step nee
 | App C | this branch, `claude/serene-babbage-4ce5ou`: the AI protection app. **Needs 0090** |
 
 ## Rehearsal results
-<!-- RESULTS -->
+Run on 26 December 2026 on a local Supabase stack (Postgres 17, its real sign-in, storage, `pg_cron` and `pg_net`) that started in staging's shape and kept its data from step to step; built apps, a real browser, a fake AI. One uninterrupted run of `tests/e2e/rehearse-release.sh`, 36 minutes. "Suites" are signed-in walks through the marking flow, the roles, the pilot flow and so on.
+
+| Database | App | Result | Rows lost |
+|---|---|---|---|
+| 0082, staging today | A | 71 of 71 | |
+| 0083–0087 applied under it | A | 45 of 45 | none |
+| 0087 | B | 91 of 91 | |
+| 0088, 0089 applied | B | 91 of 91 | none |
+| **0090 applied** | B | 91 of 91 | none |
+| 0090 | **C** | 121 of 121 | none |
+| Back: app only | B | 66 of 66 | none |
+| Back: 0090 rolled back | B | 71 of 71 | none |
+| Wrong order: 0089 | C | draft refused, nothing sent | |
+| Back: 0089 and 0088 rolled back | A | 71 of 71 | only the lead form's own tables |
+| Forward again: 0088–0090 | C | 75 of 75 | none |
+
+**What it found.** 0090 as written before could not be applied on Supabase: it needed a superuser, and `postgres` there (checked on staging) is not one. The SQL tests run as a superuser and had not seen it. Fixed, tested, and the whole rehearsal repeated from an empty database.
+
+**The limit under concurrency.** Through the real API: 40 requests of three kinds (staff drafts, protected drafts, calibration) at once for the last $0.52: exactly the 10 that fit passed. In SQL: 12 connections racing for $0.22, 4 fit; 10 identical requests, 1 ran.
+
+**Never paid twice**, in the browser: after a reload; when the page is closed while the draft is made; when the answer is lost on the way; in two tabs at once. Each time one call.
+
+**Not covered:** real AI and its real bills, Vercel itself, email, an iPhone or Safari, staging's own data. That is why steps 3, 5 and 8 exist.
 
 ## The steps on staging
 Stop at the first check that fails, and use the way back below.
@@ -17,7 +39,7 @@ Stop at the first check that fails, and use the way back below.
 | # | Do | Check before going on |
 |---|---|---|
 | 0 | The backup is restored elsewhere and verified (CTO). Write down the row counts of `centers`, `memberships`, `students`, `submissions`, `invoices`, `payments`, `ai_requests`, `assessment_jobs` | Counts equal in the restored copy |
-| 0b | **Stop paid AI for steps 1–7.** On the staging project delete `OPENROUTER_API_KEY`, `GEMINI_API_KEY` and `FISH_AUDIO_API_KEY`, and disable the old staging key at OpenRouter | Why: app B has no privacy gate and no overall limit. Two marking jobs are waiting on staging now (`limit_month`, `budget`) and wake in the new month. An old Vercel deployment keeps the settings it was built with, so a rollback would bring the old key back unless it is disabled at OpenRouter |
+| 0b | **Stop paid AI for steps 1–7.** On the staging project delete `OPENROUTER_API_KEY`, `GEMINI_API_KEY` and `FISH_AUDIO_API_KEY`, and disable the old staging key at OpenRouter | Why: app B has no privacy gate and no overall limit. Two marking jobs are waiting on staging now (`limit_month`, `budget`) and wake **by themselves on 31 December, 19:00 UTC (1 January in Tashkent)**, also if the release has not begun by then. An old Vercel deployment keeps the settings it was built with, so a rollback would bring the old key back unless it is disabled at OpenRouter |
 | 1 | Apply 0083, 0084, 0085, 0086, 0087, one by one, each in one transaction | App A still works: sign in, open a homework. Go on to step 2 at once: with 0083, a *new* speaking or writing test needs app B |
 | 2 | Deploy app B | Sign-in as every role; AI pages say AI is not configured |
 | 3 | Browser tests of every role on app B | All pass |
