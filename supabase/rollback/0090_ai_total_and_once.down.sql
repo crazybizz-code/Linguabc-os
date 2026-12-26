@@ -30,7 +30,6 @@ end $$;
 drop trigger ai_total_guard on public.ai_requests;
 drop trigger ai_total_keep on public.ai_requests;
 drop trigger wake_held_jobs on app.ai_total;
-alter function app.settle_lost_call(uuid, jsonb) reset app.ai_settled;
 update public.assessment_jobs set hold_reason = null, run_after = now() where hold_reason = 'ai_total' and status = 'pending';
 
 -- the patches, undone
@@ -39,6 +38,10 @@ declare c constant regprocedure := 'public.assessment_call_start(uuid, uuid, tex
         g constant regprocedure := 'public.assessment_claim(text, boolean, int, int, text[])';
         w constant regprocedure := 'app.ai_cost_watch()';
 begin
+  perform app.p6_patch('app.settle_lost_call(uuid, jsonb)', $o$  select set_config('app.ai_settled', 'on', true);
+$o$, '');
+  perform app.p6_patch('app.settle_lost_call(uuid, jsonb)', $o$;
+  select set_config('app.ai_settled', '', true);$o$, '');
   perform app.p6_patch(c, $o$  if not app.ai_total_room(v_need) then
     update public.assessment_jobs
        set status = 'pending', attempts = greatest(attempts - 1, 0), lease_token = null, lease_until = null,

@@ -89,7 +89,7 @@ await step("owner", "menu: business, centre, academic overview; no teaching page
 await step("owner", "academic overview (read-only) and AI usage open", async () => {
   await owner.goto(`${BASE}/academic`); expectPath(owner, /^\/academic$/); await shot(owner, "02-owner-academic");
   await owner.goto(`${BASE}/ai-usage`); expectPath(owner, /^\/ai-usage$/);
-  await owner.getByText(Tin("AI marking plan")).first().waitFor({ timeout: 10000 });
+  await owner.getByText(Tin("AI usage & plan")).last().waitFor({ timeout: 10000 });
   await shot(owner, "03-owner-ai-usage");
 });
 await step("owner", "teaching pages send the owner role back to the overview", async () =>

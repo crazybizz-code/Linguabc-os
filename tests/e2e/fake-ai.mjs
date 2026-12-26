@@ -15,6 +15,7 @@ import { createServer } from "node:http";
 
 const port = Number(process.argv[2] ?? process.env.FAKE_AI_PORT ?? 54399);
 let calls = 0;
+const delay = Number(process.env.FAKE_AI_DELAY_MS ?? 0);   // how long a call takes (to test what happens meanwhile)
 
 const crit = (names, b) => names.map((name) => ({ name, band: b, comment: `Consistent ${name.toLowerCase()} for band ${b}.` }));
 const W = ["Task Response", "Coherence and Cohesion", "Lexical Resource", "Grammatical Range and Accuracy"];
@@ -26,8 +27,9 @@ createServer((req, res) => {
   if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) { res.statusCode = 404; res.end("{}"); return; }
   let body = "";
   req.on("data", (c) => { body += c; });
-  req.on("end", () => {
+  req.on("end", async () => {
     calls++;
+    if (delay) await new Promise((r) => setTimeout(r, delay));
     const r = JSON.parse(body);
     const user = r.messages.at(-1).content;
     const text = user.filter((p) => p.type === "text").map((p) => p.text).join("\n");

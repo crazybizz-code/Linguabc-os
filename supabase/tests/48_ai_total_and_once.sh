@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 DB=${DB:?run through supabase/tests/run.sh}
 M=0090_ai_total_and_once
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
+# Supabase's postgres is no superuser and may not attach a setting of ours to a function
+! grep -nE "^(alter|create).*\) (re)?set app\." migrations/$M.sql rollback/$M.down.sql || { echo 'FAIL: needs a superuser'; exit 1; }
 fail() { echo "FAIL: $1"; exit 1; }
 q() { psql -qtA -v ON_ERROR_STOP=1 -d "$DB" -c "$1"; }
 
@@ -85,6 +87,17 @@ delete from ai_requests where center_id = :'ca';
 select tests.assert(app.ai_total_spent() = 16.60, 'nothing comes back');
 delete from ai_requests where center_id is null;
 select tests.assert(app.ai_total_spent() = 16.60, 'and the library stays outside');
+
+-- a lost call's guess is replaced by its real row, not kept beside it; an ordinary deletion is kept
+select id as sj from assessment_jobs limit 1 \gset
+insert into ai_requests (center_id, kind, job_id, reserved_usd, cost_status, ok, finished_at) select center_id, 'assessment', id, 0.3, 'unknown', false, now() from assessment_jobs where id = :'sj' returning id as lost \gset
+update ai_requests set question_id = 'other' where job_id = :'sj' and id <> :lost and question_id is null;
+select app.ai_total_spent() as before_settle, (select count(*) from app.ai_other_spend) as kept \gset
+select app.settle_lost_call(:'sj', '[{"model": "x/y"}]');
+select tests.assert(not exists (select 1 from ai_requests where id = :lost) and app.ai_total_spent() = :before_settle - 0.3 and (select count(*) = :kept from app.ai_other_spend), 'settled, not counted twice');
+insert into ai_requests (center_id, kind, reserved_usd, cost_usd, ok, finished_at) values (:'ca', 'generate', 0.3, 0.2, true, now()) returning id as gone \gset
+delete from ai_requests where id = :gone;
+select tests.assert(app.ai_total_spent() = :before_settle - 0.3 + 0.2, 'after a settlement deletions are kept again');
 
 \echo '90c. the same request twice'
 update app.ai_total set cap_usd = 1000;

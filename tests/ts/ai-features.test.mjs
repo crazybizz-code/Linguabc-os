@@ -147,3 +147,12 @@ test("the bill adds up every key once, and is not half a bill", async () => {
   keys.b.limit = null; assert.equal(await readOpenRouterBill(), "ok"); assert.equal(globalThis.__bill[1].p_limit_usd, null);
   delete keys.b; assert.equal(await readOpenRouterBill(), "failed"); assert.equal(globalThis.__bill.length, 2);
 });
+
+test("every setting the code reads is in the release checklist", async () => {
+  const { readdirSync } = await import("node:fs");
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.tsx?$/.test(e.name) ? [join(d, e.name)] : []));
+  const code = [...walk(join(ROOT, "src")), join(ROOT, "next.config.ts")].map((f) => readFileSync(f, "utf8")).join("\n");
+  const names = new Set([...code.matchAll(/process\.env\.([A-Z][A-Z_0-9]+)/g)].map((m) => m[1]).concat(Object.values(F.AI_KEYS), [...readFileSync(join(ROOT, "src/lib/ai/features.ts"), "utf8").matchAll(/"((?:AI|OPENROUTER|GEMINI|FISH|CENTRE|LIBRARY)_[A-Z_]+)"/g)].map((m) => m[1])));
+  const doc = readFileSync(join(ROOT, "docs/RELEASE-0090.md"), "utf8");
+  assert.deepEqual([...names].filter((n) => !doc.includes(`\`${n}\``)), []);
+});

@@ -113,8 +113,18 @@ begin
   return null;
 end $$;
 create trigger ai_total_keep after delete on public.ai_requests for each row execute function app.ai_total_keep();
--- (this one replaces a guess with the call's real row: nothing to keep)
-alter function app.settle_lost_call(uuid, jsonb) set app.ai_settled = 'on';
+-- (this one replaces a guess with the call's real row: nothing to keep. Set in
+-- its body: Supabase's postgres may not attach such a setting to a function.)
+do $p$
+declare l constant regprocedure := 'app.settle_lost_call(uuid, jsonb)';
+begin
+  perform app.p6_patch(l, $o$  delete from public.ai_requests where jsonb_typeof(p_usage)$o$,
+    $n$  select set_config('app.ai_settled', 'on', true);
+  delete from public.ai_requests where jsonb_typeof(p_usage)$n$);
+  perform app.p6_patch(l, $o$r.question_id is null order by r.id limit 1)$o$,
+    $n$r.question_id is null order by r.id limit 1);
+  select set_config('app.ai_settled', '', true);$n$);
+end $p$;
 
 do $p$
 declare c constant regprocedure := 'public.assessment_call_start(uuid, uuid, text, text, int, int, boolean, int)';
