@@ -92,10 +92,12 @@ export async function recordExaminer(supabase: Client, centerId: string, questio
   return r.value ? { made: r.value.made } : { error: r.error };
 }
 
-/** Whether AI follow-ups can work at all here, before a student waits for one: a model is set, takes recordings and has a host that keeps nothing. */
+/** What students' browsers record (src/lib/recorder.ts). Nothing converts it yet, so the model has to take one of these. */
+const RECORDED = ["audio/webm", "audio/ogg", "audio/mp4"];
+/** Whether AI follow-ups can work at all here, before a student waits for one: a model is set, takes our recordings and has a host that keeps nothing. */
 export async function followupsReady(): Promise<boolean> {
   const model = followupModel();
-  return !!model && !!routeOf(model)?.audio?.length && aiReady("speaking_exam", model);
+  return !!model && !!routeOf(model)?.audio?.some((m) => RECORDED.includes(m)) && aiReady("speaking_exam", model);
 }
 
 /**
