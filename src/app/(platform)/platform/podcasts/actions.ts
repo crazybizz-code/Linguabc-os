@@ -22,7 +22,7 @@ export async function draftPodcast(lvl: string, topic: string, format: string): 
   const f = (FORMATS as readonly string[]).includes(format) ? format : FORMATS[Math.floor(Math.random() * FORMATS.length)];
   const r = await withAdminAi("test", podcastLimit(level(lvl)), async () => {
     const { draft, usage } = await generatePodcast({ level: level(lvl), topic: String(topic ?? "").slice(0, 200), format: f });
-    return { value: draft, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost };
+    return { value: draft, model: usage.model, prompt: usage.prompt, completion: usage.completion, reasoning: usage.reasoning, audio: usage.audio, cost: usage.cost, unknown: usage.unknown };
   });
   return { draft: r.value, error: r.error };
 }
@@ -38,8 +38,8 @@ export async function recordPodcast(script: string, previous?: string, cast?: Ca
     const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: null, purpose: "podcast" });
     const path = `podcasts/${crypto.randomUUID()}.mp3`;
     const { error } = await supabase.storage.from(BUCKET).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });
-    if (error) { console.error("Podcast upload failed", error.message); throw new AiFailed("The audio could not be saved. Try again.", "ai_error", { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null }); }
-    return { value: { path, seconds: speech.seconds }, model: speech.model, prompt: speech.bytes, completion: 0, cost: null };
+    if (error) { console.error("Podcast upload failed", error.message); throw new AiFailed("The audio could not be saved. Try again.", "ai_error", { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null, unknown: speech.unknown }); }
+    return { value: { path, seconds: speech.seconds }, model: speech.model, prompt: speech.bytes, completion: 0, cost: null, unknown: speech.unknown };
   });
   if (!r.value) return { error: r.error };
   // The previous take goes once nothing uses it (storage policy checks).

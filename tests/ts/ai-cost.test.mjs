@@ -57,10 +57,9 @@ beforeEach(() => {
   db.claim = async () => ({ data: 7, error: null });
   reply = (req, res) => answer(res, { title: "T", questions: [] });
 });
-const answer = (res, content, usage = { prompt_tokens: 900, completion_tokens: 1500, cost: 0.0031 }, finish = "stop") => {
-  res.setHeader("content-type", "application/json");
-  res.end(JSON.stringify({ model: "maker/model", choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) }, finish_reason: finish }], usage }));
-};
+const json = (res, o) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
+const answer = (res, content, usage = { prompt_tokens: 900, completion_tokens: 1500, cost: 0.0031 }, finish = "stop", silent = false) =>
+  json(res, { model: "maker/model", choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) }, finish_reason: finish }], ...(silent ? {} : { usage }) });
 const actions = () => import("../../src/app/(staff)/homework/new/actions.ts");
 const form = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
 const upload = () => form({ skill: "reading", level: "B1", file: new File(["1. Pick one"], "w.txt", { type: "text/plain" }) });
@@ -132,6 +131,12 @@ test("failed calls: billed, free or unknown, never a guess", async () => {
     ["cut off at the limit: billed", (_q, res) => answer(res, "{", undefined, "length"), 1, [0.0031, false]],
     ["refused (400): free", (_q, res) => { res.statusCode = 400; res.end("{}"); }, 1, [null, false]],
     ["busy twice (503): free", (_q, res) => { res.statusCode = 503; res.end("{}"); }, 2, [null, false]],
+    ["failed inside (500): unknown, and not sent again", (_q, res) => { res.statusCode = 500; res.end("{}"); }, 1, [null, true]],
+    ["the provider behind it broke (502): unknown, and not sent again", (_q, res) => { res.statusCode = 502; res.end("{}"); }, 1, [null, true]],
+    ["an error inside an answer, with its cost: billed", (_q, res) => json(res, { error: { code: 502, message: "x" }, usage: { prompt_tokens: 900, completion_tokens: 40, cost: 0.0031 } }), 1, [0.0031, false]],
+    ["an error inside an answer, without a cost: unknown", (_q, res) => json(res, { error: { code: 502, message: "x" } }), 1, [null, true]],
+    ["an error in the choice, with its cost: billed", (_q, res) => json(res, { choices: [{ error: { message: "x" }, message: { content: "" } }], usage: { prompt_tokens: 900, completion_tokens: 0, cost: 0.0007 } }), 1, [0.0007, false]],
+    ["an unusable answer with no usage at all: unknown", (_q, res) => answer(res, "not json", undefined, undefined, true), 1, [null, true]],
     ["gateway gave up (504): unknown, and not sent again", (_q, res) => { res.statusCode = 504; res.end(""); }, 1, [null, true]],
     ["connection lost: unknown, and not sent again", (q) => q.socket.destroy(), 1, [null, true]],
     ["answer broken off: unknown", (_q, res) => { res.setHeader("content-type", "application/json"); res.end('{"model":"m","cho'); }, 1, [null, true]],
@@ -143,6 +148,48 @@ test("failed calls: billed, free or unknown, never a guess", async () => {
     assert.equal(hit(), n, name);
     assert.deepEqual([f.p_provider_cost, f.p_charge_unknown], want, name);
     assert.equal(f.p_ok, false, name);
+  }
+});
+
+test("a good answer: costs in every form reach the record as money, never as zero", async () => {
+  const a = await actions();
+  for (const [usage, want] of [
+    [{ prompt_tokens: 900, completion_tokens: 10, cost: 0.00123456789012 }, [0.001235, false]],   // more decimals than the database reads
+    [{ prompt_tokens: 9, completion_tokens: 1, cost: 1e-7 }, [0.000001, false]],
+    [{ prompt_tokens: 900, completion_tokens: 10, cost: 0.0001, is_byok: true, cost_details: { upstream_inference_cost: 0.002 } }, [0.0021, false]],
+    [{ prompt_tokens: 900, completion_tokens: 10, cost: 0.0001, is_byok: true }, [null, true]],
+    [{ prompt_tokens: 900, completion_tokens: 10 }, [null, false]],   // the database prices the tokens, or marks it unknown
+    [{}, [null, true]],
+  ]) {
+    db.finished.length = 0; reply = (_q, res) => answer(res, { title: "T", questions: [] }, usage);
+    assert.ok((await a.draftWithAI(form({ skill: "reading" }))).draft);
+    assert.deepEqual([last().p_provider_cost, last().p_charge_unknown], want, JSON.stringify(usage));
+  }
+});
+
+test("a PDF is sent only when its pages are counted and few enough", async () => {
+  const { PDFDocument } = await import("pdf-lib"); const a = await actions();
+  const make = async (n, useObjectStreams) => { const d = await PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage(); return d.save({ useObjectStreams }); };
+  const send = (b) => a.draftFromUpload(form({ skill: "reading", level: "B1", file: new File([b], "w.pdf", { type: "application/pdf" }) }));
+  assert.match((await send(await make(100, true))).error, /longer than 12 pages/, "a compressed 100-page file");
+  assert.match((await send(await make(13, false))).error, /longer than 12 pages/);
+  assert.match((await send(Buffer.from("%PDF-1.7\nnot a pdf"))).error, /could not be counted/);
+  assert.deepEqual([hit(), db.claims.length], [0, 0], "nothing claimed, nothing sent");
+  assert.ok((await send(await make(12, true))).draft);
+  assert.equal(hit(), 1);
+});
+
+test("audio: the reservation covers what is really sent, and a broken service is not asked twice", async () => {
+  const a = await actions();
+  const spelled = "Anna: " + "IELTS and more IELTS. ".repeat(60);
+  reply = (_q, res) => res.end(Buffer.alloc(4000, 1));
+  assert.ok((await a.generateAudio(spelled)).path);
+  assert.ok(last().p_prompt > Buffer.byteLength(spelled), "words are spelled out for the voice");
+  assert.ok(db.claims[0].p_max_input >= last().p_prompt);
+  for (const [code, n, unknown] of [[500, 1, true], [502, 1, true], [503, 3, false], [429, 3, false]]) {
+    calls = []; db.finished.length = 0; reply = (_q, res) => { res.statusCode = code; res.end("{}"); };
+    assert.ok((await a.generateAudio("Anna: Good morning, how can I help you?")).error);
+    assert.deepEqual([hit(), last().p_charge_unknown, last().p_prompt], [n, unknown, 0], String(code));
   }
 });
 

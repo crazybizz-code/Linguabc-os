@@ -556,6 +556,7 @@ export const uz: Record<string, string> = {
   "AI this month: {n} drafts · {tokens} tokens · ${cost}": "Bu oy AI: {n} ta qoralama · {tokens} token · ${cost}",
   "about ${avg} per draft": "har biri taxminan ${avg}",
   "This is too much for one assignment. Split the document or ask for fewer questions.": "Bitta vazifa uchun juda ko'p. Hujjatni bo'ling yoki kamroq savol so'rang.",
+  "The pages of this PDF could not be counted. It may be damaged or protected with a password. Print it to a new PDF and upload that.": "Bu PDF sahifalarini sanab bo'lmadi. Fayl buzilgan yoki parol bilan himoyalangan bo'lishi mumkin. Uni yangi PDF qilib chop eting va o'shani yuklang.",
   "The PDF is longer than 12 pages. Upload only the pages with the exercise.": "PDF 12 sahifadan uzun. Faqat mashq bor sahifalarni yuklang.",
   "Choose several": "Bir nechta javob",
   "True / False / Not Given": "True / False / Not Given",

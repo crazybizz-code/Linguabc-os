@@ -1,7 +1,7 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { AiUnavailable } from "./gemini";
-import { fishConfigured, podcastModel, speechModel, speakScript, voiceOptions as fishVoices, type Speech } from "./fish";
+import { fishConfigured, podcastModel, speechModel, speakScript, spokenBytes, voiceOptions as fishVoices, type Speech } from "./fish";
 import { qwenConfigured, qwenVoices, speakWithQwen } from "./qwen";
 import type { Cast, Voice } from "./script";
 import { segmentCacheEnabled, supabaseSegmentStore } from "./segment-store";
@@ -48,9 +48,9 @@ export type AudioContext = {
   purpose: "homework" | "test" | "podcast";
 };
 
-/** The most a recording can use, to reserve before it starts: every byte of the script, at the model's price. */
+/** The most a recording can use, to reserve before it starts: every byte that will be sent (or the script's own, if more), at the model's price. */
 export const speechLimit = (script: string, purpose: AudioContext["purpose"] = "homework") => ({
-  model: audioProvider() === "fish" ? `fish/${purpose === "podcast" ? podcastModel() : speechModel()}` : `${audioProvider()}/worker`, input: Buffer.byteLength(script), output: 0, costReported: false,
+  model: audioProvider() === "fish" ? `fish/${purpose === "podcast" ? podcastModel() : speechModel()}` : `${audioProvider()}/worker`, input: Math.max(Buffer.byteLength(script), spokenBytes(script)), output: 0, costReported: false,
 });
 
 /** Records a script with the active provider. */

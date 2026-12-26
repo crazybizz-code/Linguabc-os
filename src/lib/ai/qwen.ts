@@ -69,6 +69,7 @@ export async function speakWithQwen(script: string, chosen: Cast, scope: string)
   return {
     audio,
     bytes: Math.max(0, Number(reply.billed_text_bytes) || 0),
+    unknown: typeof reply.billed_text_bytes !== "number",
     model: `qwen/${reply.model ?? "unknown"}`,
     segments: speech.length,
     seconds: Math.round(Number(reply.seconds) || 0),

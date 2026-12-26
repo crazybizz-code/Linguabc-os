@@ -74,7 +74,10 @@ const PARALLEL = 4;
  * bytes: UTF-8 bytes actually sent to the voice API (what Fish bills);
  * turns served from the segment cache are not counted.
  */
-export type Speech = { audio: Buffer; bytes: number; model: string; segments: number; seconds: number; cache?: CacheStats };
+export type Speech = { audio: Buffer; bytes: number; model: string; segments: number; seconds: number; cache?: CacheStats; /** The provider did not say what it used. */ unknown?: boolean };
+/** The UTF-8 bytes a script is sent as: numbers and names are spelled out first (speakable), which can make it longer. */
+export const spokenBytes = (script: string) =>
+  splitScript(script).filter((s) => !s.pause).reduce((n, s) => n + Math.max(Buffer.byteLength(speakable(s.text, "bracket")), Buffer.byteLength(s.text)), 0);
 
 /** Fish S2.1 Pro list price, for the cache savings log. Budgets use ai_model_prices ('fish/s2.1-pro', migration 0081). */
 const PRICE_PER_MILLION_BYTES = 15;
@@ -197,12 +200,14 @@ async function tts(text: string, voice: string | undefined, model: string): Prom
     const detail = (await res.text().catch(() => "")).slice(0, 300);
     // If this model rejects the sampling fields, speak without them.
     if (tuned && (res.status === 400 || res.status === 422)) { console.warn("Fish Audio rejected sampling settings", detail); body = plain; tuned = false; continue; }
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+    // only a refusal is asked again: after any other 5xx the line may have been spoken, and billed
+    if ((res.status === 429 || res.status === 503) && attempt < 2) { await new Promise((r) => setTimeout(r, 1500)); continue; }
     if (res.status === 401 || res.status === 403) { console.error("Fish Audio auth error", res.status, detail); throw new AiUnavailable("The voice service key was rejected. Check the key in the hosting settings."); }
     if (res.status === 402) throw new AiUnavailable("Voice credits have run out. Top up the Fish Audio account and try again.");
     if (res.status === 429) throw new AiUnavailable("The voice service is busy. Try again in a minute.");
     console.error("Fish Audio error", res.status, detail);
-    throw new AiUnavailable(res.status < 500 ? "The voice service could not read this script. Check the text and try again." : "The voice service had a problem. Try again shortly.");
+    if (res.status >= 500) throw new AiUnavailable("The voice service had a problem. Try again shortly.", "ai_error", res.status !== 503);
+    throw new AiUnavailable("The voice service could not read this script. Check the text and try again.");
   }
   throw new AiUnavailable("The voice service is busy. Try again in a minute.");
 }

@@ -83,14 +83,21 @@ async function failure(res: Response): Promise<never> {
   const detail = (await res.text().catch(() => "")).slice(0, 300);
   if (res.status === 402) throw new AiUnavailable("AI credits have run out. Top up the AI account and try again.", "ai_credits");
   if (res.status === 429) throw new AiUnavailable("The AI service is busy. Try again in a minute.", "ai_busy");
+  if (res.status === 503) { console.error("AI unavailable", detail); throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy"); }
   if (res.status === 401 || res.status === 403) { console.error("AI auth error", res.status, detail); throw new AiUnavailable("The AI key was rejected. Check the key in the hosting settings.", "ai_auth"); }
   if (res.status >= 400 && res.status < 500) { console.error("AI request error", res.status, detail); throw new AiUnavailable("The AI could not process this request. Check the file and try again.", "ai_bad_request"); }
-  throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy", GATEWAY_TIMEOUT(res.status));
+  // any other 5xx: the model may have run before something behind it broke
+  throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy", true);
 }
 
-/** A gateway that stopped waiting: the model may still have run, so this is never repeated within one request. */
-const GATEWAY_TIMEOUT = (status: number) => status === 504 || status === 524;
-const again = (status: number, attempt: number) => attempt === 0 && (status === 429 || status >= 500) && !GATEWAY_TIMEOUT(status);
+/**
+ * Only a refusal is asked again within one request: too many requests (429),
+ * or nobody to take it (503). Neither ran the model. After any other failure
+ * the first call may be on the bill, and a second one would be a second charge.
+ */
+const again = (status: number, attempt: number) => attempt === 0 && (status === 429 || status === 503);
+/** Dollars as the database stores them (six decimals), rounded up: a smaller figure would reach it as "1e-7". */
+const dollars = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.ceil(n * 1e6 - 1e-6) / 1e6 : null);
 
 /** The body of an answered (billed) request; one that breaks off has an unknown charge. */
 async function readJson<T>(res: Response): Promise<T> {
@@ -131,19 +138,28 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
     const res = await post(`${base}/api/v1/chat/completions`, headers, body);
     if (res.ok) {
       const data = await readJson<{
-        choices?: { message?: { content?: string }; finish_reason?: string }[]; error?: { message?: string };
+        choices?: { message?: { content?: string }; finish_reason?: string; error?: { message?: string } }[]; error?: { message?: string };
         usage?: {
-          prompt_tokens?: number; completion_tokens?: number; cost?: number;
+          prompt_tokens?: number; completion_tokens?: number; cost?: number; is_byok?: boolean; cost_details?: { upstream_inference_cost?: number | null };
           prompt_tokens_details?: { audio_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number };
         }; model?: string;
       }>(res);
-      if (data.error) { console.error("OpenRouter error", data.error.message); throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy"); }
       const u = data.usage ?? {};
+      // with our own provider key, OpenRouter's figure is only its fee: the provider's bill comes on top
+      const upstream = u.is_byok ? dollars(u.cost_details?.upstream_inference_cost) : 0, fee = dollars(u.cost);
       const usage: Usage = {
         model: data.model ?? model, prompt: u.prompt_tokens ?? 0, completion: u.completion_tokens ?? 0,
         reasoning: u.completion_tokens_details?.reasoning_tokens ?? 0, audio: u.prompt_tokens_details?.audio_tokens ?? 0,
-        cost: typeof u.cost === "number" ? u.cost : null,
+        cost: fee === null || upstream === null ? null : dollars(fee + upstream),
       };
+      // answered, but nobody said what it cost: unknown, never free
+      if (usage.cost === null && (u.is_byok || usage.prompt + usage.completion === 0)) usage.unknown = true;
+      const failed = data.error ?? data.choices?.[0]?.error;
+      if (failed) {
+        // an error inside an answer: the model may have run, and what is reported (if anything) is billed
+        console.error("OpenRouter error", String(failed.message ?? "").slice(0, 300));
+        throw new AiFailed("The AI service had a problem. Try again shortly.", "ai_busy", usage);
+      }
       if (data.choices?.[0]?.finish_reason === "length") throw new AiFailed("This is too much for one assignment. Split the document or ask for fewer questions.", "ai_too_long", usage);
       try { return { data: parse<T>(data.choices?.[0]?.message?.content), usage }; }
       catch (e) { throw e instanceof AiUnavailable ? new AiFailed(e.message, e.code, usage) : e; }
@@ -180,7 +196,7 @@ async function viaGoogle<T>(parts: Part[], schema: Record<string, unknown>, opts
         model, prompt: u.promptTokenCount ?? 0, completion: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
         reasoning: u.thoughtsTokenCount ?? 0,
         audio: (u.promptTokensDetails ?? []).filter((d) => d.modality === "AUDIO").reduce((n, d) => n + (d.tokenCount ?? 0), 0),
-        cost: null,
+        cost: null, ...(u.promptTokenCount === undefined && { unknown: true }),
       };
       if (data.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new AiFailed("This is too much for one assignment. Split the document or ask for fewer questions.", "ai_too_long", usage);
       try { return { data: parse<T>(data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("")), usage }; }

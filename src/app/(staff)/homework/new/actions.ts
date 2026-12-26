@@ -13,6 +13,7 @@ import { audioConfigured, notConfiguredMessage, speak, speechLimit } from "@/lib
 import { AUDIO_BUCKET, audioUrl } from "@/lib/audio";
 import type { Cast } from "@/lib/ai/script";
 import { storedAnswers, storedGroups, storedQuestions } from "@/lib/ai/draft-store";
+import { PdfUnreadable, pdfPages } from "@/lib/ai/pdf";
 import { publicDbError } from "@/lib/db-error";
 
 export type DraftResult = { draft?: Draft; error?: string };
@@ -81,8 +82,13 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
 
   let part: Part;
   if (name.endsWith(".pdf") && bytes.subarray(0, 5).toString() === "%PDF-") {
-    // Every PDF page is billed as input; keep worksheets short.
-    const pages = (bytes.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) ?? []).length;
+    // Every PDF page is billed as input: a file whose pages cannot be counted is not sent.
+    let pages: number;
+    try { pages = await pdfPages(bytes, MAX_PDF_PAGES); }
+    catch (e) {
+      if (!(e instanceof PdfUnreadable)) console.error(e);
+      return { error: "The pages of this PDF could not be counted. It may be damaged or protected with a password. Print it to a new PDF and upload that." };
+    }
     if (pages > MAX_PDF_PAGES) return { error: "The PDF is longer than 12 pages. Upload only the pages with the exercise." };
     part = { inlineData: { mimeType: "application/pdf", data: bytes.toString("base64") } };
   } else if (/\.(png|jpe?g|webp)$/.test(name) && ["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
@@ -130,7 +136,7 @@ export async function generateAudio(script: string, previous?: string, cast?: Ca
   let spent: Usage | null = null;
   try {
     const speech = await speak(text, cast && typeof cast === "object" ? cast : {}, { supabase, centerId: workspace.centerId, purpose: "homework" });
-    spent = { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null };
+    spent = { model: speech.model, prompt: speech.bytes, completion: 0, reasoning: 0, audio: 0, cost: null, unknown: speech.unknown };
     const path = `${workspace.centerId}/${crypto.randomUUID()}.mp3`;
     const { error: upErr } = await supabase.storage.from(AUDIO_BUCKET).upload(path, speech.audio, { contentType: "audio/mpeg", upsert: false });
     if (upErr) {

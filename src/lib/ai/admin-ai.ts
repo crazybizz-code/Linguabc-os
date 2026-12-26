@@ -18,7 +18,7 @@ function aiError(e: unknown) {
  * centre). `limit`, the most it can use, is reserved from Jamy's own monthly
  * budget first (claim_admin_ai_request, 0082).
  */
-export async function withAdminAi<T>(kind: "test" | "audio", limit: AiLimit, run: () => Promise<{ value: T; model: string; prompt: number; completion: number; reasoning?: number; audio?: number; cost: number | null }>): Promise<{ value?: T; error?: string }> {
+export async function withAdminAi<T>(kind: "test" | "audio", limit: AiLimit, run: () => Promise<{ value: T; model: string; prompt: number; completion: number; reasoning?: number; audio?: number; cost: number | null; unknown?: boolean }>): Promise<{ value?: T; error?: string }> {
   const { supabase } = await getPlatformContext();
   const { data: id, error } = await supabase.rpc("claim_admin_ai_request", {
     p_kind: kind, p_model: limit.model, p_max_input: limit.input, p_max_output: limit.output, p_cost_reported: limit.costReported,
@@ -26,7 +26,7 @@ export async function withAdminAi<T>(kind: "test" | "audio", limit: AiLimit, run
   if (error || id == null) return { error: error ? friendly(error.message) : "You don't have permission to do that." };
   try {
     const r = await run();
-    await recordAiUsage(id, { model: r.model, prompt: r.prompt, completion: r.completion, reasoning: r.reasoning ?? 0, audio: r.audio ?? 0, cost: r.cost }, true);
+    await recordAiUsage(id, { model: r.model, prompt: r.prompt, completion: r.completion, reasoning: r.reasoning ?? 0, audio: r.audio ?? 0, cost: r.cost, unknown: r.unknown }, true);
     return { value: r.value };
   } catch (e) {
     await recordAiUsage(id, usageOf(e), false);

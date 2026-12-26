@@ -556,6 +556,7 @@ export const ru: Record<string, string> = {
   "AI this month: {n} drafts · {tokens} tokens · ${cost}": "ИИ в этом месяце: {n} черновиков · {tokens} токенов · ${cost}",
   "about ${avg} per draft": "примерно ${avg} за черновик",
   "This is too much for one assignment. Split the document or ask for fewer questions.": "Слишком много для одного задания. Разделите документ или попросите меньше вопросов.",
+  "The pages of this PDF could not be counted. It may be damaged or protected with a password. Print it to a new PDF and upload that.": "Не удалось посчитать страницы этого PDF. Возможно, файл повреждён или защищён паролем. Распечатайте его в новый PDF и загрузите новый файл.",
   "The PDF is longer than 12 pages. Upload only the pages with the exercise.": "PDF длиннее 12 страниц. Загрузите только страницы с упражнением.",
   "Choose several": "Несколько ответов",
   "True / False / Not Given": "True / False / Not Given",
