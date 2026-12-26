@@ -4,7 +4,8 @@ import mammoth from "mammoth";
 import { recordAiUsage, usageOf } from "@/lib/ai/usage";
 import { revalidatePath } from "next/cache";
 import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
-import { aiConfigured, AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
+import { aiConfigured } from "@/lib/ai/features";
+import { AiUnavailable, type Part, type Usage } from "@/lib/ai/gemini";
 import { extractDraft, extractLimit, generateDraft, generateLimit, LEVELS, SKILLS, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
 import { examLimit, generateExam } from "@/lib/ai/exam-draft";
 import { examOf, examProblem, examQuestions, type ExamDraft } from "@/lib/exams";
@@ -41,7 +42,7 @@ async function claim({ supabase, workspace }: Ctx, kind: "generate" | "extract" 
 
 /** Claims, runs the AI call, and records what it really cost. */
 async function withAi<D = Draft>(kind: "generate" | "extract", most: AiLimit, run: () => Promise<{ draft: D; usage: Usage }>): Promise<{ draft?: D; error?: string }> {
-  if (!aiConfigured()) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
+  if (!aiConfigured(kind === "extract" ? "extraction" : "homework_generation")) return { error: "AI is not configured yet. Add an AI key in the hosting settings." };
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
   const { id, error } = await claim(ctx, kind, most);
@@ -121,7 +122,7 @@ const AUDIO_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp3$/;
  * preview the mentor is replacing is removed if no assignment uses it.
  */
 export async function generateAudio(script: string, previous?: string, cast?: Cast): Promise<AudioResult> {
-  if (!audioConfigured()) return { error: notConfiguredMessage() };
+  if (!audioConfigured("centre")) return { error: notConfiguredMessage() };
   const text = String(script ?? "").trim();
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };

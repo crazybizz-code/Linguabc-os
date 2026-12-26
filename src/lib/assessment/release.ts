@@ -31,6 +31,15 @@ export const RELEASES: readonly Release[] = Object.freeze([
   Object.freeze({ prompt: "assess-2026-12.2", rubrics: "1.1.0", scoring: "jamy-scoring-1.0.0", calibration: "uncalibrated" }),
 ] as Release[]);
 
+/**
+ * The model that marks with each release. Part of the release: it is never
+ * taken from the environment, and never changed here. Another model is a new
+ * release, after calibration (docs/CALIBRATION.md).
+ */
+export const RELEASE_MODEL: Readonly<Record<string, string>> = Object.freeze({
+  "assess-2026-12.2": "google/gemini-3.7-flash",
+});
+
 export const STAMP_MAX = 40;   // submission_assessments.prompt_version
 
 const CODE: Readonly<Record<TaskKind, string>> = {

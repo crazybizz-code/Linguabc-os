@@ -19,7 +19,7 @@ export default async function Page() {
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{t("Upload your material")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Bring a worksheet you already trust. PDF, DOCX or plain text.")}</p>
       </div>
-      {why ? <AiBlocked why={why} t={t} /> : <UploadFlow voices={await voiceOptions()} />}
+      {why ? <AiBlocked why={why} t={t} /> : <UploadFlow voices={await voiceOptions("centre")} />}
     </div>
   );
 }

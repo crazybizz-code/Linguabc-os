@@ -1,4 +1,5 @@
 import "server-only";
+import { fishKey, type VoiceUser } from "./features";
 import { AiFailed, AiUnavailable } from "./gemini";
 import { defaultCast, MAX_SCRIPT_CHARS, speakable, splitScript, turnGap, type Cast, type Segment, type Voice } from "./script";
 import { describeStats, expressionsIn, renderSegments, SegmentFailed, type CacheStats, type SegmentStore } from "./segment-cache";
@@ -9,7 +10,7 @@ export { MAX_SCRIPT_CHARS, splitScript };
  * Fish Audio text-to-speech (REST, no SDK). Server-only: the key never
  * reaches the browser.
  *
- *   FISH_AUDIO_API_KEY   required
+ *   the key              see fishKey in ./features.ts: one for centres, one for the library
  *   FISH_AUDIO_VOICES    comma-separated voice (model) ids; defaults below
  *   FISH_AUDIO_MODEL     TTS model header (default "s2.1-pro": s1 retires on 31 Dec 2026)
  *   FISH_AUDIO_PODCAST_MODEL  model for Jamy library podcasts (default: FISH_AUDIO_MODEL)
@@ -19,7 +20,7 @@ export { MAX_SCRIPT_CHARS, splitScript };
  * Each speaker in a "Name: words" script gets a voice (the mentor can pick),
  * turns are spoken one by one and the MP3 pieces are joined.
  */
-export const fishConfigured = () => Boolean(process.env.FISH_AUDIO_API_KEY);
+export const fishConfigured = (who: VoiceUser) => Boolean(fishKey(who));
 
 /** Fish retires s1 on 31 Dec 2026 and asks clients to switch to S2.1 Pro (same price). */
 const DEFAULT_MODEL = "s2.1-pro";
@@ -44,14 +45,14 @@ function configuredVoices(): Voice[] {
  * The voices mentors can choose from, named after their fish.audio titles
  * when those can be read (cached for a day), otherwise "Voice n".
  */
-export async function voiceOptions(): Promise<Voice[]> {
+export async function voiceOptions(who: VoiceUser): Promise<Voice[]> {
   const voices = configuredVoices();
-  if (!fishConfigured()) return voices;
+  if (!fishConfigured(who)) return voices;
   const base = process.env.FISH_AUDIO_BASE_URL || "https://api.fish.audio";
   return Promise.all(voices.map(async (v) => {
     try {
       const res = await fetch(`${base}/model/${v.id}`, {
-        headers: { Authorization: `Bearer ${process.env.FISH_AUDIO_API_KEY}` },
+        headers: { Authorization: `Bearer ${fishKey(who)}` },
         signal: AbortSignal.timeout(4000),
         next: { revalidate: 86400 },
       });
@@ -178,7 +179,7 @@ function sampling() {
   return { temperature, top_p: 0.5 };
 }
 
-async function tts(text: string, voice: string | undefined, model: string): Promise<Buffer> {
+async function tts(text: string, voice: string | undefined, model: string, key: string): Promise<Buffer> {
   const base = process.env.FISH_AUDIO_BASE_URL || "https://api.fish.audio";
   const plain = { text, ...FIXED_PARAMS, ...(voice && { reference_id: voice }) };
   let body: Record<string, unknown> = { ...plain, ...sampling() };
@@ -186,7 +187,7 @@ async function tts(text: string, voice: string | undefined, model: string): Prom
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(`${base}/v1/tts`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${process.env.FISH_AUDIO_API_KEY}`, "Content-Type": "application/json", model },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", model },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(90_000),
     }).catch((e: unknown) => {
@@ -218,8 +219,9 @@ async function tts(text: string, voice: string | undefined, model: string): Prom
  * model and settings) are reused instead of paid for again, and every new
  * turn is kept as soon as it is spoken.
  */
-export async function speakScript(script: string, chosen: Cast = {}, opts: { model?: string; cache?: { store: SegmentStore; scope: string } } = {}): Promise<Speech> {
-  if (!fishConfigured()) throw new AiUnavailable("Audio is not configured yet. Add a Fish Audio key in the hosting settings.");
+export async function speakScript(script: string, chosen: Cast, opts: { who: VoiceUser; model?: string; cache?: { store: SegmentStore; scope: string } }): Promise<Speech> {
+  const apiKey = fishKey(opts.who);
+  if (!apiKey) throw new AiUnavailable("Audio is not configured yet. Add a Fish Audio key in the hosting settings.");
   const model = opts.model || speechModel();
   const segments = splitScript(script);
   const spoken = segments.filter((s) => !s.pause);
@@ -238,7 +240,7 @@ export async function speakScript(script: string, chosen: Cast = {}, opts: { mod
     const voice = cast[segments[i].speaker ?? ""] || "";
     return {
       key: { provider: "fish", model, voice, expression: expressionsIn(segments[i].text), text, params, scope: opts.cache?.scope ?? "none" },
-      synth: () => tts(text, voice || undefined, model),
+      synth: () => tts(text, voice || undefined, model, apiKey),
     };
   });
   let rendered: Awaited<ReturnType<typeof renderSegments>>;

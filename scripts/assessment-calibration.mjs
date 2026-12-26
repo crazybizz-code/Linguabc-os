@@ -6,26 +6,30 @@
 // it refuses a dataset whose records lack two blind mentor marks.
 //
 //   node --conditions=react-server scripts/assessment-calibration.mjs check  data.json
-//   node --conditions=react-server scripts/assessment-calibration.mjs run    data.json --split dev|holdout [--out results.json]
-//   node --conditions=react-server scripts/assessment-calibration.mjs probes [--out probes-results.json]
+//   node --conditions=react-server scripts/assessment-calibration.mjs run    data.json --split dev|holdout --max-usd 5 [--out results.json]
+//   node --conditions=react-server scripts/assessment-calibration.mjs probes --max-usd 1 [--out probes-results.json]
 //   node --conditions=react-server scripts/assessment-calibration.mjs sheet  data.json results.json [--out feedback-sheet.csv]
 //   node --conditions=react-server scripts/assessment-calibration.mjs report data.json results.json [--sheet filled.csv] [--probes probes-results.json] [--out report.json]
 //
-// run and probes call the configured AI provider (OPENROUTER_API_KEY or
-// GEMINI_API_KEY, model from OPENROUTER_MODEL / GEMINI_MODEL) with the same
-// prompts, schemas and checks as the worker. They record, per answer, the
+// run and probes call OpenRouter with the Speaking and Writing Examiner keys
+// (src/lib/ai/features.ts), the release's own model, and the same prompts,
+// schemas and checks as the worker. They do not go through the app's budgets,
+// so --max-usd is required: the run stops before a call that could pass it.
+// Afterwards, add what it cost to the AI total on /platform/ai. They record, per answer, the
 // model the provider reports, the latency and the cost. The answers are
 // sent to the provider: use anonymised work only, and never commit data,
 // results or sheets (.gitignore covers calibration/).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { generateJson, aiModel } from "../src/lib/ai/gemini.ts";
+import { generateJson } from "../src/lib/ai/gemini.ts";
+import { RELEASE_MODEL } from "../src/lib/assessment/release.ts";
 import { PROMPT_VERSION, injectionSuspected, newNonce, outputSchema, speakingPrompt, writingPrompt } from "../src/lib/assessment/prompt.ts";
 import { checkItem } from "../src/lib/assessment/validate.ts";
 import { rubricFor, rubricRef } from "../src/lib/assessment/rubrics.ts";
 import { guessTask } from "../src/lib/assessment/tasks.ts";
 import { validateRecord, evaluate, feedbackRatings, probePasses, gate } from "./calibration/metrics.mjs";
 
+const MODEL = RELEASE_MODEL[PROMPT_VERSION];
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name, dflt) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : dflt; };
 const positional = rest.filter((a, i) => !a.startsWith("--") && !rest[i - 1]?.startsWith("--"));
@@ -68,7 +72,7 @@ async function assessOne(r, dir) {
   const started = performance.now();
   try {
     const { data, usage } = await generateJson(parts, outputSchema(task),
-      { system: p.system, temperature: 0.1, maxOutput: r.type === "speak" ? 3500 : 2000, reasoningBudget: 1024 });
+      { feature: r.type === "speak" ? "speaking_exam" : "writing_exam", model: MODEL, system: p.system, temperature: 0.1, maxOutput: r.type === "speak" ? 3500 : 2000, reasoningBudget: 1024 });
     const latency_ms = Math.round(performance.now() - started);
     const c = checkItem(r.type, data, { prompt: r.prompt, answer: r.type === "speak" ? null : r.answer, task, audio: r.type === "speak", material: !!r.passage?.trim() });
     if ("error" in c) return { id: r.id, error: `invalid_output:${c.error}`, latency_ms, model: usage.model, usage, cost: usage.cost };
@@ -85,14 +89,22 @@ async function assessOne(r, dir) {
   }
 }
 
+/** The most one call can cost (as app.ai_reservation counts it); also what a call of unknown cost is counted as. */
+const CALL_USD = 0.1172;
 async function runAll(records, dir) {
-  const rows = [];
-  for (const r of records) { rows.push(await assessOne(r, dir)); process.stdout.write(rows.at(-1).error ? "x" : "."); }
+  const rows = [], max = Number(flag("max-usd"));
+  let spent = 0;
+  if (!(max > 0)) die("--max-usd is required: the most this run may cost, in US dollars");
+  for (const r of records) {
+    if (spent + CALL_USD > max) { console.error(`\nstopped after ${rows.length} of ${records.length}: $${spent.toFixed(4)} spent, the limit is $${max}`);
+      rows.push(...records.slice(rows.length).map((x) => ({ id: x.id, error: "not_run", usage: null, cost: 0 }))); break; }
+    rows.push(await assessOne(r, dir));
+    spent += rows.at(-1).cost ?? CALL_USD; process.stdout.write(rows.at(-1).error ? "x" : "."); }
   process.stdout.write("\n");
   return rows;
 }
 
-const header = () => ({ prompt_version: PROMPT_VERSION, configured_model: aiModel().model, at: new Date().toISOString() });
+const header = () => ({ prompt_version: PROMPT_VERSION, configured_model: MODEL, at: new Date().toISOString() });
 const csv = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
 
 if (cmd === "check") {

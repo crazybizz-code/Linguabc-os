@@ -7,7 +7,7 @@ import { Avatar, Badge, Card, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { ReviewDialog } from "./review";
-import { aiConfigured } from "@/lib/ai/gemini";
+import { aiConfigured } from "@/lib/ai/features";
 import { assessmentBadge, buildViews, jobsFingerprint } from "@/lib/assessment/view";
 import { LiveAssessments } from "@/components/assessment/live-status";
 
@@ -36,7 +36,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   ]) : [{ data: [] }, { data: [] }, { data: [] }];
   const views = buildViews(jobs ?? [], versions ?? [], releases ?? []);
   const body = parseContent(h.assignments?.content);
-  const aiOn = aiConfigured();
+  const aiOn = aiConfigured("homework_marking");
   const questions = body.questions ?? [];
   // signed links for spoken answers, per submission (storage RLS: staff and the group's teacher)
   const recordings = new Map(await Promise.all((subs ?? []).filter((r) => r.status === "submitted" || r.status === "reviewed")

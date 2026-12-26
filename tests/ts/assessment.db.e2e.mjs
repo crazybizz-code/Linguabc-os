@@ -47,7 +47,7 @@ let behaviour = async () => ({ data: { band: 6, criteria: crit(6), corrections: 
 const deps = {
   rpc, download: async () => null, remove: async () => true, log: () => {},
   ai: {
-    configured: () => true, model: () => ({ model: "test/model-x", costReported: true }),
+    configured: () => true,
     generateJson: async (parts, schema, opts) => { prompts.push({ parts, opts }); return behaviour(parts, schema, opts); },
   },
 };

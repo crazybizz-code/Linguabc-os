@@ -35,17 +35,19 @@ The script refuses any record without two blind mentor marks, consent and anonym
 
 ## 3. Running it
 
-Run this once the dataset exists and an AI key is set. The model comes from `OPENROUTER_MODEL` or `GEMINI_MODEL`, the same setting the app uses:
+Run this once the dataset exists and the Speaking and Writing Examiner keys and `AI_STUDENT_PRIVACY` are set (`.env.example`). The model is the release's own (`RELEASE_MODEL` in `src/lib/assessment/release.ts`), as in the app.
+
+These calls do not pass the app's budgets, so `--max-usd` is required and the run stops before it could go over. Add what a run cost to the AI total on `/platform/ai` afterwards, so the overall limit counts it.
 
 ```bash
 node --conditions=react-server scripts/assessment-calibration.mjs check  calibration/data.json
-node --conditions=react-server scripts/assessment-calibration.mjs run    calibration/data.json --split dev
+node --conditions=react-server scripts/assessment-calibration.mjs run    calibration/data.json --split dev --max-usd 5
 node --conditions=react-server scripts/assessment-calibration.mjs report calibration/data.json calibration/results-dev.json
 # adjust the prompt on dev only; add a new PROMPT_VERSION and release in src/lib/assessment/release.ts after every change
-node --conditions=react-server scripts/assessment-calibration.mjs run    calibration/data.json --split holdout
+node --conditions=react-server scripts/assessment-calibration.mjs run    calibration/data.json --split holdout --max-usd 5
 node --conditions=react-server scripts/assessment-calibration.mjs sheet  calibration/data.json calibration/results-holdout.json
 # two mentors fill correct_1_5 and useful_1_5 in calibration/feedback-sheet.csv (one sheet each; average them)
-node --conditions=react-server scripts/assessment-calibration.mjs probes
+node --conditions=react-server scripts/assessment-calibration.mjs probes --max-usd 2
 node --conditions=react-server scripts/assessment-calibration.mjs report calibration/data.json calibration/results-holdout.json \
   --sheet calibration/feedback-sheet.csv --probes calibration/probes-results.json
 ```

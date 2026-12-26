@@ -17,7 +17,7 @@ export default async function Page() {
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{t("Write it yourself")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Type or paste your own text and questions. No AI is used.")}</p>
       </div>
-      <WriteFlow voices={await voiceOptions()} />
+      <WriteFlow voices={await voiceOptions("centre")} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { aiConfigured, aiModel, generateJson } from "@/lib/ai/gemini";
+import { aiConfigured } from "@/lib/ai/features";
+import { generateJson } from "@/lib/ai/gemini";
 import { SPEAKING_BUCKET } from "@/lib/speaking";
 import { purgeSpeakingAudio as purge, runAssessments as run, type EngineDeps, type RunSummary } from "./engine";
 
@@ -26,7 +27,7 @@ function deps(): EngineDeps | null {
       return error || !data ? null : new Uint8Array(await data.arrayBuffer());
     },
     remove: async (paths) => !(await bucket().remove(paths)).error,
-    ai: { configured: aiConfigured, model: aiModel, generateJson: (p, s, o) => generateJson<unknown>(p, s, o) },
+    ai: { configured: aiConfigured, generateJson: (p, s, o) => generateJson<unknown>(p, s, o) },
     log: (m) => console.error(m),
   };
 }

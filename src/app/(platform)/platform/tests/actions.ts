@@ -43,7 +43,7 @@ export async function draftSection(skill: TestSkill, part: number, lvl: string, 
 /** Records a listening section into the library bucket under its test. */
 export async function recordSection(testId: string, script: string, previous?: string, cast?: Cast): Promise<{ path?: string; url?: string; error?: string }> {
   if (!UUID.test(testId)) return { error: "Test not found." };
-  if (!audioConfigured()) return { error: notConfiguredMessage() };
+  if (!audioConfigured("library")) return { error: notConfiguredMessage() };
   const text = String(script ?? "").trim();
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };

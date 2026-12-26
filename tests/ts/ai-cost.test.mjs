@@ -49,6 +49,7 @@ before(async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;
   Object.assign(process.env, { OPENROUTER_API_KEY: "k", OPENROUTER_BASE_URL: base, OPENROUTER_MODEL: "maker/model", FISH_AUDIO_API_KEY: "k", FISH_AUDIO_BASE_URL: base, AUDIO_SEGMENT_CACHE: "off" });
+  process.env.AI_STUDENT_PRIVACY = "confirmed";
   delete process.env.AUDIO_PROVIDER; delete process.env.FISH_AUDIO_MODEL;
 });
 after(() => server.close());
@@ -272,6 +273,7 @@ test("only the reviewed files reach a paid provider", () => {
   const files = walk(join(ROOT, "src")).map((p) => [relative(ROOT, p), readFileSync(p, "utf8")]);
   const using = (re) => files.filter(([p, s]) => !p.startsWith("src/components/") && re.test(s)).map(([p]) => p).sort();   // (components run in the browser and hold no keys)
   assert.deepEqual(using(/openrouter\.ai|generativelanguage\.googleapis|api\.fish\.audio|QWEN_TTS_URL!|\/jobs`/), ["src/lib/ai/bill.ts", "src/lib/ai/fish.ts", "src/lib/ai/gemini.ts", "src/lib/ai/qwen.ts", "src/lib/audio-jobs.ts"]);
+  assert.deepEqual(using(/process\.env\.(\w*(OPENROUTER|GEMINI|FISH|FISH_AUDIO)_API_KEY|OPENROUTER_MODEL|GEMINI_MODEL)/), [], "keys and models are read through features.ts only");
   assert.deepEqual(using(/\bgenerateJson\b/), ["src/lib/ai/assignment-draft.ts", "src/lib/ai/exam-draft.ts", "src/lib/ai/gemini.ts", "src/lib/ai/podcast-draft.ts", "src/lib/ai/test-draft.ts", "src/lib/assessment/engine.ts", "src/lib/assessment/worker.ts"]);
   const admin = ["src/app/(platform)/platform/podcasts/actions.ts", "src/app/(platform)/platform/tests/actions.ts"];
   const centre = "src/app/(staff)/homework/new/actions.ts";

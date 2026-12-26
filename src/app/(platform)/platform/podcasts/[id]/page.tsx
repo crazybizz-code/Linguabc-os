@@ -20,7 +20,7 @@ const EMPTY: PodcastSave = { title: "", description: "", topics: [], script: "",
 export default async function LibraryPodcastPage({ params }: PageProps<"/platform/podcasts/[id]">) {
   const { id } = await params;
   const { supabase, t } = await getPlatformContext();
-  const voices = await voiceOptions();
+  const voices = await voiceOptions("library");
   // Engine choice is for Jamy admins only: this page is platform-only (getPlatformContext).
   const engines = await studioEngines();
   const back = <Link href="/platform/podcasts" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy podcasts")}</Link>;

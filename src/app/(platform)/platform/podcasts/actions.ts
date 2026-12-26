@@ -29,7 +29,7 @@ export async function draftPodcast(lvl: string, topic: string, format: string): 
 
 /** Records the script with the podcast voice model into the public podcast bucket. */
 export async function recordPodcast(script: string, previous?: string, cast?: Cast): Promise<{ path?: string; url?: string; seconds?: number; error?: string }> {
-  if (!audioConfigured()) return { error: notConfiguredMessage() };
+  if (!audioConfigured("library")) return { error: notConfiguredMessage() };
   const text = String(script ?? "").trim();
   if (text.length < 20) return { error: "Write the script first." };
   if (text.length > MAX_SCRIPT_CHARS) return { error: "The script is too long for one recording (12,000 characters at most)." };

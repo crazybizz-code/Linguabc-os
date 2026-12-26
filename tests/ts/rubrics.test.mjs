@@ -288,7 +288,7 @@ function harness({ items, audio = TONE, reply, passage = null, version = PROMPT_
       if (fn === "assessment_fail") seen.fail = a;
       return { data: { ok: true, state: "completed" }, error: null };
     },
-    ai: { configured: () => true, model: () => ({ model: "m", costReported: true }),
+    ai: { configured: () => true,
       generateJson: async (parts, schema, opts) => { seen.ai.push({ parts, schema, opts }); return { data: reply(schema), usage: { model: "m", prompt: 1, completion: 1, reasoning: 0, audio: 0, cost: 0 } }; } },
   };
   return { seen, run: () => runAssessments(deps, { budgetMs: 60_000, maxJobs: 1 }) };

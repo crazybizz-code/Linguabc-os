@@ -1,5 +1,6 @@
 import "server-only";
-import { aiModel, generateJson, type Usage } from "./gemini";
+import { draftModel } from "./features";
+import { generateJson, type Usage } from "./gemini";
 import type { AiLimit } from "./assignment-draft";
 import { normalize, SCHEMA, SYSTEM, type Raw } from "./assignment-draft";
 import type { Level } from "./draft";
@@ -52,7 +53,7 @@ const RULES = `This is an episode of "The Jamy English Podcast" for learners of 
 const REASONING = 1536;
 const podcastOutput = (level: Level) => 3000 + LEVEL_SPEC[level].questions * 150;
 /** The most an episode's draft can use (our instructions rounded up). */
-export const podcastLimit = (level: Level): AiLimit => ({ ...aiModel(), input: 6000, output: podcastOutput(level) + REASONING });
+export const podcastLimit = (level: Level): AiLimit => ({ ...draftModel("library_text"), input: 6000, output: podcastOutput(level) + REASONING });
 
 export async function generatePodcast(input: { level: Level; topic: string; format: string }): Promise<{ draft: PodcastDraft; usage: Usage }> {
   const spec = LEVEL_SPEC[input.level];
@@ -64,7 +65,7 @@ export async function generatePodcast(input: { level: Level; topic: string; form
   ].join("\n");
   const { data, usage } = await generateJson<Raw & { description?: string; topics?: string[]; vocabulary?: Partial<VocabWord>[] }>(
     [{ text: prompt }], PODCAST_SCHEMA,
-    { system: `${SYSTEM}\n${RULES}`, temperature: 0.9, maxOutput: podcastOutput(input.level), reasoningBudget: REASONING },
+    { feature: "library_text", system: `${SYSTEM}\n${RULES}`, temperature: 0.9, maxOutput: podcastOutput(input.level), reasoningBudget: REASONING },
   );
   const d = normalize(data, "listening", input.level);
   const allowed = new Set<string>(PODCAST_TYPES);

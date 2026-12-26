@@ -19,7 +19,7 @@ export default async function Page() {
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{t("Create with AI")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Describe the exact sub-skill you want to drill this week.")}</p>
       </div>
-      {why ? <AiBlocked why={why} t={t} /> : <AiFlow voices={await voiceOptions()} />}
+      {why ? <AiBlocked why={why} t={t} /> : <AiFlow voices={await voiceOptions("centre")} />}
     </div>
   );
 }

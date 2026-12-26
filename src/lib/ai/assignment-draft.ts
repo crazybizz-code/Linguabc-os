@@ -1,5 +1,6 @@
 import "server-only";
-import { aiModel, generateJson, type Part, type Usage } from "./gemini";
+import { draftModel } from "./features";
+import { generateJson, type Part, type Usage } from "./gemini";
 import type { QuestionType } from "@/lib/questions";
 
 export * from "./draft";
@@ -166,9 +167,9 @@ export type AiLimit = { model: string; input: number; output: number; costReport
 const PROMPT_TOKENS = 4000;    // our own instructions and the JSON schema, rounded up
 const FILE_TOKENS = 24000;     // 12 PDF pages (the upload limit) with their page images; a photo is far less
 export const generateLimit = (input: { skill: Skill; count: number }): AiLimit =>
-  ({ ...aiModel(), input: PROMPT_TOKENS, output: draftOutput(input) + REASONING });
+  ({ ...draftModel("homework_generation"), input: PROMPT_TOKENS, output: draftOutput(input) + REASONING });
 export const extractLimit = (file: Part): AiLimit =>
-  ({ ...aiModel(), input: PROMPT_TOKENS + ("text" in file ? Math.ceil(file.text.length / 2) : FILE_TOKENS), output: EXTRACT_OUTPUT + REASONING });
+  ({ ...draftModel("extraction"), input: PROMPT_TOKENS + ("text" in file ? Math.ceil(file.text.length / 2) : FILE_TOKENS), output: EXTRACT_OUTPUT + REASONING });
 
 export async function generateDraft(input: {
   skill: Skill; level: Level; focus: string; topic: string; count: number;
@@ -186,7 +187,7 @@ export async function generateDraft(input: {
       : `Mix two or three question types that suit the skill.`,
     `Short, specific title.`,
   ].filter(Boolean).join("\n");
-  const { data, usage } = await generateJson<Raw>([{ text: prompt }], SCHEMA, { system: SYSTEM, temperature: 0.7, maxOutput: draftOutput(input), reasoningBudget: REASONING });
+  const { data, usage } = await generateJson<Raw>([{ text: prompt }], SCHEMA, { feature: "homework_generation", system: SYSTEM, temperature: 0.7, maxOutput: draftOutput(input), reasoningBudget: REASONING });
   return { draft: normalize(data, input.skill, input.level), usage };
 }
 
@@ -196,6 +197,6 @@ export async function extractDraft(input: { file: Part; skill: Skill; level: Lev
 - Copy its reading text into "passage" exactly (keep paragraphs); never invent text.
 - Keep the original order, and keep each exercise's own question type: statements to judge become tfng or ynng, gap-fills become gap, lists to match become matching or headings with a group, items with choices become mc or multi, writing tasks become open.
 - Use the worksheet's answer key if present; otherwise work out the answers.`;
-  const { data, usage } = await generateJson<Raw>([input.file, { text: prompt }], SCHEMA, { system: SYSTEM, temperature: 0.2, maxOutput: EXTRACT_OUTPUT, reasoningBudget: REASONING });
+  const { data, usage } = await generateJson<Raw>([input.file, { text: prompt }], SCHEMA, { feature: "extraction", system: SYSTEM, temperature: 0.2, maxOutput: EXTRACT_OUTPUT, reasoningBudget: REASONING });
   return { draft: normalize(data, input.skill, input.level), usage };
 }

@@ -47,7 +47,7 @@ export default async function LibraryTestPage({ params }: PageProps<"/platform/t
   return (
     <div className="space-y-5">
       <Link href="/platform/tests" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy tests")}</Link>
-      <TestEditor id={test.id} status={test.status} voices={skill === "listening" ? await voiceOptions() : []}
+      <TestEditor id={test.id} status={test.status} voices={skill === "listening" ? await voiceOptions("library") : []}
         engines={skill === "listening" ? await studioEngines() : undefined}
         initial={{ title: test.title, skill, level: (test.level ?? "B2") as Level, sections }} audioUrls={urls.map((u) => u ?? undefined)} />
     </div>

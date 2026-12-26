@@ -25,7 +25,7 @@ export function workerConfig(engine: WorkerEngineId): { url: string; secret: str
 }
 
 export const engineEnabled = (engine: EngineId) =>
-  parseEngines(process.env.AUDIO_ENGINES).includes(engine) && (engine === "fish" ? fishConfigured() : workerConfig(engine) !== null);
+  parseEngines(process.env.AUDIO_ENGINES).includes(engine) && (engine === "fish" ? fishConfigured("library") : workerConfig(engine) !== null);
 
 /** The worker's approved voices (its registry), read from /health and cached for an hour. */
 export async function workerVoicesFor(engine: WorkerEngineId): Promise<Voice[]> {
@@ -47,7 +47,7 @@ export async function studioEngines(): Promise<StudioEngine[]> {
   const out: StudioEngine[] = [];
   for (const id of parseEngines(process.env.AUDIO_ENGINES)) {
     if (!engineEnabled(id)) continue;
-    const voices = id === "fish" ? await fishVoices() : await workerVoicesFor(id as WorkerEngineId);
+    const voices = id === "fish" ? await fishVoices("library") : await workerVoicesFor(id as WorkerEngineId);
     if (voices.length) out.push({ id, label: ENGINE_LABELS[id], voices, async: isWorkerEngine(id) });
   }
   return out;

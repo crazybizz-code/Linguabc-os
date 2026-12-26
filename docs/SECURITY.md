@@ -104,7 +104,7 @@ A few specific rules:
 ## File uploads
 - Worksheet uploads are a server action, open to staff and mentors (the role is checked in the database by `claim_ai_request`):
   - 4 MB limit;
-  - allowed types are PDF (`%PDF-` magic bytes checked, 12 pages or fewer), `.docx` (text extracted with mammoth), `.txt`, and PNG/JPEG/WEBP (extension and MIME both checked).
+  - allowed types are PDF (`%PDF-` magic bytes checked; pages counted by parsing the file, 12 or fewer; a file whose pages cannot be counted is refused), `.docx` (text extracted with mammoth), `.txt`, and PNG/JPEG/WEBP (extension and MIME both checked).
 - Files are sent inline to the AI provider and **not stored**.
 - The prompt tells the model to ignore instructions inside the file. The mentor edits every draft before saving, and `check_questions` validates the structure in the database.
 - **No plan, no paid AI (0081).** Every paid call of a centre needs an active AI plan with that feature and room in the monthly budget, checked and reserved in the database before the provider is called. Only Jamy admins set plans. See `docs/ASSESSMENT-ENGINE.md`, "One gate for every paid AI call".
@@ -114,7 +114,7 @@ A few specific rules:
 - **Storage:** listening audio is in the private `listening-audio` bucket, one folder per centre (`{center_id}/…`). Storage policies (0017) keep each centre's files apart: staff and mentors of that centre can upload and listen; students and parents can listen only to audio set as homework for their group. Playback uses 2-hour signed URLs. Transcripts sit with the answer key.
 
 ## Secrets
-- Server only: `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`.
+- Server only: `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY`, the AI and voice keys (`.env.example`; `src/lib/ai/features.ts`).
   - Never prefix them with `NEXT_PUBLIC_`.
   - Never commit them. `.env*` is gitignored, and only `.env.example` is committed.
 - The service-role client (`src/lib/supabase/admin.ts`) bypasses RLS. Its uses are listed here; don't add one without a reason written next to it:
@@ -124,6 +124,18 @@ A few specific rules:
   - **AI usage** (`src/lib/ai/usage.ts`): `finish_ai_usage`, so cost and tokens are written by the server. Users can no longer report their own AI cost (`finish_ai_request` is revoked from `authenticated` in 0078); an unknown cost is `NULL` with `cost_status = 'unknown'`, never 0.
 - `ASSESSMENT_DISPATCH_SECRET` (Vercel) and the Vault secret `assessment_dispatch_secret` must match; `/api/assessments/dispatch` refuses anything else.
 - The Supabase URL and publishable key are public by design, but they are **not** defaults: each deployment must set its own, and only `NEXT_PUBLIC_APP_STAGE=production` (never a Vercel Preview) may point at the production project. The check runs at build time and on every request (`src/lib/supabase/config-check.ts`); the server secret key must belong to the same project.
+
+## AI providers
+Which key, model and privacy rule each AI feature uses is decided in one file, `src/lib/ai/features.ts`.
+
+- **Every OpenRouter request** carries `data_collection: "deny"` (no provider that trains on prompts) and a highest price. Both hold for any provider OpenRouter falls back to. There is no second model.
+- **Students' writing and voices, and uploaded worksheets**, also carry `zdr: true` (zero data retention). They never go through the Gemini API key, where a request cannot ask for that. If no provider qualifies, OpenRouter answers 404: nothing is sent elsewhere, and marking goes on hold.
+- **What a request cannot guarantee.** OpenRouter has a class it calls Safety Retention: endpoints that keep prompts flagged for abuse (for Google models on Vertex, up to 90 days by Google's rules). Whether `zdr: true` includes them is decided by the *account's* privacy settings or a guardrail (`allow_safety_retention_google`), and self-serve accounts allow them unless told otherwise. So:
+  1. open the OpenRouter privacy settings, or the guardrail on the three marking keys and the extraction key;
+  2. choose: ZDR only, or accept Safety Retention for Google models (then say so in the privacy policy);
+  3. send one paid test on staging. With ZDR only, no Gemini endpoint may be left, and marking stays on hold;
+  4. set `AI_STUDENT_PRIVACY=confirmed`. Without it no student's work is sent.
+- **Voice** (Fish Audio) gets listening scripts only, never students' work.
 
 ## Production QA rules
 - The Supabase project is production and there's no staging.

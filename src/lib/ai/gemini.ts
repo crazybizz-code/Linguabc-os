@@ -1,13 +1,14 @@
 import "server-only";
-import { toGoogleSchema } from "./google-schema";
+import { toGoogleSchema } from "./google-schema.ts";
+import { draftModel, geminiKey, isMarking, isPrivate, openRouterKey, providerFor, type AiFeature, type DraftFeature } from "./features.ts";
 
 /**
  * Minimal LLM client for structured JSON (REST, no SDK). Server-only: keys
  * never reach the browser.
  *
- * Provider is chosen by which key is configured:
- *   OPENROUTER_API_KEY  → OpenRouter (model OPENROUTER_MODEL, default google/gemini-3.7-flash)
- *   GEMINI_API_KEY      → Google Gemini API (model GEMINI_MODEL, default gemini-3.7-flash)
+ * Every request names its feature, which decides the key, the model and the
+ * privacy rules (./features.ts). OpenRouter is used when the feature has a
+ * key for it; GEMINI_API_KEY is the alternative for drafting only.
  * OPENROUTER_BASE_URL / GEMINI_BASE_URL exist only for local testing.
  */
 /** Why a request failed, for the assessment queue (retry, hold or give up). */
@@ -25,7 +26,7 @@ export type Part = { text: string } | { inlineData: { mimeType: string; data: st
  * Token economy: reasoning is billed as output even when hidden, so every
  * call caps it (reasoningBudget) and caps the whole answer (maxOutput).
  */
-type Opts = { system?: string; temperature?: number; maxOutput: number; reasoningBudget?: number };
+type Opts = { feature: AiFeature; /** Marking: the engine release's model. */ model?: string; system?: string; temperature?: number; maxOutput: number; reasoningBudget?: number };
 /**
  * Token counts as the provider reports them. prompt includes audio tokens and
  * completion includes reasoning tokens. cost is the provider's own figure
@@ -51,12 +52,12 @@ export const MAX_PRICE = { prompt: 2, completion: 7 };
 export const AUDIO_PRICE = 7;
 export type AiResult<T> = { data: T; usage: Usage };
 
-const provider = () => (process.env.OPENROUTER_API_KEY ? "openrouter" : process.env.GEMINI_API_KEY ? "google" : null);
-export const aiConfigured = () => provider() !== null;
-/** The model requests will go to, and whether the provider reports each request's cost. */
-export const aiModel = () => provider() === "openrouter"
-  ? { model: process.env.OPENROUTER_MODEL || "google/gemini-3.7-flash", costReported: true }
-  : { model: process.env.GEMINI_MODEL || "gemini-3.7-flash", costReported: false };
+/** Marking takes the model it is given; there is no default to fall back to. */
+function modelOf(opts: Opts): string {
+  if (!isMarking(opts.feature)) return draftModel(opts.feature as DraftFeature).model;
+  if (!opts.model) throw new AiUnavailable("AI is not configured yet.", "ai_unconfigured");
+  return opts.model;
+}
 
 /** A request the provider answered (and billed) but whose answer was unusable. */
 export class AiFailed extends AiUnavailable {
@@ -85,6 +86,8 @@ async function failure(res: Response): Promise<never> {
   if (res.status === 429) throw new AiUnavailable("The AI service is busy. Try again in a minute.", "ai_busy");
   if (res.status === 503) { console.error("AI unavailable", detail); throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy"); }
   if (res.status === 401 || res.status === 403) { console.error("AI auth error", res.status, detail); throw new AiUnavailable("The AI key was rejected. Check the key in the hosting settings.", "ai_auth"); }
+  // nobody may take this request: privacy, price or model. Never sent somewhere else instead.
+  if (res.status === 404) { console.error("AI: no provider allowed", detail); throw new AiUnavailable("No AI service meets the privacy and price rules for this work. Tell Jamy.", "ai_unconfigured"); }
   if (res.status >= 400 && res.status < 500) { console.error("AI request error", res.status, detail); throw new AiUnavailable("The AI could not process this request. Check the file and try again.", "ai_bad_request"); }
   // any other 5xx: the model may have run before something behind it broke
   throw new AiUnavailable("The AI service had a problem. Try again shortly.", "ai_busy", true);
@@ -121,7 +124,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
       ? { type: "file", file: { filename: "worksheet.pdf", file_data: url } }
       : { type: "image_url", image_url: { url } };
   });
-  const model = process.env.OPENROUTER_MODEL || "google/gemini-3.7-flash";
+  const model = modelOf(opts);
   const budget = opts.reasoningBudget ?? 1024;
   const body = {
     model,
@@ -131,9 +134,12 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
     max_tokens: opts.maxOutput + budget,
     reasoning: { max_tokens: budget, exclude: true },
     usage: { include: true },
-    provider: { require_parameters: true, max_price: MAX_PRICE },
+    // these hold for every provider OpenRouter may choose or fall back to; with none left it answers 404
+    provider: { require_parameters: true, max_price: MAX_PRICE, data_collection: "deny", ...(isPrivate(opts.feature) && { zdr: true }) },
+    // the model reads the PDF itself: the alternative is a paid text reader at a third company
+    ...(content.some((c) => c.type === "file") && { plugins: [{ id: "file-parser", pdf: { engine: "native" } }] }),
   };
-  const headers = { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "HTTP-Referer": "https://app.linguabc.xyz", "X-Title": "Jamy" };
+  const headers = { Authorization: `Bearer ${openRouterKey(opts.feature)}`, "HTTP-Referer": "https://app.linguabc.xyz", "X-Title": "Jamy" };
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await post(`${base}/api/v1/chat/completions`, headers, body);
     if (res.ok) {
@@ -172,7 +178,7 @@ async function viaOpenRouter<T>(parts: Part[], schema: Record<string, unknown>, 
 
 async function viaGoogle<T>(parts: Part[], schema: Record<string, unknown>, opts: Opts): Promise<AiResult<T>> {
   const base = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
-  const model = process.env.GEMINI_MODEL || "gemini-3.7-flash";
+  const model = modelOf(opts);
   const body = {
     ...(opts.system && { systemInstruction: { parts: [{ text: opts.system }] } }),
     contents: [{ role: "user", parts }],
@@ -182,7 +188,7 @@ async function viaGoogle<T>(parts: Part[], schema: Record<string, unknown>, opts
     },
   };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await post(`${base}/v1beta/models/${model}:generateContent`, { "x-goog-api-key": process.env.GEMINI_API_KEY! }, body);
+    const res = await post(`${base}/v1beta/models/${model}:generateContent`, { "x-goog-api-key": geminiKey(opts.feature)! }, body);
     if (res.ok) {
       const data = await readJson<{
         candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
@@ -210,7 +216,7 @@ async function viaGoogle<T>(parts: Part[], schema: Record<string, unknown>, opts
 
 /** Ask the configured model for JSON matching `schema` (standard JSON Schema). */
 export async function generateJson<T>(parts: Part[], schema: Record<string, unknown>, opts: Opts): Promise<AiResult<T>> {
-  const p = provider();
+  const p = providerFor(opts.feature);
   if (!p) throw new AiUnavailable("AI is not configured yet. Add an AI key in the hosting settings.", "ai_unconfigured");
   return p === "openrouter" ? viaOpenRouter<T>(parts, schema, opts) : viaGoogle<T>(parts, schema, opts);
 }

@@ -62,7 +62,7 @@ async function engine(items, passage = null, file = TONE) {
       if (fn === "assessment_item_save") seen.saved.push(a);
       return { data: { ok: true, state: "completed" }, error: null };
     },
-    ai: { configured: () => true, model: () => ({ model: "m", costReported: true }), generateJson: async (parts) => {
+    ai: { configured: () => true, generateJson: async (parts) => {
       seen.prompts.push(parts[0].text); seen.sent.push(parts[1]);
       return { data: {}, usage: { model: "m", prompt: 1, completion: 1, reasoning: 0, audio: 0, cost: 0 } };
     } },

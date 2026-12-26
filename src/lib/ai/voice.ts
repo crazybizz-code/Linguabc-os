@@ -1,5 +1,6 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
+import type { VoiceUser } from "./features";
 import { AiUnavailable } from "./gemini";
 import { fishConfigured, podcastModel, speechModel, speakScript, spokenBytes, voiceOptions as fishVoices, type Speech } from "./fish";
 import { qwenConfigured, qwenVoices, speakWithQwen } from "./qwen";
@@ -23,9 +24,9 @@ export function audioProvider(): ProviderId {
   return v === "qwen" || v === "kokoro" ? v : "fish";
 }
 
-export function audioConfigured(): boolean {
+export function audioConfigured(who: VoiceUser): boolean {
   const p = audioProvider();
-  return p === "fish" ? fishConfigured() : p === "qwen" ? qwenConfigured() : false;
+  return p === "fish" ? fishConfigured(who) : p === "qwen" ? qwenConfigured() : false;
 }
 
 export function notConfiguredMessage(): string {
@@ -36,9 +37,9 @@ export function notConfiguredMessage(): string {
 }
 
 /** The voices mentors can choose from for the active provider. */
-export async function voiceOptions(): Promise<Voice[]> {
+export async function voiceOptions(who: VoiceUser): Promise<Voice[]> {
   const p = audioProvider();
-  return p === "qwen" ? qwenVoices() : p === "kokoro" ? [] : fishVoices();
+  return p === "qwen" ? qwenVoices() : p === "kokoro" ? [] : fishVoices(who);
 }
 
 export type AudioContext = {
@@ -63,6 +64,7 @@ export async function speak(script: string, cast: Cast, ctx: AudioContext): Prom
       throw new AiUnavailable(notConfiguredMessage());
     default:
       return speakScript(script, cast, {
+        who: ctx.centerId ? "centre" : "library",
         model: ctx.purpose === "podcast" ? podcastModel() : undefined,
         cache: segmentCacheEnabled() ? { store: supabaseSegmentStore(ctx.supabase, ctx.centerId), scope } : undefined,
       });

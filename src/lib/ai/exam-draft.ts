@@ -1,5 +1,6 @@
 import "server-only";
-import { aiModel, generateJson, type Usage } from "./gemini";
+import { draftModel } from "./features";
+import { generateJson, type Usage } from "./gemini";
 import type { AiLimit } from "./assignment-draft";
 import type { Level } from "./draft";
 import { blankExam, tableText, type ExamDraft, type ExamKind, type SpeakingDraft, type WritingDraft } from "@/lib/exams";
@@ -36,7 +37,7 @@ const RULES = `You write IELTS-style tests for language-centre students, in the 
 
 const REASONING = 1536, OUTPUT = 2500;
 /** The most a test's draft can use (our instructions and the schema, rounded up). */
-export const examLimit = (): AiLimit => ({ ...aiModel(), input: 3000, output: OUTPUT + REASONING });
+export const examLimit = (): AiLimit => ({ ...draftModel("homework_generation"), input: 3000, output: OUTPUT + REASONING });
 
 const str = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const strings = (v: unknown, n: number, max: number) => (Array.isArray(v) ? v : []).map((x) => str(x, max)).filter(Boolean).slice(0, n);
@@ -65,7 +66,7 @@ export function writingDraft(raw: RawWriting, level: string, kind: WritingDraft[
 }
 
 export async function generateExam(input: { exam: ExamKind; kind: WritingDraft["kind"]; level: Level; topic: string }): Promise<{ draft: ExamDraft; usage: Usage }> {
-  const opts = { system: RULES, temperature: 0.8, maxOutput: OUTPUT, reasoningBudget: REASONING };
+  const opts = { feature: "homework_generation" as const, system: RULES, temperature: 0.8, maxOutput: OUTPUT, reasoningBudget: REASONING };
   const about = [`Level: ${input.level}.`, input.topic && `Topic: ${input.topic}.`].filter(Boolean).join(" ");
   if (input.exam === "speaking") {
     const { data, usage } = await generateJson<RawSpeaking>([{ text: `${about}

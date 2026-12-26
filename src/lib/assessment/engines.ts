@@ -11,13 +11,15 @@
  * only when no waiting or running job is pinned to it. Pure.
  */
 import { outputSchema, speakingPrompt, writingPrompt, type SpeakingInput, type WritingInput } from "./prompt.ts";
-import { PROMPT_VERSION, RELEASES, stamp, type Release } from "./release.ts";
+import { PROMPT_VERSION, RELEASE_MODEL, RELEASES, stamp, type Release } from "./release.ts";
 import type { TaskKind } from "./rubrics.ts";
 import { resolveTask, type ResolvedTask } from "./tasks.ts";
 import { checkItem, type CheckContext, type CheckResult } from "./validate.ts";
 
 export type Engine = {
   version: string;
+  /** The model this release marks with (release.ts). */
+  model: string;
   resolveTask: (type: "open" | "speak", prompt: string, authored?: unknown) => ResolvedTask;
   writingPrompt: (i: WritingInput, nonce: string) => { system: string; user: string };
   speakingPrompt: (i: SpeakingInput, nonce: string) => { system: string; user: string };
@@ -34,9 +36,10 @@ const release = (version: string): Release & { rubrics: string } => {
 };
 
 function build(version: string): Engine {
-  const r = release(version);
+  const r = release(version), model = RELEASE_MODEL[version];
+  if (!model) throw new Error(`engines.ts: ${version} has no model`);
   return Object.freeze({
-    version, resolveTask,
+    version, model, resolveTask,
     writingPrompt: (i: WritingInput, nonce: string) => writingPrompt({ ...i, set: r.rubrics }, nonce),
     speakingPrompt: (i: SpeakingInput, nonce: string) => speakingPrompt({ ...i, set: r.rubrics }, nonce),
     outputSchema: (task: TaskKind) => outputSchema(task, r.rubrics),

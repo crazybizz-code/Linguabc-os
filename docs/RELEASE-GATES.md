@@ -59,11 +59,11 @@ No table lost or gained a row in the rollback of 0089 and 0088. Not covered loca
 | # | Gate | Must | Proof | State |
 |---|---|---|---|---|
 | 17 | Supabase settings on Vercel, Production | must | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_APP_STAGE=production`: `vercel env ls production` (names only) | NOT RUN |
-| 18 | AI and voice keys | must | The same list: `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, `FISH_AUDIO_API_KEY`, `ASSESSMENT_DISPATCH_SECRET` | NOT RUN |
+| 18 | AI and voice keys | must | The same list: the eight feature keys in `.env.example` with `AI_REQUIRE_FEATURE_KEYS=on`, `AI_STUDENT_PRIVACY=confirmed` (after the check in `docs/SECURITY.md`, "AI providers"), `ASSESSMENT_DISPATCH_SECRET` | NOT RUN |
 | 19 | Fish Audio model | must | `FISH_AUDIO_MODEL` is unset or `s2.1-pro`; `.env.example` says `s1` retires on 31 December | NOT RUN |
 | 20 | Marking worker wakes up | must | On production: `select name from vault.secrets` has `assessment_dispatch_secret`, `select jobname, active from cron.job` lists the job; hand in one test answer | NOT RUN |
 | 21 | Telegram bot | if it launches | `TELEGRAM_*` settings, `pg_net`, migration 0033, one linked test parent (`docs/TELEGRAM-BOT.md`) | NOT RUN |
-| 22 | Spending limit at OpenRouter | must | openrouter.ai, Keys: a limit on the production key | NOT RUN |
+| 22 | Spending limit at OpenRouter | must | openrouter.ai, Keys: a limit on each production key | NOT RUN |
 | 23 | Spending limit at Fish Audio | must | fish.audio, Billing: a limit, or prepaid credit without automatic top-up | NOT RUN |
 | 24 | Every live centre has an AI plan | must | `/platform/ai`. Without one, AI drafting stops when 0081 is applied | NOT RUN |
 | 25 | Email sender | must | Supabase, Authentication, SMTP: a custom sender; an invitation and a password reset arrive at a Gmail and a Mail.ru address | NOT RUN |

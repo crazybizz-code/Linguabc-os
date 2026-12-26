@@ -1,5 +1,6 @@
 import "server-only";
-import { aiModel, generateJson, type Usage } from "./gemini";
+import { draftModel } from "./features";
+import { generateJson, type Usage } from "./gemini";
 import type { AiLimit } from "./assignment-draft";
 import { normalize, SCHEMA, SYSTEM, type Raw } from "./assignment-draft";
 import type { Level } from "./draft";
@@ -58,7 +59,7 @@ const PART_RULES = `This is one section of a full IELTS Academic test, not homew
 const REASONING = 2048;
 const sectionOutput = (count: number) => 2400 + count * 170;
 /** The most a section's draft can use (our instructions rounded up). */
-export const sectionLimit = (skill: TestSkill, part: number): AiLimit => ({ ...aiModel(), input: 6000, output: sectionOutput(SPECS[skill][part].count) + REASONING });
+export const sectionLimit = (skill: TestSkill, part: number): AiLimit => ({ ...draftModel("library_text"), input: 6000, output: sectionOutput(SPECS[skill][part].count) + REASONING });
 
 export async function generateSection(input: { skill: TestSkill; part: number; level: Level; topic: string }): Promise<{ section: SectionDraft; usage: Usage }> {
   const spec = SPECS[input.skill][input.part];
@@ -72,7 +73,7 @@ export async function generateSection(input: { skill: TestSkill; part: number; l
     `Title: a short name for the topic.`,
   ].filter(Boolean).join("\n");
   const { data, usage } = await generateJson<Raw>([{ text: prompt }], SCHEMA, {
-    system: `${SYSTEM}\n${PART_RULES}`, temperature: 0.8, maxOutput: sectionOutput(spec.count), reasoningBudget: REASONING,
+    feature: "library_text", system: `${SYSTEM}\n${PART_RULES}`, temperature: 0.8, maxOutput: sectionOutput(spec.count), reasoningBudget: REASONING,
   });
   const draft = normalize(data, input.skill, input.level);
   // Listening: wrap the script in the exam's spoken instructions and reading time.
