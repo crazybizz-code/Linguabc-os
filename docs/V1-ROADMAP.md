@@ -150,3 +150,4 @@ Both must be fixed before V1 goes live. Details in `SECURITY.md`.
 ## After the launch: decided, not started
 - **Mark a speaking test by part, not by answer** (founder, 27 December 2026). One hearing and one judgement for each of the three parts instead of 22 calls: about $0.12 instead of $0.21 a test with GPT-6.1 Sol and Voxtral, and closer to how IELTS judges the whole performance. It is another engine: a new version, its own calibration on whole tests with new held-out answers, and the same thresholds. Until it passes, the engine that marks by answer stays.
 - **More podcasts** than the first 20, step by step. The scripts come from the subscriptions.
+- **`mark_attendance` compares UTC dates** (found 27 December 2026): use the date in Asia/Tashkent. Matters only for lessons before 05:00.

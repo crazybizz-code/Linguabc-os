@@ -14,7 +14,7 @@ _27 December 2026 (Tashkent). Nothing here has been applied, deployed or paid. T
 ## Go-aheads still needed
 | | What it allows | Needs first |
 |---|---|---|
-| **G1** | Part A: staging migrations 0083–0092, apps B and C | The CTO's confirmed backup |
+| **G1** | Part A: staging migrations 0083–0092, apps B and C. **Given by the founder on 27 December, on condition that the backup is restored and verified first** | The CTO's confirmed backup |
 | **G2** | Part B: paid checks, at most **$2** | Part A done |
 | **G3** | Part C: calibration, at most **$8** (120 + 80), and confirmed privacy | G2 passed, both mentors' marks |
 | **G4** | A passed model on staging (migration 0093) | The signed gate report |
@@ -23,6 +23,25 @@ _27 December 2026 (Tashkent). Nothing here has been applied, deployed or paid. T
 ---
 
 ## Part A. Staging release
+### Exactly what and where
+| | |
+|---|---|
+| Database | Supabase project `lgpxwpbaygwlaakajofb`, Postgres 17.12. **Never** `qycffcuuavtlojkxrkiz` |
+| App | Vercel project `linguabc-os-staging`, `https://linguabc-os-staging.vercel.app`. Its "Production" target *is* staging. **Never** the project `linguabc-os` |
+| Running now (app A) | `7c4333be4bac69a49fc1cb2fcd76446dc7d58d1c` |
+| App B | `6095ecb0dbb64be1584e5aa888bc34b256cc0f97` (branch `claude/release-order`) |
+| App C | the last commit of `claude/serene-babbage-4ce5ou`, named in the checkpoint before A7 |
+| Way back for the app | deployment `dpl_D2y3Abw7nwtmkT3Ad7dm2ykFk4Hg` (app A), **only before 0088** |
+
+**A0, the backup, first.** Needs Docker (for a local Supabase database) and `pg_dump` 17. It reads staging, restores into a new local database and compares every table, row by row. The file holds personal data: keep it outside the repository.
+```bash
+npx supabase start
+```
+```bash
+scripts/staging-backup.sh ~/jamy-backups
+```
+It has to end with `RESTORED AND COMPARED: … every row equal`. Not in it: Storage files (staging has one) and Vault's secrets; no step touches either.
+
 **Read-only check, 27 December, 01:15 Tashkent:** staging has 79 migrations, up to 0082, and **every one has exactly the text of our file**. 5 centres, 15 memberships, 6 students, 12 submissions, 6 invoices, 1 payment, 35 AI requests ($0.0854), 19 marking jobs.
 
 **Who:** the CTO, on a computer with this repository, Node 22.15 or newer, `psql` and `python3` (on Windows inside WSL). The usual `supabase db push` **must not be used**: staging's history has timestamps where our files have numbers. `scripts/staging-release.sh` does it instead. It refuses production's address, a wrong starting point, a missing backup confirmation and changed files; writes each migration and its history line together or not at all; and stops if any table has fewer rows than before.
@@ -43,12 +62,24 @@ scripts/staging-release.sh check
 | A5 | Every role again, and an invitation | All pass | 30 min |
 | A6 | `apply 6` (0090) | `/platform/ai` works in app B; in SQL `select * from app.ai_total` says 30, total, library off | 5 min |
 | A6b | `apply 6b` (0091, 0092) | `select speaking_on, followups_on from app.ai_total`: false, false | 5 min |
-| A7 | Settings of app C (`RELEASE-0090.md`, "Staging variables"), `AI_STUDENT_PRIVACY` empty. Deploy app C: the commit named in the go-ahead | `/platform/ai` shows the limit; marking waits | 15 min |
+| A7 | Settings of app C: add `AI_REQUIRE_FEATURE_KEYS` = `on` and `AUDIO_SEGMENT_CACHE` = `off` (missing on 27 December; the six AI keys are there). `AI_STUDENT_PRIVACY` stays absent. Deploy app C: the commit named in the go-ahead | `/platform/ai` shows the limit; marking waits | 15 min |
 | A8 | Every role on app C, a speaking and a writing test marked by a mentor | All pass | 60 min |
 
 **About 3 hours on 28 December, once the backup is verified.** The checking takes the time, the database steps take minutes.
 
-**Every role's check:** owner, administrator, academic manager, mentor and student sign in and see only their own things; a group, attendance, a payment and its receipt; homework created by hand, done, reviewed; a mock test; a parent's invitation; the chat; the lead form. In a centre made for the test (`qa-…`), never in a real one.
+**Every role's check is a script** (`tests/e2e/staging-qa.mjs`, 32 checks, about 1 minute; run it after 04:10 Tashkent time). It makes two centres of its own, plays owner, administrator, academic manager, mentor, student and parent, and checks money, attendance, homework, a writing and a speaking test on a phone, the lead form, that every menu page opens and the others stay closed, that another centre and a visitor see no row of any table, and that no paid request is possible. It presses no recording button and gives its centres no AI plan, so **it cannot cost anything**. It needs staging's three Supabase values in the terminal:
+```bash
+QA_BASE=https://linguabc-os-staging.vercel.app QA_APP=B node --no-warnings tests/e2e/staging-qa.mjs
+```
+Run it at A3, A5 and after A6b (`QA_APP=B`), and at A8 (`QA_APP=C`). At A8 also the limits, proved in the database and rolled back:
+```bash
+psql "$STAGING_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/staging_budget.sql
+```
+**The older suites in `tests/e2e/` run only on the local stack**: they need a fake AI and change shared rows.
+
+**By hand, once at A8 (a machine cannot):** a sign-up with a real mailbox (staging sends a confirmation e-mail); a speaking test on a real iPhone and a real Android; the page `/platform/ai` as the Jamy admin.
+
+**By hand, if the script cannot run:** owner, administrator, academic manager, mentor and student sign in and see only their own things; a group, attendance, a payment and its receipt; homework created by hand, done, reviewed; a mock test; a parent's invitation; the chat; the lead form. In a centre made for the test (`qa-…`), never in a real one.
 
 **Until A6 nobody presses a recording button:** the Fish Audio key is on staging already, the limit is not. **Deadline:** two old marking jobs wake on 31 December, 19:00 UTC. They are refused either way, but the release should be over by then.
 
@@ -57,6 +88,8 @@ scripts/staging-release.sh check
 ```bash
 scripts/staging-release.sh undo 0092
 ```
+
+**A defect found on the way, older than this release:** a lesson that starts before 05:00 in Tashkent belongs to the day before for `mark_attendance` (it compares UTC dates), so a student who joined that day cannot be marked. No real lesson starts then. After the launch.
 
 **Rehearsed** on 27 December on a local database in staging's shape, with this very script: ten migrations forward and back, broken off in the middle and continued, and every refusal (`supabase/tests/rehearse_staging.sh`).
 
