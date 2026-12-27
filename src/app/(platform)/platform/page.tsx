@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Building2, Cpu, Library, Mic } from "lucide-react";
+import { ArrowUpRight, Building2, Cpu, FileUp, Library, Mic } from "lucide-react";
 import { getPlatformContext } from "@/lib/auth/platform";
 import { Card, PageHeader } from "@/components/ui/primitives";
 
@@ -8,16 +8,18 @@ export const metadata = { title: "Jamy platform" };
 /** Entry to the platform area: what Jamy runs for every centre. */
 export default async function PlatformHome() {
   const { supabase, t } = await getPlatformContext();
-  const [centres, tests, podcasts, plans] = await Promise.all([
+  const [centres, tests, podcasts, plans, drafts] = await Promise.all([
     supabase.rpc("platform_centers"),
     supabase.from("library_tests").select("id", { count: "exact", head: true }),
     supabase.from("library_items").select("id", { count: "exact", head: true }).eq("kind", "podcast"),
     supabase.from("ai_plans").select("code", { count: "exact", head: true }),
+    supabase.from("library_imports").select("external_id", { count: "exact", head: true }).is("reviewed_at", null),
   ]);
   const cards = [
     { href: "/platform/centres", icon: Building2, title: t("Centres"), body: t("Subscriptions, payments received and demo workspaces."), n: (centres.data as { totals: { centers: number } } | null)?.totals.centers },
     { href: "/platform/tests", icon: Library, title: t("Jamy tests"), body: t("Full IELTS-style tests every centre can use."), n: tests.count },
     { href: "/platform/podcasts", icon: Mic, title: t("Jamy podcasts"), body: t("Listening practice published to all centres."), n: podcasts.count },
+    { href: "/platform/library", icon: FileUp, title: t("Library import"), body: t("Bring in articles, podcasts and tests from files, review them, publish them."), n: drafts.count },
     { href: "/platform/ai", icon: Cpu, title: t("Jamy AI"), body: t("AI plans, each centre's plan and limits, model prices."), n: plans.count },
   ];
   return (

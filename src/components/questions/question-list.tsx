@@ -3,7 +3,7 @@ import { cn } from "@/components/ui/primitives";
 import type { T } from "@/i18n";
 import { TaskFigure } from "./figure";
 import {
-  answerText, blocksOf, choicesFor, correctText, isChosen, optionLabel, optionText, wordLimit,
+  answerText, blocksOf, choicesFor, correctText, isChosen, optionLabel, wordLimit,
   type AnswerKey, type Answers, type Marks, type Question, type QuestionGroup,
 } from "@/lib/questions";
 
@@ -101,7 +101,7 @@ export function QuestionList({
                                 {correct ? <Check className="mt-0.5 h-3.5 w-3.5" /> : picked ? <X className="mt-0.5 h-3.5 w-3.5" /> : optionLabel(i, q.type)}
                               </span>
                               <span>
-                                {optionText(text)}
+                                {text}
                                 {picked && <span className="ml-1 text-[11px] opacity-70">({t("your answer")})</span>}
                               </span>
                             </li>

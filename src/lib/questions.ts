@@ -70,9 +70,22 @@ export const CHOICE_LABEL: Record<string, string> = {
 
 const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv"];
 
-/** Drops a marker the writer already put in front of an option, so it isn't shown twice. */
-export function optionText(text: string) {
-  return text.replace(/^\s*(?:[A-Z]|[ivx]{1,4}|\d{1,2})\s*[.)]?\s+/, "").trim() || text.trim();
+const MARKER = /^\s*([A-Za-z]|[ivx]{1,5}|[IVX]{2,5}|\d{1,2})\s*([.)]?)\s+(?=\S)/;
+
+/**
+ * The options as students see them, without markers the writer typed ("A.",
+ * "ii)"), because the screen adds its own. A marker is only a marker when the
+ * whole list counts up (A, B, C or i, ii, iii or 1. 2. 3.): "A library", "I
+ * agree", "15 minutes" and "5 km" are the options' own words. Numbers need
+ * their dot or bracket, since "1 hour, 2 hours, 3 hours" counts up as well.
+ */
+export function optionTexts(options: string[]): string[] {
+  const own = options.map((o) => MARKER.exec(o));
+  const counts = (at: (i: number) => string | undefined, dot = false) =>
+    options.length > 1 && own.every((m, i) => m && m[1] === at(i) && (!dot || m[2] !== ""));
+  const marked = counts((i) => String.fromCharCode(65 + i)) || counts((i) => String.fromCharCode(97 + i), true)
+    || counts((i) => ROMAN[i]) || counts((i) => ROMAN[i]?.toUpperCase(), true) || counts((i) => String(i + 1), true);
+  return options.map((o, i) => (marked ? o.slice(own[i]![0].length) : o).trim());
 }
 
 /** Headings are listed with roman numerals, everything else with letters. */
@@ -107,11 +120,11 @@ export function optionsFor(q: Question, groups?: QuestionGroup[]) {
   return q.options ?? groupOf(groups, q.group)?.options ?? [];
 }
 
-/** Fixed choices for the types that have them, so one renderer covers all. */
+/** What to show for each choice, in order: fixed for the types that have them, so one renderer covers all. */
 export function choicesFor(q: Question, groups?: QuestionGroup[]): string[] {
   if (q.type === "tfng") return TFNG.map((c) => CHOICE_LABEL[c]);
   if (q.type === "ynng") return YNNG.map((c) => CHOICE_LABEL[c]);
-  return optionsFor(q, groups);
+  return optionTexts(optionsFor(q, groups));
 }
 
 /** The value stored for choice `i` of a question: text for TF/YN, index otherwise. */
@@ -141,19 +154,19 @@ export function correctText(q: Question, key: KeyEntry | undefined, groups?: Que
   if (q.type === "open") return "—";
   const opts = choicesFor(q, groups);
   if (q.type === "multi" && Array.isArray(key.answer)) {
-    return key.answer.map((i) => `${optionLabel(i, q.type)}. ${optionText(opts[i] ?? "")}`).join(" · ");
+    return key.answer.map((i) => `${optionLabel(i, q.type)}. ${opts[i] ?? ""}`).join(" · ");
   }
   if (q.type === "tfng" || q.type === "ynng") return CHOICE_LABEL[String(key.answer)] ?? String(key.answer ?? "—");
   const i = typeof key.answer === "number" ? key.answer : -1;
-  return i >= 0 ? `${optionLabel(i, q.type)}. ${optionText(opts[i] ?? "")}` : "—";
+  return i >= 0 ? `${optionLabel(i, q.type)}. ${opts[i] ?? ""}` : "—";
 }
 
 /** The student's answer in plain words, for the mentor's review. */
 export function answerText(q: Question, answer: AnswerValue | undefined, groups?: QuestionGroup[]): string | null {
   if (!isAnswered(q, answer)) return null;
   const opts = choicesFor(q, groups);
-  if (Array.isArray(answer)) return answer.map((i) => `${optionLabel(i, q.type)}. ${optionText(opts[i] ?? "")}`).join(" · ");
-  if (typeof answer === "number") return `${optionLabel(answer, q.type)}. ${optionText(opts[answer] ?? "")}`;
+  if (Array.isArray(answer)) return answer.map((i) => `${optionLabel(i, q.type)}. ${opts[i] ?? ""}`).join(" · ");
+  if (typeof answer === "number") return `${optionLabel(answer, q.type)}. ${opts[answer] ?? ""}`;
   if (typeof answer === "string") {
     return q.type === "tfng" || q.type === "ynng" ? CHOICE_LABEL[answer] ?? answer : answer;
   }

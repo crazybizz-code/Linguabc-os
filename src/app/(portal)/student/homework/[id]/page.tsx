@@ -7,6 +7,7 @@ import { getPortalContext } from "@/lib/portal/context";
 import { PortalCard } from "@/components/portal/cards";
 import { Badge, buttonPrimary } from "@/components/ui/primitives";
 import { asAsked, examOf } from "@/lib/exams";
+import { homeworkMaterial } from "@/lib/library/homework";
 import { MaterialView } from "@/components/library/material";
 import { CueCards, type VocabWord } from "@/components/library/cue-cards";
 import { QuestionList } from "@/components/questions/question-list";
@@ -24,13 +25,11 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const { id } = await params;
   const ctx = await getPortalContext("student");
   const { supabase, t } = ctx;
-  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, exam, exam_title, assignments(title, content, library_item_id)").eq("id", id).maybeSingle();
+  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, exam, exam_title, assignment_id, assignments(title, content, library_item_id)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const me = ctx.children[0];
-  const [{ data: item }, { data: sub }, { data: result }] = await Promise.all([
-    h.assignments?.library_item_id
-      ? supabase.from("library_items").select("kind, title, body_html, body_format, audio_url, transcript, author, source_name, licence, source_url, vocabulary").eq("id", h.assignments.library_item_id).maybeSingle()
-      : Promise.resolve({ data: null }),
+  const [item, { data: sub }, { data: result }] = await Promise.all([
+    h.assignments?.library_item_id ? homeworkMaterial(supabase, h.assignment_id, h.assignments.library_item_id) : null,
     me ? supabase.from("submissions").select("id, status, answers").eq("homework_id", id).eq("student_id", me.id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.rpc("my_homework_result", { p_homework: id }),
   ]);

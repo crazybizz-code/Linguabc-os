@@ -543,6 +543,33 @@ export type Database = {
           { foreignKeyName: "learning_units_group_id_center_id_fkey"; columns: ["group_id", "center_id"]; isOneToOne: false; referencedRelation: "groups"; referencedColumns: ["id", "center_id"] },
         ]
       }
+      assignment_materials: {
+        Row: { assignment_id: string; center_id: string; library_item_id: string; kind: string; title: string; body_html: string | null; body_format: string; audio_url: string | null; audio_path: string | null; transcript: Json | null; vocabulary: Json; author: string | null; source_name: string | null; source_url: string | null; licence: string | null; copied_at: string }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [{ foreignKeyName: "assignment_materials_assignment_id_center_id_fkey"; columns: ["assignment_id", "center_id"]; isOneToOne: true; referencedRelation: "assignments"; referencedColumns: ["id", "center_id"] }]
+      }
+      library_import_batches: {
+        Row: { id: string; created_by: string | null; created_at: string; dry_run: boolean; outcome: string; total: number; created: number; updated: number; unchanged: number; refused: number; report: Json }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
+      library_imports: {
+        Row: { external_id: string; material: string; item_id: string | null; test_id: string | null; revision: number; content_hash: string; saved_fingerprint: string; batch_id: string; imported_by: string | null; imported_at: string; reviewed_by: string | null; reviewed_at: string | null; review_note: string | null; reviewed_fingerprint: string | null }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: [
+          { foreignKeyName: "library_imports_item_id_fkey"; columns: ["item_id"]; isOneToOne: true; referencedRelation: "library_items"; referencedColumns: ["id"] },
+          { foreignKeyName: "library_imports_test_id_fkey"; columns: ["test_id"]; isOneToOne: true; referencedRelation: "library_tests"; referencedColumns: ["id"] },
+        ]
+      }
+      library_events: {
+        Row: { id: number; at: string; actor: string | null; action: string; ref: string; external_id: string | null; title: string; batch_id: string | null; note: string | null }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
       learning_materials: {
         Row: { id: string; center_id: string; unit_id: string; kind: "file" | "link" | "note" | "library"; title: string; position: number; file_path: string | null; file_name: string | null; url: string | null; body: string | null; library_item_id: string | null; created_by: string; created_at: string }
         Insert: { [_ in never]: never }
@@ -3531,6 +3558,11 @@ export type Database = {
       }
       finish_audio_segment: { Args: { p_center: string | null; p_hash: string; p_audio_bytes: number }; Returns: string }
       release_audio_segment: { Args: { p_center: string | null; p_hash: string }; Returns: undefined }
+      import_library_batch: { Args: { p_batch: string; p_items: Json; p_dry_run?: boolean; p_errors?: Json; p_accept_similar?: boolean }; Returns: Json }
+      library_review_state: { Args: { p_external_id: string }; Returns: Json }
+      review_library_import: { Args: { p_external_id: string; p_fingerprint: string; p_note?: string | null }; Returns: undefined }
+      set_library_article_status: { Args: { p_id: string; p_status: string }; Returns: undefined }
+      delete_library_article: { Args: { p_id: string }; Returns: undefined }
       save_library_podcast: {
         Args: {
           p_answers: Json

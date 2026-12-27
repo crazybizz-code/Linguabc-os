@@ -1,0 +1,61 @@
+# Importing the Jamy library
+
+_27 December 2026. Branch `claude/library-importer`, from `4b0feec`. Migration **0094**. Nothing is applied, deployed or merged._
+
+**This repository is public. Library files, answer keys and scripts never go into it.** `.gitignore` names the usual files and a unit test fails when a tracked JSON file is a library file. Tests use made-up texts (`tests/ts/fixtures/library.mjs`).
+
+## Using it
+`/platform/library`, for Jamy platform admins only (anyone else gets a 404, and the database refuses them too).
+
+1. **Choose files**: JSON in the format `jamy-library/1`, up to 25 files and 4 MB at once. A file is one item or a list of items.
+2. **Check the files.** Nothing is saved except the result of the check.
+3. **Import as drafts.** All files or none.
+4. Open each item, read it with its key, **mark it as reviewed**, then **publish**. Podcasts and listening tests are recorded first, on their own pages.
+
+| Rule | What happens |
+|---|---|
+| The same file again | Unchanged. Sending one batch twice (a lost connection) does nothing twice |
+| Changed file, same `external_id` | Needs a higher `revision`, and the item must still be an unedited draft |
+| Item published or hidden | Refused: a correction gets a new `external_id` |
+| Same content or same title as another item | Refused |
+| 15% or more of its five-word runs are in another text | Shown with the title and share; imported only after "I compared the texts" |
+| Script changed | Its recording is dropped; other parts keep theirs |
+| Anything changed after the review, a recording included | Publishing is refused until it is reviewed again |
+
+Error messages name places (`q7`, `s2`), never a question or an answer, because they are kept.
+
+## How it is built
+- `src/lib/library/import.ts`: the format and its rules (zod plus checks), and the conversion to what is stored. The database checks everything again (`app.check_library_import`), so a mistake or a forged request cannot get past the app.
+- `import_library_batch(batch, items, dry_run, errors, accept_similar)`: one transaction and one import at a time. It always stores `draft`. The app calls it as the signed-in admin, never with the secret key.
+- `library_review_state`, `review_library_import`, `set_library_article_status`, `delete_library_article`. Publishing a podcast or a test from its own page follows the same rules.
+- **Keys** are checked at saving and at publishing, for podcasts written in Jamy too (they were not before). They are in `library_answer_keys` and `library_test_keys`, scripts of tests in the latter.
+- **Homework keeps its own copy** (`assignment_materials`): text, recording link, transcript and words, taken when the item is first set in a centre. Hiding, unpublishing or correcting the item changes nothing for students who have it. Homework set before 0094 gets its copy when 0094 is applied. To withdraw a text everywhere (a licence, for example), its rows here have to be removed as well.
+- **Audit:** `library_import_batches` (every check and import with its result), `library_imports` (file, revision, hash, who imported, who reviewed), `library_events` (every import, review and change of status, by triggers, so also from other pages). Only platform admins read them; nobody writes them directly.
+- **Options:** `optionTexts` cuts "A.", "ii)" or "1." only when the whole list counts up. "15 minutes" and "A new library" stay whole. Stored content is not changed.
+
+Not covered: a library item placed in a group's *course materials* still says "no longer available" when it is hidden. The `discussion` questions are stored and shown to the reviewer, not yet to students.
+
+## Tests
+```bash
+npm run test:ts
+su postgres -c "bash supabase/tests/run.sh"          # section 94: 49c_library_import.sh
+su postgres -c "bash supabase/tests/rehearse_staging.sh"
+node --no-warnings tests/e2e/library-qa.mjs          # local stack only, see the file
+```
+
+## Migration
+**0094 only.** It needs 0092. It does not need **0093, which stays reserved for switching on calibrated assessment**; they can be applied in either order. It adds four tables and changes three existing functions and `app.podcast_audio_used`. No existing row is changed. `supabase/rollback/0094_library_import.down.sql` restores the schema exactly; it refuses while homework uses a hidden item, and it loses the import history.
+
+When 0094 is applied before 0093, give 0093 its own step in `scripts/staging-release.sh` at that time: the script goes by the highest number.
+
+## Bringing it in
+The approved staging release (0083–0092, app `4b0feec`) goes first and does not change.
+
+1. The release passes its last checkpoint on staging.
+2. If the release branch moved on, merge it into `claude/library-importer` and run the tests above again.
+3. **Staging, with its own go-ahead and a fresh backup:** `scripts/staging-release.sh apply library`, then deploy the app of this branch. The older app works with 0094, and the new one works before it (without the import).
+4. On staging: import two made-up files, review, publish, set one as homework, hide it, open the homework as the student. Check that an owner gets a 404 on `/platform/library`.
+5. **Before production**, read only: `supabase/queries/option-markers.sql` lists the options that will look different. Anything under `look_at_it` is read by a person first.
+6. Production after the pilot's release is stable, with its own go-ahead: backup, 0094, app. Then the real content, in small batches.
+
+Way back: the older app first, then `scripts/staging-release.sh undo 0094`.

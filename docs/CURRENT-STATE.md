@@ -2,6 +2,10 @@
 
 _Last updated: 2026-12-27. Update this file at the end of every working session._
 
+## 2026-12-27: Jamy library importer (branch `claude/library-importer`)
+- From the approved release `4b0feec`. Migration **0094** (0093 stays reserved for assessment activation). **Not applied, deployed or merged**; it waits until the staging release is done. How it works, its rules and how to bring it in: `docs/LIBRARY-IMPORT.md`.
+- Also: answer options are no longer cut ("15 minutes" was shown as "minutes"), and homework keeps its text when a library item is hidden.
+
 ## 2026-12-26: AI protection and the assessment engine in parts (branch `claude/serene-babbage-4ce5ou`)
 - On top of `claude/release-order`. Migrations **0090, 0091, 0092**. **Nothing is applied or deployed, no paid AI call was made.**
 - 0090: an overall AI limit ($30 in all), no request paid twice, own keys per feature. 0091: AI marks for speaking off until proven. 0092: follow-up questions and the examiner's recorded voice.

@@ -30,10 +30,13 @@ refuses "not staging's" env STAGING_DB_URL="postgresql://postgres.other:x@h/post
 refuses "backup has to be" run apply 1
 refuses "nothing was changed" env BACKUP_VERIFIED=x bash -c "echo no | bash $R apply 1 >$OUT/log 2>&1"
 refuses "starts at 0087" yes_ apply 4
+refuses "starts at 0092" yes_ apply library
 refuses "only the newest" yes_ undo 0082
 [ "$(q -c "select count(*) from supabase_migrations.schema_migrations")" = 79 ] || fail "a refusal changed something"
 for s in 1 4 6 6b; do yes_ apply $s || fail "apply $s"; grep -q "no table lost a row" "$OUT/log" || fail "rows $s"; run check || fail "check after $s"; done
 [ "$(q -c "select count(*) || ' ' || max(left(name, 4)) from supabase_migrations.schema_migrations")" = "89 0092" ] || fail "history"
+# the library import, approved on its own, after the ten; back again before the rest
+yes_ apply library || fail "apply library"; run check || fail "check after library"; yes_ undo 0094 || fail "undo 0094"
 
 # the usage report, on a copy where rows need only the columns it reads
 U=${DB}_usage; psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $U" -c "create database $U template $DB" >/dev/null

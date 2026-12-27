@@ -56,3 +56,12 @@ calibration-report.json
 
 # row counts of a release (scripts/staging-release.sh)
 /release-out/
+
+# Jamy Library content and keys: this repository is public (docs/LIBRARY-IMPORT.md)
+/library-content/
+/jamy-library*/
+/library-spec/
+article-[abc][12]-[0-9][0-9]*.json
+podcast-[abc][12]-[0-9][0-9]*.json
+reading-mock-[0-9][0-9]*.json
+listening-mock-[0-9][0-9]*.json

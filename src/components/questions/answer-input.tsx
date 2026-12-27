@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/components/ui/primitives";
 import {
-  choicesFor, choiceValue, isChosen, optionLabel, optionText, selectCount, splitGap, wordLimit,
+  choicesFor, choiceValue, isChosen, optionLabel, selectCount, splitGap, wordLimit,
   type AnswerValue, type Question, type QuestionGroup,
 } from "@/lib/questions";
 
@@ -112,7 +112,7 @@ export function AnswerInput({
               />
               <span>
                 {!compact && <span className="mr-1.5 font-medium text-[#5F6B66]">{optionLabel(i, q.type)}</span>}
-                {text(optionText(label), `${q.id}-o${i}`)}
+                {text(label, `${q.id}-o${i}`)}
               </span>
             </label>
           );

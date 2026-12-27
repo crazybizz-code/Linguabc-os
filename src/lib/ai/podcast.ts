@@ -2,11 +2,11 @@
  * Jamy podcast shapes shared by the editor (browser) and the AI and
  * save code (server). No server-only imports.
  */
-import { splitScript } from "./script";
+import { splitScript } from "./script.ts";
 import type { DraftQuestion } from "./draft";
 
 export const PODCAST_TYPES = ["mc", "multi", "tfng", "gap"] as const;
-export type VocabWord = { word: string; pos: string; definition: string; example: string };
+export type VocabWord = { word: string; pos: string; definition: string; example: string; phonetic?: string; translation?: string };
 export type PodcastDraft = {
   title: string; description: string; topics: string[]; script: string;
   questions: DraftQuestion[]; vocabulary: VocabWord[];

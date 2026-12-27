@@ -67,6 +67,7 @@ Migrations live in `supabase/migrations/` (0001–0030):
 | 0023–0028 | Invite expiry, answer-key scope, library podcasts, payment reminders, centre report, self-practice (see `CURRENT-STATE.md`) |
 | 0029 | Audio segment cache: `audio_segments` (centre or platform scope), private `audio-segments` bucket (`{center_id|platform}/{hash}.mp3`, immutable), `claim_audio_segment` / `finish_audio_segment` / `release_audio_segment`. **Not applied to production yet.** |
 | 0030 | Audio jobs: `audio_jobs` (+ `audio_job_tokens`, unreadable), `enqueue_audio_job`, `audio_job_update` (service role only), `review_audio_job`, `retry_audio_job`, `app.expire_audio_jobs` (pg_cron), Realtime publication. **Not applied to production yet.** See `docs/AUDIO-ENGINES.md`. |
+| 0094 | Library import: `assignment_materials` (homework keeps its text), `library_imports`, `library_import_batches`, `library_events`, `import_library_batch`, review before publishing (`docs/LIBRARY-IMPORT.md`). 0093 is reserved for assessment activation |
 
 Other rules the database enforces:
 - Exclusion constraints (`btree_gist`) stop a room or mentor from being double-booked.

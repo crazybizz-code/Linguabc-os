@@ -110,6 +110,7 @@ A few specific rules:
 - **No plan, no paid AI (0081).** Every paid call of a centre needs an active AI plan with that feature and room in the monthly budget, checked and reserved in the database before the provider is called. Only Jamy admins set plans. See `docs/ASSESSMENT-ENGINE.md`, "One gate for every paid AI call".
 - AI limits are enforced in the database: 20 requests per user per hour and 200 per centre per day. Every request is logged in `ai_requests`.
 - Library HTML is sanitised with `sanitize-html`: links get `rel="noopener noreferrer"` and iframes are sandboxed.
+- **Library import** (0094): platform admins only, checked in the page, the action and the database. Imports are always drafts; publishing needs a review of exactly what is stored. Reports and errors carry no questions or answers. The repository is public: library files never go into it (`docs/LIBRARY-IMPORT.md`).
 - **Platform admins** (`platform_admins`) can be added only from SQL, as the database owner. They write the Jamy library tests. Test keys and transcripts are readable by them alone, not by centre staff: anyone can register a centre, so staff-readable keys would leak mock answers.
 - **Storage:** listening audio is in the private `listening-audio` bucket, one folder per centre (`{center_id}/…`). Storage policies (0017) keep each centre's files apart: staff and mentors of that centre can upload and listen; students and parents can listen only to audio set as homework for their group. Playback uses 2-hour signed URLs. Transcripts sit with the answer key.
 

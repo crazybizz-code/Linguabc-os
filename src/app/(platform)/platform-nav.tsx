@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Cpu, LayoutGrid, Library, Mic, type LucideIcon } from "lucide-react";
+import { Building2, Cpu, FileUp, LayoutGrid, Library, Mic, type LucideIcon } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 
@@ -11,6 +11,7 @@ const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/platform/centres", label: "Centres", icon: Building2 },
   { href: "/platform/tests", label: "Jamy tests", icon: Library },
   { href: "/platform/podcasts", label: "Jamy podcasts", icon: Mic },
+  { href: "/platform/library", label: "Library import", icon: FileUp },
   { href: "/platform/ai", label: "Jamy AI", icon: Cpu },
 ];
 const active = (path: string, href: string) => (href === "/platform" ? path === href : path === href || path.startsWith(href + "/"));

@@ -7,7 +7,8 @@ import { learning } from "./learning.ts";
 import { chat } from "./chat.ts";
 import { centre } from "./centre.ts";
 import { leadForm } from "./lead-form.ts";
+import { library } from "./library.ts";
 
-const parts = { ...speaking, ...learning, ...chat, ...centre, ...leadForm };
+const parts = { ...speaking, ...learning, ...chat, ...centre, ...leadForm, ...library };
 export const part = (lang: "uz" | "ru"): Record<string, string> =>
   Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v[lang]]));
