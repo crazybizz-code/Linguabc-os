@@ -60,10 +60,11 @@ select tests.expect_count(format('select * from assessment_jobs where submission
 :as_mentor
 select tests.expect_fail(format('select request_assessment(%L)', :'s1'), 'AI does not mark speaking yet');
 select tests.expect_fail(format('select retry_assessment(%L)', :'s1'), 'AI does not mark speaking yet');
-select review_submission(:'s1', 72, 'Good answer.', 6.5);
+select tests.expect_fail(format('select review_submission(%L, 72, null, 6.5)', :'s1'), 'all three parts');   -- Part 1 alone is practice (0101)
+select review_submission(:'s1', 72, 'Good answer.');
 :as_student
 select tests.assert((select r->>'score' = '72.00' or (r->>'score')::numeric = 72 from my_homework_result(:'h1') r), 'the mentor''s mark arrives');
-select tests.assert((my_homework_result(:'h1')->'assessment'->>'band')::numeric = 6.5, 'with its band');
+select tests.assert(my_homework_result(:'h1')->'assessment'->>'band' is null, 'and no band for a part of Speaking');
 
 \echo '91b. a job made some other way is stopped before it pays'
 :as_student

@@ -26,8 +26,8 @@ export default async function Page({ searchParams }: PageProps<"/homework/new/ex
       <div>
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{t(opened?.edit ? "Edit assignment" : "Speaking or writing test")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t(exam === "speaking"
-          ? "Parts 1, 2 and 3 in the shape of the IELTS interview. The student hears each question and is recorded; every answer is final."
-          : "Task 1 and Task 2 together in 60 minutes. The clock is kept by the server and the test is handed in when it ends.")}</p>
+          ? "Parts 1, 2 and 3 in the shape of the IELTS interview, or some of them. The student hears each question and is recorded; every answer is final."
+          : "Task 1 and Task 2 together in 60 minutes, or one of them. The clock is kept by the server and the test is handed in when it ends.")}</p>
       </div>
       {!opened && <nav className="flex gap-2">
         {([["speaking", "Speaking test"], ["writing", "Writing test"]] as const).map(([k, label]) => (

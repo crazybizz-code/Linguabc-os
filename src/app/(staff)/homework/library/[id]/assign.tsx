@@ -10,13 +10,15 @@ import { useT } from "@/i18n/client";
 
 export type AssignGroup = { id: string; name: string; students: { id: string; name: string }[] };
 
-export function AssignDialog({ itemId, groups, defaultDue, field = "item_id", action = assignLibraryItem }: {
+export function AssignDialog({ itemId, groups, defaultDue, field = "item_id", action = assignLibraryItem, trigger = "Set as homework", about, aboutVars }: {
   itemId: string; groups: AssignGroup[]; defaultDue: string;
+  /** What this one is, when the page offers several; `about`: said above the fields. */
+  trigger?: string; about?: string; aboutVars?: Record<string, string | number>;
   field?: string; action?: (s: ActionState, f: FormData) => Promise<ActionState>;
 }) {
   const t = useT();
   return (
-    <FormDialog trigger={t("Set as homework")} title={t("Set as homework")} submitLabel={t("Assign")} action={action} width="max-w-[520px]"
+    <FormDialog trigger={t(trigger)} title={t("Set as homework")} submitLabel={t("Assign")} action={action} width="max-w-[520px]"
       description={t("The students get it straight away in their student portal.")}
       success={(s) => (
         <div className="space-y-3 text-[13px]">
@@ -25,6 +27,7 @@ export function AssignDialog({ itemId, groups, defaultDue, field = "item_id", ac
         </div>
       )}>
       <input type="hidden" name={field} value={itemId} />
+      {about && <p className="rounded-[10px] bg-[#F5ECE8] px-3 py-2.5 text-[12.5px]">{t(about, aboutVars)}</p>}
       {!groups.length && <p className="rounded-[10px] bg-[#FBEEDC] px-3 py-2.5 text-[12.5px] text-[#9A5B1E]">{t("You don't have any active groups yet.")}</p>}
       <Who groups={groups} />
       <DueFields date={defaultDue} />

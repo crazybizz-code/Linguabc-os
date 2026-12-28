@@ -2,12 +2,14 @@
 // the real ffmpeg on what each browser records. Synthetic sounds only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { measureRecording } from "../../src/lib/assessment/duration.ts";
 import { toWav } from "../../src/lib/assessment/speech/convert.ts";
 import { readWav } from "../../src/lib/assessment/speech/wav.ts";
 
+process.env.TMPDIR = mkdtempSync(join(tmpdir(), "convert-test-"));   // its own folder: other test files convert at the same time
 const file = (n) => new Uint8Array(readFileSync(new URL(`fixtures/audio/${n}`, import.meta.url)));
 const left = () => readdirSync(tmpdir()).filter((n) => n.startsWith("recording-"));
 

@@ -31,7 +31,7 @@ export async function openInEditor(supabase: Awaited<ReturnType<typeof createCli
   const body = content(a.content), answers = (key.answers ?? {}) as AnswerKey, questions = body.questions ?? [];
   const level = LEVELS.find((l) => l === a.level) ?? "B1";
   const exam = examOf(body.exam);
-  const draft: Draft | ExamDraft = exam ? examDraftOf(exam, a.title, level, questions) : {
+  const draft: Draft | ExamDraft = exam ? examDraftOf(exam, a.title, level, questions, a.course) : {
     title: a.title, skill: SKILLS.find((s) => s === a.skill) ?? "reading", level, course: COURSES.find((c) => c === a.course) ?? "general",
     passage: body.passage ?? key.transcript ?? "", groups: (body.groups ?? []).map((g) => ({ id: g.id, instructions: g.instructions ?? "", options: g.options ?? [], ...(g.image ? { image: g.image } : {}), ...(g.data ? { figure: figureDraftOf(g.data) } : {}) })),
     questions: questions.map((q) => toDraftQuestion(q, answers[q.id])), ...(body.audio_path ? { audio_path: body.audio_path } : {}), ...(body.files ? { files: body.files } : {}),

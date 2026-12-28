@@ -43,7 +43,8 @@ select pg_temp.bad(null, :'q', 'Only a speaking test');
 select pg_temp.bad('speaking', jsonb_set(:'q', '{0,followup}', 'true'), 'A follow-up comes right after');
 select pg_temp.bad('speaking', jsonb_set(:'q', '{3,followup}', 'true'), 'A follow-up comes right after');           -- two in a row, and no Part 3 question of its own
 select pg_temp.bad('speaking', jsonb_set(:'q', '{2,followup}', '"yes"'), 'Only a speaking test');
-select pg_temp.bad('speaking', (:'q'::jsonb - 4) - 3, 'A follow-up comes right after');                             -- a follow-up is no Part 3
+:as_super select tests.assert(not app.speaking_is_whole(jsonb_build_object('questions', (:'q'::jsonb - 4) - 3)), 'without its own question Part 3 is missing');                             -- a follow-up is no Part 3
+:as_acad
 select create_custom_assignment(:'c', 'Examiner test', 'speaking', 'B2', 'upload', null, :'q', '{}', p_exam => 'speaking') as a \gset
 select tests.assert((select content->'questions'->2->'followup' = 'true' and not content->'questions'->3 ? 'followup' from assignments where id = :'a'), 'kept');
 :as_mentor

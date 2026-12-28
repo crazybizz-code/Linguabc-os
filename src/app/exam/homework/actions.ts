@@ -5,13 +5,16 @@ import { after } from "next/server";
 import { headStart } from "@/lib/assessment/worker";
 import { getPortalContext } from "@/lib/portal/context";
 import { askFollowup, clipLinks, followupsReady } from "@/lib/speaking-exam/examiner";
-import type { ExamKind } from "@/lib/exams";
-import type { Question } from "@/lib/questions";
+import type { TestKind } from "@/lib/exams";
+import { audioUrl, LIBRARY_AUDIO } from "@/lib/audio";
+import type { Answers, Question, QuestionGroup, TestSection } from "@/lib/questions";
 
 /** What start_exam and save_exam return (0083). The questions come only while the test runs. */
 export type TestState = {
-  status: "in_progress" | "submitted" | "reviewed"; exam: ExamKind; title: string; deadline_at: string; server_now: string;
-  answers: Record<string, string>; questions?: Question[]; late?: boolean;
+  status: "in_progress" | "submitted" | "reviewed"; exam: TestKind; title: string; started_at: string; deadline_at: string; server_now: string;
+  answers: Answers; questions?: Question[]; late?: boolean;
+  /** A whole Reading or Listening test (0101); `audio` only from startTest: links by section. */
+  groups?: QuestionGroup[]; sections?: TestSection[]; audio?: Record<string, string>;
   /** Only from startTest: links to the examiner's recordings by question, and whether the AI may be asked for follow-ups. */
   clips?: Record<string, string>; followups?: boolean;
 };
@@ -40,6 +43,11 @@ export async function startTest(homeworkId: string): Promise<TestResult> {
     const [clips, followups] = await Promise.all([clipLinks(workspace.centerId, test.questions), test.questions.some((q) => q.followup) && followupsReady()]);
     return { test: { ...test, clips, followups } };
   }
+  if (test.exam === "listening" && test.sections) {
+    const links = await Promise.all(test.sections.map(async (s) => [s.id, await audioUrl(supabase, s.audio_path, LIBRARY_AUDIO)] as const));
+    if (links.some(([, url]) => !url)) return { error: "The recording could not be loaded. Check your connection." };
+    return { test: { ...test, audio: Object.fromEntries(links) as Record<string, string> } };
+  }
   return { test };
 }
 
@@ -64,9 +72,9 @@ export async function nextFollowup(homeworkId: string, questionId: string): Prom
 }
 
 /** Saves answers; `submit` hands the test in; `spare` is a follow-up at which the author's question was asked although the AI had been tried. The database refuses anything after the deadline. */
-export async function saveTest(homeworkId: string, answers: Record<string, string>, submit: boolean, spare?: string): Promise<TestResult> {
+export async function saveTest(homeworkId: string, answers: Answers, submit: boolean, spare?: string): Promise<TestResult> {
   if (!UUID.test(homeworkId)) return { error: "Test not found." };
-  const clean = Object.fromEntries(Object.entries(answers).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && typeof v === "string" && v.length <= 20000));
+  const clean = Object.fromEntries(Object.entries(answers).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && (typeof v === "string" ? v.length <= 20000 : Array.isArray(v) ? v.length <= 20 && v.every(Number.isInteger) : Number.isInteger(v))));
   const { supabase } = await getPortalContext("student");
   if (spare && /^[\w-]{1,40}$/.test(spare)) {
     // before the answer: what it answers is final with it

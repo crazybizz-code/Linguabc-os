@@ -10,14 +10,14 @@ export const metadata = { title: "Create assignment" };
 const WAYS: { icon: typeof Upload; title: string; desc: string; points: string[]; href: string | null }[] = [
   { icon: Upload, title: "Upload your material", desc: "Bring a worksheet you already trust. PDF, DOCX or plain text.",
     points: ["PDF, DOCX, TXT", "Existing worksheet", "Questions extracted for you"], href: "/homework/new/upload" },
-  { icon: Layers, title: "Choose from Jamy Library", desc: "Curated articles and podcasts, organised by skill, level and topic.",
+  { icon: Layers, title: "Choose from Jamy Library", desc: "Articles, podcasts and whole IELTS Reading and Listening tests.",
     points: ["Reading and listening", "Filter by level and topic", "Ready to assign in one click"], href: "/homework/library" },
   { icon: Sparkles, title: "Create with AI", desc: "Describe the exact sub-skill you want to drill this week.",
     points: ["Skill and sub-skill targeting", "Choose level and question count", "Edit the result before assigning"], href: "/homework/new/ai" },
   { icon: PenLine, title: "Write it yourself", desc: "Type or paste your own text and questions. No AI is used.",
     points: ["Every question type", "Your own answers and marks", "Always available"], href: "/homework/new/write" },
-  { icon: Mic, title: "Speaking or writing test", desc: "A whole IELTS-style test, taken under exam conditions.",
-    points: ["Speaking Parts 1 to 3, recorded", "Writing Tasks 1 and 2 in 60 minutes", "Write it, or start from an AI draft"], href: "/homework/new/exam" },
+  { icon: Mic, title: "Speaking or writing test", desc: "IELTS-style, taken under exam conditions: the whole test or one part.",
+    points: ["Speaking Parts 1 to 3, recorded", "Writing Task 1, a letter or Task 2, on the clock", "Write it, or start from an AI draft"], href: "/homework/new/exam" },
 ];
 
 export default async function NewAssignmentPage() {

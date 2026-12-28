@@ -785,6 +785,8 @@ export type Database = {
           id: string
           level: Database["public"]["Enums"]["cefr_level"] | null
           library_item_id: string | null
+          library_test_id: string | null
+          library_test_section: string | null
           skill: Database["public"]["Enums"]["skill"]
           source: Database["public"]["Enums"]["assignment_source"]
           status: Database["public"]["Enums"]["assignment_status"]
@@ -1585,6 +1587,7 @@ export type Database = {
           withdrawn_reason: string | null
           exam: string | null
           exam_title: string | null
+          exam_parts: string[] | null
           assigned_at: string
           assigned_by: string
           assignment_id: string
@@ -2003,6 +2006,7 @@ export type Database = {
       }
       library_tests: {
         Row: {
+          course: string
           created_at: string
           created_by: string | null
           id: string
@@ -3371,6 +3375,8 @@ export type Database = {
         Args: { p_center: string; p_due_at: string; p_group: string; p_instructions?: string; p_item: string; p_students?: string[] }
         Returns: string
       }
+      assign_library_test: { Args: { p_center: string; p_test: string; p_section: string | null; p_group: string; p_due_at: string; p_instructions?: string; p_students?: string[] }; Returns: string }
+      homework_test_results: { Args: { p_homework: string }; Returns: Json }
       set_homework: { Args: { p_assignment: string; p_group: string; p_due_at: string; p_note?: string; p_students?: string[] }; Returns: string }
       change_homework: { Args: { p_homework: string; p_due_at: string; p_note?: string }; Returns: undefined }
       withdraw_homework: { Args: { p_homework: string; p_reason?: string }; Returns: undefined }
@@ -3448,6 +3454,7 @@ export type Database = {
           p_skill: Database["public"]["Enums"]["skill"]
           p_title: string
           p_transcripts?: Json
+          p_course?: string
         }
         Returns: string
       }
@@ -3676,7 +3683,7 @@ export type Database = {
         }[]
       }
       review_submission: {
-        Args: { p_band?: number; p_feedback: string; p_score: number; p_submission: string }
+        Args: { p_band?: number; p_feedback: string; p_score: number; p_submission: string; p_items?: Json }
         Returns: undefined
       }
       save_submission: {

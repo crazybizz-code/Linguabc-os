@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { counts, handedIn, isReturned } from "../../src/lib/homework/status.ts";
-import { buildViews } from "../../src/lib/assessment/view.ts";
-import { blankExam, examDraftOf, examQuestions } from "../../src/lib/exams.ts";
+import { BAND_BY_MARKS, buildViews } from "../../src/lib/assessment/view.ts";
+import { blankExam, examDraftOf, examQuestions, TEST_LABEL } from "../../src/lib/exams.ts";
 import { storedAnswers, storedQuestions, toDraftQuestion } from "../../src/lib/ai/draft-store.ts";
 import { emptyQuestion } from "../../src/lib/ai/draft.ts";
 import { homeworkError } from "../../src/lib/homework/due.ts";
@@ -65,14 +65,19 @@ test("every homework text has Uzbek and Russian", () => {
   const files = ["src/app/(staff)/homework/[id]/page.tsx", "src/app/(staff)/homework/[id]/manage.tsx", "src/app/(staff)/homework/[id]/manage-actions.ts", "src/app/(staff)/homework/page.tsx", "src/app/(staff)/homework/draft-row.tsx",
     "src/app/(staff)/homework/assignments/[id]/page.tsx", "src/app/(staff)/homework/assignments/[id]/archive.tsx", "src/app/(staff)/homework/library/[id]/assign.tsx", "src/app/(staff)/homework/new/save-bar.tsx",
     "src/app/(staff)/homework/new/drafting.tsx", "src/app/(staff)/homework/new/write/page.tsx", "src/app/(staff)/homework/new/exam/page.tsx", "src/app/(staff)/homework/new/exam/exam-form.tsx",
-    "src/components/homework/action-button.tsx", "src/components/homework/attempts.tsx", "src/app/(portal)/portal-pages.tsx", "src/lib/homework/due.ts"];
-  const keys = new Set(["Returned for correction", "To correct"]);
+    "src/components/homework/action-button.tsx", "src/components/homework/attempts.tsx", "src/app/(portal)/portal-pages.tsx", "src/lib/homework/due.ts",
+    "src/app/(staff)/homework/library/page.tsx", "src/app/(staff)/homework/library/tests/[id]/page.tsx", "src/app/(staff)/homework/[id]/criteria.tsx", "src/app/(staff)/homework/new/page.tsx",
+    "src/components/library/test-preview.tsx", "src/components/assessment/test-result.tsx", "src/components/assessment/exam-estimate.tsx", "src/components/assessment/homework-result.tsx"];
+  const keys = new Set(["Returned for correction", "To correct", "Set the whole test", "Set this part", "The students take it in the test screen, {n} minutes on the clock. Each part is played once.", "The students take it in the test screen, {n} minutes on the clock.",
+    ...Object.values(TEST_LABEL), "practice estimate {band}", BAND_BY_MARKS]);
   for (const f of files) {
     const s = read(f);
     for (const m of s.matchAll(/\bt\((?:[^"()]*\?\s*)?("(?:[^"\\]|\\.)+")(?:\s*:\s*("(?:[^"\\]|\\.)+"))?/g)) for (const k of m.slice(1)) if (k) keys.add(JSON.parse(k));
     for (const m of s.matchAll(/(?:error: |return )"([A-Z][^"]+)"/g)) keys.add(m[1]);
   }
   for (const m of read("supabase/migrations/0099_homework_workflow.sql").matchAll(/raise exception '([A-Z](?:[^']|'')+)'/g)) keys.add(m[1].replaceAll("''", "'"));
+  for (const m of read("supabase/migrations/0101_homework_ielts.sql").matchAll(/raise exception '([A-Z](?:[^'%]|'')+)'/g)) keys.add(m[1].replaceAll("''", "'"));
+  for (const old of ["A writing test is Task 1 and then Task 2.", "A speaking test is Part 1 questions, one Part 2 card, then Part 3 questions."]) keys.delete(old);   // patched away
   keys.delete("That audio is already used by another assignment. Generate the audio again.");   // taken out by the migration
   assert.deepEqual([...keys].filter((k) => !uz[k] || !ru[k]), []);
 });

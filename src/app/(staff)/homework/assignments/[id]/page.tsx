@@ -16,7 +16,7 @@ import { groupsToAssign } from "@/lib/homework/groups";
 import { buttonSecondary } from "@/components/ui/primitives";
 import { WeightControl } from "./weight";
 import { COURSE_LABEL, type Course } from "@/lib/ai/draft";
-import { EXAM_LABEL, examOf } from "@/lib/exams";
+import { examParts, testMinutes, testName, testOf } from "@/lib/exams";
 import { subjectiveMarks } from "@/lib/assessment/score";
 import { clipCount } from "@/lib/speaking-exam/examiner";
 import { ExaminerVoice } from "./examiner";
@@ -46,7 +46,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   // auto-marked questions usually count 1 each (multi: one per correct option); an estimate for the label only
   const objective = qs.filter((q) => q.type !== "open" && q.type !== "speak")
     .reduce((n, q) => n + (q.type === "multi" ? Math.max(2, q.select ?? 2) : 1), 0);
-  const exam = examOf(body.exam);
+  const exam = testOf(body.exam);
   const own = a.source !== "library";
   const mayEdit = own && can("author") && (can("approve") || a.created_by === workspace.membershipId);
   const editor = `/homework/new/${exam ? "exam" : "write"}`;
@@ -61,7 +61,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
         <div>
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
             <Badge tone={TONE[a.status]}>{t(LABEL[a.status])}</Badge>
-            {[exam && t(EXAM_LABEL[exam]), t(SOURCE[a.source]), t(COURSE_LABEL[a.course as Course]), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}
+            {[exam && testName(exam, examParts(body.questions ?? []), t), t(SOURCE[a.source]), t(COURSE_LABEL[a.course as Course]), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}
           </div>
           <h1 className="mt-2 text-[26px] font-semibold tracking-[-0.03em]">{a.title}</h1>
         </div>
@@ -78,13 +78,21 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
       )}
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <Card className="p-6">
-          {body.audio_path ? <div className="mb-4"><SignedAudio bucket={AUDIO_BUCKET} path={body.audio_path} /></div> : body.audio_url && <audio controls preload="none" src={body.audio_url} className="mb-4 w-full" />}
+          {body.library_audio ? <div className="mb-4"><SignedAudio bucket="library-audio" path={body.library_audio} /></div> : body.audio_path ? <div className="mb-4"><SignedAudio bucket={AUDIO_BUCKET} path={body.audio_path} /></div> : body.audio_url && <audio controls preload="none" src={body.audio_url} className="mb-4 w-full" />}
           {body.files && <div className="mb-4"><HomeworkFiles files={body.files} /></div>}
           {key?.transcript && <p className="mb-2 text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</p>}
+          {body.sections && exam && <p className="mb-4 text-[13px] text-muted-foreground">{t(exam === "listening" ? "The students take it in the test screen, {n} minutes on the clock. Each part is played once." : "The students take it in the test screen, {n} minutes on the clock.", { n: testMinutes(exam, null) })}</p>}
+          {body.sections?.map((s) => (
+            <section key={s.id} className="mb-5 space-y-3">
+              <h2 className="text-[15px] font-semibold">{s.title}</h2>
+              {s.audio_path && <SignedAudio bucket="library-audio" path={s.audio_path} />}
+              {s.passage && <div className="library-prose max-h-[480px] overflow-y-auto whitespace-pre-line rounded-[12px] bg-white/60 p-4">{s.passage}</div>}
+            </section>
+          ))}
           {text ? <div className="library-prose whitespace-pre-line">{text}</div>
-            : exam ? <p className="text-[13px] text-muted-foreground">{t(exam === "speaking" ? "The student takes this in the test screen: each question is read aloud, the answers are recorded and cannot be repeated."
-              : "The student takes this in the test screen, with 60 minutes for both tasks.")}</p>
-            : !body.audio_url && !body.audio_path && !body.files && <p className="text-[13px] text-muted-foreground">{t("No text — questions only.")}</p>}
+            : body.sections ? null : exam ? <p className="text-[13px] text-muted-foreground">{t(exam === "speaking" ? "The student takes this in the test screen: each question is read aloud, the answers are recorded and cannot be repeated."
+              : "The student takes this in the test screen, with {n} minutes on the clock.", { n: testMinutes(exam, examParts(qs)) })}</p>
+            : !body.audio_url && !body.audio_path && !body.library_audio && !body.files && <p className="text-[13px] text-muted-foreground">{t("No text — questions only.")}</p>}
         </Card>
         <Card className="p-5">
           <h2 className="text-[15px] font-semibold">{t("Questions")}</h2>

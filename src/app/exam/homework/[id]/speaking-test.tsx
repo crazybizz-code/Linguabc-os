@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Volume2 } from "lucide-react";
 import { buttonPrimary, inputClass } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
-import { examinerLine, PREP_SECONDS } from "@/lib/exams";
+import { examinerLine, isWhole, PREP_SECONDS, testMinutes } from "@/lib/exams";
 import type { Question } from "@/lib/questions";
 import { clock, MIN_BYTES, openMicrophone, pickFormat, record, uploadTake } from "@/lib/recorder";
 import { nextFollowup, saveTest, startTest, type TestState } from "../actions";
@@ -27,7 +27,7 @@ const secondary = "h-10 rounded-[11px] border border-border/80 bg-white/60 px-3.
  * question. A saved answer is final (the database refuses another), so after
  * a reload the test goes on at the first question without one.
  */
-export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkId: string; title: string; started: boolean; folder: string }) {
+export function SpeakingTest({ homeworkId, title, started, folder, parts }: { homeworkId: string; title: string; started: boolean; folder: string; parts?: string[] | null }) {
   const t = useT();
   const [phase, setPhase] = useState<"intro" | "ready" | "starting" | "running" | "done">("intro");
   const [error, setError] = useState<string>();
@@ -166,10 +166,14 @@ export function SpeakingTest({ homeworkId, title, started, folder }: { homeworkI
         <Panel>
           <h1 className="text-[20px] font-semibold">{title}</h1>
           <ul className="list-disc space-y-1.5 pl-5 text-[13.5px]">
-            <li>{t("Three parts: short questions about you, a card to talk about, and a discussion. It takes about 15 minutes.")}</li>
+            {isWhole("speaking", parts) ? <li>{t("Three parts: short questions about you, a card to talk about, and a discussion. It takes about 15 minutes.")}</li> : <>
+              {parts!.includes("speaking_p1") && <li>{t("Part 1: short questions about you.")}</li>}
+              {parts!.includes("speaking_p2") && <li>{t("Part 2: a card to talk about. You have 1 minute to prepare and up to 2 minutes to talk.")}</li>}
+              {parts!.includes("speaking_p3") && <li>{t("Part 3: a discussion with longer answers.")}</li>}
+            </>}
             <li>{t("You hear each question. The recording starts by itself and stops when the time is up or you press \"Finish answer\".")}</li>
             <li>{t("Each answer is final: you cannot go back or record it again.")}</li>
-            <li>{t("If the page closes, open the test again: saved answers stay and you go on with the next question. It closes 45 minutes after you start.")}</li>
+            <li>{t("If the page closes, open the test again: saved answers stay and you go on with the next question. It closes {n} minutes after you start.", { n: testMinutes("speaking", parts) })}</li>
             <li>{t("Sit in a quiet room. Your teacher listens to the recordings, and the AI may too.")}</li>
           </ul>
           {error && <p role="alert" className="text-[13px] text-[#B4483D]">{t(error)}</p>}

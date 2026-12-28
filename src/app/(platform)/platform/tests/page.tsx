@@ -9,7 +9,7 @@ const TONE: Record<string, Tone> = { draft: "amber", published: "green", hidden:
 export default async function LibraryTestsPage() {
   const { supabase, t } = await getPlatformContext();
   const { data: tests } = await supabase.from("library_tests")
-    .select("id, title, skill, level, status, question_count, updated_at").order("updated_at", { ascending: false });
+    .select("id, title, skill, level, course, status, question_count, updated_at").order("updated_at", { ascending: false });
 
   return (
     <div className="space-y-6">
@@ -27,7 +27,7 @@ export default async function LibraryTestsPage() {
             <div>
               <p className="text-[14px] font-medium">{x.title}</p>
               <p className="text-[12px] text-muted-foreground">
-                {t(x.skill === "listening" ? "Listening" : "Reading")}{x.level ? ` · ${x.level}` : ""} · {t("{n} of 40 questions", { n: String(x.question_count) })}
+                {t(x.skill === "listening" ? "Listening" : "Reading")}{x.skill === "reading" && x.course === "ielts_general" ? ` · ${t("IELTS General Training")}` : ""}{x.level ? ` · ${x.level}` : ""} · {t("{n} of 40 questions", { n: String(x.question_count) })}
               </p>
             </div>
             <Badge tone={TONE[x.status]}>{t(x.status === "published" ? "Published" : x.status === "hidden" ? "Hidden" : "Draft")}</Badge>

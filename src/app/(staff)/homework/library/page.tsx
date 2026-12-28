@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Headphones, Library, Newspaper, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardList, Headphones, Library, Newspaper, Search } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, cn, EmptyState, inputClass, PageHeader } from "@/components/ui/primitives";
 import { LEVELS, levelRange } from "@/lib/library/render";
+import { COURSE_LABEL, type Course, type Level } from "@/lib/ai/draft";
 
 export const metadata = { title: "Library" };
 const PAGE = 24;
@@ -12,7 +13,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function LibraryPage({ searchParams }: PageProps<"/homework/library">) {
   const sp = await searchParams;
   const q = one(sp.q).trim().slice(0, 80);
-  const kind = ["article", "podcast"].includes(one(sp.kind)) ? one(sp.kind) : "";
+  const kind = ["article", "podcast", "test"].includes(one(sp.kind)) ? one(sp.kind) : "";
   const level = (LEVELS as readonly string[]).includes(one(sp.level)) ? one(sp.level) : "";
   const page = Math.max(1, Number(one(sp.page)) || 1);
   const { supabase, t } = await requireAccess("/homework/library");
@@ -23,7 +24,12 @@ export default async function LibraryPage({ searchParams }: PageProps<"/homework
   if (kind) query = query.eq("kind", kind);
   if (level) query = query.lte("level_min", level).gte("level_max", level);
   if (q) query = query.ilike("title", `%${q.replace(/[%_\\]/g, "")}%`);
-  const { data: items, count } = await query.order("created_at", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1);
+  // whole tests come first, on the first page of an unnarrowed list or by themselves
+  let testQuery = supabase.from("library_tests").select("id, title, skill, level, course, question_count").eq("status", "published");
+  if (level) testQuery = testQuery.eq("level", level as Level);
+  if (q) testQuery = testQuery.ilike("title", `%${q.replace(/[%_\\]/g, "")}%`);
+  const { data: tests } = (kind === "" && page === 1) || kind === "test" ? await testQuery.order("created_at", { ascending: false }).limit(200) : { data: [] };
+  const { data: items, count } = kind === "test" ? { data: [], count: 0 } : await query.order("created_at", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1);
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE));
   const href = (p: Record<string, string | number>) => {
     const u = new URLSearchParams({ ...(q && { q }), ...(kind && { kind }), ...(level && { level }) });
@@ -36,7 +42,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/homework
     <div className="space-y-6">
       <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <PageHeader eyebrow={t("Jamy library")} title={t("Library")}
-        description={t("Curated articles and podcasts, each with comprehension questions. Open one to preview it and set it for a group.")} />
+        description={t("Articles and podcasts with questions, and whole IELTS Reading and Listening tests. Open one to preview it and set it for a group.")} />
 
       <form className="flex flex-wrap items-center gap-2" action="/homework/library">
         <label className="relative w-full sm:w-auto sm:min-w-[280px] sm:flex-1">
@@ -47,16 +53,34 @@ export default async function LibraryPage({ searchParams }: PageProps<"/homework
           <option value="">{t("All types")}</option>
           <option value="article">{t("Articles")}</option>
           <option value="podcast">{t("Podcasts")}</option>
+          <option value="test">{t("IELTS tests")}</option>
         </select>
         <select name="level" defaultValue={level} className={filterClass}>
           <option value="">{t("All levels")}</option>
           {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
         </select>
         <button className="h-10 rounded-[10px] border border-border/80 bg-[#FCF8F4] px-4 text-[13px] font-medium">{t("Filter")}</button>
-        <span className="ml-auto text-[12px] text-muted-foreground">{t("{n} items", { n: count ?? 0 })}</span>
+        <span className="ml-auto text-[12px] text-muted-foreground">{t("{n} items", { n: (count ?? 0) + (kind === "article" || kind === "podcast" ? 0 : tests?.length ?? 0) })}</span>
       </form>
 
-      {!items?.length ? (
+      {!!tests?.length && (
+        <section className="space-y-3">
+          <h2 className="text-[15px] font-semibold">{t("IELTS tests")}</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {tests.map((x) => (
+              <Link key={x.id} href={`/homework/library/tests/${x.id}`} className="flex flex-col rounded-[16px] border border-border/70 bg-[#FCF8F4] p-4 transition-colors hover:bg-white/70">
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                  <ClipboardList className="h-3.5 w-3.5" /> {t(x.skill === "listening" ? "Listening test" : "Reading test")}{x.skill === "reading" && ` · ${t(COURSE_LABEL[x.course as Course])}`}
+                  {x.level && <span className="ml-auto"><Badge tone="neutral" dot={false}>{x.level}</Badge></span>}
+                </div>
+                <p className="mt-2 line-clamp-2 text-[14px] font-medium leading-snug">{x.title}</p>
+                <p className="mt-auto pt-3 text-[11px] text-muted-foreground">{t("{n} questions", { n: x.question_count })} · {t("the whole test or one part")}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {!items?.length ? !tests?.length && (
         <Card><EmptyState icon={Library} title={t("Nothing in the library matches")} description={t("Try another level or clear the search.")} /></Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

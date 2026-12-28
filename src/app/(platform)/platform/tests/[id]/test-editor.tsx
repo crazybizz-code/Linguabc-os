@@ -77,8 +77,13 @@ export function TestEditor({ id, status, initial, voices, audioUrls, engines }: 
             )}
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
+        <div className="grid gap-4 sm:grid-cols-[1fr_200px_120px]">
           <FieldLabel label={t("Title")}><input value={d.title} disabled={locked} maxLength={200} onChange={(e) => update((x) => ({ ...x, title: e.target.value }))} className={inputClass} /></FieldLabel>
+          {listening ? <span className="hidden sm:block" /> : <FieldLabel label={t("Kind of test")}>
+            <select value={d.course ?? "ielts_academic"} disabled={locked} onChange={(e) => update((x) => ({ ...x, course: e.target.value as TestDraft["course"] }))} className={inputClass}>
+              <option value="ielts_academic">{t("IELTS Academic")}</option><option value="ielts_general">{t("IELTS General Training")}</option>
+            </select>
+          </FieldLabel>}
           <FieldLabel label={t("Level")}>
             <select value={d.level} disabled={locked} onChange={(e) => update((x) => ({ ...x, level: e.target.value as Level }))} className={inputClass}>
               {["B1", "B2", "C1"].map((l) => <option key={l}>{l}</option>)}

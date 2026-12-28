@@ -55,7 +55,12 @@ export type Content = {
   files?: HomeworkFile[];
   /** A speaking or writing test (src/lib/exams.ts), taken in the test screen. */
   exam?: string | null;
+  /** A whole Library test (0101): its passages or recordings in order, each with the ids of its questions. */
+  sections?: TestSection[];
+  /** One part of a Library Listening test: its recording in the Library's bucket. */
+  library_audio?: string;
 };
+export type TestSection = { id: string; title?: string; passage?: string; audio_path?: string; questions: string[] };
 
 /** One student answer: option index, several indices, or written text (for "speak", the recording's storage path). */
 export type AnswerValue = number | number[] | string;

@@ -2,11 +2,11 @@ import { readableScript } from "@/lib/ai/script";
 import { recordingLinks } from "@/lib/speaking";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Layers, Mic, PenLine } from "lucide-react";
+import { BookOpen, ChevronLeft, Headphones, Layers, Mic, PenLine } from "lucide-react";
 import { getPortalContext } from "@/lib/portal/context";
 import { PortalCard } from "@/components/portal/cards";
 import { Badge, buttonPrimary } from "@/components/ui/primitives";
-import { asAsked, examOf } from "@/lib/exams";
+import { asAsked, isWhole, testMinutes, testName, testOf } from "@/lib/exams";
 import { homeworkMaterial } from "@/lib/library/homework";
 import { MaterialView } from "@/components/library/material";
 import { CueCards, type VocabWord } from "@/components/library/cue-cards";
@@ -28,7 +28,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const { id } = await params;
   const ctx = await getPortalContext("student");
   const { supabase, t } = ctx;
-  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, exam, exam_title, withdrawn_at, assignment_id, assignments(title, content, library_item_id, revision)").eq("id", id).maybeSingle();
+  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, exam, exam_title, exam_parts, withdrawn_at, assignment_id, assignments(title, content, library_item_id, revision)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const me = ctx.children[0];
   const [item, { data: sub }, { data: result }] = await Promise.all([
@@ -46,7 +46,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const res = result as (ResultView & { answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string }) | null;
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
   const vocab = (Array.isArray(item?.vocabulary) ? item.vocabulary : []) as VocabWord[];
-  const exam = examOf(h.exam);
+  const exam = testOf(h.exam);
   const due = new Date(h.due_at);
   const late = due.getTime() < Date.parse(new Date().toISOString());
 
@@ -80,9 +80,19 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
       )}
 
       {item && <PortalCard><MaterialView item={item} t={t} /></PortalCard>}
+      {body.library_audio && <PortalCard><SignedAudio bucket="library-audio" path={body.library_audio} /></PortalCard>}
       {!item && body.audio_path && <PortalCard><SignedAudio bucket={AUDIO_BUCKET} path={body.audio_path} /></PortalCard>}
       {!item && !body.audio_path && body.audio_url && <PortalCard><audio controls preload="metadata" src={body.audio_url} className="w-full" /></PortalCard>}
       {!item && body.passage && <PortalCard><div className="library-prose whitespace-pre-line">{body.passage}</div></PortalCard>}
+      {res && body.sections?.map((s) => (
+        <PortalCard key={s.id} title={s.title}>
+          <details>
+            <summary className="cursor-pointer text-[13px] font-medium">{t(s.passage ? "Read the text again" : "Listen again")}</summary>
+            {s.audio_path && <div className="mt-3"><SignedAudio bucket="library-audio" path={s.audio_path} /></div>}
+            {s.passage && <div className="library-prose mt-3 whitespace-pre-line">{s.passage}</div>}
+          </details>
+        </PortalCard>
+      ))}
       {!!body.files?.length && (!exam || res) && <PortalCard title={t("Files")}><HomeworkFiles files={body.files} /></PortalCard>}
       {!item && res?.transcript && <PortalCard title={t("Script")}><div className="library-prose whitespace-pre-line">{readableScript(res.transcript)}</div></PortalCard>}
 
@@ -99,10 +109,12 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
           </PortalCard>
         </>
       ) : exam ? (
-        <PortalCard icon={exam === "speaking" ? Mic : PenLine} title={t(exam === "speaking" ? "Speaking test" : "Writing test")}>
+        <PortalCard icon={exam === "speaking" ? Mic : exam === "writing" ? PenLine : exam === "listening" ? Headphones : BookOpen} title={testName(exam, h.exam_parts, t)}>
           <p className="text-[13.5px]">{t(exam === "speaking"
-            ? "Parts 1 to 3, about 15 minutes. You need a microphone and a quiet room. Each answer is recorded once."
-            : "Task 1 and Task 2, 60 minutes together. The clock does not stop once you start.")}</p>
+            ? isWhole(exam, h.exam_parts) ? "Parts 1 to 3, about 15 minutes. You need a microphone and a quiet room. Each answer is recorded once." : "Speaking practice. You need a microphone and a quiet room. Each answer is recorded once."
+            : exam === "listening" ? "40 questions, {n} minutes. You hear each part once, and the clock does not stop once you start. Use headphones."
+            : exam === "reading" ? "40 questions, {n} minutes. The clock does not stop once you start."
+            : isWhole(exam, h.exam_parts) ? "Task 1 and Task 2, 60 minutes together. The clock does not stop once you start." : "One task, {n} minutes. The clock does not stop once you start.", { n: testMinutes(exam, h.exam_parts) })}</p>
           <a href={`/exam/homework/${h.id}`} className={`${buttonPrimary} mt-4`}>{t(sub?.status === "in_progress" ? "Continue the test" : "Open the test")}</a>
         </PortalCard>
       ) : (

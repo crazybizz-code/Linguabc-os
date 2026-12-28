@@ -177,7 +177,8 @@ export async function saveExamDraft(draft: ExamDraft, source: "upload" | "ai", t
   if (!exam) return { error: "Unsupported source." };
   const problem = examProblem(draft);
   if (problem) return { error: problem };
-  return store({ title: draft.title.trim(), skill: exam, level: pick<Level>(draft.level, LEVELS, "B2"), passage: "", questions: examQuestions(draft), answers: {}, groups: [], exam }, source, to);
+  return store({ title: draft.title.trim(), skill: exam, level: pick<Level>(draft.level, LEVELS, "B2"), passage: "", questions: examQuestions(draft), answers: {}, groups: [], exam,
+    course: draft.exam === "writing" && draft.kind === "general" ? "ielts_general" : "ielts_academic" }, source, to);
 }
 
 /** Save an edited draft: questions go to the assignment, answers to the key. */

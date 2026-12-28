@@ -34,7 +34,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
     supabase.from("mock_result_scores").select("student_id, status, reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, released_at, students(full_name)").eq("mock_session_id", id),
     s.examiner_id ? supabase.from("memberships").select("full_name").eq("id", s.examiner_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("mock_attempts").select("student_id, skill, raw_score, total, band, submitted_at, deadline_at, focus_lost, disqualify_reason").eq("mock_session_id", id),
-    supabase.from("library_tests").select("id, title, skill, level").eq("status", "published").order("title"),
+    supabase.from("library_tests").select("id, title, skill, level, course").eq("status", "published").order("title"),
   ]);
   const incidents = canInvigilate || role === "owner" || role === "admin" || role === "academic_manager"
     ? (await supabase.from("mock_incidents").select("id, kind, note, created_at, students(full_name), memberships(full_name)").eq("mock_session_id", id).order("created_at")).data ?? []

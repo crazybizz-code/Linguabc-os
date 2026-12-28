@@ -26,6 +26,8 @@ export type AssessmentView = {
   job: { status: string; hold: string | null; error: string | null; byMentor: boolean } | null;
   ai: AssessmentVersion | null;               // the latest AI version
   release: { id: string; kind: string; assessmentId: string; band: number | null; at: string } | null;   // the current release
+  /** The criteria a mentor gave by hand, when that is the current release (0101). */
+  mine?: Record<string, AssessmentItem> | null;
   history: { version: number; source: string; final: number | null; band: number | null; at: string; released?: string }[];
 };
 
@@ -35,13 +37,16 @@ export const ESTIMATE_NOTE = "AI estimate, not calibrated against examiner marks
 /** The same for a band a teacher gave without an AI result. */
 export const BAND_BY_HAND = "A band given by the teacher. Not an official IELTS score.";
 
+/** The same for the marks of a whole Reading or Listening test (0101). */
+export const BAND_BY_MARKS = "An estimate from the number of right answers. Not an official IELTS score.";
+
 /** The same for work that has no band. */
 export const SCORE_NOTE = "An estimate by the AI. Your teacher's mark is the one that counts.";
 
 const pct = (n: number | undefined) => (n == null ? "—" : `${Math.round(n)}%`);
 export const criterionMark = (c: { band?: number; percent?: number }) => (c.band != null ? c.band.toFixed(1) : pct(c.percent));
 export const itemMark = (it: AssessmentItem, t: (k: string, v?: Record<string, string | number>) => string) =>
-  (it.band != null ? t("estimated band {band}", { band: it.band.toFixed(1) }) : pct(it.percent));
+  (it.band != null ? t(it.type === "speak" ? "practice estimate {band}" : "estimated band {band}", { band: it.band.toFixed(1) }) : it.percent != null ? pct(it.percent) : "");
 /** What a result that is not an IELTS task shows, also to staff: the same judgement, without a band. */
 export const asScores = (it: AssessmentItem): AssessmentItem => ({ ...it, band: undefined, percent: it.percent ?? (it.band != null ? bandPercent(it.band) : undefined),
   criteria: it.criteria?.map((c) => ({ name: c.name, comment: c.comment, percent: c.percent ?? (c.band != null ? bandPercent(c.band) : undefined) })) });
@@ -152,6 +157,7 @@ export function buildViews(
   for (const a of [...versions].sort((x, y) => x.version - y.version)) {
     const v = view(a.submission_id);
     v.history.push({ version: a.version, source: a.source, final: num(a.final_score), band: num(a.band), at: a.created_at, released: releasedAs.get(a.id) });
+    if (a.source === "mentor" && v.release?.assessmentId === a.id && Object.keys((a.items ?? {}) as object).length) v.mine = a.items as Record<string, AssessmentItem>;
     if (a.source === "ai" && current(a)) v.ai = {
       id: a.id, version: a.version, source: "ai", band: num(a.band), final: num(a.final_score), flags: a.flags ?? [],
       feedback: a.feedback, items: (a.items ?? {}) as Record<string, AssessmentItem>, at: a.created_at, redacted: a.redacted_at != null, made: readStamp(a.prompt_version),

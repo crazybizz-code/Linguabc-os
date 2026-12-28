@@ -396,7 +396,7 @@ test("a release of several models is switched on, marks writing and speech for t
     assert.equal((await runAssessments(both, { budgetMs: 60_000, maxJobs: 1 })).completed, 1);
     assert.deepEqual(asked, [["xiaomi/mimo-v2.6-pro", "audio/wav"], ["mistralai/mistral-large-4-0", null]]);
     const t = JSON.parse(sql(`select to_jsonb(a) || jsonb_build_object('status', s.status) from submission_assessments a join submissions s on s.id = a.submission_id where s.homework_id = '${talk}'`));
-    assert.equal(t.status, "submitted"); assert.equal(Number(t.band), 6); assert.equal(t.items.s1.criteria.length, 4); assert.equal(t.ai_request_ids.length, 2);
+    assert.equal(t.status, "submitted"); assert.equal(t.band, null, "Part 2 alone is no Speaking band (0101)"); assert.equal(Number(t.items.s1.band), 6); assert.equal(t.items.s1.criteria.length, 4); assert.equal(t.ai_request_ids.length, 2);
   } finally { sql(step("engine_release.down.sql")); }
   assert.equal(job(submit(newHomework(), essay)).engine_version, OLD, "and back");
 });

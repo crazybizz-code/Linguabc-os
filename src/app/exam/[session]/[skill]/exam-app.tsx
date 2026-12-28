@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, Flag, Loader2, Maximize, Volume2 } from "luc
 import { AnswerInput } from "@/components/questions/answer-input";
 import { blocksOf, isAnswered, type Answers } from "@/lib/questions";
 import { cn } from "@/components/ui/primitives";
+import { playedTo } from "@/lib/exams";
+import { createPlayer, durationsOf, type Player } from "@/lib/listening-player";
 import { leaveExam, saveExam, startExam, submitExam, type ExamStart } from "../../actions";
 import { Marked, useHighlights } from "./highlight";
 
@@ -131,17 +133,9 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
   const resumeListening = useCallback(async (p: Player, x: ExamStart, off: number) => {
     const elapsed = (Date.now() + off - Date.parse(x.startedAt)) / 1000;
     if (elapsed < 5) return p.play(0);
-    const durations = await Promise.all(x.sections.map((s) => new Promise<number>((resolve) => {
-      if (!s.audio) return resolve(0);
-      const a = new Audio(); a.preload = "metadata"; a.src = s.audio;
-      a.onloadedmetadata = () => resolve(Number.isFinite(a.duration) ? a.duration : 0);
-      a.onerror = () => resolve(0);
-    })));
-    let t = elapsed;
-    for (let i = 0; i < durations.length; i++) {
-      if (t < durations[i]) return p.play(i, t);
-      t -= durations[i] + 3;
-    }
+    const durations = await durationsOf(x.sections);
+    const at = playedTo(durations, elapsed);
+    if (at) return p.play(at.part, at.at);
     setTrack(x.sections.length);
     setReviewEnds(Date.parse(x.startedAt) - off + (durations.reduce((a, b) => a + b + 3, 0) * 1000) + REVIEW_MS);
   }, []);
@@ -201,7 +195,7 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
       <div className="flex min-h-screen items-center justify-center bg-[#F2F2F2] p-4 font-[Arial,Helvetica,sans-serif] text-[#1A1A1A]">
         <div className="w-full max-w-xl border border-[#CCCCCC] bg-white p-8 shadow-sm">
           <p className="text-[13px] text-[#555]">{sessionName}</p>
-          <h1 className="mt-1 text-[24px] font-bold">IELTS Academic {listening ? "Listening" : "Reading"}</h1>
+          <h1 className="mt-1 text-[24px] font-bold">IELTS {listening ? "Listening" : "Reading"}</h1>
           <p className="mt-1 text-[14px]">Candidate: <span className="font-semibold">{candidate}</span></p>
           <ul className="mt-5 list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed">
             {listening ? (
@@ -271,7 +265,7 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
       <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#BBBBBB] bg-[#2B2B2B] px-4 text-white">
         <div className="min-w-0 text-[13px] leading-tight">
           <p className="truncate font-semibold">{candidate}</p>
-          <p className="truncate text-[#BDBDBD]">IELTS Academic {listening ? "Listening" : "Reading"}</p>
+          <p className="truncate text-[#BDBDBD]">IELTS {listening ? "Listening" : "Reading"}</p>
         </div>
         <div className={cn("text-center font-semibold tabular-nums", low ? "text-[#FF8A7A]" : "text-white")}>
           <p className="text-[20px] leading-none">{fmt(remaining)}</p>
@@ -406,37 +400,6 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
     </div>
   );
 }
-
-/** Plays the parts of a listening test once each, in order, with a short gap. */
-function createPlayer(sections: ExamStart["sections"], on: { track: (i: number) => void; finished: () => void; blocked: (b: boolean) => void }) {
-  const el = new Audio();
-  el.preload = "auto";
-  let current = -1;
-  const play = async (i: number, at = 0): Promise<void> => {
-    const src = sections[i]?.audio;
-    if (!src) return;
-    current = i;
-    on.track(i);
-    el.src = src;
-    if (at > 0) {
-      await new Promise<void>((resolve) => { el.onloadedmetadata = () => resolve(); setTimeout(resolve, 4000); });
-      el.currentTime = at;
-    }
-    try { await el.play(); on.blocked(false); } catch { on.blocked(true); }
-  };
-  el.onended = () => {
-    const next = current + 1;
-    if (next < sections.length && sections[next].audio) setTimeout(() => void play(next), 3000);
-    else { current = sections.length; on.finished(); }
-  };
-  return {
-    play,
-    retry: () => { el.play().then(() => on.blocked(false)).catch(() => {}); },
-    pause: () => el.pause(),
-    setVolume: (v: number) => { el.volume = v; },
-  };
-}
-type Player = ReturnType<typeof createPlayer>;
 
 function Overlay({ children }: { children: React.ReactNode }) {
   return (

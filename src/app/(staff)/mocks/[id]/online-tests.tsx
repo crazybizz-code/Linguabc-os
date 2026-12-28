@@ -8,7 +8,7 @@ import { buttonPrimary, Card, inputClass } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 import { releaseMockResults, setMockTests } from "../../actions";
 
-type Option = { id: string; title: string; level: string | null };
+type Option = { id: string; title: string; level: string | null; course: string };
 type Pick = { value: string | null; options: Option[] } | null;
 
 /** Which Jamy test students take online for reading and listening. */
@@ -29,7 +29,7 @@ export function OnlineTests({ sessionId, canEdit, reading, listening, started }:
       <div className="flex gap-2">
         <select value={value} disabled={!canEdit || pending} onChange={(e) => set(e.target.value)} className={inputClass}>
           <option value="">{t("Entered by hand")}</option>
-          {pick.options.map((o) => <option key={o.id} value={o.id}>{o.title}{o.level ? ` · ${o.level}` : ""}</option>)}
+          {pick.options.map((o) => <option key={o.id} value={o.id}>{o.title}{o.course === "ielts_general" ? ` · ${t("IELTS General Training")}` : ""}{o.level ? ` · ${o.level}` : ""}</option>)}
         </select>
         {value && (
           <Link href={`/mocks/tests/${value}`} target="_blank" title={t("Preview")}

@@ -40,7 +40,6 @@ const { askFollowup, clipCount, clipLinks, followupsReady, recordExaminer } = aw
 const { checkFollowup, followupPrompt } = await import("../../src/lib/speaking-exam/followup.ts");
 const { forgetZdrList } = await import("../../src/lib/ai/zdr.ts");
 const { asAsked, blankExam, examProblem, examQuestions } = await import("../../src/lib/exams.ts");
-const { examByHand, handParts } = await import("../../src/lib/assessment/by-hand.ts");
 const { speakingDraft } = await import("../../src/lib/ai/exam-draft.ts");
 
 let server, sent, reply;
@@ -158,17 +157,4 @@ test("a line that fails: the lines before it are kept and billed, and only the r
   reply = (_q, res) => res.end(mp3()); sent = [];
   assert.deepEqual(await recordExaminer(user(), C, QS), { made: 2 }); assert.equal(sent.length, 2);
   db.failClips = true; assert.deepEqual(await clipLinks(C, QS), {}, "no table, no links: the test still starts");
-});
-
-// ------------------------------------------------------------------ marked by hand
-test("a test marked by hand counts like the AI's", () => {
-  const all = (parts, b) => Object.fromEntries(parts.flatMap((p, i) => p.criteria.map((c, n) => [`${i}:${c}`, Array.isArray(b[i]) ? b[i][n] : b[i]])));
-  const s = handParts("speaking", QS); assert.deepEqual(s.map((p) => p.criteria.length), [4]); assert.ok(s[0].criteria.includes("Pronunciation"));
-  assert.deepEqual((({ band, score }) => [band, score])(examByHand(s, all(s, [[6, 6, 6, 7]]))), [6, 66.67], "6.25 is 6");
-  assert.equal(examByHand(s, { ...all(s, [6]), "0:Pronunciation": undefined }), null, "nothing until every criterion is there");
-  const w = handParts("writing", [{ id: "q1", type: "open", task: "writing_academic_t1", prompt: "a", marks: 10 }, { id: "q2", type: "open", task: "writing_t2", prompt: "b", marks: 20 }]);
-  assert.deepEqual(w.map((p) => [p.label, p.criteria[0], p.weight]), [["Task 1", "Task Achievement", 10], ["Task 2", "Task Response", 20]]);
-  // the same cases as app.exam_estimate in supabase/tests/40_speaking_exam.sql
-  for (const [a, b, band] of [[7, 6, 6], [5, 6.5, 6], [6, 7.5, 7], [9, 9, 9], [4.5, 6, 5.5]]) assert.equal(examByHand(w, all(w, [a, b])).band, band);
-  assert.equal(examByHand(w, all(w, [0, 0])).band, 0);
 });

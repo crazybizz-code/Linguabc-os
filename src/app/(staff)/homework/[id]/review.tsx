@@ -14,14 +14,14 @@ import { asScores, assessmentStatus, criterionMark, ESTIMATE_NOTE, FLAG_LABEL, i
 import { tasksByQuestion } from "@/lib/assessment/release";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { Media } from "@/components/homework/media";
-import { hasBand, TASK_LABEL } from "@/lib/assessment/tasks";
-import type { ExamKind } from "@/lib/exams";
+import { hasBand, hasCriteria, TASK_LABEL } from "@/lib/assessment/tasks";
+import { handParts, type HandItems } from "@/lib/assessment/by-hand";
 import { CriteriaByHand } from "./criteria";
 
 const SCORE_NOTE_STAFF = "AI estimate, not calibrated. Read the work before you approve it.";
 const NO_ASSESSMENT: AssessmentView = { job: null, ai: null, release: null, history: [] };
 
-export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material, exam, course, byMentor }: {
+export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material, weight, course, byMentor }: {
   submissionId: string; student: string; questions: Question[]; groups?: QuestionGroup[];
   answers: Answers; keyed: AnswerKey; marks: Marks;
   score: number | null; feedback: string | null; reviewed: boolean;
@@ -33,8 +33,8 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
   assessment?: AssessmentView;
   /** The homework has a passage or data the AI could read. */
   material?: boolean;
-  /** A speaking or writing test: it can have a band without an AI result. */
-  exam?: ExamKind | null;
+  /** How much the automatically marked questions count (assignment_weights). */
+  weight?: number | null;
   /** Only IELTS work has bands (assignments.course). */
   course?: string;
   /** The AI does not mark spoken work here (0091): said once, in place of the AI panel. */
@@ -84,7 +84,8 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
       {(assessment?.ai || (assessment && !byMentor) || (ai && answered)) && (
         <AssessmentPanel submissionId={submissionId} view={assessment ?? NO_ASSESSMENT} canAsk={!!ai && answered} questions={questions} answers={answers} material={!!material} reviewed={reviewed} course={course} />
       )}
-      <ReviewFields assessment={assessment} score={score} feedback={feedback} exam={exam} banded={hasBand(course, questions)} questions={questions} />
+      <ReviewFields assessment={assessment} score={score} feedback={feedback} banded={hasBand(course, questions)} course={course} questions={questions}
+        auto={{ ...Object.values(marks).reduce((n, m) => ({ earned: n.earned + m.earned, total: n.total + m.total }), { earned: 0, total: 0 }), weight }} />
     </FormDialog>
   );
 }
@@ -95,7 +96,7 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
  * types, the fields follow the page: an AI result that arrives while the
  * dialog is open fills them, and never replaces what the mentor wrote.
  */
-function ReviewFields({ score, feedback, assessment, exam, banded, questions }: { score: number | null; feedback: string | null; assessment?: AssessmentView; exam?: ExamKind | null; banded: boolean; questions: Question[] }) {
+function ReviewFields({ score, feedback, assessment, banded, course, questions, auto }: { score: number | null; feedback: string | null; assessment?: AssessmentView; banded: boolean; course?: string; questions: Question[]; auto: { earned: number; total: number; weight?: number | null } }) {
   const t = useT();
   const aiv = assessment?.ai;
   // Before release, the AI's result is the starting point, shown exactly (80.29, not 80): saved as it is, it is
@@ -103,7 +104,8 @@ function ReviewFields({ score, feedback, assessment, exam, banded, questions }: 
   const [typedScore, setScore] = useState<string>();
   const [typedText, setText] = useState<string>();
   const [typedBand, setBand] = useState<string>();
-  const [used, setUsed] = useState("");
+  const byHand = handParts(course, questions);
+  const [items, setItems] = useState<HandItems | null>(() => (assessment?.mine ?? null) as HandItems | null);
   const start = score ?? aiv?.final;
   const band = assessment?.release ? assessment.release.band ?? aiv?.band : aiv?.band;   // what the student has now, else the AI's
   const text = typedText ?? feedback ?? aiv?.feedback ?? "";
@@ -113,11 +115,11 @@ function ReviewFields({ score, feedback, assessment, exam, banded, questions }: 
         <input type="hidden" name="assessment_id" value={aiv.id} />
         <input type="hidden" name="expected_release" value={assessment?.release?.id ?? ""} />
       </>}
-      {exam && !aiv && <CriteriaByHand exam={exam} questions={questions} onUse={(r) => {
-        setBand(String(r.band)); setScore(String(r.score));
-        // the last set of lines is replaced, what the mentor wrote stays
-        setText([r.lines, text.startsWith(used) ? text.slice(used.length).trimStart() : text].filter(Boolean).join("\n")); setUsed(r.lines);
+      {byHand.length > 0 && !aiv && <CriteriaByHand parts={byHand} questions={questions} auto={auto} before={assessment?.mine} whole={banded} onUse={(r) => {
+        setItems(r?.items ?? null);
+        if (r) { setBand(r.band != null ? String(r.band) : ""); setScore(String(r.score)); }
       }} />}
+      {items && !aiv && <input type="hidden" name="items" value={JSON.stringify(items)} />}
       {banded && (
         <FieldLabel label={t("Band")} hint={t(band == null ? "Optional. The band you give for the whole work." : "Optional. Change it only if you disagree with the AI.")}>
           <input name="band" type="number" min={0} max={9} step={0.5} value={typedBand ?? (band != null ? String(band) : "")} onChange={(e) => setBand(e.target.value)} className={inputClass} />
@@ -152,7 +154,7 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
   });
   const tasks = a ? tasksByQuestion(a.made, questions, answers) : {};
   const kinds = Object.values(tasks);
-  const banded = (id: string) => { const q = questions.find((x) => x.id === id); return !!q && hasBand(course, [q]); };
+  const banded = (id: string) => { const q = questions.find((x) => x.id === id); return !!q && hasCriteria(course, q); };
   const prompt = (id: string) => questions.find((q) => q.id === id)?.prompt ?? id;
   return (
     <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">

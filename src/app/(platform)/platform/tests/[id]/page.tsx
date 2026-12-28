@@ -8,6 +8,7 @@ import { SPECS, type SectionDraft, type TestSkill } from "@/lib/ai/test-draft";
 import { toDraftQuestion } from "@/lib/ai/draft-store";
 import { audioUrl, LIBRARY_AUDIO } from "@/lib/audio";
 import type { Level } from "@/lib/ai/draft";
+import type { TestCourse } from "@/lib/ai/test-store";
 import type { AnswerKey, QuestionGroup, Question } from "@/lib/questions";
 import { TestEditor } from "./test-editor";
 
@@ -21,7 +22,7 @@ export default async function LibraryTestPage({ params }: PageProps<"/platform/t
   const { id } = await params;
   const { supabase, t } = await getPlatformContext();
   const [{ data: test }, { data: key }] = await Promise.all([
-    supabase.from("library_tests").select("id, title, skill, level, status, sections").eq("id", id).maybeSingle(),
+    supabase.from("library_tests").select("id, title, skill, level, course, status, sections").eq("id", id).maybeSingle(),
     supabase.from("library_test_keys").select("answers, transcripts").eq("test_id", id).maybeSingle(),
   ]);
   if (!test) notFound();
@@ -49,7 +50,7 @@ export default async function LibraryTestPage({ params }: PageProps<"/platform/t
       <Link href="/platform/tests" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Jamy tests")}</Link>
       <TestEditor id={test.id} status={test.status} voices={skill === "listening" ? await voiceOptions("library") : []}
         engines={skill === "listening" ? await studioEngines() : undefined}
-        initial={{ title: test.title, skill, level: (test.level ?? "B2") as Level, sections }} audioUrls={urls.map((u) => u ?? undefined)} />
+        initial={{ title: test.title, skill, level: (test.level ?? "B2") as Level, course: test.course as TestCourse, sections }} audioUrls={urls.map((u) => u ?? undefined)} />
     </div>
   );
 }

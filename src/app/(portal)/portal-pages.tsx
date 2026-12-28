@@ -1,4 +1,5 @@
 import { counts, handedIn, isReturned } from "@/lib/homework/status";
+import { TestResult, type TestResultView } from "@/components/assessment/test-result";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { BAND_BY_HAND } from "@/lib/assessment/view";
 import type { ExamEstimate } from "@/lib/exams";
@@ -213,7 +214,7 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
     supabase.from("submissions").select("homework_id, status, score, attempt").eq("student_id", child.id),
     supabase.rpc("child_exam_results", { p_student: child.id }),   // released results only
   ]);
-  const results = (tests ?? {}) as unknown as Record<string, { band?: number | null; estimate?: ExamEstimate | null }>;
+  const results = (tests ?? {}) as unknown as Record<string, Partial<TestResultView> & { estimate?: ExamEstimate | null }>;
   const sub = new Map((subs ?? []).map((s) => [s.homework_id, s]));
   const list = (hw ?? []).filter((h) => counts(h, sub.get(h.id)));   // another child may be in the same group
   const now = new Date();
@@ -244,9 +245,10 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
                     <Badge tone={tone}>{t(label)}</Badge>
                   </span>
                  </div>
-                 {results[h.id]?.band != null && <p className="mt-1 text-[12.5px] font-medium">{t("Estimated IELTS band {band}", { band: Number(results[h.id].band).toFixed(1) })}</p>}
+                 {results[h.id]?.raw != null ? <TestResult r={results[h.id] as TestResultView} t={t} />
+                  : results[h.id]?.band != null && <p className="mt-1 text-[12.5px] font-medium">{t("Estimated IELTS band {band}", { band: Number(results[h.id].band).toFixed(1) })}</p>}
                  {results[h.id]?.estimate ? <div className="mt-2"><ExamEstimateView e={results[h.id].estimate!} t={t} /></div>
-                   : results[h.id]?.band != null && <p className="text-[11.5px] text-[#9A5B1E]">{t(BAND_BY_HAND)}</p>}
+                   : results[h.id]?.raw == null && results[h.id]?.band != null && <p className="text-[11.5px] text-[#9A5B1E]">{t(BAND_BY_HAND)}</p>}
                 </li>
               );
             })}

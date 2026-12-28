@@ -44,10 +44,10 @@ select tests.expect_fail(format($$select create_custom_assignment(%L, 'Speaking 
 :as_anon
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Speaking test 1', 'speaking', 'B2', 'upload', null, %L, '{}', p_exam => 'speaking')$$, :'c', :'speaking'), 'permission denied');
 :as_mentor
-select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'speaking', 'B2', 'upload', null, %L, '{}', p_exam => 'speaking')$$, :'c', (:'speaking'::jsonb - 2)::text), 'one Part 2 card');
+select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'speaking', 'B2', 'upload', null, %L, '{}', p_exam => 'speaking')$$, :'c', (:'speaking'::jsonb || jsonb_build_array(:'speaking'::jsonb->2 || '{"id":"q9"}'))::text), 'one Part 2 card');   -- (parts alone are allowed since 0101: 49j)
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'speaking', 'B2', 'upload', null, %L, '{}', p_exam => 'speaking')$$, :'c', jsonb_build_array(:'speaking'::jsonb->3, :'speaking'::jsonb->0, :'speaking'::jsonb->2)::text), 'one Part 2 card');
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'speaking', 'B2', 'upload', null, %L, '{}', p_exam => 'speaking')$$, :'c', jsonb_set(:'speaking'::jsonb, '{2,max_seconds}', '180')::text), '2 minutes at most');
-select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'writing', 'B2', 'upload', null, %L, '{}', p_exam => 'writing')$$, :'c', (:'writing'::jsonb - 0)::text), 'Task 1 and then Task 2');
+select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'writing', 'B2', 'upload', null, %L, '{}', p_exam => 'writing')$$, :'c', jsonb_build_array(:'writing'::jsonb->1, :'writing'::jsonb->0)::text), 'Task 1 and then Task 2');
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'reading', 'B2', 'upload', null, %L, '{}', p_exam => 'writing')$$, :'c', :'writing'), 'unknown kind of test');
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'writing', 'B2', 'upload', null, %L, '{}', p_exam => 'writing')$$, :'c', jsonb_set(:'writing'::jsonb, '{0,data,rows,0}', '["2019","410"]')::text), 'every cell');
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Bad test', 'writing', 'B2', 'upload', null, %L, '{}', p_exam => 'writing')$$, :'c', jsonb_set(:'writing'::jsonb, '{0,data,note}', '"answer key"')::text), 'not valid');

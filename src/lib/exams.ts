@@ -9,11 +9,40 @@ import type { Picture } from "./homework/files.ts";
 
 export type ExamKind = "speaking" | "writing";
 export const examOf = (v: unknown): ExamKind | null => (v === "speaking" || v === "writing" ? v : null);
-export const EXAM_LABEL: Record<ExamKind, string> = { speaking: "Speaking test", writing: "Writing test" };
+/** What runs on the test screen: these, and a whole Reading or Listening test from the Library (0101). */
+export type TestKind = ExamKind | "reading" | "listening";
+export const testOf = (v: unknown): TestKind | null => (v === "reading" || v === "listening" ? v : examOf(v));
+export const isObjective = (k: TestKind | null | undefined): k is "reading" | "listening" => k === "reading" || k === "listening";
+export const TEST_LABEL: Record<TestKind, string> = { speaking: "Speaking test", writing: "Writing test", reading: "Reading test", listening: "Listening test" };
+
+/** The parts of a test, as homework.exam_parts has them: task types without the follow-ups. */
+export const examParts = (questions: Question[]): string[] =>
+  [...new Set(questions.filter((q) => (q.type === "open" || q.type === "speak") && !q.followup && q.task).map((q) => q.task!))];
+const SHORT: Record<string, string> = { speaking_p1: "Part 1", speaking_p2: "Part 2", speaking_p3: "Part 3", writing_academic_t1: "Task 1", writing_general_t1: "Task 1", writing_t2: "Task 2" };
+/** All of Writing or Speaking? Without a list (homework from before 0101) it is. */
+export const isWhole = (kind: TestKind, parts: readonly string[] | null | undefined) => isObjective(kind) || !parts?.length || parts.length >= (kind === "writing" ? 2 : 3);
+/** "Speaking test", or "Speaking test: Part 2" for some of it. */
+export const testName = (kind: TestKind, parts: readonly string[] | null | undefined, t: (k: string) => string) =>
+  isWhole(kind, parts) ? t(TEST_LABEL[kind]) : `${t(TEST_LABEL[kind])}: ${parts!.map((p) => t(SHORT[p] ?? p)).join(", ")}`;
+/** Minutes on the clock (app.exam_minutes). */
+export const testMinutes = (kind: TestKind, parts: readonly string[] | null | undefined) => kind === "reading" ? 60 : kind === "listening" ? 40
+  : kind === "writing" ? (isWhole(kind, parts) ? 60 : parts![0] === "writing_t2" ? 40 : 20) : isWhole(kind, parts) ? 45 : 25;
+
+/** Where a recording of several parts, played once in order, is after `elapsed` seconds. Null: it is over. */
+export function playedTo(durations: number[], elapsed: number, gap = 3): { part: number; at: number } | null {
+  let left = Math.max(0, elapsed);
+  for (const [part, d] of durations.entries()) {
+    if (left < d) return { part, at: left };
+    left = Math.max(0, left - d - gap);
+  }
+  return null;
+}
 
 /** What app.exam_estimate returns: a Jamy estimate, never an official result. No band when anything is missing. */
 export type ExamEstimate = {
   exam: ExamKind; policy: string; complete: boolean; band?: number | null; missing?: string[];
+  /** One writing task or some speaking parts (0101): speaking then has criteria and no band. */
+  partial?: boolean;
   criteria?: { name: string; band: number }[] | null;
   parts?: { task: string; answers: number; marked: number; band?: number | null }[];
 };
@@ -70,12 +99,12 @@ export const figureDraftOf = (f: Figure | undefined): FigureDraft | undefined =>
 
 // ------------------------------------------------------------------ writing a test
 
-/** The editor's fields. Speaking: one question per line. */
-export type SpeakingDraft = { exam: "speaking"; title: string; level: string; part1: string; part2: string; part3: string; seconds1: number; seconds3: number;
+/** The editor's fields. Speaking: one question per line. `parts`: only these ("2"), missing for the whole test; the other fields are kept but not saved. */
+export type SpeakingDraft = { exam: "speaking"; parts?: string[]; title: string; level: string; part1: string; part2: string; part3: string; seconds1: number; seconds3: number;
   /** Follow-ups: one after the card, and a line for each of the first Part 3 questions. (Missing in drafts stored before 0092.) */
   followup2?: string; followups3?: string };
 export type WritingDraft = {
-  exam: "writing"; title: string; level: string; kind: "academic" | "general"; task1: string; task2: string;
+  exam: "writing"; parts?: string[]; title: string; level: string; kind: "academic" | "general"; task1: string; task2: string;
   chart: Figure["chart"]; figureTitle: string; unit: string; table: string;
   /** Task 1 as a picture: a map, a process, a chart from a book. */
   image?: Picture;
@@ -94,6 +123,12 @@ export const blankExam = (exam: ExamKind): ExamDraft => exam === "speaking"
 
 const lines = (s: string) => s.split(/\r?\n/).map((x) => x.replace(/^\s*(?:\d+[.)]|[-•])\s*/, "").trim()).filter(Boolean);
 
+const NUMBERS: Record<ExamKind, string[]> = { speaking: ["1", "2", "3"], writing: ["1", "2"] };
+/** Is this part of the test being written? */
+export const hasPart = (d: ExamDraft, n: string) => !d.parts?.length || d.parts.includes(n);
+/** The choice as it is stored: nothing for the whole test. */
+export const chosenParts = (exam: ExamKind, parts: string[]) => { const p = NUMBERS[exam].filter((n) => parts.includes(n)); return p.length === NUMBERS[exam].length ? undefined : p; };
+
 export function examFigure(d: WritingDraft): Figure | null {
   return (d.kind === "academic" && figureOf({ chart: d.chart, title: d.figureTitle, unit: d.unit, table: d.table })) || null;
 }
@@ -102,18 +137,18 @@ export function examFigure(d: WritingDraft): Figure | null {
 export function examQuestions(d: ExamDraft): Question[] {
   const qs: Omit<Question, "id">[] = [];
   if (d.exam === "speaking") {
-    for (const prompt of lines(d.part1)) qs.push({ type: "speak", task: "speaking_p1", prompt, max_seconds: d.seconds1 });
-    qs.push({ type: "speak", task: "speaking_p2", prompt: d.part2.trim(), max_seconds: PART2_SECONDS });
+    if (hasPart(d, "1")) for (const prompt of lines(d.part1)) qs.push({ type: "speak", task: "speaking_p1", prompt, max_seconds: d.seconds1 });
+    if (hasPart(d, "2")) qs.push({ type: "speak", task: "speaking_p2", prompt: d.part2.trim(), max_seconds: PART2_SECONDS });
     const [after2] = lines(d.followup2 ?? ""), after3 = lines(d.followups3 ?? "");
-    if (after2) qs.push({ type: "speak", task: "speaking_p3", prompt: after2, max_seconds: FOLLOWUP2_SECONDS, followup: true });
-    lines(d.part3).forEach((prompt, i) => {
+    if (after2 && hasPart(d, "2")) qs.push({ type: "speak", task: "speaking_p3", prompt: after2, max_seconds: FOLLOWUP2_SECONDS, followup: true });
+    if (hasPart(d, "3")) lines(d.part3).forEach((prompt, i) => {
       qs.push({ type: "speak", task: "speaking_p3", prompt, max_seconds: d.seconds3 });
       if (after3[i]) qs.push({ type: "speak", task: "speaking_p3", prompt: after3[i], max_seconds: d.seconds3, followup: true });
     });
   } else {
     const data = examFigure(d);
-    qs.push({ type: "open", task: d.kind === "academic" ? "writing_academic_t1" : "writing_general_t1", prompt: d.task1.trim(), marks: 10, ...(data ? { data } : {}), ...(d.kind === "academic" && d.image ? { image: d.image } : {}) });
-    qs.push({ type: "open", task: "writing_t2", prompt: d.task2.trim(), marks: 20 });
+    if (hasPart(d, "1")) qs.push({ type: "open", task: d.kind === "academic" ? "writing_academic_t1" : "writing_general_t1", prompt: d.task1.trim(), marks: 10, ...(data ? { data } : {}), ...(d.kind === "academic" && d.image ? { image: d.image } : {}) });
+    if (hasPart(d, "2")) qs.push({ type: "open", task: "writing_t2", prompt: d.task2.trim(), marks: 20 });
   }
   return qs.map((q, i) => ({ id: `q${i + 1}`, ...q }));
 }
@@ -122,18 +157,18 @@ export function examQuestions(d: ExamDraft): Question[] {
 export function examProblem(d: ExamDraft): string | null {
   if (d.title.trim().length < 3) return "Give the test a title.";
   if (d.exam === "speaking") {
-    if (!lines(d.part1).length) return "Write at least one Part 1 question.";
-    if (!d.part2.trim()) return "Write the Part 2 card.";
-    if (!lines(d.part3).length) return "Write at least one Part 3 question.";
-    if (lines(d.followup2 ?? "").length > 1) return "Write one follow-up after the card.";
-    if (lines(d.followups3 ?? "").length > lines(d.part3).length) return "There are more Part 3 follow-ups than questions.";
+    if (hasPart(d, "1") && !lines(d.part1).length) return "Write at least one Part 1 question.";
+    if (hasPart(d, "2") && !d.part2.trim()) return "Write the Part 2 card.";
+    if (hasPart(d, "3") && !lines(d.part3).length) return "Write at least one Part 3 question.";
+    if (hasPart(d, "2") && lines(d.followup2 ?? "").length > 1) return "Write one follow-up after the card.";
+    if (hasPart(d, "3") && lines(d.followups3 ?? "").length > lines(d.part3).length) return "There are more Part 3 follow-ups than questions.";
     if (examQuestions(d).filter((q) => q.followup).length > MAX_FOLLOWUPS) return "Keep a speaking test to 4 follow-up questions.";
     if (examQuestions(d).length > MAX_SPEAKING_QUESTIONS) return "Keep a speaking test to 14 questions or fewer.";
     return null;
   }
-  if (!d.task1.trim()) return "Write Task 1.";
-  if (!d.task2.trim()) return "Write Task 2.";
-  const f = examFigure(d);
+  if (hasPart(d, "1") && !d.task1.trim()) return "Write Task 1.";
+  if (hasPart(d, "2") && !d.task2.trim()) return "Write Task 2.";
+  const f = hasPart(d, "1") ? examFigure(d) : null;
   return f ? figureProblem(f) : null;
 }
 
@@ -149,11 +184,12 @@ export function examinerLine(q: Question): string {
 }
 
 /** Back from a stored test to the editor's fields (editing and copying). */
-export function examDraftOf(exam: ExamKind, title: string, level: string, questions: Question[]): ExamDraft {
-  const b = blankExam(exam);
+export function examDraftOf(exam: ExamKind, title: string, level: string, questions: Question[], course?: string): ExamDraft {
+  const parts = chosenParts(exam, examParts(questions).map((p) => (SHORT[p] ?? "").slice(-1)));
+  const b: ExamDraft = { ...blankExam(exam), ...(parts?.length ? { parts } : {}) };
   if (b.exam === "writing") {
     const [one, two] = [questions.find((q) => q.task !== "writing_t2"), questions.find((q) => q.task === "writing_t2")];
-    return { ...b, title, level, kind: one?.task === "writing_general_t1" ? "general" : "academic", task1: one?.prompt ?? "", task2: two?.prompt ?? "",
+    return { ...b, title, level, kind: one?.task === "writing_general_t1" || course === "ielts_general" ? "general" : "academic", task1: one?.prompt ?? "", task2: two?.prompt ?? "",
       ...(one?.data ? { chart: one.data.chart, figureTitle: one.data.title ?? "", unit: one.data.unit ?? "", table: tableText(one.data) } : {}), ...(one?.image ? { image: one.image } : {}) };
   }
   const p1 = questions.filter((q) => q.task === "speaking_p1"), p3 = questions.filter((q) => q.task === "speaking_p3");

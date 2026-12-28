@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-28. Update this file at the end of every working session._
 
+## 2026-12-28 (homework, batch 4 of 5): all of IELTS as homework (branch `claude/lucid-dirac-r9vn8j`)
+- Migration **0101_homework_ielts**, with its rollback. **Not applied, deployed or merged.** On staging: after 0100, with its own go-ahead, `scripts/staging-release.sh apply ielts`.
+- A whole Library Reading (Academic, General Training) or Listening test, or one part of it, is set from Library without a mock. Writing Task 1, the letter and Task 2, and Speaking Parts 1, 2 and 3, can be set alone. Mentors mark each task by its four criteria; a part of Speaking never has a band.
+- Matrix, tests and limits: `docs/HOMEWORK-P0.md`. **Next: batch 5** (General English, A1 to C2).
+
 ## 2026-12-28 (homework, batch 3 of 5): pictures, files and own audio (branch `claude/lucid-dirac-r9vn8j`)
 - Migration **0100_homework_materials**, with its rollback. **Not applied, deployed or merged.** On staging: after 0099, with its own go-ahead, `scripts/staging-release.sh apply materials`.
 - New private bucket `homework-files`; `listening-audio` also takes M4A and WAV. Homework saves itself while the student works.

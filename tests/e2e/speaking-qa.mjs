@@ -127,11 +127,10 @@ await step(mentor, "mentor: no AI marks; a band for each criterion gives the ban
   for (const [i, v] of ["6.5", "6", "6.5", "7"].entries()) await selects.nth(i).selectOption(v);
   await use.click(); same(await d.locator('input[name="band"]').inputValue(), "6.5", "band"); same(await d.locator('input[name="score"]').inputValue(), "72.22", "score");
   await mentor.screenshot({ path: `${OUT}/criteria.png`, fullPage: true });
-  const f = d.locator('textarea[name="feedback"]'); if (!/6\.5.*6\.0.*6\.5.*7\.0/s.test(await f.inputValue())) throw new Error("no criteria in the feedback");
-  await f.fill(`${await f.inputValue()}\nSpeak a little more slowly.`); await d.locator('button[type="submit"]').last().click(); await d.waitFor({ state: "detached", timeout: 15000 });
+  await d.locator('textarea[name="feedback"]').fill("Speak a little more slowly."); await d.locator('button[type="submit"]').last().click(); await d.waitFor({ state: "detached", timeout: 15000 });
   return sql(`select status || ' ' || score from submissions where homework_id = '${hw1}'`);
 });
-await step(student, "student: sees the teacher's band and feedback", async () => { await student.goto(`${BASE}/student/homework/${hw1}`); await see(student, /Speak a little more slowly/); await see(student, /6[.,]5/); });
+await step(student, "student: sees the teacher's band and feedback", async () => { await student.goto(`${BASE}/student/homework/${hw1}`); await see(student, /Speak a little more slowly/); await see(student, /6[.,]5/); await see(student, /Pronunciation/); await see(student, /7[.,]0/); });
 const NO_AI = !!process.env.QA_NO_AI;   // the app runs as it launches: AI_STUDENT_PRIVACY is not confirmed
 if (NO_AI) {
   let hw;

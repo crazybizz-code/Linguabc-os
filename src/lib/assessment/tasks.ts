@@ -29,10 +29,18 @@ export const tasksFor = (type: string, course?: string): readonly TaskKind[] => 
 
 /** Only these have an IELTS band, and only in an IELTS course (app.has_band and app.shown_items, 0098). */
 export const isIeltsTask = (task: unknown) => typeof task === "string" && task !== "writing_practice" && ([...WRITING_TASKS, ...SPEAKING_PARTS] as string[]).includes(task);
+/** Speaking has an overall band only with all three parts (app.speaking_is_whole, 0101). A follow-up is no part. */
+export function speakingIsWhole(questions: { type: string; task?: unknown; options?: unknown; followup?: boolean }[]): boolean {
+  const s = questions.filter((q) => q.type === "speak");
+  return !s.length || SPEAKING_PARTS.every((p) => s.some((q) => !q.followup && authoredTask(q) === p));
+}
+/** Has this question IELTS criteria? */
+export const hasCriteria = (course: string | null | undefined, q: { type: string; task?: unknown; options?: unknown }) =>
+  !!course && course !== "general" && (q.type === "open" || q.type === "speak") && isIeltsTask(authoredTask(q));
 /** May the whole of this work carry a band? */
-export function hasBand(course: string | null | undefined, questions: { type: string; task?: unknown; options?: unknown }[]): boolean {
+export function hasBand(course: string | null | undefined, questions: { type: string; task?: unknown; options?: unknown; followup?: boolean }[]): boolean {
   const s = questions.filter((q) => q.type === "open" || q.type === "speak");
-  return !!course && course !== "general" && s.length > 0 && s.every((q) => isIeltsTask(authoredTask(q)));
+  return !!course && course !== "general" && s.length > 0 && s.every((q) => isIeltsTask(authoredTask(q))) && speakingIsWhole(questions);
 }
 
 /** A stored value, when it is a real task for this question type. */

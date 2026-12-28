@@ -11,8 +11,8 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 | 1. Right marking and a guarded answer bank | **PASS** | 0098 | `49g_homework_correct.sh`, `homework-correct.test.mjs`, `e2e/homework/batch1.mjs` |
 | 2. Mentors' daily work | **PASS** | 0099 | `49h_homework_workflow.sh`, `homework-workflow.test.mjs`, `e2e/homework/batch2.mjs` |
 | 3. Pictures, files, own audio | **PASS** (real phones: BLOCKED) | 0100 | `49i_homework_materials.sh`, `homework-materials.test.mjs`, `e2e/homework/batch3.mjs` |
-| 4. All of IELTS as homework | FAIL (next) | | |
-| 5. General English, A1–C2 | FAIL | | |
+| 4. All of IELTS as homework | **PASS** | 0101 | `49j_homework_ielts.sh`, `homework-ielts.test.mjs`, `e2e/homework/batch4.mjs` |
+| 5. General English, A1–C2 | FAIL (next) | | |
 
 ## Batch 1
 
@@ -63,18 +63,25 @@ Good to know:
 
 ## Batch 4
 
-| Requirement | Status |
-|---|---|
-| Writing: full Task 1 + 2 | PASS |
-| Writing: Academic Task 1, General Training letter, Task 2 alone, each with criteria and feedback | FAIL (one percentage and a band, no criteria) |
-| Writing: Task 2 counts double | PASS |
-| Speaking: Parts 1–3 | PASS |
-| Speaking: one part, own questions and cue cards, criteria for that part, never called a full band | FAIL |
-| Reading: full Academic and General Training as homework | FAIL |
-| Reading: one passage or section | FAIL (written by hand only) |
-| Listening: full 40 questions and Parts 1–4 as homework | FAIL |
-| Full tests and sections straight from the Library, without a mock | FAIL |
-| AI marking of writing and speaking | BLOCKED: 80 consented answers, 50 consented recordings and the gate (`docs/CALIBRATION.md`). Mentors mark |
+| Requirement | Status | Note |
+|---|---|---|
+| Writing: full Task 1 + 2 | PASS | 60 minutes. Task 2 counts double |
+| Writing: Academic Task 1, General Training letter, Task 2 alone | PASS | 20 minutes for Task 1, 40 for Task 2. Each task has its own four criteria, band and feedback, also when both are set |
+| Speaking: Parts 1–3 | PASS | |
+| Speaking: Part 1, 2 or 3 alone, own questions and cue cards | PASS | Four criteria and feedback. No band is stored or shown for a part: the database refuses it, from a mentor and from the AI |
+| Reading: full Academic and General Training | PASS | 60 minutes, 40 questions, marked in Postgres. General Training has its own band table |
+| Reading: one passage | PASS | Ordinary homework with a score, no band |
+| Listening: full 40 questions, one part | PASS | A whole test plays each part once and goes on where it would be after a reload. The teacher's own recording and questions: Batch 3 |
+| Whole tests and parts straight from the Library, without a mock | PASS | The centre keeps its own copy. A test chosen for an unfinished mock is refused, because homework shows the answers |
+| AI marking of writing and speaking | BLOCKED | 80 consented answers, 50 consented recordings and the gate (`docs/CALIBRATION.md`). Mentors mark by the criteria |
+
+Good to know:
+- A whole 40-question test comes from the Library. A teacher's own material is one passage or one recording for each homework.
+- General Training tests have to be written by Jamy: Platform → Tests, "Kind of test". The AI draft there writes Academic texts.
+- ielts.org publishes General Training averages for 15, 23, 30 and 35 right answers; the steps between them are Jamy's estimate.
+- Pictures (maps, diagrams) are not in Library tests yet.
+- A timed test can be left on a phone: the clock and the recording go on. It is homework, so nothing is locked as in a mock.
+- On an AI result the mentor changes the band and the score, not single criteria.
 
 ## Batch 5
 
@@ -99,7 +106,7 @@ Good to know:
 | The same recording is not generated twice; the same answer is not assessed twice | PASS (0082, 0090) |
 | Spending limits, a key per feature, limits per centre | PASS (0089–0092) |
 | A mentor approves an AI result before the student sees it | PASS |
-| A centre without AI has a full LMS | FAIL until batches 3 and 5 are done |
+| A centre without AI has a full LMS | FAIL until batch 5 is done |
 
 ## Bringing it in
 
@@ -109,4 +116,6 @@ Good to know:
 
 `scripts/staging-release.sh apply materials` runs 0100 after 0099, on its own go-ahead. The older app works with 0100; the new app needs it. The way back, `supabase/rollback/0100_homework_materials.down.sql`, stops while files, M4A or WAV recordings or the new figures are in use.
 
-Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`, `batch2.mjs` and `batch3.mjs`.
+`scripts/staging-release.sh apply ielts` runs 0101 after 0100, on its own go-ahead. The older app works with 0101; the new app needs it. The way back, `supabase/rollback/0101_homework_ielts.down.sql`, stops while homework from a Library test, a single task or part, or a General Training test exists.
+
+Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`, `batch2.mjs`, `batch3.mjs` and `batch4.mjs`.

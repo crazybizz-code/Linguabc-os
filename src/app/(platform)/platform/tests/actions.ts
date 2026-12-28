@@ -71,6 +71,7 @@ export async function saveTest(testId: string, t: TestDraft): Promise<{ error?: 
   const { error } = await supabase.rpc("save_library_test", {
     p_id: testId, p_skill: t.skill, p_title: t.title, p_level: t.level,
     p_sections: sections, p_answers: answers, p_transcripts: transcripts,
+    p_course: t.skill === "reading" && t.course === "ielts_general" ? "ielts_general" : "ielts_academic",
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/platform/tests", "layout");

@@ -1,5 +1,6 @@
 "use server";
 
+import type { Json } from "@/lib/supabase/database.types";
 import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -606,6 +607,21 @@ export async function assignLibraryItem(_: ActionState, form: FormData): Promise
   return { ok: true, id: data ?? undefined };
 }
 
+/** A whole Library test, or one of its parts ("section"). */
+export async function assignLibraryTest(_: ActionState, form: FormData): Promise<ActionState> {
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const f = assignFields(form);
+  if ("error" in f) return f;
+  const [test, section] = str(form.get("test_part")).split("|");
+  if (!UUID.test(test ?? "")) return { error: "Something went wrong. Reload the page." };
+  const { data, error } = await ctx.supabase.rpc("assign_library_test", { p_center: ctx.workspace.centerId, p_test: test, p_section: section || null, p_group: str(form.get("group_id")),
+    p_due_at: f.due, p_instructions: f.note, p_students: f.students });
+  if (error) return { error: homeworkError(error.message) };
+  revalidatePath("/homework", "layout");
+  return { ok: true, id: data ?? undefined };
+}
+
 export async function reviewSubmission(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await staffWith("grade");
   if (!ctx) return { error: ROLE_CANNOT };
@@ -620,6 +636,12 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
   if (band !== undefined && !(Number.isFinite(band) && band >= 0 && band <= 9 && band * 2 === Math.floor(band * 2))) {
     return { error: "A band is 0 to 9 in steps of 0.5." };
   }
+  let items: Json | undefined;
+  try {
+    const raw = str(form.get("items"));
+    if (raw.length > 60_000) throw new Error("too long");
+    items = raw ? (JSON.parse(raw) as Json) : undefined;   // the database checks every criterion
+  } catch { return { error: "The marks by criterion could not be read. Reload the page." }; }
   let error;
   if (assessment) {
     // An AI result exists: the mark is recorded as an override of it, and
@@ -629,7 +651,7 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
       p_expected_release: str(form.get("expected_release")) || undefined, p_band: band,
     }));
   } else {
-    ({ error } = await supabase.rpc("review_submission", { p_submission: str(form.get("submission_id")), p_score: score, p_feedback: feedback, p_band: band }));
+    ({ error } = await supabase.rpc("review_submission", { p_submission: str(form.get("submission_id")), p_score: score, p_feedback: feedback, p_band: band, ...(items ? { p_items: items } : {}) }));
   }
   if (error) return { error: friendly(error.message) };
   revalidatePath("/homework", "layout");

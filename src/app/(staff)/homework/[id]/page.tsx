@@ -11,7 +11,8 @@ import { ChangeDialog, ReturnDialog, WithdrawDialog } from "./manage";
 import { EarlierAttempts } from "@/components/homework/attempts";
 import { handedIn, isIn, isReturned } from "@/lib/homework/status";
 import { aiConfigured } from "@/lib/ai/features";
-import { asAsked, examOf } from "@/lib/exams";
+import { asAsked, isObjective, testName, testOf } from "@/lib/exams";
+import { TestResult, type TestResultView } from "@/components/assessment/test-result";
 import { COURSE_LABEL, type Course } from "@/lib/ai/draft";
 import { assessmentBadge, buildViews, jobsFingerprint } from "@/lib/assessment/view";
 import { LiveAssessments } from "@/components/assessment/live-status";
@@ -32,7 +33,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   const { supabase, can, t, locale } = await requireAccess("/homework/[id]");
   const L = intlLocale(locale);
   const { data: h } = await supabase.from("homework")
-    .select("id, due_at, assigned_at, note, group_id, assignment_id, exam, audience, withdrawn_at, withdrawn_reason, groups(name), assignments(title, skill, level, course, library_item_id, content)").eq("id", id).maybeSingle();
+    .select("id, due_at, assigned_at, note, group_id, assignment_id, exam, exam_parts, audience, withdrawn_at, withdrawn_reason, groups(name), assignments(title, skill, level, course, library_item_id, library_test_id, content)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const [{ data: subs }, { data: keyRow }, { data: places }] = await Promise.all([
     supabase.from("submissions").select("id, student_id, status, score, feedback, answers, submitted_at, first_submitted_at, attempt, returned_at, return_note, reviewed_via, students(full_name)").eq("homework_id", id),
@@ -48,10 +49,15 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
     supabase.from("submission_followups").select("submission_id, question_id, prompt").in("submission_id", subIds),
     supabase.from("submission_attempts").select("submission_id, attempt, answers, marks, score, band, feedback, submitted_at, return_note, audio_purged_at").in("submission_id", subIds),
   ]) : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
+  const [{ data: weightRow }, { data: testRows }] = await Promise.all([
+    supabase.from("assignment_weights").select("objective_weight").eq("assignment_id", h.assignment_id).maybeSingle(),
+    isObjective(testOf(h.exam)) ? supabase.rpc("homework_test_results", { p_homework: id }) : Promise.resolve({ data: null }),
+  ]);
+  const testResults = (testRows ?? {}) as unknown as Record<string, TestResultView>;
   const views = buildViews(jobs ?? [], versions ?? [], releases ?? [], new Map((subs ?? []).map((s) => [s.id, s.returned_at])));
   const body = parseContent(h.assignments?.content);
   const questions = body.questions ?? [];
-  const exam = examOf(body.exam);
+  const exam = testOf(body.exam);
   // speaking: only when a Jamy admin has switched it on (0091); without that function it is off
   const spoken = questions.some((q) => q.type === "speak");
   const speakingOn = spoken && (await supabase.rpc("speaking_ai_on")).data === true;
@@ -93,7 +99,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div>
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{h.assignments?.title}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          {[h.groups?.name, h.assignments && t(COURSE_LABEL[h.assignments.course as Course]), h.assignments?.level, h.audience === "students" && t("for {n} chosen students", { n: rows.length }), t("{n} questions", { n: nq }), t("due {date}", { date: fmt(h.due_at) })].filter(Boolean).join(" · ")}
+          {[h.groups?.name, exam && testName(exam, h.exam_parts, t), h.assignments && t(COURSE_LABEL[h.assignments.course as Course]), h.assignments?.level, h.audience === "students" && t("for {n} chosen students", { n: rows.length }), t("{n} questions", { n: nq }), t("due {date}", { date: fmt(h.due_at) })].filter(Boolean).join(" · ")}
         </p>
       </div>
       {!h.withdrawn_at && can("author") && (
@@ -129,10 +135,11 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={asAsked(questions, (asked ?? []).filter((x) => x.submission_id === r.id))} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}
-                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data || q.image?.alt)} exam={exam} course={h.assignments?.course} byMentor={spoken && !speakingOn} />
+                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data || q.image?.alt)} weight={weightRow?.objective_weight} course={h.assignments?.course} byMentor={spoken && !speakingOn} />
                   )}
                   {isIn(r) && !h.exam && !h.withdrawn_at && here.has(r.student_id) && can("grade") && <ReturnDialog submissionId={r.id} homeworkId={h.id} student={r.students?.full_name ?? ""} />}
                  </div>
+                 {testResults[r.id] && <div className="pl-10"><TestResult r={testResults[r.id]} t={t} /></div>}
                  {isReturned(r) && r.return_note && <p className="mt-1.5 whitespace-pre-line pl-10 text-[12.5px] text-muted-foreground"><span className="font-medium">{t("To correct:")}</span> {r.return_note}</p>}
                  {earlier.has(r.id) && <div className="mt-2 pl-10"><EarlierAttempts attempts={earlier.get(r.id)!.list} recordings={earlier.get(r.id)!.heard} questions={questions} groups={body.groups} t={t} when={fmt} /></div>}
                 </li>
