@@ -10,6 +10,9 @@ import { audioUrl } from "@/lib/audio";
 import { AssignDialog } from "../../library/[id]/assign";
 import { assignAssignment } from "../../../actions";
 import { ApproveButton } from "./approve";
+import { ArchiveButton } from "./archive";
+import { groupsToAssign } from "@/lib/homework/groups";
+import { buttonSecondary } from "@/components/ui/primitives";
 import { WeightControl } from "./weight";
 import { COURSE_LABEL, type Course } from "@/lib/ai/draft";
 import { EXAM_LABEL, examOf } from "@/lib/exams";
@@ -27,10 +30,10 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export default async function AssignmentPage({ params }: PageProps<"/homework/assignments/[id]">) {
   const { id } = await params;
   const { supabase, workspace, can, t } = await requireAccess("/homework/assignments/[id]");
-  const [{ data: a }, { data: key }, { data: groups }, { data: weightRow }] = await Promise.all([
-    supabase.from("assignments").select("id, title, skill, level, course, source, status, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
+  const [{ data: a }, { data: key }, groups, { data: weightRow }] = await Promise.all([
+    supabase.from("assignments").select("id, title, skill, level, course, source, status, created_by, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
     supabase.from("assignment_keys").select("answers, transcript").eq("assignment_id", id).maybeSingle(),
-    supabase.from("groups").select("id, name").eq("center_id", workspace.centerId).eq("status", "active").order("name"),
+    can("author") ? groupsToAssign(supabase, workspace.centerId) : [],
     supabase.from("assignment_weights").select("objective_weight").eq("assignment_id", id).maybeSingle(),
   ]);
   if (!a) notFound();
@@ -44,6 +47,9 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   const objective = qs.filter((q) => q.type !== "open" && q.type !== "speak")
     .reduce((n, q) => n + (q.type === "multi" ? Math.max(2, q.select ?? 2) : 1), 0);
   const exam = examOf(body.exam);
+  const own = a.source !== "library";
+  const mayEdit = own && can("author") && (can("approve") || a.created_by === workspace.membershipId);
+  const editor = `/homework/new/${exam ? "exam" : "write"}`;
   const voice = exam === "speaking" && can("author") ? await clipCount(supabase, workspace.centerId, qs) : null;
   const due = new Date(`${todayISO()}T12:00:00Z`);
   due.setUTCDate(due.getUTCDate() + 3);
@@ -59,8 +65,13 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
           </div>
           <h1 className="mt-2 text-[26px] font-semibold tracking-[-0.03em]">{a.title}</h1>
         </div>
-        {a.status === "approved" && can("author") && <AssignDialog itemId={a.id} field="assignment_id" action={assignAssignment} groups={groups ?? []} defaultDue={due.toISOString().slice(0, 10)} />}
+        <div className="flex flex-wrap items-center gap-2">
+        {mayEdit && a.status !== "archived" && <Link href={`${editor}?edit=${a.id}`} className={buttonSecondary}>{t("Edit")}</Link>}
+        {own && key && can("author") && <Link href={`${editor}?copy=${a.id}`} className={buttonSecondary}>{t("Duplicate")}</Link>}
+        {mayEdit && <ArchiveButton id={a.id} archived={a.status === "archived"} />}
+        {a.status === "approved" && can("author") && <AssignDialog itemId={a.id} field="assignment_id" action={assignAssignment} groups={groups} defaultDue={due.toISOString().slice(0, 10)} />}
         {a.status === "pending_approval" && can("approve") && <ApproveButton id={a.id} />}
+        </div>
       </div>
       {a.status === "pending_approval" && !can("approve") && (
         <p className="rounded-[12px] bg-[#FBEEDC] px-4 py-3 text-[13px] text-[#9A5B1E]">{t("A manager will review this assignment. Once approved you can set it for your groups.")}</p>

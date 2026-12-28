@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, Sparkles } from "lucide-react";
 import { FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, Card, inputClass } from "@/components/ui/primitives";
@@ -10,23 +9,23 @@ import { useT } from "@/i18n/client";
 import { LEVELS } from "@/lib/ai/draft";
 import { blankExam, examFigure, examProblem, type ExamDraft, type ExamKind, type Figure } from "@/lib/exams";
 import { EarlierDraft } from "../drafting";
+import { SaveBar } from "../save-bar";
+import type { Opened } from "@/lib/homework/open";
 import { useOnce } from "@/components/ai/use-once";
 import { draftExam, saveExamDraft } from "../actions";
 
 const area = `${inputClass} h-auto py-2 leading-relaxed`;
 
 /** Writes a test by hand, or starts from an AI draft; either way the author edits and saves these fields. */
-export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | null }) {
+export function ExamForm({ exam, blocked, opened }: { exam: ExamKind; blocked: string | null; opened?: Opened<ExamDraft> }) {
   const t = useT();
-  const router = useRouter();
-  const [d, setD] = useState<ExamDraft>(() => blankExam(exam));
-  const [ai, setAi] = useState(false);   // the text came from the AI (kept as the assignment's source)
+  const [d, setD] = useState<ExamDraft>(() => opened?.draft ?? blankExam(exam));
+  const [ai, setAi] = useState(opened?.source === "ai");   // the text came from the AI (kept as the assignment's source)
   const [topic, setTopic] = useState("");
   const once = useOnce();
   const [error, setError] = useState<string>();
   const [earlier, setEarlier] = useState(false);   // this draft was made before, and given again
   const [drafting, startDraft] = useTransition();
-  const [saving, startSave] = useTransition();
   const write = (fresh: boolean) => startDraft(async () => {
     setError(undefined);
     const r: { draft?: ExamDraft; replayed?: boolean; error?: string } = await once((id) => draftExam({ exam, kind: d.exam === "writing" ? d.kind : "academic", level: d.level, topic }, id, fresh));
@@ -53,7 +52,7 @@ export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | 
             <div className="min-w-[220px] flex-1">
               <FieldLabel label={t("Topic")} hint={t("Optional")}><input value={topic} maxLength={200} onChange={(e) => setTopic(e.target.value)} className={inputClass} /></FieldLabel>
             </div>
-            <button type="button" disabled={drafting || saving} className={buttonPrimary} onClick={() => write(false)}>
+            <button type="button" disabled={drafting} className={buttonPrimary} onClick={() => write(false)}>
               {drafting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {t(drafting ? "Writing the test…" : "Write a draft")}
             </button>
           </div>
@@ -110,17 +109,7 @@ export function ExamForm({ exam, blocked }: { exam: ExamKind; blocked: string | 
         </>}
       </Card>
 
-      <div className="sticky bottom-3 z-[5] flex flex-wrap items-center justify-end gap-3 rounded-[16px] border border-border/70 bg-[#FCF8F4]/95 p-3 backdrop-blur">
-        {error ? <span role="alert" className="mr-auto text-[12.5px] text-[#B4483D]">{error}</span>
-          : problem && <span className="mr-auto text-[12.5px] text-[#9A5B1E]">{t(problem)}</span>}
-        <button type="button" disabled={saving || drafting || !!problem} className={buttonPrimary} onClick={() => startSave(async () => {
-          setError(undefined);
-          const r = await saveExamDraft(d, ai ? "ai" : "upload");
-          if (r.error) setError(t(r.error)); else router.push(`/homework/assignments/${r.id}`);
-        })}>
-          {saving && <Loader2 className="h-4 w-4 animate-spin" />} {t("Save test")}
-        </button>
-      </div>
+      <SaveBar draft={d} source={ai ? "ai" : "upload"} opened={opened} label={t("Save test")} ready={!problem} busy={drafting} problem={problem && t(problem)} save={(to) => saveExamDraft(d, ai ? "ai" : "upload", to)} />
     </div>
   );
 }

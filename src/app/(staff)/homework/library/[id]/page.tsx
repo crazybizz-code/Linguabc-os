@@ -10,17 +10,18 @@ import type { Json } from "@/lib/supabase/database.types";
 import { MaterialView } from "@/components/library/material";
 import { todayISO } from "@/lib/dates";
 import { AssignDialog } from "./assign";
+import { groupsToAssign } from "@/lib/homework/groups";
 
 export const metadata = { title: "Library item" };
 
 export default async function LibraryItemPage({ params }: PageProps<"/homework/library/[id]">) {
   const { id } = await params;
   const { supabase, workspace, can, t } = await requireAccess("/homework/library/[id]");
-  const [{ data: published }, { data: libraryKey }, { data: groups }] = await Promise.all([
+  const [{ data: published }, { data: libraryKey }, groups] = await Promise.all([
     supabase.from("library_items").select("*").eq("id", id).eq("status", "published").maybeSingle(),
     // null when Jamy has not opened the Library for this centre (0098)
     supabase.rpc("library_item_key", { p_center: workspace.centerId, p_item: id }),
-    supabase.from("groups").select("id, name").eq("center_id", workspace.centerId).eq("status", "active").order("name"),
+    can("author") ? groupsToAssign(supabase, workspace.centerId) : [],
   ]);
   // hidden or unpublished since: what this centre's homework kept of it
   // or its key, when the centre has set it before
@@ -52,7 +53,7 @@ export default async function LibraryItemPage({ params }: PageProps<"/homework/l
           {!published && <p className="mt-2 text-[13px] text-[#9A5B1E]">{t("No longer in the library. Homework that was set with it keeps this copy.")}</p>}
           {item.summary && <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">{item.summary}</p>}
         </div>
-        {published && can("author") && <AssignDialog itemId={item.id} groups={groups ?? []} defaultDue={due.toISOString().slice(0, 10)} />}
+        {published && can("author") && <AssignDialog itemId={item.id} groups={groups} defaultDue={due.toISOString().slice(0, 10)} />}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">

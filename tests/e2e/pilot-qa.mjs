@@ -285,7 +285,7 @@ await step(mentor, "mentor", "marks attendance (absent) for a past lesson", asyn
 await step(mentor, "mentor", "assigns a library item to the group", async () => {
   await mentor.goto(`${BASE}/homework/library`);
   await mentor.locator('a[href^="/homework/library/"]').first().click();
-  await mentor.getByRole("button", { name: Tin("Assign to a group") }).first().click();
+  await mentor.getByRole("button", { name: Tin("Set as homework") }).first().click();
   const d = dialog(mentor);
   const g = d.locator('select[name="group_id"]');
   const o = await g.locator("option").allInnerTexts(); const k = o.findIndex((x) => /QA B2 Morning/.test(x));

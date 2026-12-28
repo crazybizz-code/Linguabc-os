@@ -130,3 +130,19 @@ export function examinerLine(q: Question): string {
     ? "Now I'm going to give you a topic, and I'd like you to talk about it for one to two minutes. Before you talk, you have one minute to think about what you're going to say. You can make some notes if you wish."
     : q.prompt;
 }
+
+/** Back from a stored test to the editor's fields (editing and copying). */
+export function examDraftOf(exam: ExamKind, title: string, level: string, questions: Question[]): ExamDraft {
+  const b = blankExam(exam);
+  if (b.exam === "writing") {
+    const [one, two] = [questions.find((q) => q.task !== "writing_t2"), questions.find((q) => q.task === "writing_t2")];
+    return { ...b, title, level, kind: one?.task === "writing_general_t1" ? "general" : "academic", task1: one?.prompt ?? "", task2: two?.prompt ?? "",
+      ...(one?.data ? { chart: one.data.chart, figureTitle: one.data.title ?? "", unit: one.data.unit ?? "", table: tableText(one.data) } : {}) };
+  }
+  const p1 = questions.filter((q) => q.task === "speaking_p1"), p3 = questions.filter((q) => q.task === "speaking_p3");
+  const first3 = p3.findIndex((q) => !q.followup), before = first3 < 0 ? p3.length : first3;   // a follow-up before Part 3 belongs to the card
+  const prompts = (qs: Question[]) => qs.map((q) => q.prompt).join("\n");
+  return { ...b, title, level, part1: prompts(p1), part2: questions.find((q) => q.task === "speaking_p2")?.prompt ?? "", part3: prompts(p3.filter((q) => !q.followup)),
+    seconds1: p1[0]?.max_seconds ?? b.seconds1, seconds3: p3.find((q) => !q.followup)?.max_seconds ?? b.seconds3,
+    followup2: prompts(p3.slice(0, before)), followups3: prompts(p3.slice(before).filter((q) => q.followup)) };
+}

@@ -1,3 +1,4 @@
+import { handedIn } from "@/lib/homework/status";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ClipboardCheck, BookOpen, ClipboardList, FolderOpen } from "lucide-react";
@@ -30,7 +31,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
     g.room_id ? supabase.from("rooms").select("name").eq("id", g.room_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("group_schedule_slots").select("weekday, start_time, end_time").eq("group_id", id).order("weekday"),
     supabase.from("enrollments").select("student_id").eq("group_id", id).eq("status", "active"),
-    supabase.from("homework").select("id, due_at, assignments(title)").eq("group_id", id).order("due_at", { ascending: false }).limit(8),
+    supabase.from("homework").select("id, due_at, audience, assignments(title)").eq("group_id", id).is("withdrawn_at", null).order("due_at", { ascending: false }).limit(8),
     supabase.from("lessons").select("id, starts_at, ends_at, status").eq("group_id", id).gte("starts_at", nowIso).neq("status", "cancelled").order("starts_at").limit(8),
     supabase.from("mock_sessions").select("id, name, scheduled_at, status").eq("group_id", id).order("scheduled_at", { ascending: false }).limit(5),
     isStaff ? supabase.from("memberships").select("id, full_name").eq("center_id", center).eq("role", "mentor").in("status", ["active", "invited"]).order("full_name") : Promise.resolve({ data: null }),
@@ -46,11 +47,13 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
   const hwIds = (homework.data ?? []).map((h) => h.id);
   const [roster, subs, chat] = await Promise.all([
     studentIds.length ? supabase.from("student_overview").select("id, full_name, attendance_pct, hw_assigned, hw_completed, last_overall_band, overdue_count").in("id", studentIds).order("full_name") : Promise.resolve({ data: [] }),
-    hwIds.length ? supabase.from("submissions").select("homework_id, status").in("homework_id", hwIds) : Promise.resolve({ data: [] as { homework_id: string; status: string }[] }),
+    hwIds.length ? supabase.from("submissions").select("homework_id, status, attempt").in("homework_id", hwIds) : Promise.resolve({ data: [] as { homework_id: string; status: string; attempt: number }[] }),
     supabase.from("chat_threads").select("id").eq("group_id", id).maybeSingle(),   // when this role is in it (0086)
   ]);
   const done = new Map<string, number>();
-  (subs.data ?? []).forEach((s) => ["submitted", "reviewed"].includes(s.status) && done.set(s.homework_id, (done.get(s.homework_id) ?? 0) + 1));
+  const asked = new Map<string, number>();   // homework for chosen students: how many of them
+  (subs.data ?? []).forEach((s) => asked.set(s.homework_id, (asked.get(s.homework_id) ?? 0) + 1));
+  (subs.data ?? []).forEach((s) => handedIn(s) && done.set(s.homework_id, (done.get(s.homework_id) ?? 0) + 1));
   const day = (iso: string) => new Date(iso).toLocaleString(L, { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
   const rows = roster.data ?? [];
@@ -158,7 +161,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
                 {(homework.data ?? []).map((h) => (
                   <li key={h.id}><Link href={`/homework/${h.id}`} className="flex items-center justify-between gap-3 py-2 text-[12.5px] hover:underline">
                     <span className="truncate">{(h.assignments as unknown as { title: string } | null)?.title ?? "—"}</span>
-                    <span className="shrink-0 text-muted-foreground">{done.get(h.id) ?? 0}/{rows.length}</span>
+                    <span className="shrink-0 text-muted-foreground">{done.get(h.id) ?? 0}/{h.audience === "students" ? asked.get(h.id) ?? 0 : rows.length}</span>
                   </Link></li>
                 ))}
               </ul>

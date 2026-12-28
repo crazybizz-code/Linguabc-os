@@ -115,7 +115,7 @@ await step(jamy, "the test editor too", async () => {
 // ---------------------------------------------------------------- homework
 let hw;
 await step(mentor, "mentor: sets the article as homework", async () => {
-  await mentor.goto(`${BASE}/homework/library/jamy-${A.external_id}`); await mentor.getByRole("button", { name: T("Assign to a group") }).first().click(); const dlg = mentor.locator("dialog[open]");
+  await mentor.goto(`${BASE}/homework/library/jamy-${A.external_id}`); await mentor.getByRole("button", { name: T("Set as homework") }).first().click(); const dlg = mentor.locator("dialog[open]");
   await dlg.locator('select[name="group_id"]').selectOption({ label: "QA group" }); await dlg.locator('button[type="submit"]').click();
   for (let i = 0; i < 30 && !hw; i++) { hw = sql(`select h.id from homework h join assignments a on a.id = h.assignment_id where a.library_item_id = 'jamy-${A.external_id}'`); if (!hw) await mentor.waitForTimeout(300); }
   must(hw, "no homework");
@@ -143,7 +143,7 @@ await step(student, "student: hands it in and is marked", async () => {
 });
 await step(mentor, "mentor: opens the kept copy, and cannot set it again", async () => {
   await mentor.goto(`${BASE}/homework/${hw}`); await mentor.locator('a[href^="/homework/library/"]').first().click(); await see(mentor, "No longer in the library. Homework that was set with it keeps this copy."); await see(mentor, new RegExp(text));
-  must(await mentor.getByRole("button", { name: T("Assign to a group") }).count() === 0, "an assign button");
+  must(await mentor.getByRole("button", { name: T("Set as homework") }).count() === 0, "an assign button");
 });
 await step(jamy, "the history shows who did what", async () => { await jamy.goto(`${BASE}/platform/library`); await see(jamy, "What happened in the library"); await see(jamy, "Reviewed"); must(sql(`select string_agg(action, ',' order by id) from library_events where external_id = '${A.external_id}'`) === "imported,reviewed,published,hidden", "events"); });
 await step(jamy, "no errors in any browser", async () => must(!errors.length, [...new Set(errors)].join(" | ")));

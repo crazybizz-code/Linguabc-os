@@ -9,8 +9,8 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 | Batch | State | Migration | Tests |
 |---|---|---|---|
 | 1. Right marking and a guarded answer bank | **PASS** | 0098 | `49g_homework_correct.sh`, `homework-correct.test.mjs`, `e2e/homework/batch1.mjs` |
-| 2. Mentors' daily work | FAIL (next) | | |
-| 3. Pictures, files, own audio | FAIL | | |
+| 2. Mentors' daily work | **PASS** | 0099 | `49h_homework_workflow.sh`, `homework-workflow.test.mjs`, `e2e/homework/batch2.mjs` |
+| 3. Pictures, files, own audio | FAIL (next) | | |
 | 4. All of IELTS as homework | FAIL | | |
 | 5. General English, A1–C2 | FAIL | | |
 
@@ -29,16 +29,21 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 
 ## Batch 2
 
-| Requirement | Status |
-|---|---|
-| Set homework for a group | PASS |
-| For one student, for chosen students | FAIL |
-| Edit, duplicate an assignment | FAIL |
-| Drafts of assignments | FAIL |
-| Change the deadline | FAIL |
-| Withdraw homework | FAIL |
-| Return for correction, hand in again | FAIL |
-| Earlier submissions, results and history kept | FAIL |
+| Requirement | Status | Note |
+|---|---|---|
+| Set homework for a group | PASS | Also asked of students who join later |
+| For one student, for chosen students | PASS | From an assignment and from the Library. Others don't see it, are not told, and it is not counted as missed for them (risk, mentor figures, bot, weekly report, coins) |
+| Edit an assignment | PASS | By its mentor until it is set, by an academic manager until a student has started; then "Save as a copy". An answer to an older version of the questions is refused |
+| Duplicate, archive | PASS | A copy uses the same recording: it is not generated or paid for twice. Library items are not copied (Jamy's content) |
+| Drafts of assignments | PASS | Also of Speaking and Writing tests. Only the author sees them; 50 at most. The button saves; nothing is saved by itself |
+| Change the deadline and the note | PASS | Those who have not handed it in are told |
+| Withdraw homework | PASS | Work handed in stays with its result; it cannot be undone, only set again |
+| Return for correction, hand in again | PASS | Not for a timed test: set it again for that student. The same answers can't be handed in again, so the AI is not paid twice |
+| Earlier submissions, results and history kept | PASS | `submission_attempts` can't be changed. AI results from before the return can't be released for the new answers |
+
+Good to know:
+- A student saw the right answers after handing in, so returning a set of only multiple-choice questions is not a new test of them. For that, set a copy with other questions.
+- Recordings of returned attempts end after the same retention period as the others.
 
 ## Batch 3
 
@@ -95,4 +100,6 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 
 `scripts/staging-release.sh apply homework` runs 0098 after 0097, with its own go-ahead. The older app works with 0098, except that its Library page shows no answers and a mentor can't give a band to General English. The new app needs 0098. The way back is `supabase/rollback/0098_homework_correct.down.sql`: no row is lost, only the courses and who the Library was opened for. After 0098, open the Library for each centre that should see its answers; existing subscribers are opened by the migration.
 
-Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`.
+`scripts/staging-release.sh apply workflow` runs 0099 after 0098, on its own go-ahead. The older app works with 0099; the new app needs it. The way back, `supabase/rollback/0099_homework_workflow.down.sql`, stops while homework for chosen students or withdrawn homework exists, because the older app would show it to the whole group; it deletes earlier attempts and drafts.
+
+Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs` and `batch2.mjs`.

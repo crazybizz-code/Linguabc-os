@@ -81,7 +81,7 @@ async function indexOf(page, value) { return page.locator("select").evaluateAll(
 export async function approve(am, id) { await am.goto(`${BASE}/homework/assignments/${id}`); await am.getByRole("button", { name: T("Approve") }).first().click(); for (let i = 0; i < 40; i++) { if (sql(`select status from assignments where id='${id}'`) === "approved") return; await am.waitForTimeout(250); } throw new Error("not approved"); }
 export async function assign(page, id, group) {
   await page.goto(`${BASE}/homework/assignments/${id}`);
-  await page.getByRole("button", { name: T("Assign to a group") }).first().click();
+  await page.getByRole("button", { name: T("Set as homework") }).first().click();
   const d = page.locator("dialog[open]").last();
   if (group) await d.locator('[name="group_id"]').selectOption({ label: group });
   await d.getByRole("button", { name: X("Assign") }).click();

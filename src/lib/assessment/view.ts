@@ -135,21 +135,24 @@ export function buildViews(
   versions: { id: string; submission_id: string; version: number; source: string; band: number | string | null; final_score: number | string | null;
     flags: string[] | null; feedback: string | null; items: unknown; created_at: string; redacted_at: string | null; prompt_version?: string | null; exam?: unknown }[],
   releases: { id: string; submission_id: string; kind: string; assessment_id: string; supersedes: string | null; created_at: string }[],
+  /** When each submission was last returned for correction (0099): what was made before that is about the earlier answers. */
+  returned: Map<string, string | null> = new Map(),
 ): Map<string, AssessmentView> {
   const out = new Map<string, AssessmentView>();
   const view = (id: string) => out.get(id) ?? (out.set(id, { job: null, ai: null, release: null, history: [] }), out.get(id)!);
   const num = (x: number | string | null) => (x == null ? null : Number(x));
-  for (const j of [...jobs].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+  const current = (r: { submission_id: string; created_at: string }) => { const at = returned.get(r.submission_id); return !at || Date.parse(r.created_at) > Date.parse(at); };
+  for (const j of jobs.filter(current).sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     view(j.submission_id).job = { status: j.status, hold: j.hold_reason, error: j.last_error, byMentor: j.requested_by != null };
   }
   const superseded = new Set(releases.map((r) => r.supersedes).filter(Boolean));
   const bandOf = new Map(versions.map((a) => [a.id, num(a.band)]));
   const releasedAs = new Map(releases.map((r) => [r.assessment_id, r.kind]));
-  for (const r of releases) if (!superseded.has(r.id)) view(r.submission_id).release = { id: r.id, kind: r.kind, assessmentId: r.assessment_id, band: bandOf.get(r.assessment_id) ?? null, at: r.created_at };
+  for (const r of releases) if (!superseded.has(r.id) && current(r)) view(r.submission_id).release = { id: r.id, kind: r.kind, assessmentId: r.assessment_id, band: bandOf.get(r.assessment_id) ?? null, at: r.created_at };
   for (const a of [...versions].sort((x, y) => x.version - y.version)) {
     const v = view(a.submission_id);
     v.history.push({ version: a.version, source: a.source, final: num(a.final_score), band: num(a.band), at: a.created_at, released: releasedAs.get(a.id) });
-    if (a.source === "ai") v.ai = {
+    if (a.source === "ai" && current(a)) v.ai = {
       id: a.id, version: a.version, source: "ai", band: num(a.band), final: num(a.final_score), flags: a.flags ?? [],
       feedback: a.feedback, items: (a.items ?? {}) as Record<string, AssessmentItem>, at: a.created_at, redacted: a.redacted_at != null, made: readStamp(a.prompt_version),
       exam: (a.exam ?? null) as ExamEstimate | null,

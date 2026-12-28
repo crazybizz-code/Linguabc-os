@@ -26,7 +26,7 @@ export async function academicStats(supabase: Client, center: string) {
     supabase.from("group_overview").select("id, name, mentor_id, student_count, branch_id").eq("center_id", center).eq("status", "active").order("name"),
     allRows((from, to) => supabase.from("enrollments").select("student_id, group_id").eq("center_id", center).eq("status", "active").order("id").range(from, to)),
     allRows((from, to) => supabase.from("student_overview").select("id, full_name, status, attendance_pct, hw_assigned, hw_completed").eq("center_id", center).order("id").range(from, to)),
-    supabase.from("homework").select("id, group_id, assigned_at").eq("center_id", center).gte("assigned_at", new Date(Date.now() - 30 * 86_400_000).toISOString()),
+    supabase.from("homework").select("id, group_id, assigned_at").eq("center_id", center).is("withdrawn_at", null).gte("assigned_at", new Date(Date.now() - 30 * 86_400_000).toISOString()),
     allRows((from, to) => supabase.from("mock_result_scores").select("student_id, mock_session_id, overall_band, reading_band, listening_band, writing_band, speaking_band").eq("center_id", center).order("id").range(from, to)),
     allRows((from, to) => supabase.from("mock_sessions").select("id, scheduled_at").eq("center_id", center).order("id").range(from, to)),
   ]);

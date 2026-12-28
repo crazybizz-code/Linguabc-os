@@ -597,8 +597,11 @@ select create_custom_assignment(:'center_a', 'Station announcement', 'listening'
 select tests.assert((select content->>'audio_path' from assignments where id = :'la1') = :'audio1', 'audio path stored');
 select tests.assert((select content ? 'passage' from assignments where id = :'la1') = false, 'transcript not in content');
 select tests.assert((select transcript from assignment_keys where assignment_id = :'la1') like '%platform four%', 'transcript kept with the key');
-select tests.expect_fail(format($$select create_custom_assignment(%L, 'Reuse', 'listening', 'B1', 'ai', 'x', '[{"id":"q1","type":"tfng","prompt":"p"}]', '{"q1":{"answer":"true"}}', '[]', null, %L)$$,
-  :'center_a', :'audio1'), 'already used');
+-- a copy, or the same script again, uses the recording that is already paid for (0099)
+select create_custom_assignment(:'center_a', 'Reuse', 'listening', 'B1', 'ai', 'x', '[{"id":"q1","type":"tfng","prompt":"p"}]', '{"q1":{"answer":"true"}}', '[]', null, :'audio1') as la2 \gset
+:as_superuser
+delete from assignments where id = :'la2';
+:as_mentor
 delete from storage.objects where name = :'audio1';
 :as_superuser
 select tests.assert(exists (select 1 from storage.objects where name = :'audio1'), 'used audio cannot be deleted');

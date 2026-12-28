@@ -15,7 +15,8 @@ import { AUDIO_BUCKET, audioUrl } from "@/lib/audio";
 import type { Cast } from "@/lib/ai/script";
 import { storedAnswers, storedGroups, storedQuestions } from "@/lib/ai/draft-store";
 import { PdfUnreadable, pdfPages } from "@/lib/ai/pdf";
-import { publicDbError } from "@/lib/db-error";
+import { homeworkError } from "@/lib/homework/due";
+import type { Json } from "@/lib/supabase/database.types";
 
 /** replayed: made earlier today for the same request, and given again free. */
 export type DraftResult = { draft?: Draft; replayed?: boolean; error?: string };
@@ -144,49 +145,72 @@ export async function draftExam(input: { exam: string; kind: string; level: stri
   return withAi("generate", ["exam", ask], { attempt, fresh: fresh === true }, homeworkGenerator.examLimit(), () => homeworkGenerator.exam(ask));
 }
 
-/** Saves a test as an assignment; the database checks its shape and who may save it. */
-export async function saveExamDraft(draft: ExamDraft, source: "upload" | "ai"): Promise<{ id?: string; error?: string }> {
+/** What the editor has open: an assignment being changed, and the draft to clear once it is saved. */
+export type Saving = { edit?: { id: string; revision: number }; draftId?: string };
+type Saved = { id?: string; error?: string };
+
+async function store(content: { title: string; skill: Skill; level: Level; passage: string; questions: ReturnType<typeof examQuestions> | ReturnType<typeof storedQuestions>; answers: Json; groups: ReturnType<typeof storedGroups>;
+  audio?: string; exam?: string; course?: Course }, source: "upload" | "ai", to: Saving): Promise<Saved> {
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
-  const exam = examOf(draft?.exam);
-  if (!exam || !["upload", "ai"].includes(source)) return { error: "Unsupported source." };
-  const problem = examProblem(draft);
-  if (problem) return { error: problem };
-  const { data, error } = await ctx.supabase.rpc("create_custom_assignment", {
-    p_center: ctx.workspace.centerId, p_title: draft.title.trim(), p_skill: exam, p_level: pick<Level>(draft.level, LEVELS, "B2"),
-    p_source: source, p_passage: "", p_questions: examQuestions(draft), p_answers: {}, p_groups: [], p_exam: exam,
-  });
-  if (error) return { error: /forbidden|permission/i.test(error.message) ? "You don't have permission to do that." : error.message };
+  if (!["upload", "ai"].includes(source)) return { error: "Unsupported source." };
+  const same = {
+    p_title: content.title, p_skill: content.skill, p_level: content.level, p_passage: content.passage, p_questions: content.questions as Json, p_answers: content.answers, p_groups: content.groups as Json,
+    ...(content.course ? { p_course: content.course } : {}),
+    // With generated audio, the passage is the transcript; the database keeps it with the key.
+    ...(content.audio ? { p_audio_path: content.audio } : {}),
+  };
+  const { data, error } = to?.edit
+    ? await ctx.supabase.rpc("update_custom_assignment", { ...same, p_assignment: String(to.edit.id), p_revision: Number(to.edit.revision) })
+    : await ctx.supabase.rpc("create_custom_assignment", { ...same, p_center: ctx.workspace.centerId, p_source: source, ...(content.exam ? { p_exam: content.exam } : {}) });
+  if (error) return { error: homeworkError(error.message) };
+  if (to?.draftId) await ctx.supabase.rpc("delete_assignment_draft", { p_id: String(to.draftId) });
   revalidatePath("/homework", "layout");
   return { id: data ?? undefined };
 }
 
+/** Saves a test as an assignment; the database checks its shape and who may save it. */
+export async function saveExamDraft(draft: ExamDraft, source: "upload" | "ai", to: Saving = {}): Promise<Saved> {
+  const exam = examOf(draft?.exam);
+  if (!exam) return { error: "Unsupported source." };
+  const problem = examProblem(draft);
+  if (problem) return { error: problem };
+  return store({ title: draft.title.trim(), skill: exam, level: pick<Level>(draft.level, LEVELS, "B2"), passage: "", questions: examQuestions(draft), answers: {}, groups: [], exam }, source, to);
+}
+
 /** Save an edited draft: questions go to the assignment, answers to the key. */
-export async function saveDraft(draft: Draft, source: "upload" | "ai"): Promise<{ id?: string; error?: string }> {
+export async function saveDraft(draft: Draft, source: "upload" | "ai", to: Saving = {}): Promise<Saved> {
+  return store({
+    title: draft.title, skill: pick<Skill>(draft.skill, SKILLS, "reading"), level: pick<Level>(draft.level, LEVELS, "B1"), passage: draft.passage ?? "",
+    questions: storedQuestions(draft.questions), answers: storedAnswers(draft.questions, 1, draft.groups) as Json, groups: storedGroups(draft.groups, draft.questions),
+    course: pick<Course>(draft.course ?? "", COURSES, "general"), audio: draft.skill === "listening" ? draft.audio_path : undefined,
+  }, source, to);
+}
+
+/** Keeps unfinished work for its author; nothing has to be complete. */
+export async function keepDraft(body: Draft | ExamDraft, source: "upload" | "ai", id?: string): Promise<Saved> {
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
-  const { supabase, workspace } = ctx;
-  if (!["upload", "ai"].includes(source)) return { error: "Unsupported source." };
-
-  const questions = storedQuestions(draft.questions);
-  const answers = storedAnswers(draft.questions, 1, draft.groups);
-  const groups = storedGroups(draft.groups, draft.questions);
-
-  const { data, error } = await supabase.rpc("create_custom_assignment", {
-    p_center: workspace.centerId,
-    p_title: draft.title,
-    p_skill: pick<Skill>(draft.skill, SKILLS, "reading"),
-    p_level: pick<Level>(draft.level, LEVELS, "B1"),
-    p_source: source,
-    p_passage: draft.passage ?? "",
-    p_questions: questions,
-    p_answers: answers,
-    p_groups: groups,
-    p_course: pick<Course>(draft.course ?? "", COURSES, "general"),
-    // With generated audio, the passage is the transcript; the database keeps it with the key.
-    ...(draft.skill === "listening" && draft.audio_path ? { p_audio_path: draft.audio_path } : {}),
-  });
-  if (error) return { error: /forbidden|permission/i.test(error.message) ? "You don't have permission to do that." : publicDbError(error.message) };
-  revalidatePath("/homework", "layout");
+  const { data, error } = await ctx.supabase.rpc("save_assignment_draft", { p_center: ctx.workspace.centerId, p_id: id ?? null, p_source: source, p_body: body as unknown as Json });
+  if (error) return { error: homeworkError(error.message) };
+  revalidatePath("/homework");
   return { id: data ?? undefined };
+}
+
+export async function deleteDraft(id: string): Promise<{ ok?: boolean; error?: string }> {
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { error } = await ctx.supabase.rpc("delete_assignment_draft", { p_id: String(id) });
+  if (error) return { error: homeworkError(error.message) };
+  revalidatePath("/homework");
+  return { ok: true };
+}
+
+export async function archiveAssignment(id: string, archived: boolean): Promise<{ ok?: boolean; error?: string }> {
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { error } = await ctx.supabase.rpc("archive_assignment", { p_assignment: String(id), p_archived: archived });
+  if (error) return { error: homeworkError(error.message) };
+  revalidatePath("/homework", "layout");
+  return { ok: true };
 }

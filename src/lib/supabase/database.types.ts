@@ -81,6 +81,18 @@ export type Database = {
         }
         Relationships: []
       }
+      submission_attempts: {
+        Row: { id: string; center_id: string; submission_id: string; attempt: number; answers: Json; marks: Json; score: number | null; band: number | null; feedback: string | null; submitted_at: string | null; reviewed_by: string | null; reviewed_at: string | null; reviewed_via: Database["public"]["Enums"]["assessment_release_kind"] | null; release_id: string | null; return_note: string; returned_by: string; returned_at: string; audio_purged_at: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      assignment_drafts: {
+        Row: { id: string; center_id: string; created_by: string; title: string; source: Database["public"]["Enums"]["assignment_source"]; body: Json; created_at: string; updated_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       submission_followups: {
         Row: { id: string; center_id: string; submission_id: string; question_id: string; prompt: string | null; spare_at: string | null; request_id: number | null; created_at: string }
         Insert: never
@@ -756,6 +768,7 @@ export type Database = {
       }
       assignments: {
         Row: {
+          revision: number
           approved_at: string | null
           approved_by: string | null
           center_id: string
@@ -774,6 +787,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          revision?: number
           approved_at?: string | null
           approved_by?: string | null
           center_id: string
@@ -791,6 +805,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          revision?: number
           approved_at?: string | null
           approved_by?: string | null
           center_id?: string
@@ -1558,6 +1573,10 @@ export type Database = {
       }
       homework: {
         Row: {
+          audience: string
+          withdrawn_at: string | null
+          withdrawn_by: string | null
+          withdrawn_reason: string | null
           exam: string | null
           exam_title: string | null
           assigned_at: string
@@ -1570,6 +1589,10 @@ export type Database = {
           note: string | null
         }
         Insert: {
+          audience?: string
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+          withdrawn_reason?: string | null
           exam?: string | null
           exam_title?: string | null
           assigned_at?: string
@@ -1582,6 +1605,10 @@ export type Database = {
           note?: string | null
         }
         Update: {
+          audience?: string
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+          withdrawn_reason?: string | null
           exam?: string | null
           exam_title?: string | null
           assigned_at?: string
@@ -2689,6 +2716,10 @@ export type Database = {
       }
       submissions: {
         Row: {
+          attempt: number
+          returned_at: string | null
+          return_note: string | null
+          first_submitted_at: string | null
           deadline_at: string | null
           reviewed_via: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers: Json
@@ -2706,6 +2737,10 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          attempt?: number
+          returned_at?: string | null
+          return_note?: string | null
+          first_submitted_at?: string | null
           deadline_at?: string | null
           reviewed_via?: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers?: Json
@@ -2723,6 +2758,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          attempt?: number
+          returned_at?: string | null
+          return_note?: string | null
+          first_submitted_at?: string | null
           deadline_at?: string | null
           reviewed_via?: Database["public"]["Enums"]["assessment_release_kind"] | null
           answers?: Json
@@ -3323,9 +3362,17 @@ export type Database = {
         Returns: number
       }
       assign_library_item: {
-        Args: { p_center: string; p_due_at: string; p_group: string; p_instructions?: string; p_item: string }
+        Args: { p_center: string; p_due_at: string; p_group: string; p_instructions?: string; p_item: string; p_students?: string[] }
         Returns: string
       }
+      set_homework: { Args: { p_assignment: string; p_group: string; p_due_at: string; p_note?: string; p_students?: string[] }; Returns: string }
+      change_homework: { Args: { p_homework: string; p_due_at: string; p_note?: string }; Returns: undefined }
+      withdraw_homework: { Args: { p_homework: string; p_reason?: string }; Returns: undefined }
+      return_submission: { Args: { p_submission: string; p_note: string }; Returns: undefined }
+      update_custom_assignment: { Args: { p_assignment: string; p_title: string; p_skill: Database["public"]["Enums"]["skill"]; p_level: Database["public"]["Enums"]["cefr_level"]; p_passage: string; p_questions: Json; p_answers: Json; p_groups?: Json; p_audio_url?: string; p_audio_path?: string; p_course?: string; p_revision?: number }; Returns: string }
+      archive_assignment: { Args: { p_assignment: string; p_archived?: boolean }; Returns: undefined }
+      save_assignment_draft: { Args: { p_center: string; p_id: string | null; p_source: Database["public"]["Enums"]["assignment_source"]; p_body: Json }; Returns: string }
+      delete_assignment_draft: { Args: { p_id: string }; Returns: undefined }
       my_homework_result: { Args: { p_homework: string }; Returns: Json }
       submission_marks: { Args: { p_submission: string }; Returns: Json }
       set_mock_tests: { Args: { p_listening?: string | null; p_reading?: string | null; p_session: string }; Returns: undefined }
@@ -3626,7 +3673,7 @@ export type Database = {
         Returns: undefined
       }
       save_submission: {
-        Args: { p_answers: Json; p_homework: string; p_submit?: boolean }
+        Args: { p_answers: Json; p_homework: string; p_submit?: boolean; p_revision?: number }
         Returns: Database["public"]["Enums"]["submission_status"]
       }
       set_auto_billing: {

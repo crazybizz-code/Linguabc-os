@@ -279,7 +279,7 @@ await step(am, "academic_manager", "approves the mentor's assignment", async () 
 });
 await step(mentor, "mentor", "assigns it to the group", async () => {
   await mentor.goto(links.assignment);
-  await mentor.getByRole("button", { name: Tin("Assign to a group") }).first().click();
+  await mentor.getByRole("button", { name: Tin("Set as homework") }).first().click();
   const d = dialog(mentor);
   const g = d.locator('select[name="group_id"]');
   const o = await g.locator("option").allInnerTexts();

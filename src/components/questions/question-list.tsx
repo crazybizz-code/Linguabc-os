@@ -87,8 +87,8 @@ export function QuestionList({
                     ) : (
                       <ul className="mt-1.5 space-y-1">
                         {choices.map((text, i) => {
-                          const correct = isChosen(q, i, key?.answer as never);
                           const picked = showMine && isChosen(q, i, mine);
+                          const correct = key ? isChosen(q, i, key.answer as never) : picked && right === true;
                           return (
                             <li
                               key={i}

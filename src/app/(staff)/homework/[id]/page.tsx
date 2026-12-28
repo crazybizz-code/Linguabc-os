@@ -7,6 +7,9 @@ import { Avatar, Badge, Card, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { ReviewDialog } from "./review";
+import { ChangeDialog, ReturnDialog, WithdrawDialog } from "./manage";
+import { EarlierAttempts } from "@/components/homework/attempts";
+import { handedIn, isIn, isReturned } from "@/lib/homework/status";
 import { aiConfigured } from "@/lib/ai/features";
 import { asAsked, examOf } from "@/lib/exams";
 import { COURSE_LABEL, type Course } from "@/lib/ai/draft";
@@ -18,26 +21,34 @@ const TZ = "Asia/Tashkent";
 const TONE: Record<string, Tone> = { not_started: "neutral", in_progress: "amber", submitted: "blue", reviewed: "green" };
 const LABEL: Record<string, string> = { not_started: "Not started", in_progress: "In progress", submitted: "Submitted", reviewed: "Reviewed" };
 
+/** The deadline as the form shows it, in Tashkent time. */
+function dueParts(iso: string) {
+  const [date, time] = new Date(iso).toLocaleString("sv-SE", { timeZone: TZ }).split(" ");
+  return { date, time: time.slice(0, 5) };
+}
+
 export default async function HomeworkDetailPage({ params }: PageProps<"/homework/[id]">) {
   const { id } = await params;
   const { supabase, can, t, locale } = await requireAccess("/homework/[id]");
   const L = intlLocale(locale);
   const { data: h } = await supabase.from("homework")
-    .select("id, due_at, assigned_at, note, group_id, assignment_id, groups(name), assignments(title, skill, level, course, library_item_id, content)").eq("id", id).maybeSingle();
+    .select("id, due_at, assigned_at, note, group_id, assignment_id, exam, audience, withdrawn_at, withdrawn_reason, groups(name), assignments(title, skill, level, course, library_item_id, content)").eq("id", id).maybeSingle();
   if (!h) notFound();
-  const [{ data: subs }, { data: keyRow }] = await Promise.all([
-    supabase.from("submissions").select("id, status, score, feedback, answers, submitted_at, reviewed_via, students(full_name)").eq("homework_id", id),
+  const [{ data: subs }, { data: keyRow }, { data: places }] = await Promise.all([
+    supabase.from("submissions").select("id, student_id, status, score, feedback, answers, submitted_at, first_submitted_at, attempt, returned_at, return_note, reviewed_via, students(full_name)").eq("homework_id", id),
     supabase.from("homework").select("assignments(assignment_keys(answers))").eq("id", id).maybeSingle(),
+    supabase.from("enrollments").select("student_id, students(full_name)").eq("group_id", h.group_id).eq("status", "active"),
   ]);
   const subIds = (subs ?? []).map((r) => r.id);
   // automatic assessment: what RLS lets this mentor see for these submissions
-  const [{ data: jobs }, { data: versions }, { data: releases }, { data: asked }] = subIds.length ? await Promise.all([
+  const [{ data: jobs }, { data: versions }, { data: releases }, { data: asked }, { data: attempts }] = subIds.length ? await Promise.all([
     supabase.from("assessment_jobs").select("submission_id, status, hold_reason, last_error, requested_by, created_at").in("submission_id", subIds),
     supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version, exam").in("submission_id", subIds),
     supabase.from("assessment_releases").select("id, submission_id, kind, assessment_id, supersedes, created_at").in("submission_id", subIds),
     supabase.from("submission_followups").select("submission_id, question_id, prompt").in("submission_id", subIds),
-  ]) : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
-  const views = buildViews(jobs ?? [], versions ?? [], releases ?? []);
+    supabase.from("submission_attempts").select("submission_id, attempt, answers, marks, score, band, feedback, submitted_at, return_note, audio_purged_at").in("submission_id", subIds),
+  ]) : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
+  const views = buildViews(jobs ?? [], versions ?? [], releases ?? [], new Map((subs ?? []).map((s) => [s.id, s.returned_at])));
   const body = parseContent(h.assignments?.content);
   const questions = body.questions ?? [];
   const exam = examOf(body.exam);
@@ -51,13 +62,22 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   // PostgREST may embed the one-to-one key as an object or a one-element array.
   const keyEmbed = (keyRow?.assignments as { assignment_keys?: { answers: unknown } | { answers: unknown }[] | null } | null)?.assignment_keys;
   const keyed = ((Array.isArray(keyEmbed) ? keyEmbed[0]?.answers : keyEmbed?.answers) ?? {}) as AnswerKey;
-  const rows = (subs ?? []).sort((a, b) => (a.students?.full_name ?? "").localeCompare(b.students?.full_name ?? ""));
+  const earlier = new Map(await Promise.all([...new Set((attempts ?? []).map((a) => a.submission_id))].map(async (sid) => {
+    const list = (attempts ?? []).filter((a) => a.submission_id === sid);
+    const heard = Object.fromEntries(await Promise.all(list.map(async (a) => [a.attempt, await recordingLinks(supabase, questions, (a.answers ?? {}) as Answers)] as const)));
+    return [sid, { list, heard }] as const;
+  })));
+  // work for the whole group is also asked of whoever joined after it was set
+  const joined = h.audience === "group" && !h.withdrawn_at ? (places ?? []).filter((e) => !(subs ?? []).some((s) => s.student_id === e.student_id)) : [];
+  const here = new Set((places ?? []).map((e) => e.student_id));
+  const rows = [...(subs ?? []), ...joined.map((e) => ({ id: `new-${e.student_id}`, student_id: e.student_id, status: "not_started" as const, score: null, feedback: null, answers: {}, submitted_at: null,
+    first_submitted_at: null, attempt: 1, returned_at: null, return_note: null, reviewed_via: null, students: e.students }))].sort((a, b) => (a.students?.full_name ?? "").localeCompare(b.students?.full_name ?? ""));
   // Marking lives in the database, so the review dialog asks it rather than guessing.
   const graded = rows.filter((r) => r.status === "submitted" || r.status === "reviewed");
   const marksBySub = new Map(
     await Promise.all(graded.map(async (r) => [r.id, (await supabase.rpc("submission_marks", { p_submission: r.id })).data] as const)),
   );
-  const done = rows.filter((r) => r.status === "submitted" || r.status === "reviewed").length;
+  const done = rows.filter(handedIn).length;
   const scores = rows.map((r) => r.score).filter((s): s is number => s != null).map(Number);
   const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
   const overdue = new Date(h.due_at).getTime() < Date.parse(new Date().toISOString());
@@ -70,34 +90,51 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
     <div className="space-y-5">
       {checking && <LiveAssessments homeworkId={id} fingerprint={jobsFingerprint(jobs ?? [])} />}
       <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
-      <div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div>
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{h.assignments?.title}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          {[h.groups?.name, h.assignments && t(COURSE_LABEL[h.assignments.course as Course]), h.assignments?.level, t("{n} questions", { n: nq }), t("due {date}", { date: fmt(h.due_at) })].filter(Boolean).join(" · ")}
+          {[h.groups?.name, h.assignments && t(COURSE_LABEL[h.assignments.course as Course]), h.assignments?.level, h.audience === "students" && t("for {n} chosen students", { n: rows.length }), t("{n} questions", { n: nq }), t("due {date}", { date: fmt(h.due_at) })].filter(Boolean).join(" · ")}
         </p>
       </div>
+      {!h.withdrawn_at && can("author") && (
+        <div className="flex flex-wrap gap-2">
+          <ChangeDialog id={h.id} {...dueParts(h.due_at)} note={h.note ?? ""} />
+          <WithdrawDialog id={h.id} done={done} />
+        </div>
+      )}
+      </div>
+      {h.withdrawn_at && (
+        <p className="rounded-[12px] bg-[#FBEEDC] px-4 py-3 text-[13px] text-[#9A5B1E]">
+          {t("Withdrawn {date}. Nobody has to do it any more; what was handed in stays.", { date: fmt(h.withdrawn_at) })} {h.withdrawn_reason}
+        </p>
+      )}
       <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-border/60 px-5 py-3.5">
             <h2 className="text-[15px] font-semibold">{t("Students")}</h2>
             <span className="text-[12.5px] text-muted-foreground">{t("{a}/{b} submitted", { a: done, b: rows.length })}</span>
           </div>
-          {rows.length === 0 ? <p className="p-6 text-[13px] text-muted-foreground">{t("Nobody was in this group when the work was set.")}</p> : (
+          {rows.length === 0 ? <p className="p-6 text-[13px] text-muted-foreground">{t(h.withdrawn_at ? "Nobody had handed it in when it was withdrawn." : "No students in this group yet.")}</p> : (
             <ul className="divide-y divide-border/50">
               {rows.map((r) => (
-                <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                <li key={r.id} className="px-5 py-3">
+                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <Avatar name={r.students?.full_name ?? "?"} size="sm" />
                   <span className="flex-1 text-[13.5px] font-medium">{r.students?.full_name}</span>
-                  {r.submitted_at && <span className="hidden text-[11.5px] text-muted-foreground sm:block">{fmt(r.submitted_at)}</span>}
+                  {r.submitted_at && <span className="hidden text-[11.5px] text-muted-foreground sm:block">{fmt(r.submitted_at)}{(r.first_submitted_at ?? r.submitted_at) > h.due_at && ` · ${t("late")}`}</span>}
                   {r.score != null && <span className="w-12 text-right text-[13px] font-semibold tabular-nums">{Math.round(Number(r.score))}%</span>}
                   {(() => { const b = assessmentBadge(r.status, views.get(r.id)); return b && <Badge tone={b.tone}>{t(b.label)}</Badge>; })()}
-                  <Badge tone={r.status === "not_started" && overdue ? "red" : TONE[r.status]}>{t(r.status === "not_started" && overdue ? "Missed" : LABEL[r.status])}</Badge>
+                  <Badge tone={isReturned(r) ? "amber" : r.status === "not_started" && overdue ? "red" : TONE[r.status]}>{t(isReturned(r) ? "Returned for correction" : r.status === "not_started" && overdue ? "Missed" : LABEL[r.status])}</Badge>
                   {(r.status === "submitted" || r.status === "reviewed") && can("grade") && (
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={asAsked(questions, (asked ?? []).filter((x) => x.submission_id === r.id))} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}
                       assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data)} exam={exam} course={h.assignments?.course} byMentor={spoken && !speakingOn} />
                   )}
+                  {isIn(r) && !h.exam && !h.withdrawn_at && here.has(r.student_id) && can("grade") && <ReturnDialog submissionId={r.id} homeworkId={h.id} student={r.students?.full_name ?? ""} />}
+                 </div>
+                 {isReturned(r) && r.return_note && <p className="mt-1.5 whitespace-pre-line pl-10 text-[12.5px] text-muted-foreground"><span className="font-medium">{t("To correct:")}</span> {r.return_note}</p>}
+                 {earlier.has(r.id) && <div className="mt-2 pl-10"><EarlierAttempts attempts={earlier.get(r.id)!.list} recordings={earlier.get(r.id)!.heard} questions={questions} groups={body.groups} t={t} when={fmt} /></div>}
                 </li>
               ))}
             </ul>

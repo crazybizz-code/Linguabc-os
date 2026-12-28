@@ -136,7 +136,7 @@ await step(mentor.page, "mentor", "marks attendance", async () => {
   await p.getByRole("button", { name: Exactly("Absent") }).first().click(); await p.getByRole("button", { name: T("Save attendance") }).click(); await see(p, Exactly("Saved"));
 });
 async function homework(p, url) {
-  await p.goto(url); await p.getByRole("button", { name: T("Assign to a group") }).first().click(); const d = dialog(p), g = d.locator('select[name="group_id"]');
+  await p.goto(url); await p.getByRole("button", { name: T("Set as homework") }).first().click(); const d = dialog(p), g = d.locator('select[name="group_id"]');
   await g.selectOption({ index: (await g.locator("option").allInnerTexts()).findIndex((x) => x.includes(G)) }); await d.getByRole("button", { name: Exactly("Assign") }).click();
   return (await until(async () => (await service.from("homework").select("id").eq("assignment_id", url.split("/").pop()).maybeSingle()).data, "the homework")).id;
 }

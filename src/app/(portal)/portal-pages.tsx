@@ -1,3 +1,4 @@
+import { counts, handedIn, isReturned } from "@/lib/homework/status";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { BAND_BY_HAND } from "@/lib/assessment/view";
 import type { ExamEstimate } from "@/lib/exams";
@@ -208,12 +209,13 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
   const { data: enr } = await supabase.from("enrollments").select("group_id").eq("student_id", child.id);
   const groups = (enr ?? []).map((e) => e.group_id);
   const [{ data: hw }, { data: subs }, { data: tests }] = await Promise.all([
-    groups.length ? supabase.from("homework").select("id, due_at, exam_title, assignments(title)").in("group_id", groups).order("due_at", { ascending: false }).limit(40) : Promise.resolve({ data: [] }),
-    supabase.from("submissions").select("homework_id, status, score").eq("student_id", child.id),
+    groups.length ? supabase.from("homework").select("id, due_at, audience, withdrawn_at, exam_title, assignments(title)").in("group_id", groups).order("due_at", { ascending: false }).limit(40) : Promise.resolve({ data: [] }),
+    supabase.from("submissions").select("homework_id, status, score, attempt").eq("student_id", child.id),
     supabase.rpc("child_exam_results", { p_student: child.id }),   // released results only
   ]);
   const results = (tests ?? {}) as unknown as Record<string, { band?: number | null; estimate?: ExamEstimate | null }>;
   const sub = new Map((subs ?? []).map((s) => [s.homework_id, s]));
+  const list = (hw ?? []).filter((h) => counts(h, sub.get(h.id)));   // another child may be in the same group
   const now = new Date();
   const LABEL: Record<string, [string, "green" | "amber" | "red" | "neutral"]> = {
     reviewed: ["Marked", "green"], submitted: ["Submitted", "green"], in_progress: ["Started", "amber"], not_started: ["Not started", "neutral"],
@@ -222,13 +224,13 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
     <>
       <ChildSwitcher ctx={ctx} current={child.id} base="/parent/homework" />
       <PortalCard title={t("Homework")}>
-        {(hw ?? []).length === 0 ? <p className="text-[13px] text-muted-foreground">{t("No homework yet.")}</p> : (
+        {list.length === 0 ? <p className="text-[13px] text-muted-foreground">{t("No homework yet.")}</p> : (
           <ul className="divide-y divide-border/60">
-            {(hw ?? []).map((h) => {
+            {list.map((h) => {
               const s = sub.get(h.id);
               const status = s?.status ?? "not_started";
-              const late = status !== "submitted" && status !== "reviewed" && new Date(h.due_at) < now;
-              const [label, tone] = late ? ["Missed", "red" as const] : LABEL[status];
+              const late = !handedIn(s) && new Date(h.due_at) < now;
+              const [label, tone] = late ? ["Missed", "red" as const] : isReturned(s) ? ["To correct", "amber" as const] : LABEL[status];
               return (
                 <li key={h.id} className="py-2.5">
                  <div className="flex items-center justify-between gap-3">

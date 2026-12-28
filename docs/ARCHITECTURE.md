@@ -131,6 +131,9 @@ Other rules the database enforces:
 
 ## Academic engines
 - **Homework:** an assignment (source `library`, `upload` or `ai`; status `draft` → `pending_approval` → `approved`) is assigned to a group as `homework`. Each student has one `submission`.
+  - Set with `set_homework` for the group (`audience` `group`) or chosen students (`students`: those with a submission row). Withdrawn homework (`withdrawn_at`) stays only with those who handed it in. `app.homework_asked` / `app.homework_expected` decide both; every list, count and policy uses them (0099).
+  - `return_submission` copies the attempt to `submission_attempts` (never changed) and opens the submission again. Assessment jobs, versions and releases from before `submissions.returned_at` are history.
+  - `assignment_drafts` hold unfinished editor work, answers included, for their author only. `update_custom_assignment` edits in place until a student starts and raises `assignments.revision`.
   - Assignments from a manager are approved immediately; a mentor's wait for a manager.
 - **Questions and marking (0016):** types `mc`, `multi`, `tfng`, `ynng`, `gap`, `matching`, `headings`, `open`.
   - Questions can share a group with instructions and an option pool.

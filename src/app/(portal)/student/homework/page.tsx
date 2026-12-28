@@ -4,6 +4,7 @@ import { getPortalContext } from "@/lib/portal/context";
 import { PortalCard } from "@/components/portal/cards";
 import { Badge } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
+import { isReturned } from "@/lib/homework/status";
 
 export const metadata = { title: "Homework" };
 
@@ -14,7 +15,7 @@ export default async function StudentHomeworkList() {
   // RLS: a student sees homework for their own groups only.
   const [{ data: hw }, { data: subs }] = await Promise.all([
     supabase.from("homework").select("id, due_at, exam_title, assignments(title, skill)").eq("center_id", ctx.workspace.centerId).order("due_at", { ascending: false }).limit(60),
-    me ? supabase.from("submissions").select("homework_id, status, score").eq("student_id", me.id) : Promise.resolve({ data: [] }),
+    me ? supabase.from("submissions").select("homework_id, status, score, attempt").eq("student_id", me.id) : Promise.resolve({ data: [] }),
   ]);
   const byHw = new Map((subs ?? []).map((s) => [s.homework_id, s]));
   const now = Date.parse(new Date().toISOString());
@@ -43,7 +44,7 @@ export default async function StudentHomeworkList() {
         {todo.length === 0 ? <p className="text-[13px] text-muted-foreground">{t("All homework done. New work appears here the moment your mentor sets it.")}</p> : (
           <ul className="divide-y divide-border/60">
             {todo.map((r) => (
-              <Row key={r.id} r={r} right={new Date(r.due_at).getTime() < now ? <Badge tone="red">{t("Past due")}</Badge>
+              <Row key={r.id} r={r} right={isReturned(r.sub) ? <Badge tone="amber">{t("To correct")}</Badge> : new Date(r.due_at).getTime() < now ? <Badge tone="red">{t("Past due")}</Badge>
                 : r.sub?.status === "in_progress" ? <Badge tone="amber">{t("In progress")}</Badge> : <Badge tone="blue">{t("New")}</Badge>} />
             ))}
           </ul>

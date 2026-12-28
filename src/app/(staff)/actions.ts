@@ -9,6 +9,7 @@ import { z } from "zod";
 import { getStaffContext, ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 import { publicDbError } from "@/lib/db-error";
+import { dueAt, homeworkError } from "@/lib/homework/due";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
 
 export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number } | undefined;
@@ -583,23 +584,24 @@ export async function setMockAttendance(sessionId: string, studentId: string, ab
 }
 
 // ---------------------------------------------------------------- homework
+/** The fields of the "Set as homework" dialog. */
+function assignFields(form: FormData): { due: string; note?: string; students?: string[] } | { error: string } {
+  const due = dueAt(form), note = str(form.get("note"));
+  if (!due) return { error: "Choose a due date." };
+  if (note.length > 2000) return { error: "Keep the note under 2000 characters." };
+  const students = form.getAll("students").map(String);
+  if (form.get("for") === "students" && !students.length) return { error: "Choose at least one student." };
+  return { due, note: note || undefined, students: form.get("for") === "students" ? students : undefined };
+}
+
 export async function assignLibraryItem(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
-  const { supabase, workspace } = ctx;
-  const date = str(form.get("due_date"));
-  const time = str(form.get("due_time")) || "23:59";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a due date." };
-  const note = str(form.get("note"));
-  if (note.length > 2000) return { error: "Keep the note under 2000 characters." };
-  const { data, error } = await supabase.rpc("assign_library_item", {
-    p_center: workspace.centerId,
-    p_item: str(form.get("item_id")),
-    p_group: str(form.get("group_id")),
-    p_due_at: `${date}T${time}:00+05:00`,
-    p_instructions: note || undefined,
-  });
-  if (error) return { error: /due date must be in the future/i.test(error.message) ? "The due date must be in the future." : friendly(error.message) };
+  const f = assignFields(form);
+  if ("error" in f) return f;
+  const { data, error } = await ctx.supabase.rpc("assign_library_item", { p_center: ctx.workspace.centerId, p_item: str(form.get("item_id")), p_group: str(form.get("group_id")),
+    p_due_at: f.due, p_instructions: f.note, p_students: f.students });
+  if (error) return { error: homeworkError(error.message) };
   revalidatePath("/homework", "layout");
   return { ok: true, id: data ?? undefined };
 }
@@ -638,21 +640,11 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
 export async function assignAssignment(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
-  const { supabase } = ctx;
-  const date = str(form.get("due_date"));
-  const time = str(form.get("due_time")) || "23:59";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose a due date." };
-  const note = str(form.get("note"));
-  if (note.length > 2000) return { error: "Keep the note under 2000 characters." };
-  const { data, error } = await supabase.rpc("assign_assignment", {
-    p_assignment: str(form.get("assignment_id")), p_group: str(form.get("group_id")),
-    p_due_at: `${date}T${time}:00+05:00`, p_note: note || undefined,
-  });
-  if (error) {
-    if (/due date must be in the future/i.test(error.message)) return { error: "The due date must be in the future." };
-    if (/approved first/i.test(error.message)) return { error: "A manager needs to approve this assignment first." };
-    return { error: friendly(error.message) };
-  }
+  const f = assignFields(form);
+  if ("error" in f) return f;
+  const { data, error } = await ctx.supabase.rpc("set_homework", { p_assignment: str(form.get("assignment_id")), p_group: str(form.get("group_id")),
+    p_due_at: f.due, p_note: f.note, p_students: f.students });
+  if (error) return { error: homeworkError(error.message) };
   revalidatePath("/homework", "layout");
   return { ok: true, id: data ?? undefined };
 }

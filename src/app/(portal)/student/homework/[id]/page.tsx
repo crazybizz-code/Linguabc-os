@@ -14,6 +14,8 @@ import { QuestionList } from "@/components/questions/question-list";
 import { content, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { intlLocale } from "@/i18n";
 import { audioUrl } from "@/lib/audio";
+import { EarlierAttempts } from "@/components/homework/attempts";
+import { isReturned } from "@/lib/homework/status";
 import { Quiz } from "./quiz";
 import { HomeworkResult, type ResultView } from "@/components/assessment/homework-result";
 import { LiveStatus } from "@/components/assessment/live-status";
@@ -25,18 +27,21 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const { id } = await params;
   const ctx = await getPortalContext("student");
   const { supabase, t } = ctx;
-  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, exam, exam_title, assignment_id, assignments(title, content, library_item_id)").eq("id", id).maybeSingle();
+  const { data: h } = await supabase.from("homework").select("id, center_id, due_at, note, exam, exam_title, withdrawn_at, assignment_id, assignments(title, content, library_item_id, revision)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const me = ctx.children[0];
   const [item, { data: sub }, { data: result }] = await Promise.all([
     h.assignments?.library_item_id ? homeworkMaterial(supabase, h.assignment_id, h.assignments.library_item_id) : null,
-    me ? supabase.from("submissions").select("id, status, answers").eq("homework_id", id).eq("student_id", me.id).maybeSingle() : Promise.resolve({ data: null }),
+    me ? supabase.from("submissions").select("id, status, answers, attempt, return_note").eq("homework_id", id).eq("student_id", me.id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.rpc("my_homework_result", { p_homework: id }),
   ]);
   const body = content(h.assignments?.content);
   // a speaking test: the questions as this student was asked them
   const { data: asked } = h.exam === "speaking" && sub?.id ? await supabase.from("submission_followups").select("question_id, prompt").eq("submission_id", sub.id) : { data: [] };
   const questions = asAsked(body.questions ?? [], asked ?? []);
+  const { data: attempts } = sub && sub.attempt > 1 ? await supabase.from("submission_attempts").select("attempt, answers, marks, score, band, feedback, submitted_at, return_note, audio_purged_at").eq("submission_id", sub.id) : { data: [] };
+  const heard = Object.fromEntries(await Promise.all((attempts ?? []).map(async (a) => [a.attempt, await recordingLinks(supabase, questions, (a.answers ?? {}) as Answers)] as const)));
+  const L = intlLocale(ctx.locale);
   const res = result as (ResultView & { answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string }) | null;
   const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
@@ -52,10 +57,18 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
         <h1 className="text-[19px] font-semibold leading-snug tracking-[-0.02em]">{h.assignments?.title ?? h.exam_title}</h1>
         <p className="mt-1 text-[12.5px] text-muted-foreground">
           {t("Due {date}", { date: due.toLocaleString(intlLocale(ctx.locale), { timeZone: "Asia/Tashkent", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })}
-          {late && !res && <span className="ml-1.5 text-[#B4483D]">· {t("past due")}</span>}
+          {late && !res && !isReturned(sub) && <span className="ml-1.5 text-[#B4483D]">· {t("past due")}</span>}
         </p>
         {h.note && <p className="mt-3 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]"><span className="font-medium">{t("From your mentor:")}</span> {h.note}</p>}
+        {h.withdrawn_at && <p className="mt-3 text-[13px] text-muted-foreground">{t("Your teacher withdrew this homework. Your work and its result stay here.")}</p>}
       </PortalCard>
+
+      {isReturned(sub) && (
+        <PortalCard title={t("Correct your homework")} action={<Badge tone="amber">{t("Returned")}</Badge>}>
+          <p className="whitespace-pre-line text-[13.5px]"><span className="font-medium">{t("From your mentor:")}</span> {sub?.return_note}</p>
+          <p className="mt-2 text-[12.5px] text-muted-foreground">{t("Change your answers below and submit again.")}</p>
+        </PortalCard>
+      )}
 
       {res && (
         <PortalCard title={t("Your result")} action={res.status === "reviewed" ? <Badge tone="green">{t("Reviewed")}</Badge> : <Badge tone="blue">{t("Submitted")}</Badge>}>
@@ -92,7 +105,13 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
           <a href={`/exam/homework/${h.id}`} className={`${buttonPrimary} mt-4`}>{t(sub?.status === "in_progress" ? "Continue the test" : "Open the test")}</a>
         </PortalCard>
       ) : (
-        me ? <Quiz homeworkId={h.id} centerId={h.center_id} studentId={me.id} questions={questions} groups={body.groups} initial={(sub?.answers ?? {}) as Answers} /> : null
+        me ? <Quiz homeworkId={h.id} centerId={h.center_id} studentId={me.id} questions={questions} groups={body.groups} initial={(sub?.answers ?? {}) as Answers} revision={h.assignments?.revision} /> : null
+      )}
+      {!!attempts?.length && (
+        <PortalCard title={t("Earlier attempts")}>
+          <EarlierAttempts attempts={attempts} recordings={heard} questions={questions} groups={body.groups} t={t}
+            when={(iso) => new Date(iso).toLocaleString(L, { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} />
+        </PortalCard>
       )}
     </>
   );

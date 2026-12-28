@@ -2,8 +2,12 @@
 
 _Last updated: 2026-12-28. Update this file at the end of every working session._
 
+## 2026-12-28 (homework, batch 2 of 5): mentors' daily work (branch `claude/lucid-dirac-r9vn8j`)
+- Homework for chosen students, new deadlines, withdrawing, returning for correction with every attempt kept, drafts, editing, copies, archiving. Migration **0099_homework_workflow**, with its rollback. **Not applied, deployed or merged.** On staging: after 0098, with its own go-ahead, `scripts/staging-release.sh apply workflow`.
+- Whoever counts homework must ask `app.homework_expected` (in the app: `src/lib/homework/status.ts`), or students are blamed for work that was not theirs.
+
 ## 2026-12-28 (homework, batch 1 of 5): right marking (branch `claude/lucid-dirac-r9vn8j`)
-- The founder approved five P0 batches for homework. **Plan, living matrix and how to bring it in: `docs/HOMEWORK-P0.md`.** Next: batch 2.
+- The founder approved five P0 batches for homework. **Plan, living matrix and how to bring it in: `docs/HOMEWORK-P0.md`.** Batches 1 and 2 are done; next: batch 3.
 - Migration **0098_homework_correct**, with its rollback. **Not applied, deployed or merged.** On staging: after 0097, with its own go-ahead, `scripts/staging-release.sh apply homework`, then the app of this branch.
 - Answers are read in English, Uzbek and Russian; an empty option no longer moves the key; `assignments.course` keeps General English free of IELTS bands; the Library's answers are closed to centres until Jamy opens the Library for them.
 

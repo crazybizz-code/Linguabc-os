@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, Plus, Sparkles, Upload } from "lucide-react";
 import { FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, buttonSecondary, Card, inputClass } from "@/components/ui/primitives";
@@ -15,6 +14,8 @@ import type { QuestionType } from "@/lib/questions";
 import { MAX_SCRIPT_CHARS, type Voice } from "@/lib/ai/script";
 import { AudioPanel } from "@/components/questions/audio-panel";
 import { useOnce } from "@/components/ai/use-once";
+import type { Opened } from "@/lib/homework/open";
+import { SaveBar } from "./save-bar";
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 const SKILLS = ["reading", "listening", "writing", "speaking", "vocabulary", "grammar"];
@@ -133,17 +134,14 @@ export function AiFlow({ voices }: { voices: Voice[] }) {
 const blank = (): Draft => ({ title: "", skill: "reading", level: "B1", course: "general", passage: "", groups: [], questions: [emptyQuestion("q1", "mc")] });
 
 /** The editor without AI: the teacher writes everything. Needs no AI plan and costs nothing. */
-export function WriteFlow({ voices }: { voices: Voice[] }) {
+export function WriteFlow({ voices, opened }: { voices: Voice[]; opened?: Opened<Draft> }) {
   const [round, setRound] = useState(0);
-  return <DraftEditor key={round} initial={blank()} source="upload" heading="Write your assignment" voices={voices} onRestart={() => setRound(round + 1)} />;
+  return <DraftEditor key={round} initial={opened?.draft ?? blank()} source={opened?.source ?? "upload"} heading={opened ? "Check the questions" : "Write your assignment"} voices={voices} opened={opened} onRestart={() => setRound(round + 1)} />;
 }
 
-function DraftEditor({ initial, source, heading = "Check the draft", voices, onRestart }: { initial: Draft; source: "upload" | "ai"; heading?: string; voices: Voice[]; onRestart: () => void }) {
+function DraftEditor({ initial, source, heading = "Check the draft", voices, opened, onRestart }: { initial: Draft; source: "upload" | "ai"; heading?: string; voices: Voice[]; opened?: Opened<Draft>; onRestart: () => void }) {
   const t = useT();
-  const router = useRouter();
   const [d, setD] = useState(initial);
-  const [error, setError] = useState<string>();
-  const [pending, start] = useTransition();
 
   const setQ = (i: number, patch: Partial<DraftQuestion>) =>
     setD((x) => ({ ...x, questions: x.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)) }));
@@ -224,23 +222,8 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, onR
         </div>
       </details>
 
-      <div className="sticky bottom-3 z-[5] flex flex-wrap items-center justify-end gap-3 rounded-[16px] border border-border/70 bg-[#FCF8F4]/95 p-3 backdrop-blur">
-        {error && <span className="mr-auto text-[12.5px] text-[#B4483D]">{error}</span>}
-        {!error && firstProblem >= 0 && (
-          <span className="mr-auto text-[12.5px] text-[#9A5B1E]">
-            {t("Question {n}")} {t(problems[firstProblem]!)}
-          </span>
-        )}
-        <button type="button" disabled={pending || firstProblem >= 0 || d.questions.length === 0} className={buttonPrimary}
-          onClick={() => start(async () => {
-            setError(undefined);
-            const r = await saveDraft(d, source);
-            if (r.error) setError(t(r.error));
-            else router.push(`/homework/assignments/${r.id}`);
-          })}>
-          {pending && <Loader2 className="h-4 w-4 animate-spin" />} {t("Save assignment")}
-        </button>
-      </div>
+      <SaveBar draft={d} source={source} opened={opened} label={t("Save assignment")} ready={firstProblem < 0 && d.questions.length > 0}
+        problem={firstProblem >= 0 ? `${t("Question {n}", { n: firstProblem + 1 })} ${t(problems[firstProblem]!)}` : null} save={(to) => saveDraft(d, source, to)} />
     </div>
   );
 }

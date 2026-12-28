@@ -50,6 +50,14 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "homework_new":
       return { title: t("New homework"), body: t("{title}, due {date}.", { title: s("title"), date: when("due") }),
         href: audience === "student" ? `/student/homework/${s("homework_id")}` : null };
+    case "homework_moved":
+      return { title: t("New deadline"), body: t("{title}, due {date}.", { title: s("title"), date: when("due") }),
+        href: audience === "student" ? `/student/homework/${s("homework_id")}` : null };
+    case "homework_withdrawn":
+      return { title: t("Homework withdrawn"), body: [t("{title}: you don't have to do it any more.", { title: s("title") }), s("reason")].filter(Boolean).join(" "), href: null };
+    case "homework_returned":
+      return { title: t("Correct your homework"), body: `${s("title")}: ${s("note")}`,
+        href: audience === "student" ? `/student/homework/${s("homework_id")}` : null };
     case "homework_reviewed":
       return { title: t("Homework reviewed"), who: audience === "parent" ? s("student") || undefined : undefined,
         body: t("{title}: {score}%.", { title: s("title"), score: s("score") || "—" }) + (d.feedback ? ` ${s("feedback")}` : ""),

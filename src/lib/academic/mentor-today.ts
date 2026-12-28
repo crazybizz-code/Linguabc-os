@@ -1,3 +1,4 @@
+import { handedIn } from "@/lib/homework/status";
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { allRows } from "@/lib/supabase/paging";
@@ -39,7 +40,7 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
     supabase.from("lessons").select("id, group_id, starts_at, ends_at, status, mentor_id, topic").eq("center_id", center)
       .gte("starts_at", dayStart).lt("starts_at", dayEnd).neq("status", "cancelled")
       .or(`mentor_id.eq.${me},group_id.in.(${(groupIds.length ? groupIds : none).join(",")})`).order("starts_at"),
-    supabase.from("homework").select("id, group_id, due_at, assigned_at, assignments(title, skill)").eq("center_id", center)
+    supabase.from("homework").select("id, group_id, due_at, assigned_at, audience, withdrawn_at, assignments(title, skill)").eq("center_id", center)
       .in("group_id", groupIds.length ? groupIds : none).gte("due_at", twoMonthsAgo).order("due_at"),
     supabase.from("assignments").select("id, title, status, created_at").eq("center_id", center).eq("created_by", me)
       .in("status", ["draft", "pending_approval"]).order("created_at", { ascending: false }).limit(10),
@@ -56,7 +57,7 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
   const [marks, subs, overview, live] = await Promise.all([
     lessonIds.length ? supabase.from("attendance_records").select("lesson_id").in("lesson_id", lessonIds) : Promise.resolve({ data: [] as { lesson_id: string }[] }),
     hwIds.length
-      ? allRows((from, to) => supabase.from("submissions").select("id, homework_id, status, score, submitted_at, students(full_name)").in("homework_id", hwIds).order("id").range(from, to))
+      ? allRows((from, to) => supabase.from("submissions").select("id, homework_id, status, attempt, score, submitted_at, students(full_name)").in("homework_id", hwIds).order("id").range(from, to))
       : Promise.resolve({ data: [] }),
     studentIds.length
       ? allRows((from, to) => supabase.from("student_overview").select("id, full_name, status, attendance_pct, hw_assigned, hw_completed").in("id", studentIds).order("id").range(from, to))
@@ -93,11 +94,11 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
   allSubs.forEach((s) => {
     const x = byHw.get(s.homework_id) ?? { total: 0, done: 0 };
     x.total++;
-    if (s.status === "submitted" || s.status === "reviewed") x.done++;
+    if (handedIn(s)) x.done++;
     byHw.set(s.homework_id, x);
   });
   const nowIso = now.toISOString();
-  const assignments = (homework.data ?? []).filter((h) => h.due_at >= weekAgo && h.due_at <= inAWeek)
+  const assignments = (homework.data ?? []).filter((h) => !h.withdrawn_at && h.due_at >= weekAgo && h.due_at <= inAWeek)
     .map((h) => ({ id: h.id, title: h.assignments?.title ?? "", group: groupName.get(h.group_id) ?? "", due: h.due_at, past: h.due_at < nowIso,
       done: byHw.get(h.id)?.done ?? 0, total: byHw.get(h.id)?.total ?? size.get(h.group_id) ?? 0 }));
 

@@ -35,14 +35,16 @@ export async function connectRecovery(_: { error?: string; link?: string } | und
 }
 
 /** Students save progress or submit their homework answers ({question id: option index}). */
-export async function saveHomework(homeworkId: string, answers: Answers, submit: boolean) {
+export async function saveHomework(homeworkId: string, answers: Answers, submit: boolean, revision?: number) {
   const index = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 20;
   const clean = Object.fromEntries(
     Object.entries(answers).filter(([k, v]) => /^[\w-]{1,40}$/.test(k)
       && (index(v) || (typeof v === "string" && v.length <= 20000) || (Array.isArray(v) && v.length <= 10 && v.every(index)))),
   );
   const { supabase } = await getPortalContext("student");
-  const { error } = await supabase.rpc("save_submission", { p_homework: homeworkId, p_answers: clean, p_submit: submit });
+  const { error } = await supabase.rpc("save_submission", { p_homework: homeworkId, p_answers: clean, p_submit: submit, p_revision: typeof revision === "number" ? revision : undefined });
+  const plain = /^(This homework was withdrawn|The questions were changed|Nothing is corrected yet)\b.*/.exec(error?.message ?? "");
+  if (plain) return { error: plain[0] };
   if (error) return { error: /already submitted/i.test(error.message) ? "This homework was already submitted." : /too long/i.test(error.message) ? "Your answers are too long."
     : /recording is missing/i.test(error.message) ? "A recording is missing. Record your answer again." : "Could not save. Please try again." };
   revalidatePath("/student", "layout");

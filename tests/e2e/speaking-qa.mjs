@@ -70,7 +70,7 @@ async function make(title) {
   return url;
 }
 async function assign(url) {
-  await mentor.goto(url); await mentor.getByRole("button", { name: T("Assign to a group") }).first().click();
+  await mentor.goto(url); await mentor.getByRole("button", { name: T("Set as homework") }).first().click();
   const d = mentor.locator("dialog[open]").last(), g = d.locator('select[name="group_id"]'), o = await g.locator("option").allInnerTexts();
   await g.selectOption({ index: o.findIndex((x) => /QA Writing B2/.test(x)) });
   await d.getByRole("button", { name: Exactly("Assign") }).click();

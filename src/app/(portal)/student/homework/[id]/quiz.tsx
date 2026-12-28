@@ -11,7 +11,7 @@ import { saveHomework } from "../../../actions";
 import { useT } from "@/i18n/client";
 
 export function Quiz({
-  homeworkId, centerId, studentId, questions, groups, initial,
+  homeworkId, centerId, studentId, questions, groups, initial, revision,
 }: {
   homeworkId: string;
   centerId: string;
@@ -19,6 +19,8 @@ export function Quiz({
   questions: Question[];
   groups?: QuestionGroup[];
   initial: Answers;
+  /** The version of the questions on this page (assignments.revision). */
+  revision?: number;
 }) {
   const [answers, setAnswers] = useState<Answers>(initial);
   const [confirm, setConfirm] = useState(false);
@@ -38,14 +40,14 @@ export function Quiz({
     const next = { ...answers, [id]: path };
     set(id, path);
     start(async () => {
-      const r = await saveHomework(homeworkId, next, false);
+      const r = await saveHomework(homeworkId, next, false, revision);
       setMsg(r.error ? { error: r.error } : { ok: "Recording saved" });
     });
   };
   const save = (submit: boolean) =>
     start(async () => {
       setMsg({});
-      const r = await saveHomework(homeworkId, answers, submit);
+      const r = await saveHomework(homeworkId, answers, submit, revision);
       if (r.error) setMsg({ error: r.error });
       else {
         setMsg({ ok: submit ? t("Submitted") : t("Progress saved") });
