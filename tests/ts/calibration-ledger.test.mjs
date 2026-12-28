@@ -88,7 +88,7 @@ test("from sheets to comparison, with a stand-in AI", async () => {
     assert.equal((await script(DB(), ["run", at("data.json"), "--split", "dev", "--max-usd", "1"])).code, 2, "nothing is marked before the mentors have");
     await ok("prepare", at("data.json"), "--seed", "spring");
     assert.equal((await script(DB(), ["prepare", at("data.json"), "--seed", "summer"])).code, 2, "sheets are made once");
-    assert.deepEqual(readdirSync(at("sheets")).sort(), ["A", "B", "key.json"]); assert.ok(existsSync(at("sheets/B/B-S003.webm"))); assert.equal(readdirSync(at("sheets/A")).length, 5);
+    assert.deepEqual(readdirSync(at("sheets")).sort(), ["A", "B", "key.json"]); assert.ok(existsSync(at("sheets/B/B-S003.webm"))); assert.equal(readdirSync(at("sheets/A")).length, 7, "3 recordings, 2 tables, 2 marking pages");
     for (const r of ["A", "B"]) for (const k of ["writing", "speaking"]) {
       const f = at(`sheets/${r}/${r}-${k}.csv`), t = readFileSync(f, "utf8");
       writeFileSync(f, t.replace(/"","","","","","",""(\r\n|$)/g, '"6","6","6","6","6","5",""$1'));

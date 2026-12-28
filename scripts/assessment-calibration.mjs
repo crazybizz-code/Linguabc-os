@@ -9,7 +9,7 @@
 //   node --conditions=react-server scripts/assessment-calibration.mjs <command>
 //
 //   check   data.json                            what is missing or not allowed
-//   prepare data.json --seed WORD                splits at random, and the two mentors' blind sheets
+//   prepare data.json --seed WORD [--people 2]   splits at random, and the two mentors' blind sheets (2: four mentors, half a sheet each)
 //   marks   data.json A=a.csv,a2.csv B=b.csv     puts the filled sheets into the dataset
 //   run     data.json --split dev|holdout --max-usd 2 [--candidate terra] [--repeat 10] [--first 12] [--add results.json]
 //   probes  --max-usd 1 [--candidate terra] [--file recordings.json]
@@ -52,6 +52,7 @@ import { AZURE_MODEL } from "../src/lib/assessment/speech/providers.ts";
 import { guessTask } from "../src/lib/assessment/tasks.ts";
 import { ledger } from "./calibration/ledger.mjs";
 import { compare, evaluate, feedbackRatings, gate, GATE, homeworkShortcomings, assignSplits, probePasses, shortcomings, shuffled, validateRecord } from "./calibration/metrics.mjs";
+import { markingPage } from "./calibration/page.mjs";
 import { addMarks, cell, mentorSheets, parseCsv } from "./calibration/sheets.mjs";
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -200,16 +201,19 @@ if (cmd === "check") {
   if (!seed) die("--seed is required: any word. The same word gives the same split and sheets again");
   if (problems.length) die(`dataset problems:\n${problems.join("\n")}`);
   if (records.some((r) => r.marks?.length)) die("this dataset is marked already: new sheets would mix two rounds");
-  const split = assignSplits(records, seed), out = resolve(flag("out", join(dir, "sheets"))), { sheets, key } = mentorSheets(split, ["A", "B"], seed);
+  const split = assignSplits(records, seed), out = resolve(flag("out", join(dir, "sheets"))), people = Number(flag("people", 1));
+  if (![1, 2].includes(people)) die("--people 1 or 2: how many mentors share a sheet");
+  const { key, parts } = mentorSheets(split, ["A", "B"], seed, people);
   if (existsSync(out)) die(`${out} exists already: sheets are made once`);
-  for (const [rater, kinds] of Object.entries(sheets)) {
-    mkdirSync(join(out, rater), { recursive: true });
-    for (const [kind, csv] of Object.entries(kinds)) writeFileSync(join(out, rater, `${rater}-${kind === "open" ? "writing" : "speaking"}.csv`), `\uFEFF${csv}`);
-    for (const [n, id] of Object.entries(key[rater])) {
-      const r = split.find((x) => x.id === id);
-      if (r.type !== "speak") continue;
+  for (const { folder, rater, type, rows, csv } of parts) {
+    const kind = type === "open" ? "writing" : "speaking";
+    mkdirSync(join(out, folder), { recursive: true });
+    writeFileSync(join(out, folder, `${folder}-${kind}.csv`), `\uFEFF${csv}`);
+    writeFileSync(join(out, folder, `${folder}-${kind}.html`), markingPage(`${folder}-${kind}`, type, rows, seed));
+    for (const { number: n } of type === "speak" ? rows : []) {
+      const r = split.find((x) => x.id === key[rater][n]);
       // the mentor's copy: its own number, and no place, date or device in the file
-      const to = join(out, rater, `${n}.${r.audio_file.split(".").pop()}`), c = spawnSync("ffmpeg", ["-v", "error", "-i", resolve(dir, r.audio_file), "-map", "0:a:0", "-map_metadata", "-1", "-c", "copy", to]);
+      const to = join(out, folder, `${n}.${r.audio_file.split(".").pop()}`), c = spawnSync("ffmpeg", ["-v", "error", "-i", resolve(dir, r.audio_file), "-map", "0:a:0", "-map_metadata", "-1", "-c", "copy", to]);
       if (c.status !== 0) die(`${r.id}: ffmpeg could not copy the recording. ${c.stderr ?? c.error}`);
     }
   }

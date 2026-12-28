@@ -1,6 +1,15 @@
 # Current state
 
-_Last updated: 2026-12-27. Update this file at the end of every working session._
+_Last updated: 2026-12-28. Update this file at the end of every working session._
+
+## 2026-12-28: tools for the pilot (branch `claude/funny-thompson-94v26c`, on top of `claude/library-importer`)
+No migration, nothing applied or deployed, no paid call. App code unchanged.
+- **CRM audit: `tests/e2e/crm-audit.mjs`** (25 seconds; local, or staging with a go-ahead). Leads, enrolment, groups, attendance, payments, debts, payroll, 27 actions as 9 kinds of people, two centres. It keeps its own ledger and compares every figure with it. Local result on 0094: **23 passed, 0 failed, 3 findings.** Not run on staging.
+- **The three findings.** Only the centre's own administrator calling the database directly can do them, the pages cannot, so they do not stop the pilot. Fix in the next migration: `record_payment` accepts a date in the future; it accepts a date in a month whose payroll is approved (a teacher's share of it is then paid to nobody); `mark_attendance` accepts a student who has already left the group.
+- **Calibration: `scripts/calibrate.mjs`**, marking pages for four mentors, $8 limit over all runs (`docs/CALIBRATION.md`, section 4).
+- **Library: `scripts/library-batches.mjs`** (`docs/LIBRARY-IMPORT.md`). Tried on made-up files only: the real files are not in the repository and were not given to the assistant.
+- **MyFamily Edu: `docs/MYFAMILY-ONBOARDING.md`** and `supabase/queries/pilot-readiness.sql`.
+- Known gap: an account made with only a phone number cannot reset its password in the app (`requestPasswordReset` takes an email). Until that is built, a technical admin sets a new one in Supabase.
 
 ## 2026-12-27: Jamy library importer (branch `claude/library-importer`)
 - From the approved release `4b0feec`. Migration **0094** (0093 stays reserved for assessment activation). **Not applied, deployed or merged**; it waits until the staging release is done. How it works, its rules and how to bring it in: `docs/LIBRARY-IMPORT.md`.

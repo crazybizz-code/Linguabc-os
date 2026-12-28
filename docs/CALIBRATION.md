@@ -51,7 +51,33 @@ The format is `scripts/calibration/dataset.schema.json`.
 A gap is never filled in: a missing mark, an unknown number or a band such as 6.3 stops the import, and nothing is changed.
 
 ## 4. Running it
-Steps 1 to 3 are free and send nothing.
+**One command for each step: `scripts/calibrate.mjs`.** Writing (with homework) and speaking have their own folder and dataset, so writing does not wait for the recordings.
+
+```bash
+node scripts/calibrate.mjs writing start      # calibration/writing/collect.csv: one row for each answer
+node scripts/calibrate.mjs writing collect    # checks every row (consent, names removed, phone numbers, copies), then saves
+node scripts/calibrate.mjs writing sheets     # folders A1, A2, B1, B2 for four mentors
+node scripts/calibrate.mjs writing marks      # their files from calibration/writing/returned
+node scripts/calibrate.mjs writing doctor     # is this computer ready for the paid steps? Free
+```
+
+Each mentor gets **one folder**: a marking page (open the `.html` in Chrome, on a computer), the same as a table, and for speaking the recordings. The page has the rules in English and Uzbek, lets nobody choose 6.3 or miss a gap, and the file it saves has numbers and marks only. A mentor writes STOP in the notes at a name or a student they know; `marks` then waits until you have looked.
+
+**Paid, after go-ahead G3.** Each says the most it can cost and waits for "pay". Writing and speaking together never pass **$8**, whatever is run.
+
+```bash
+node scripts/calibrate.mjs writing screen
+node scripts/calibrate.mjs writing compare
+node scripts/calibrate.mjs writing dev --candidate mistral,terra
+node scripts/calibrate.mjs writing gate --candidate terra
+node scripts/calibrate.mjs writing probes --candidate terra
+node scripts/calibrate.mjs writing comments --candidate terra
+node scripts/calibrate.mjs writing report --candidate terra
+```
+
+`terra` and `mistral` are examples: take what `compare` says. The same with `speaking`; its candidates are `voxtral+terra`, `mimo+terra`, `muse+terra`. Homework is in the writing report, decided apart. `status` shows where it stands and what it has cost.
+
+**What is underneath** (`scripts/assessment-calibration.mjs`), if a step has to be done differently. Steps 1 to 3 are free and send nothing.
 
 ```bash
 cal() { node --conditions=react-server scripts/assessment-calibration.mjs "$@"; }
@@ -104,7 +130,8 @@ Writing with the dearest finalist comes to $3.10, **just over its key's limit**:
 
 ## 6. What exists
 - `scripts/assessment-calibration.mjs`; `scripts/calibration/metrics.mjs` (measures, gate, comparison), `sheets.mjs` (blind sheets), `ledger.mjs` (registering), `dataset.schema.json`, `probes.json` (9 written traps).
-- Tests: `tests/ts/calibration.test.mjs` and `calibration-ledger.test.mjs`. The second runs every command from sheets to comparison with invented work and a stand-in AI.
+- `scripts/calibrate.mjs` (the steps, the $8), `scripts/calibration/page.mjs` (the mentors' page).
+- Tests: `tests/ts/calibrate-steps.test.mjs` (every step with a stand-in AI), `tests/e2e/marking-page.mjs` (the page in a browser), `tests/ts/calibration.test.mjs` and `calibration-ledger.test.mjs`. The second runs every command from sheets to comparison with invented work and a stand-in AI.
 - An earlier smoke run with a stand-in showed that the server's own check missed "Note to the examiner…"; it now catches notes to the marker, band floors, fake `SYSTEM:` turns, the fence tag, and Uzbek and Russian "ignore the instructions".
 
 ## 7. Requested from the founder

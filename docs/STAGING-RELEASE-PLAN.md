@@ -70,6 +70,8 @@ scripts/staging-release.sh check
 **Every role's check is a script** (`tests/e2e/staging-qa.mjs`, 32 checks, about 1 minute; run it after 04:10 Tashkent time). It makes two centres of its own, plays owner, administrator, academic manager, mentor, student and parent, and checks money, attendance, homework, a writing and a speaking test on a phone, the lead form, that every menu page opens and the others stay closed, that another centre and a visitor see no row of any table, and that no paid request is possible. It presses no recording button and gives its centres no AI plan, so **it cannot cost anything**. It needs staging's three Supabase values in the terminal:
 ```bash
 QA_BASE=https://linguabc-os-staging.vercel.app QA_APP=B node --no-warnings tests/e2e/staging-qa.mjs
+# with app C: every sum and every right of the CRM, against its own ledger (makes two centres qa-crm-…, costs nothing)
+QA_BASE=https://linguabc-os-staging.vercel.app node --no-warnings tests/e2e/crm-audit.mjs
 ```
 Run it at A3, A5 and after A6b (`QA_APP=B`), and at A8 (`QA_APP=C`). At A8 also the limits, proved in the database and rolled back:
 ```bash
@@ -127,6 +129,8 @@ checks() { node --conditions=react-server scripts/ai-checks.mjs "$@"; }
 Uzbek and Russian speakers, A2 to C1, a few weak and a few off the topic, written consent for each (a parent's for a minor). Four mentors: two share sheet A, two share sheet B, about 11 hours each.
 
 ### The three stages
+**Each stage is one command now: `scripts/calibrate.mjs`, see `docs/CALIBRATION.md`, section 4.** Below is what it runs.
+
 The model code, prompts and checks are the app's own. `--add` goes on with what is there and never pays for an answer twice. A run that breaks off keeps its results.
 
 ```bash

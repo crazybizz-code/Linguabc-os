@@ -4,6 +4,20 @@ _27 December 2026. Branch `claude/library-importer`, from `4b0feec`. Migration *
 
 **This repository is public. Library files, answer keys and scripts never go into it.** `.gitignore` names the usual files and a unit test fails when a tracked JSON file is a library file. Tests use made-up texts (`tests/ts/fixtures/library.mjs`).
 
+## Before importing: check and pack the files
+Free, offline, on the computer that has the files (Node 22, this repository). Put them into `library-content/`, which git ignores, or a folder outside the repository.
+
+```bash
+node --no-warnings scripts/library-batches.mjs library-content --expect plan.txt
+```
+
+It runs the importer's own checks on every file, then finds the same id, content or title twice and texts that share 15% of their five-word runs, counted as the database counts them. It writes into `library-content/batches`:
+- `batch-01-article.json` and so on: 25 articles or podcasts, or 5 tests, at most 4 MB. **Choose one in the importer, review and publish it, then take the next.**
+- `review.csv`: a row for each item, for the readers to sign: every key checked, text our own, recording heard.
+- `problems.txt`: what goes back to the authors. Neither has a question, an answer or a text in it.
+
+`plan.txt` is optional: the ids that were ordered, to see what is missing.
+
 ## Using it
 `/platform/library`, for Jamy platform admins only (anyone else gets a 404, and the database refuses them too).
 

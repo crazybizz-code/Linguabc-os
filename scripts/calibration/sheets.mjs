@@ -21,28 +21,37 @@ export function parseCsv(text) {
   return body.map((r) => Object.fromEntries((head ?? []).map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
 }
 
-const names = (type) => (type === "speak" ? SPEAKING_CRITERIA : WRITING_CRITERIA);
+export const names = (type) => (type === "speak" ? SPEAKING_CRITERIA : WRITING_CRITERIA);
 /**
  * { sheets: { A: { open: csv, speak: csv }, B: ... }, key }. A sheet shows the
  * task, the question and the work. Not the level, the split, or that the other mentor
  * has the same work under another number. `key` stays with whoever runs this.
+ *
+ * people: 2 shares each sheet between two mentors (folders A1, A2, B1, B2);
+ * A and B stay the two marks an answer gets. `parts` lists the folders.
  */
-export function mentorSheets(records, raters, seed) {
-  const key = {}, sheets = {};
+export function mentorSheets(records, raters, seed, people = 1) {
+  const key = {}, sheets = {}, parts = [];
   for (const rater of raters) {
     sheets[rater] = {}; key[rater] = {};
     for (const type of ["open", "speak"]) {
       const mine = shuffled(records.filter((r) => r.type === type), `${seed}:${rater}:${type}`);
       if (!mine.length) continue;
       const head = ["number", "task", "question", ...(type === "open" ? ["material", "answer"] : ["recording"]), ...names(type), "Overall band", "minutes", "notes"];
-      sheets[rater][type] = [head.map(cell).join(","), ...mine.map((r, i) => {
-        const n = `${rater}-${type === "open" ? "W" : "S"}${String(i + 1).padStart(3, "0")}`;
-        key[rater][n] = r.id;
-        return [n, r.task ?? "", r.prompt, ...(type === "open" ? [r.passage ?? "", r.answer] : [`${n}.${r.audio_file.split(".").pop()}`]), ...names(type).map(() => ""), "", "", ""].map(cell).join(",");
-      })].join("\r\n") + "\r\n";
+      const rows = mine.map((r, i) => {
+        const number = `${rater}-${type === "open" ? "W" : "S"}${String(i + 1).padStart(3, "0")}`;
+        key[rater][number] = r.id;
+        return { number, task: r.task ?? "", question: r.prompt, ...(type === "open" ? { material: r.passage ?? "", answer: r.answer } : { recording: `${number}.${r.audio_file.split(".").pop()}` }) };
+      });
+      const csv = (list) => [head.map(cell).join(","), ...list.map((r) => [...Object.values(r), ...names(type).map(() => ""), "", "", ""].map(cell).join(","))].join("\r\n") + "\r\n";
+      sheets[rater][type] = csv(rows);
+      for (let k = 0; k < people; k++) {
+        const own = rows.slice(Math.round((k * rows.length) / people), Math.round(((k + 1) * rows.length) / people));
+        if (own.length) parts.push({ folder: people > 1 ? `${rater}${k + 1}` : rater, rater, type, rows: own, csv: csv(own) });
+      }
     }
   }
-  return { sheets, key };
+  return { sheets, key, parts };
 }
 
 const num = (s) => (s === "" || s === undefined ? null : Number(String(s).replace(",", ".")));
