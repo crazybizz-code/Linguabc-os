@@ -85,4 +85,4 @@ If it is a no, tell MyFamily the same hour.
 | Wrong fee | *Change fee or discount* on the student's page, with a reason. Never a second enrolment |
 | Wrong payment | Refund by the owner, then enter it again |
 | Imported with the wrong month | Cancel the invoice with a reason, before any payment is on it |
-| Jamy cannot be reached | Attendance and payments on paper, entered the same evening. A payment gets the time it is entered: enter them before midnight. If the month is already approved in payroll, it counts in the next one |
+| Jamy cannot be reached | Attendance and payments on paper, entered the same evening. A payment gets the time it is entered: enter them before midnight. If the month is already approved in payroll, it counts in the next one, and so does a lesson marked late |

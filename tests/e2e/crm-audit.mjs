@@ -8,7 +8,8 @@
 //   QA_BASE=https://linguabc-os-staging.vercel.app node --no-warnings tests/e2e/crm-audit.mjs   (staging: needs a go-ahead, it writes)
 // Local stack or staging only. It makes two centres of its own (qa-crm-…),
 // touches no other row, starts no AI and sends nothing. Needs the
-// database at 0095: the last three checks fail on anything older.
+// database at 0096: the check of late lessons and the last three fail on
+// anything older.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
@@ -225,7 +226,22 @@ await step("payroll", "on the page: the total, approving last month; the salarie
   await refused(P.owner.rpc("approve_payroll", { p_center: A.id, p_month: M[1] }), /already approved/, "approving twice");
   for (const k of ["mentor1", "mentor2"]) led.expenses.push({ day: endOf(M[1]), amount: PAYROLL[k], category: "salaries" });
   await rpc(P.owner, "record_expense", { p_center: A.id, p_spent_on: TODAY, p_category: "rent", p_amount: 1234000, p_description: "Rent" }); led.expenses.push({ day: TODAY, amount: 1234000, category: "rent" });
-  await must(P.mentor1.rpc("mark_attendance", { p_lesson: (await lessons("g1", plus(M[1], 10), 1))[0], p_records: [{ student_id: S.full, status: "present" }] }), "a lesson marked late"); same(await A.payroll(P.owner), PAYROLL, "the payslips after a late mark");
+});
+await step("payroll", "a lesson marked after the approval: paid once in this month's payroll with its date and month, corrected and taken back exactly, on the pages of the owner and the teacher", async () => {
+  const [lesson] = await lessons("g1", plus(M[1], 10), 1), day = localDay((await must(service.from("lessons").select("starts_at").eq("id", lesson).single(), "lesson")).starts_at);
+  const mark = (s, status) => must(P.mentor1.rpc("mark_attendance", { p_lesson: lesson, p_records: [{ student_id: S[s], status }] }), "a lesson marked late");
+  const line = async (c = P.owner) => (await rpc(c, "payroll_month", { p_center: A.id, p_month: M[0] })).lines.find((l) => l.member_id === id.mentor1);
+  const had = Number((await line()).adjustments), extra = async () => Number((await line()).adjustments) - had;
+  await Promise.all([mark("full", "present"), mark("full", "present"), mark("full", "present")]); same(await extra(), 60000, "one lesson, saved three times at once");
+  await mark("full", "absent"); await mark("full", "present"); same(await extra(), 60000, "a price per lesson does not depend on who came");
+  const row = (await line(P.mentor1)).adjustment_list.find((x) => x.late_month); same([row.late_month, row.late_days, row.late_cause, Number(row.amount)], [M[1], [day], "marked", 60000], "what it says");
+  await refused(P.owner.rpc("void_pay_adjustment", { p_adjustment: row.id, p_reason: "test" }), /can't be removed/, "removing it by hand");
+  await must(P.admin.from("lessons").update({ status: "scheduled" }).eq("id", lesson), "taken back"); same(await extra(), 0, "taken back"); await mark("full", "present"); same(await extra(), 60000, "held after all");
+  same((await must(P.owner.from("audit_log").select("id").eq("table_name", "pay_adjustments").not("new_data->>late_month", "is", null), "audit log")).length, 3, "steps in the audit log");
+  same(await A.payroll(P.owner), PAYROLL, "the payslips after it");
+  const mentor = await signIn(P.mentor1), pages = await Promise.all([[owner, "the owner"], [mentor, "the teacher"]].map(async ([p, who]) => [await text(p, `/payroll?month=${M[0].slice(0, 7)}`), who]));
+  for (const [t, who] of pages) { shows(t, 60000, `${who}'s page`); for (const n of [String(Number(day.slice(8))), day.slice(0, 4)]) if (!new RegExp(`\\b${n}\\b`).test(t)) throw new Error(`${who}'s page does not name the day ${day}`); if (!T("Attendance was marked after the payroll for {month} was approved.").test(t)) throw new Error(`${who}'s page does not say why`); }
+  await mentor.context().close();
 });
 await step("debts", "the debtors page: exactly the people, the sums and nobody else", async () => {
   const debt = {}; for (const i of led.invoices) if (late(i)) debt[i.s] = (debt[i.s] ?? 0) + owes(i); if (Object.keys(debt).length < 3) throw new Error("too few debtors to test");

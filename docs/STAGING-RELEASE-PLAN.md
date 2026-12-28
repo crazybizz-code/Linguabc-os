@@ -70,7 +70,7 @@ scripts/staging-release.sh check
 **Every role's check is a script** (`tests/e2e/staging-qa.mjs`, 32 checks, about 1 minute; run it after 04:10 Tashkent time). It makes two centres of its own, plays owner, administrator, academic manager, mentor, student and parent, and checks money, attendance, homework, a writing and a speaking test on a phone, the lead form, that every menu page opens and the others stay closed, that another centre and a visitor see no row of any table, and that no paid request is possible. It presses no recording button and gives its centres no AI plan, so **it cannot cost anything**. It needs staging's three Supabase values in the terminal:
 ```bash
 QA_BASE=https://linguabc-os-staging.vercel.app QA_APP=B node --no-warnings tests/e2e/staging-qa.mjs
-# with app C: every sum and every right of the CRM, against its own ledger; needs 0095 (`apply integrity`) (makes two centres qa-crm-…, costs nothing)
+# with app C: every sum and every right of the CRM, against its own ledger; needs 0095 and 0096 (`apply integrity`, `apply payroll`) (makes two centres qa-crm-…, costs nothing)
 QA_BASE=https://linguabc-os-staging.vercel.app node --no-warnings tests/e2e/crm-audit.mjs
 ```
 Run it at A3, A5 and after A6b (`QA_APP=B`), and at A8 (`QA_APP=C`). At A8 also the limits, proved in the database and rolled back:

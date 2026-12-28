@@ -27,11 +27,16 @@ export type PayGroup = {
   group_id: string; group_name: string; own_rule: boolean; rule: Omit<PayRule, "starts_on"> | null;
   lessons_held: number; student_units: number; fee_base: number; amount: number;
 };
+/** The late_* fields are set on what the database added by itself for a lesson of an approved month (0096; absent before it). */
+export type PayAdjustment = {
+  id: string; amount: number; reason: string; created_at: string;
+  late_month?: string | null; late_days?: string[] | null; late_cause?: "marked" | "corrected" | "undone" | null; late_group?: string | null;
+};
 export type PayLine = {
   member_id: string; full_name: string; role?: string; rule: PayRule | null; groups: PayGroup[];
   lessons_held: number; student_units: number; fee_base: number;
   rule_amount: number; adjustments: number; amount: number; expense_id?: string | null;
-  adjustment_list: { id: string; amount: number; reason: string; created_at: string }[];
+  adjustment_list: PayAdjustment[];
 };
 export type PayMonth = {
   enabled: boolean; month: string; current_month: string; approved: boolean; approved_at: string | null; approved_by: string | null;
@@ -78,6 +83,22 @@ export function explainGroup(g: PayGroup, t: T): string {
     case "per_student": return `${base}${uzs(r.rate ?? 0)} × ${t("{n} students", { n: Number(g.student_units) })}`;
     case "fee_share": return `${base}${r.percent}% × ${uzs(g.fee_base)}`;
   }
+}
+
+const LATE_WHY = {
+  marked: "Attendance was marked after the payroll for {month} was approved.",
+  corrected: "Attendance was corrected after the payroll for {month} was approved.",
+  undone: "The lesson was taken back after the payroll for {month} was approved.",
+} as const;
+
+/** What an automatic adjustment is for and why it is in this month; null for one a person added. */
+export function explainLate(a: PayAdjustment, t: T, day: (iso: string) => string, month: (iso: string) => string): { title: string; why: string } | null {
+  if (!a.late_month || !a.late_cause) return null;
+  const days = a.late_days ?? [];
+  const title = days.length === 1
+    ? t("Lesson of {date} · {group}", { date: day(days[0]), group: a.late_group ?? "" })
+    : t("Lessons of {dates} · {group}", { dates: days.map(day).join(", "), group: a.late_group ?? "" });
+  return { title, why: t(LATE_WHY[a.late_cause], { month: month(a.late_month) }) };
 }
 
 /** True when the line is best shown group by group. */

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Banknote } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, EmptyState, PageHeader, cn, formatUZS } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
-import { addMonths, byGroup, explainGroup, explainLine, parseMonth, PAY_KIND_LABEL, STUDENT_COUNT_LABEL, type PayLine, type PayMonth } from "@/lib/payroll";
+import { addMonths, byGroup, explainGroup, explainLate, explainLine, parseMonth, PAY_KIND_LABEL, STUDENT_COUNT_LABEL, type PayLine, type PayMonth } from "@/lib/payroll";
 import { AddAdjustment, ApproveMonth, PayrollSwitch, RemoveAdjustment, SetRule } from "./payroll-forms";
 
 export const metadata = { title: "Payroll" };
@@ -52,6 +52,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
     );
   }
   const monthLabel = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString(L, { month: "long", year: "numeric", timeZone: "UTC" });
+  const dayLabel = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString(L, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const q = (m: string) => `/payroll?month=${m.slice(0, 7)}`;
   const prev = addMonths(month, -1);
   const next = addMonths(month, 1);
@@ -84,7 +85,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
           <Card className="p-5">
             <p className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-[#5F6B66]">{pm.approved ? t("Approved pay") : t("Pay so far")}</p>
             <p className="mt-2 text-[30px] font-semibold tracking-[-0.03em]">{formatUZS(line.amount)}</p>
-            <Breakdown line={line} t={t} removable={false} approved={pm.approved} />
+            <Breakdown line={line} t={t} day={dayLabel} month={monthLabel} removable={false} approved={pm.approved} />
             {!pm.approved && <p className="mt-4 text-[12px] text-muted-foreground">{t("This is a draft. It grows as lessons are marked and payments come in, and is final once the owner approves it.")}</p>}
           </Card>
         )}
@@ -134,7 +135,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
                         {line.rule.kind === "per_student" && line.rule.student_count && ` · ${t(STUDENT_COUNT_LABEL[line.rule.student_count])}`}
                         {` · ${t("since {month}", { month: monthLabel(line.rule.starts_on) })}`}</p>
                     : <p className="text-[12px] font-medium text-[#B4483D]">{t("No pay rule")}</p>}
-                  <Breakdown line={line} t={t} removable={!pm.approved} approved={pm.approved} />
+                  <Breakdown line={line} t={t} day={dayLabel} month={monthLabel} removable={!pm.approved} approved={pm.approved} />
                 </div>
                 <div className="flex flex-col items-end gap-2">
                   <span className={cn("text-[16px] font-semibold", line.amount < 0 && "text-[#B4483D]")}>{formatUZS(line.amount)}</span>
@@ -162,7 +163,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
 
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
 
-function Breakdown({ line, t, removable, approved }: { line: PayLine; t: TFn; removable: boolean; approved: boolean }) {
+function Breakdown({ line, t, day, month, removable, approved }: { line: PayLine; t: TFn; day: (s: string) => string; month: (s: string) => string; removable: boolean; approved: boolean }) {
   const general = line.rule && line.rule.kind !== "none" && line.rule.base > 0 ? line.rule.base : 0;
   return (
     <dl className="mt-3 space-y-1.5 text-[12.5px]">
@@ -181,10 +182,12 @@ function Breakdown({ line, t, removable, approved }: { line: PayLine; t: TFn; re
       ) : (
         <div className="flex justify-between gap-6"><dt className="text-muted-foreground">{explainLine(line, t)}</dt><dd className="whitespace-nowrap font-medium">{formatUZS(line.rule_amount)}</dd></div>
       )}
-      {line.adjustment_list.map((a) => (
+      {line.adjustment_list.map((a) => ({ a, late: explainLate(a, t, day, month) })).map(({ a, late }) => (
         <div key={a.id} className="flex justify-between gap-6">
-          <dt className="text-muted-foreground">{a.amount > 0 ? t("Bonus") : t("Deduction")}: {a.reason}
-            {removable && <> · <RemoveAdjustment id={a.id} label={`${line.full_name}: ${formatUZS(a.amount)} · ${a.reason}`} /></>}
+          <dt className="text-muted-foreground">
+            {late ? <><span className="font-medium text-[#17211D]">{late.title}</span><span className="block text-[11.5px]">{late.why}</span></>
+              : <>{a.amount > 0 ? t("Bonus") : t("Deduction")}: {a.reason}</>}
+            {removable && !late && <> · <RemoveAdjustment id={a.id} label={`${line.full_name}: ${formatUZS(a.amount)} · ${a.reason}`} /></>}
           </dt>
           <dd className={cn("whitespace-nowrap font-medium", a.amount < 0 && "text-[#B4483D]")}>{a.amount > 0 ? "+" : ""}{formatUZS(a.amount)}</dd>
         </div>

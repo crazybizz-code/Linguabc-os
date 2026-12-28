@@ -247,13 +247,13 @@ SQL
 
 echo '95g. a payment while the month is being approved: it waits, then it is refused; a payment in progress is waited for'
 q -c "create table tests.f as select c.id c, i.id i, i.student_id s, (date_trunc('month', now() at time zone 'Asia/Tashkent') - interval '1 month')::date m from centers c join invoices i on i.center_id = c.id where c.slug = 'gamma' and i.period < date_trunc('month', now() at time zone 'Asia/Tashkent')::date limit 1" \
-  -c "alter table payroll_months disable trigger all" -c "alter table payslips disable trigger all" -c "delete from payslips where center_id = (select c from tests.f)" -c "delete from payroll_months where center_id = (select c from tests.f)" -c "alter table payroll_months enable trigger all" -c "alter table payslips enable trigger all"
+  -c "alter table payroll_months disable trigger all" -c "alter table payslips disable trigger all" -c "delete from payslips where center_id = (select c from tests.f)" -c "delete from payroll_groups where center_id = (select c from tests.f)" -c "delete from payroll_months where center_id = (select c from tests.f)" -c "alter table payroll_months enable trigger all" -c "alter table payslips enable trigger all"
 PAY="insert into payments (center_id, student_id, invoice_id, amount, method, receipt_no, paid_at) select c, s, i, 7000, 'cash', 'RACE-' || :n, (m + 9)::timestamp at time zone 'Asia/Tashkent' from tests.f"
 APPROVE="select tests.login('71'); select approve_payroll(c, m) from tests.f"
 psql -X -q -v ON_ERROR_STOP=1 -v n=1 -d "$DB" >"$OUT/1" 2>&1 <<<"begin; $PAY; select pg_sleep(1.5); commit;" & sleep 0.5
 q -c "$APPROVE" >"$OUT/2" 2>&1 || { cat "$OUT/2"; fail "approve"; }; wait
 [ "$(q -c "select fee_base from payslips p, tests.f where p.center_id = c and month = m and full_name = '74'")" = 107000 ] || fail "the approval did not wait for the payment"
-q -c "alter table payroll_months disable trigger all" -c "alter table payslips disable trigger all" -c "delete from payslips where center_id = (select c from tests.f)" -c "delete from payroll_months where center_id = (select c from tests.f)" -c "alter table payroll_months enable trigger all" -c "alter table payslips enable trigger all"
+q -c "alter table payroll_months disable trigger all" -c "alter table payslips disable trigger all" -c "delete from payslips where center_id = (select c from tests.f)" -c "delete from payroll_groups where center_id = (select c from tests.f)" -c "delete from payroll_months where center_id = (select c from tests.f)" -c "alter table payroll_months enable trigger all" -c "alter table payslips enable trigger all"
 psql -X -q -v ON_ERROR_STOP=1 -d "$DB" >"$OUT/1" 2>&1 <<<"begin; $APPROVE; select pg_sleep(1.5); commit;" & sleep 0.5
 if psql -X -q -v ON_ERROR_STOP=1 -v n=2 -d "$DB" >"$OUT/2" 2>&1 <<<"$PAY;"; then fail "a payment slipped into a month being approved"; fi; wait
 grep -q "already approved" "$OUT/2" || { cat "$OUT/1" "$OUT/2"; fail "another reason"; }
@@ -265,7 +265,7 @@ was=$(rows); q -1 -f $R >/dev/null; [ "$(rows)" = "$was" ] || fail "the rollback
 q -1 -f $M; [ "$(rows)" = "$was" ] || fail "0095 changed rows"
 B=${DB}_base; dump() { pg_dump -s -d "$1" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d'; }
 psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $B" -c "create database $B" >/dev/null
-{ cat tests/00_supabase_stub.sql; for f in migrations/*.sql; do [ "$f" = "$M" ] || [[ "${PROD_SHAPE:-0}" = 1 && "$f" =~ /00(29|30)_ ]] || echo "\\i $f"; done; } > "$OUT/base.sql"
+{ cat tests/00_supabase_stub.sql; for f in migrations/*.sql; do [[ "$f" > "$M" || "$f" = "$M" ]] || [[ "${PROD_SHAPE:-0}" = 1 && "$f" =~ /00(29|30)_ ]] || echo "\\i $f"; done; } > "$OUT/base.sql"
 psql -q -v ON_ERROR_STOP=1 -d "$B" -f "$OUT/base.sql" >/dev/null 2>"$OUT/log" || { tail -5 "$OUT/log"; fail "the migrations before do not apply"; }
 dump "$B" > "$OUT/before"
 for f in "$M" "$R"; do psql -q -1 -v ON_ERROR_STOP=1 -d "$B" -f "$f" >/dev/null; done

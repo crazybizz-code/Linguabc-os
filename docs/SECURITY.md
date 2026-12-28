@@ -99,6 +99,7 @@ For a student who joined with a phone number and no email. Everybody else resets
 - Whole UZS in `bigint`. Payme's tiyin conversion belongs at the integration boundary.
 - Append-only ledger: payments can't be updated or deleted, even by the owner. Refunds are new rows, and only the owner can make them.
 - A payment or refund can't be dated in the future, or in a month whose payroll is approved (0095, a trigger, so it holds for the API, Payme and the server's key too). Late money is recorded with today's date: it settles the old invoice and the teacher's share goes into the next payroll. Approved payslips never change.
+- A lesson marked or corrected after its month was approved makes a pay adjustment in the next open month by itself (0096, triggers). It can't be removed by anyone, is in the audit log with who caused it, and is seen only by the owner, admins and the teacher it belongs to, like every adjustment.
 - Receipt numbers are sequential per centre, advanced only inside `record_payment`. Overpaying is refused.
 - `(method, provider_txn_id)` is unique, so provider retries are idempotent.
 - No card data is stored. Click and Payme are still refused by the server, a leftover of the earlier V2 decision.

@@ -32,6 +32,7 @@ refuses "nothing was changed" env BACKUP_VERIFIED=x bash -c "echo no | bash $R a
 refuses "starts at 0087" yes_ apply 4
 refuses "starts at 0092" yes_ apply library
 refuses "starts at 0094" yes_ apply integrity
+refuses "starts at 0095" yes_ apply payroll
 refuses "only the newest" yes_ undo 0082
 [ "$(q -c "select count(*) from supabase_migrations.schema_migrations")" = 79 ] || fail "a refusal changed something"
 for s in 1 4 6 6b; do yes_ apply $s || fail "apply $s"; grep -q "no table lost a row" "$OUT/log" || fail "rows $s"; run check || fail "check after $s"; done
@@ -39,7 +40,9 @@ for s in 1 4 6 6b; do yes_ apply $s || fail "apply $s"; grep -q "no table lost a
 # the library import and the CRM rules, each approved on its own, after the ten; back again before the rest
 yes_ apply library || fail "apply library"; run check || fail "check after library"
 yes_ apply integrity || fail "apply integrity"; grep -q "no table lost a row" "$OUT/log" || fail "rows integrity"; run check || fail "check after integrity"
-q -f queries/crm-integrity.sql >/dev/null || fail "crm-integrity.sql"; yes_ undo 0095 || fail "undo 0095"; yes_ undo 0094 || fail "undo 0094"
+q -f queries/crm-integrity.sql >/dev/null || fail "crm-integrity.sql"
+yes_ apply payroll || fail "apply payroll"; grep -q "no table lost a row" "$OUT/log" || fail "rows payroll"; run check || fail "check after payroll"
+q -f queries/late-lessons.sql >/dev/null || fail "late-lessons.sql"; yes_ undo 0096 || fail "undo 0096"; yes_ undo 0095 || fail "undo 0095"; yes_ undo 0094 || fail "undo 0094"
 
 # the usage report, on a copy where rows need only the columns it reads
 U=${DB}_usage; psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $U" -c "create database $U template $DB" >/dev/null
