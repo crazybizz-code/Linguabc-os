@@ -6,7 +6,8 @@ import { Badge, Card, type Tone } from "@/components/ui/primitives";
 import { QuestionList } from "@/components/questions/question-list";
 import { content as parseContent, type AnswerKey } from "@/lib/questions";
 import { todayISO } from "@/lib/dates";
-import { audioUrl } from "@/lib/audio";
+import { AUDIO_BUCKET } from "@/lib/homework/files";
+import { HomeworkFiles, SignedAudio } from "@/components/homework/signed";
 import { AssignDialog } from "../../library/[id]/assign";
 import { assignAssignment } from "../../../actions";
 import { ApproveButton } from "./approve";
@@ -39,7 +40,6 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   if (!a) notFound();
   const body = parseContent(a.content);
   const answers = (key?.answers ?? {}) as AnswerKey;
-  const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const text = body.passage ?? key?.transcript;
   const qs = body.questions ?? [];
   const subjective = qs.filter((q) => q.type === "open" || q.type === "speak").reduce((n, q) => n + subjectiveMarks(q.marks), 0);
@@ -78,13 +78,13 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
       )}
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <Card className="p-6">
-          {audio && <audio controls preload="none" src={audio} className="mb-4 w-full" />}
-          {body.audio_path && !audio && <p className="mb-4 text-[13px] text-[#B4483D]">{t("The recording could not be loaded.")}</p>}
+          {body.audio_path ? <div className="mb-4"><SignedAudio bucket={AUDIO_BUCKET} path={body.audio_path} /></div> : body.audio_url && <audio controls preload="none" src={body.audio_url} className="mb-4 w-full" />}
+          {body.files && <div className="mb-4"><HomeworkFiles files={body.files} /></div>}
           {key?.transcript && <p className="mb-2 text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</p>}
           {text ? <div className="library-prose whitespace-pre-line">{text}</div>
             : exam ? <p className="text-[13px] text-muted-foreground">{t(exam === "speaking" ? "The student takes this in the test screen: each question is read aloud, the answers are recorded and cannot be repeated."
               : "The student takes this in the test screen, with 60 minutes for both tasks.")}</p>
-            : !audio && <p className="text-[13px] text-muted-foreground">{t("No text — questions only.")}</p>}
+            : !body.audio_url && !body.audio_path && !body.files && <p className="text-[13px] text-muted-foreground">{t("No text — questions only.")}</p>}
         </Card>
         <Card className="p-5">
           <h2 className="text-[15px] font-semibold">{t("Questions")}</h2>

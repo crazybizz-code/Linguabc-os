@@ -9,6 +9,10 @@ DB=${DB:?run through supabase/tests/run.sh}
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 q() { psql -X -qtA -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+# migrations after this one go back first, as they would for real, and forward again at the end
+later() { for f in migrations/*.sql; do [[ "$f" > "$M" ]] && echo "$f"; done; }
+back_later() { for f in $(later | sort -r); do q -1 -f "rollback/$(basename "${f%.sql}").down.sql" >/dev/null || fail "the way back of $f"; done; }
+forward_later() { for f in $(later); do q -1 -f "$f" >/dev/null || fail "$f forward again"; done; }
 
 psql -q -v ON_ERROR_STOP=1 -d "$DB" <<'SQL' || fail "0099 behaviour"
 \set QUIET on
@@ -282,9 +286,11 @@ for i in 1 2 3 4 5 6 7 8 9 10; do q -c "select tests.login('82')" -c "set role a
 echo '99j. the way back: stops while it would show work to the wrong students, then loses nothing else'
 if q -1 -f $R >/dev/null 2>&1; then fail "the rollback did not stop"; fi
 q -c "delete from homework where audience <> 'group' or withdrawn_at is not null" >/dev/null
+back_later
 rows() { q -c "select (select count(*) from assignments), (select count(*) from homework), (select count(*) from submissions), (select sum(score) from submissions), (select md5(string_agg(answers::text, '' order by id)) from submissions)"; }
 was=$(rows); q -1 -f $R >/dev/null 2>&1 || fail "the rollback does not run"; [ "$(rows)" = "$was" ] || fail "the rollback changed rows"
 q -1 -f $M >/dev/null || fail "forward again"; [ "$(rows)" = "$was" ] || fail "0099 changed rows"
+forward_later
 B=${DB}_base; dump() { pg_dump -s -d "$1" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d' | sort; }
 psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $B" -c "create database $B" >/dev/null
 { cat tests/00_supabase_stub.sql; for f in migrations/*.sql; do [[ "$f" > "$M" || "$f" = "$M" ]] || [[ "${PROD_SHAPE:-0}" = 1 && "$f" =~ /00(29|30)_ ]] || echo "\\i $f"; done; } > "$OUT/base.sql"

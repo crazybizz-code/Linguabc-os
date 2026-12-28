@@ -1,14 +1,18 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { buttonPrimary } from "@/components/ui/primitives";
 import { AnswerInput } from "@/components/questions/answer-input";
+import { Media } from "@/components/homework/media";
 import { SpeakRecorder } from "@/components/questions/speak-recorder";
 import { blocksOf, isAnswered, type Answers, type Question, type QuestionGroup } from "@/lib/questions";
 import { saveHomework } from "../../../actions";
 import { useT } from "@/i18n/client";
+
+/** Written this long after the last change, so a closed page or an empty battery loses seconds, not an essay. */
+const SAVE_AFTER_MS = 3000;
 
 export function Quiz({
   homeworkId, centerId, studentId, questions, groups, initial, revision,
@@ -29,27 +33,58 @@ export function Quiz({
   const [pending, start] = useTransition();
   const router = useRouter();
 
+  // Saves by itself: a moment after a change, when the student leaves the page, and again after a lost connection.
+  const latest = useRef(answers), stored = useRef(answers), closed = useRef(false), saving = useRef(false);
+  const [auto, setAuto] = useState<"idle" | "waiting" | "saved" | "failed">("idle");
+  const keep = useCallback(async () => {
+    if (closed.current || saving.current || latest.current === stored.current) return;
+    saving.current = true;
+    const now = latest.current;
+    const r = await saveHomework(homeworkId, now, false, revision, true).catch(() => ({ error: "" }));
+    saving.current = false;
+    if (closed.current) return;
+    if (!r.error && !("error" in r)) { stored.current = now; setAuto(latest.current === now ? "saved" : "waiting"); }
+    else { setAuto("failed"); if (r.error && !/^Could not save/.test(r.error)) { closed.current = true; setMsg({ error: r.error }); } }
+  }, [homeworkId, revision]);
+  useEffect(() => {
+    if (latest.current === stored.current) return;
+    const id = setInterval(() => void keep(), SAVE_AFTER_MS);
+    return () => clearInterval(id);
+  }, [answers, keep]);
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === "hidden") void keep(); };
+    const warn = (e: BeforeUnloadEvent) => { if (!closed.current && latest.current !== stored.current) e.preventDefault(); };
+    document.addEventListener("visibilitychange", hide); window.addEventListener("beforeunload", warn);
+    return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("beforeunload", warn); };
+  }, [keep]);
+
   const answered = questions.filter((q) => isAnswered(q, answers[q.id])).length;
   const set = (id: string, v: Answers[string]) => {
     setMsg({});
     setConfirm(false);
-    setAnswers((a) => ({ ...a, [id]: v }));
+    latest.current = { ...latest.current, [id]: v };
+    setAnswers(latest.current);
+    setAuto("waiting");
   };
   // a new recording is saved straight away, so it is not lost if the page closes
   const recorded = (id: string, path: string) => {
-    const next = { ...answers, [id]: path };
     set(id, path);
+    const next = latest.current;
     start(async () => {
-      const r = await saveHomework(homeworkId, next, false, revision);
+      const r = await saveHomework(homeworkId, next, false, revision, true).catch(() => ({ error: "Could not save. Please try again." }));
+      if ("ok" in r) { stored.current = next; setAuto(latest.current === next ? "saved" : "waiting"); }
       setMsg(r.error ? { error: r.error } : { ok: "Recording saved" });
     });
   };
   const save = (submit: boolean) =>
     start(async () => {
       setMsg({});
-      const r = await saveHomework(homeworkId, answers, submit, revision);
-      if (r.error) setMsg({ error: r.error });
+      const now = latest.current;
+      if (submit) closed.current = true;   // nothing is saved behind a submission
+      const r = await saveHomework(homeworkId, now, submit, revision).catch(() => ({ error: "Could not save. Check your connection and try again." }));
+      if (r.error) { closed.current = false; setMsg({ error: r.error }); }
       else {
+        stored.current = now; setAuto("saved");
         setMsg({ ok: submit ? t("Submitted") : t("Progress saved") });
         setConfirm(false);
         router.refresh();
@@ -61,10 +96,10 @@ export function Quiz({
       {blocksOf(questions, groups).map((block, bi) => {
         return (
           <div key={bi} className="space-y-3">
-            {block.group?.instructions && (
+            {(block.group?.instructions || block.group?.image || block.group?.data) && (
               <div className="rounded-[14px] border border-border/70 bg-[#F5ECE8]/80 px-4 py-3">
-                {block.group?.instructions && <p className="text-[13px] font-medium text-[#17211D]">{block.group.instructions}</p>}
-                
+                {block.group.instructions && <p className="text-[13px] font-medium text-[#17211D]">{block.group.instructions}</p>}
+                <Media of={block.group} t={t} />
               </div>
             )}
 
@@ -74,6 +109,7 @@ export function Quiz({
                 <p className="whitespace-pre-line text-[14px] font-medium leading-snug">
                   {n}.{q.type === "gap" ? "" : ` ${q.prompt}`}
                 </p>
+                <Media of={q} t={t} />
                 {q.type === "speak" ? (
                   <SpeakRecorder centerId={centerId} homeworkId={homeworkId} studentId={studentId} questionId={q.id}
                     maxSeconds={q.max_seconds} value={typeof answers[q.id] === "string" ? (answers[q.id] as string) : undefined}
@@ -94,7 +130,8 @@ export function Quiz({
 
       <div className="sticky bottom-20 z-[5] rounded-[16px] border border-border/70 bg-[#FCF8F4]/95 p-3 shadow-[0_4px_16px_rgba(23,33,29,0.06)] backdrop-blur">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[12.5px] text-muted-foreground">{answered} of {questions.length} answered</span>
+          <span className="text-[12.5px] text-muted-foreground">{answered} of {questions.length} answered
+            {auto !== "idle" && <span role="status" className={auto === "failed" ? "block text-[#B4483D]" : "block"}>{t(auto === "saved" ? "Saved" : auto === "failed" ? "Not saved yet. Trying again…" : "Saving…")}</span>}</span>
           <div className="flex gap-2">
             <button type="button" disabled={pending} onClick={() => save(false)} className="h-10 rounded-[11px] border border-border/80 px-3.5 text-[13px] font-medium">
               {t("Save")}

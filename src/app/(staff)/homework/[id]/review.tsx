@@ -13,7 +13,7 @@ import { approveAssessment, requestAssessment } from "./assessment-actions";
 import { asScores, assessmentStatus, criterionMark, ESTIMATE_NOTE, FLAG_LABEL, itemMark, type AssessmentView } from "@/lib/assessment/view";
 import { tasksByQuestion } from "@/lib/assessment/release";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
-import { TaskFigure } from "@/components/questions/figure";
+import { Media } from "@/components/homework/media";
 import { hasBand, TASK_LABEL } from "@/lib/assessment/tasks";
 import type { ExamKind } from "@/lib/exams";
 import { CriteriaByHand } from "./criteria";
@@ -64,7 +64,7 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
                   : <X className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", partly ? "text-[#9A5B1E]" : "text-[#B4483D]")} />}
                 <span className="whitespace-pre-line">{n + 1}. {q.prompt}{q.followup && <span className="ml-1.5 rounded-[6px] bg-[#EFE8F8] px-1.5 py-0.5 text-[11px] font-normal text-[#5B4A7A]">{t(q.asked === "ai" ? "follow-up, asked by the AI" : "follow-up")}</span>}</span>
               </p>
-              {q.data && <div className="ml-5"><TaskFigure figure={q.data} t={t} /></div>}
+              <div className="ml-5"><Media of={q} t={t} /></div>
               {q.type === "speak" ? (
                 recordings?.[q.id]
                   ? <audio controls preload="none" src={recordings[q.id]} className="ml-5 mt-1 h-9 w-[calc(100%-1.25rem)]" />

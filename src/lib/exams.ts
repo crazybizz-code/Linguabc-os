@@ -5,6 +5,7 @@
  * shapes and what the screens need. Pure: no server imports.
  */
 import type { Question } from "./questions.ts";
+import type { Picture } from "./homework/files.ts";
 
 export type ExamKind = "speaking" | "writing";
 export const examOf = (v: unknown): ExamKind | null => (v === "speaking" || v === "writing" ? v : null);
@@ -20,9 +21,11 @@ export type ExamEstimate = {
 // ------------------------------------------------------------------ Task 1 figures
 
 /** The figures of a Task 1 question, all as text; the first column names the rows. */
-export type Figure = { chart: "table" | "bar" | "line"; title?: string; unit?: string; columns: string[]; rows: string[][] };
+export type Figure = { chart: "table" | "bar" | "line" | "pie" | "process"; title?: string; unit?: string; columns: string[]; rows: string[][] };
 /** Colours are checked for up to three series; more than that is shown as a table. */
 export const MAX_SERIES = 3;
+/** A pie has a colour per row: checked for up to six next to each other. */
+export const MAX_SLICES = 6;
 
 export const cellNumber = (s: string): number | null => {
   const x = s.replace(/[\s,%]/g, "");
@@ -30,9 +33,11 @@ export const cellNumber = (s: string): number | null => {
 };
 /** The values to draw, or null when these figures can only be a table. */
 export function chartValues(f: Figure): number[][] | null {
-  if (f.chart === "table" || f.columns.length - 1 > MAX_SERIES || (f.chart === "line" && f.rows.length < 2)) return null;
+  if (f.chart === "table" || f.chart === "process" || f.columns.length - 1 > MAX_SERIES || (f.chart === "line" && f.rows.length < 2)) return null;
   const v = f.rows.map((r) => r.slice(1).map(cellNumber));
-  return v.every((r) => r.every((n) => n != null && n >= 0)) ? (v as number[][]) : null;
+  if (!v.every((r) => r.every((n) => n != null && n >= 0))) return null;
+  if (f.chart === "pie" && (v.length < 2 || v.length > MAX_SLICES || v[0].some((_, s) => !v.some((r) => r[s]! > 0)))) return null;
+  return v as number[][];
 }
 
 /** A pasted table: a row per line, cells split by tabs (a spreadsheet) or by "|". */
@@ -44,12 +49,24 @@ export function parseTable(text: string): { columns: string[]; rows: string[][] 
 }
 export const tableText = (f?: Pick<Figure, "columns" | "rows"> | null) => (f ? [f.columns, ...f.rows].map((r) => r.join(" | ")).join("\n") : "");
 
-function figureProblem(f: Figure): string | null {
+export function figureProblem(f: Figure): string | null {
   if (f.columns.length < 2 || f.columns.length > 8 || f.rows.length < 1 || f.rows.length > 20) return "The table needs 2 to 8 columns and 1 to 20 rows under the column names.";
-  if ([f.columns, ...f.rows].some((r) => r.length !== f.columns.length || r.some((c) => !c || c.length > 60))) return "Every row of the table needs the same number of filled cells.";
+  if ([f.columns, ...f.rows].some((r) => r.length !== f.columns.length || r.some((c) => !c || c.length > (f.chart === "process" ? 200 : 60)))) return "Every row of the table needs the same number of filled cells.";
+  if (f.chart === "process") return f.columns.length === 2 ? null : "The steps need two columns: the step and what happens.";
+  if (f.chart === "pie" && !chartValues(f)) return "A pie chart needs 2 to 6 rows with numbers, and three data columns at most.";
   if (f.chart !== "table" && !chartValues(f)) return "A chart needs numbers in every column after the first, and three data columns at most. Choose the table instead.";
   return null;
 }
+
+/** Figures as the editor holds them: the cells as text. */
+export type FigureDraft = { chart: Figure["chart"]; title: string; unit: string; table: string };
+export const blankFigure = (): FigureDraft => ({ chart: "table", title: "", unit: "", table: "" });
+export function figureOf(d: FigureDraft | undefined): Figure | undefined {
+  if (!d?.table.trim()) return undefined;
+  const t = parseTable(d.table) ?? { columns: [], rows: [] };
+  return { chart: d.chart, ...(d.title.trim() ? { title: d.title.trim() } : {}), ...(d.unit.trim() ? { unit: d.unit.trim() } : {}), ...t };
+}
+export const figureDraftOf = (f: Figure | undefined): FigureDraft | undefined => f && { chart: f.chart, title: f.title ?? "", unit: f.unit ?? "", table: tableText(f) };
 
 // ------------------------------------------------------------------ writing a test
 
@@ -60,6 +77,8 @@ export type SpeakingDraft = { exam: "speaking"; title: string; level: string; pa
 export type WritingDraft = {
   exam: "writing"; title: string; level: string; kind: "academic" | "general"; task1: string; task2: string;
   chart: Figure["chart"]; figureTitle: string; unit: string; table: string;
+  /** Task 1 as a picture: a map, a process, a chart from a book. */
+  image?: Picture;
 };
 export type ExamDraft = SpeakingDraft | WritingDraft;
 
@@ -76,9 +95,7 @@ export const blankExam = (exam: ExamKind): ExamDraft => exam === "speaking"
 const lines = (s: string) => s.split(/\r?\n/).map((x) => x.replace(/^\s*(?:\d+[.)]|[-•])\s*/, "").trim()).filter(Boolean);
 
 export function examFigure(d: WritingDraft): Figure | null {
-  if (d.kind !== "academic" || !d.table.trim()) return null;
-  const t = parseTable(d.table) ?? { columns: [], rows: [] };
-  return { chart: d.chart, ...(d.figureTitle.trim() ? { title: d.figureTitle.trim() } : {}), ...(d.unit.trim() ? { unit: d.unit.trim() } : {}), ...t };
+  return (d.kind === "academic" && figureOf({ chart: d.chart, title: d.figureTitle, unit: d.unit, table: d.table })) || null;
 }
 
 /** The questions as create_custom_assignment stores them. Writing marks are 10 and 20: Task 2 counts twice in the score too. */
@@ -95,7 +112,7 @@ export function examQuestions(d: ExamDraft): Question[] {
     });
   } else {
     const data = examFigure(d);
-    qs.push({ type: "open", task: d.kind === "academic" ? "writing_academic_t1" : "writing_general_t1", prompt: d.task1.trim(), marks: 10, ...(data ? { data } : {}) });
+    qs.push({ type: "open", task: d.kind === "academic" ? "writing_academic_t1" : "writing_general_t1", prompt: d.task1.trim(), marks: 10, ...(data ? { data } : {}), ...(d.kind === "academic" && d.image ? { image: d.image } : {}) });
     qs.push({ type: "open", task: "writing_t2", prompt: d.task2.trim(), marks: 20 });
   }
   return qs.map((q, i) => ({ id: `q${i + 1}`, ...q }));
@@ -137,7 +154,7 @@ export function examDraftOf(exam: ExamKind, title: string, level: string, questi
   if (b.exam === "writing") {
     const [one, two] = [questions.find((q) => q.task !== "writing_t2"), questions.find((q) => q.task === "writing_t2")];
     return { ...b, title, level, kind: one?.task === "writing_general_t1" ? "general" : "academic", task1: one?.prompt ?? "", task2: two?.prompt ?? "",
-      ...(one?.data ? { chart: one.data.chart, figureTitle: one.data.title ?? "", unit: one.data.unit ?? "", table: tableText(one.data) } : {}) };
+      ...(one?.data ? { chart: one.data.chart, figureTitle: one.data.title ?? "", unit: one.data.unit ?? "", table: tableText(one.data) } : {}), ...(one?.image ? { image: one.image } : {}) };
   }
   const p1 = questions.filter((q) => q.task === "speaking_p1"), p3 = questions.filter((q) => q.task === "speaking_p3");
   const first3 = p3.findIndex((q) => !q.followup), before = first3 < 0 ? p3.length : first3;   // a follow-up before Part 3 belongs to the card

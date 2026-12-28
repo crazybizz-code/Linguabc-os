@@ -5,6 +5,7 @@
  */
 import type { AnswerKey, Question, QuestionGroup } from "../questions.ts";
 import { authoredTask, taskOf, tasksFor } from "../assessment/tasks.ts";
+import { figureDraftOf, figureOf } from "../exams.ts";
 import { emptyQuestion, type Course, type DraftGroup, type DraftQuestion } from "./draft.ts";
 
 /**
@@ -16,6 +17,12 @@ function filled(options: string[]) {
   const at = options.map((o, i) => (o.trim() ? i : -1)).filter((i) => i >= 0);
   return { options: at.map((i) => options[i].trim()), move: (i: number | null) => { const n = i == null ? -1 : at.indexOf(i); return n < 0 ? null : n; } };
 }
+
+/** The picture and the figure, as stored. */
+const media = (x: Pick<DraftQuestion, "image" | "figure">) => {
+  const data = figureOf(x.figure);
+  return { ...(x.image ? { image: x.image } : {}), ...(data ? { data } : {}) };
+};
 
 /** Questions as stored (no answers), numbered from `from`. */
 export function storedQuestions(qs: DraftQuestion[], from = 1, groupId: (id?: string) => string | undefined = (id) => id) {
@@ -29,6 +36,7 @@ export function storedQuestions(qs: DraftQuestion[], from = 1, groupId: (id?: st
     ...(q.type === "speak" ? { max_seconds: q.max_seconds } : {}),
     ...((q.type === "open" || q.type === "speak") && q.marks && q.marks !== 10 ? { marks: Math.min(Math.max(Math.round(q.marks), 1), 100) } : {}),
     ...(taskOf(q.type, q.task) ? { task: q.task } : {}),
+    ...media(q),
   }));
 }
 
@@ -50,7 +58,7 @@ export function storedAnswers(qs: DraftQuestion[], from = 1, groups: DraftGroup[
 export function storedGroups(groups: DraftGroup[], qs: DraftQuestion[], groupId: (id: string) => string = (id) => id): QuestionGroup[] {
   const used = new Set(qs.map((q) => q.group).filter(Boolean));
   return groups.filter((g) => used.has(g.id))
-    .map((g) => ({ id: groupId(g.id), instructions: g.instructions.trim(), options: filled(g.options).options }));
+    .map((g) => ({ id: groupId(g.id), instructions: g.instructions.trim(), options: filled(g.options).options, ...media(g) }));
 }
 
 /** Takes option `index` out of a shared list; every question that uses the list keeps its own answer. */
@@ -70,7 +78,9 @@ export const withCourse = <D extends { questions: DraftQuestion[] }>(d: D, cours
 /** Back from stored question + key to the editor shape. */
 export function toDraftQuestion(q: Question, key: AnswerKey[string] | undefined): DraftQuestion {
   const type = q.type as DraftQuestion["type"];
-  const d = { ...emptyQuestion(q.id, type), prompt: q.prompt, options: q.options ?? [], group: q.group, explanation: key?.explanation ?? "" };
+  const d: DraftQuestion = { ...emptyQuestion(q.id, type), prompt: q.prompt, options: q.options ?? [], group: q.group, explanation: key?.explanation ?? "" };
+  if (q.image) d.image = q.image;
+  if (q.data) d.figure = figureDraftOf(q.data);
   const a = key?.answer;
   if (type === "multi") d.answers = Array.isArray(a) ? a : [];
   else if (type === "tfng" || type === "ynng") d.choice = typeof a === "string" ? a : "";

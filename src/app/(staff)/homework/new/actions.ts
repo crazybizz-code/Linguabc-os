@@ -16,6 +16,7 @@ import type { Cast } from "@/lib/ai/script";
 import { storedAnswers, storedGroups, storedQuestions } from "@/lib/ai/draft-store";
 import { PdfUnreadable, pdfPages } from "@/lib/ai/pdf";
 import { homeworkError } from "@/lib/homework/due";
+import type { HomeworkFile } from "@/lib/homework/files";
 import type { Json } from "@/lib/supabase/database.types";
 
 /** replayed: made earlier today for the same request, and given again free. */
@@ -94,7 +95,7 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
 }
 
 export type AudioResult = { path?: string; url?: string; error?: string };
-const AUDIO_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp3$/;
+const AUDIO_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(mp3|m4a|wav)$/;
 
 /**
  * Speaks a listening script with the active voice provider (Fish by
@@ -150,7 +151,7 @@ export type Saving = { edit?: { id: string; revision: number }; draftId?: string
 type Saved = { id?: string; error?: string };
 
 async function store(content: { title: string; skill: Skill; level: Level; passage: string; questions: ReturnType<typeof examQuestions> | ReturnType<typeof storedQuestions>; answers: Json; groups: ReturnType<typeof storedGroups>;
-  audio?: string; exam?: string; course?: Course }, source: "upload" | "ai", to: Saving): Promise<Saved> {
+  audio?: string; exam?: string; course?: Course; files?: HomeworkFile[] }, source: "upload" | "ai", to: Saving): Promise<Saved> {
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
   if (!["upload", "ai"].includes(source)) return { error: "Unsupported source." };
@@ -159,6 +160,7 @@ async function store(content: { title: string; skill: Skill; level: Level; passa
     ...(content.course ? { p_course: content.course } : {}),
     // With generated audio, the passage is the transcript; the database keeps it with the key.
     ...(content.audio ? { p_audio_path: content.audio } : {}),
+    p_files: (content.files ?? []) as Json,
   };
   const { data, error } = to?.edit
     ? await ctx.supabase.rpc("update_custom_assignment", { ...same, p_assignment: String(to.edit.id), p_revision: Number(to.edit.revision) })
@@ -183,7 +185,7 @@ export async function saveDraft(draft: Draft, source: "upload" | "ai", to: Savin
   return store({
     title: draft.title, skill: pick<Skill>(draft.skill, SKILLS, "reading"), level: pick<Level>(draft.level, LEVELS, "B1"), passage: draft.passage ?? "",
     questions: storedQuestions(draft.questions), answers: storedAnswers(draft.questions, 1, draft.groups) as Json, groups: storedGroups(draft.groups, draft.questions),
-    course: pick<Course>(draft.course ?? "", COURSES, "general"), audio: draft.skill === "listening" ? draft.audio_path : undefined,
+    course: pick<Course>(draft.course ?? "", COURSES, "general"), audio: draft.skill === "listening" ? draft.audio_path : undefined, files: Array.isArray(draft.files) ? draft.files : [],
   }, source, to);
 }
 

@@ -9,6 +9,10 @@ DB=${DB:?run through supabase/tests/run.sh}
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 q() { psql -X -qtA -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+# migrations after this one go back first, as they would for real, and forward again at the end
+later() { for f in migrations/*.sql; do [[ "$f" > "$M" ]] && echo "$f"; done; }
+back_later() { for f in $(later | sort -r); do q -1 -f "rollback/$(basename "${f%.sql}").down.sql" >/dev/null || fail "the way back of $f"; done; }
+forward_later() { for f in $(later); do q -1 -f "$f" >/dev/null || fail "$f forward again"; done; }
 
 psql -q -v ON_ERROR_STOP=1 -d "$DB" <<'SQL' || fail "0098 behaviour"
 \set QUIET on
@@ -163,8 +167,9 @@ for i in 1 2 3 4 5 6 7 8; do q -c "select tests.login('76')" -c "set role authen
 
 echo '98f. the way back: no row lost, the schema before, and forward again with courses'
 rows() { q -c "select (select count(*) from assignments), (select count(*) from homework), (select count(*) from submission_assessments), (select count(*) from assessment_releases), (select sum(score) from submissions), (select md5(string_agg(updated_at::text, '' order by id)) from assignments)"; }
-was=$(rows); q -1 -f $R >/dev/null || fail "the rollback does not run"; [ "$(rows)" = "$was" ] || fail "the rollback changed rows"
+back_later; was=$(rows); q -1 -f $R >/dev/null || fail "the rollback does not run"; [ "$(rows)" = "$was" ] || fail "the rollback changed rows"
 q -1 -f $M >/dev/null || fail "forward again"; [ "$(rows)" = "$was" ] || fail "0098 changed rows"
+forward_later
 [ "$(q -c "select string_agg(distinct course, ',' order by course) from assignments a join centers c on c.id = a.center_id where c.slug = 'homework'")" = "general,ielts_academic,ielts_general" ] || fail "courses of earlier work"
 B=${DB}_base; dump() { pg_dump -s -d "$1" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d' | sort; }
 psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $B" -c "create database $B" >/dev/null

@@ -13,7 +13,8 @@ import { CueCards, type VocabWord } from "@/components/library/cue-cards";
 import { QuestionList } from "@/components/questions/question-list";
 import { content, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { intlLocale } from "@/i18n";
-import { audioUrl } from "@/lib/audio";
+import { AUDIO_BUCKET } from "@/lib/homework/files";
+import { HomeworkFiles, SignedAudio } from "@/components/homework/signed";
 import { EarlierAttempts } from "@/components/homework/attempts";
 import { isReturned } from "@/lib/homework/status";
 import { Quiz } from "./quiz";
@@ -43,7 +44,6 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const heard = Object.fromEntries(await Promise.all((attempts ?? []).map(async (a) => [a.attempt, await recordingLinks(supabase, questions, (a.answers ?? {}) as Answers)] as const)));
   const L = intlLocale(ctx.locale);
   const res = result as (ResultView & { answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string }) | null;
-  const audio = body.audio_url ?? (await audioUrl(supabase, body.audio_path));
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
   const vocab = (Array.isArray(item?.vocabulary) ? item.vocabulary : []) as VocabWord[];
   const exam = examOf(h.exam);
@@ -80,9 +80,10 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
       )}
 
       {item && <PortalCard><MaterialView item={item} t={t} /></PortalCard>}
-      {!item && audio && <PortalCard><audio controls preload="none" src={audio} className="w-full" /></PortalCard>}
-      {!item && body.audio_path && !audio && <PortalCard><p className="text-[13px] text-[#B4483D]">{t("The recording could not be loaded. Refresh the page or tell your mentor.")}</p></PortalCard>}
+      {!item && body.audio_path && <PortalCard><SignedAudio bucket={AUDIO_BUCKET} path={body.audio_path} /></PortalCard>}
+      {!item && !body.audio_path && body.audio_url && <PortalCard><audio controls preload="metadata" src={body.audio_url} className="w-full" /></PortalCard>}
       {!item && body.passage && <PortalCard><div className="library-prose whitespace-pre-line">{body.passage}</div></PortalCard>}
+      {!!body.files?.length && (!exam || res) && <PortalCard title={t("Files")}><HomeworkFiles files={body.files} /></PortalCard>}
       {!item && res?.transcript && <PortalCard title={t("Script")}><div className="library-prose whitespace-pre-line">{readableScript(res.transcript)}</div></PortalCard>}
 
       {res ? (

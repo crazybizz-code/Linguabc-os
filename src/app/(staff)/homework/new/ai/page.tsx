@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { voiceOptions } from "@/lib/ai/voice";
-import { AiBlocked, aiBlocked } from "../ai-blocked";
+import { AiBlocked, aiBlocked, studioOf } from "../ai-blocked";
 import { AiFlow } from "../drafting";
 
 export const metadata = { title: "Create with AI" };
@@ -19,7 +19,7 @@ export default async function Page() {
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{t("Create with AI")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Describe the exact sub-skill you want to drill this week.")}</p>
       </div>
-      {why ? <AiBlocked why={why} t={t} /> : <AiFlow voices={await voiceOptions("centre")} />}
+      {why ? <AiBlocked why={why} t={t} /> : <AiFlow studio={await studioOf(supabase, workspace.centerId)} voices={await voiceOptions("centre")} />}
     </div>
   );
 }

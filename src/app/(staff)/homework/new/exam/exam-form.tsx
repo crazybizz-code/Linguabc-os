@@ -4,12 +4,12 @@ import { useState, useTransition } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, Card, inputClass } from "@/components/ui/primitives";
-import { TaskFigure } from "@/components/questions/figure";
 import { useT } from "@/i18n/client";
 import { LEVELS } from "@/lib/ai/draft";
-import { blankExam, examFigure, examProblem, type ExamDraft, type ExamKind, type Figure } from "@/lib/exams";
+import { blankExam, examProblem, type ExamDraft, type ExamKind } from "@/lib/exams";
 import { EarlierDraft } from "../drafting";
 import { SaveBar } from "../save-bar";
+import { FigureFields, Materials, PictureField, type Studio } from "../materials";
 import type { Opened } from "@/lib/homework/open";
 import { useOnce } from "@/components/ai/use-once";
 import { draftExam, saveExamDraft } from "../actions";
@@ -17,11 +17,12 @@ import { draftExam, saveExamDraft } from "../actions";
 const area = `${inputClass} h-auto py-2 leading-relaxed`;
 
 /** Writes a test by hand, or starts from an AI draft; either way the author edits and saves these fields. */
-export function ExamForm({ exam, blocked, opened }: { exam: ExamKind; blocked: string | null; opened?: Opened<ExamDraft> }) {
+export function ExamForm({ exam, blocked, studio, opened }: { exam: ExamKind; studio: Studio; blocked: string | null; opened?: Opened<ExamDraft> }) {
   const t = useT();
   const [d, setD] = useState<ExamDraft>(() => opened?.draft ?? blankExam(exam));
   const [ai, setAi] = useState(opened?.source === "ai");   // the text came from the AI (kept as the assignment's source)
   const [topic, setTopic] = useState("");
+  const [uploads, setUploads] = useState(0);
   const once = useOnce();
   const [error, setError] = useState<string>();
   const [earlier, setEarlier] = useState(false);   // this draft was made before, and given again
@@ -34,7 +35,6 @@ export function ExamForm({ exam, blocked, opened }: { exam: ExamKind; blocked: s
   });
   const set = (patch: Record<string, string | number>) => setD((x) => ({ ...x, ...patch }) as ExamDraft);
   const problem = examProblem(d);
-  const figure = d.exam === "writing" && !problem ? examFigure(d) : null;
   const seconds = (key: "seconds1" | "seconds3", value: number, options: number[]) => (
     <FieldLabel label={t("Time for each answer")}>
       <select value={value} onChange={(e) => set({ [key]: Number(e.target.value) })} className={inputClass}>
@@ -44,7 +44,7 @@ export function ExamForm({ exam, blocked, opened }: { exam: ExamKind; blocked: s
   );
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <Materials studio={studio} busy={(n) => setUploads((x) => x + n)}><div className="max-w-3xl space-y-4">
       <Card className="space-y-3 p-5">
         <h2 className="text-[15px] font-semibold">{t("Draft with AI")}</h2>
         {blocked ? <p className="text-[12.5px] text-muted-foreground">{t(blocked)} {t("You can write the test yourself below.")}</p> : (
@@ -57,6 +57,7 @@ export function ExamForm({ exam, blocked, opened }: { exam: ExamKind; blocked: s
             </button>
           </div>
         )}
+        {error && <p role="alert" className="text-[12.5px] text-[#B4483D]">{error}</p>}
         {earlier && <EarlierDraft busy={drafting} onAnother={() => write(true)} />}
         <p className="text-[12px] text-muted-foreground">{t("The draft replaces what is below. Check it before you save: you are responsible for the questions.")}</p>
       </Card>
@@ -90,26 +91,17 @@ export function ExamForm({ exam, blocked, opened }: { exam: ExamKind; blocked: s
             <fieldset className="space-y-3 rounded-[12px] border border-border/70 p-4">
               <legend className="px-1 text-[12.5px] font-medium">{t("Figures for Task 1 (optional)")}</legend>
               <p className="text-[12px] text-muted-foreground">{t("The student sees them as a table or a simple chart, and the AI checks the student's numbers against them.")}</p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <FieldLabel label={t("Show as")}>
-                  <select value={d.chart} onChange={(e) => set({ chart: e.target.value as Figure["chart"] })} className={inputClass}>
-                    <option value="table">{t("Table")}</option><option value="bar">{t("Bar chart")}</option><option value="line">{t("Line chart")}</option>
-                  </select>
-                </FieldLabel>
-                <FieldLabel label={t("Title of the figures")}><input value={d.figureTitle} maxLength={200} onChange={(e) => set({ figureTitle: e.target.value })} className={inputClass} /></FieldLabel>
-                <FieldLabel label={t("Unit")}><input value={d.unit} maxLength={60} onChange={(e) => set({ unit: e.target.value })} className={inputClass} /></FieldLabel>
-              </div>
-              <FieldLabel label={t("Table")} hint={t("One row per line, cells split by | or pasted from a spreadsheet. The first line is the column names.")}>
-                <textarea value={d.table} rows={6} maxLength={6000} onChange={(e) => set({ table: e.target.value })} placeholder={"Year | Samarkand | Bukhara\n2015 | 210 | 180\n2025 | 540 | 390"} className={`${area} font-mono text-[12.5px]`} />
-              </FieldLabel>
-              {figure && <TaskFigure figure={figure} t={t} />}
+              <FigureFields value={{ chart: d.chart, title: d.figureTitle, unit: d.unit, table: d.table }}
+                onChange={({ title, ...rest }) => set({ ...rest, ...(title !== undefined ? { figureTitle: title } : {}) })} />
+              <p className="text-[12px] text-muted-foreground">{t("Or use a picture: a map, a plan, a process or a chart from a book.")}</p>
+              <PictureField value={d.image} onChange={(image) => setD((x) => ({ ...x, image }) as ExamDraft)} />
             </fieldset>
           )}
           <FieldLabel label={t("Task 2")}><textarea value={d.task2} rows={5} maxLength={2000} onChange={(e) => set({ task2: e.target.value })} className={area} /></FieldLabel>
         </>}
       </Card>
 
-      <SaveBar draft={d} source={ai ? "ai" : "upload"} opened={opened} label={t("Save test")} ready={!problem} busy={drafting} problem={problem && t(problem)} save={(to) => saveExamDraft(d, ai ? "ai" : "upload", to)} />
-    </div>
+      <SaveBar draft={d} source={ai ? "ai" : "upload"} opened={opened} label={t("Save test")} ready={!problem} busy={drafting || uploads > 0} problem={problem && t(problem)} save={(to) => saveExamDraft(d, ai ? "ai" : "upload", to)} />
+    </div></Materials>
   );
 }

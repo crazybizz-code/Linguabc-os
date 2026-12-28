@@ -5,7 +5,7 @@ import { requireAccess } from "@/lib/auth/current";
 import { cn } from "@/components/ui/primitives";
 import { examOf, type ExamDraft } from "@/lib/exams";
 import { openInEditor, type Opened } from "@/lib/homework/open";
-import { aiBlocked } from "../ai-blocked";
+import { aiBlocked, studioOf } from "../ai-blocked";
 import { ExamForm } from "./exam-form";
 
 export const metadata = { title: "Speaking or writing test" };
@@ -35,7 +35,7 @@ export default async function Page({ searchParams }: PageProps<"/homework/new/ex
             className={cn("rounded-[10px] border px-3.5 py-2 text-[13px] font-medium", k === exam ? "border-[#12392B] bg-[#12392B] text-white" : "border-border/80 bg-[#FCF8F4] hover:bg-white")}>{t(label)}</Link>
         ))}
       </nav>}
-      <ExamForm key={exam} exam={exam} opened={opened as Opened<ExamDraft> | undefined} blocked={blocked.generate} />
+      <ExamForm studio={await studioOf(supabase, workspace.centerId, blocked)} key={exam} exam={exam} opened={opened as Opened<ExamDraft> | undefined} blocked={blocked.generate} />
     </div>
   );
 }

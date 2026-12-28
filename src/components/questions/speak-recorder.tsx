@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, Mic, Square, RotateCcw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useT } from "@/i18n/client";
-import { clock, MIN_BYTES, openMicrophone, pickFormat, record, RECORDINGS, uploadTake } from "@/lib/recorder";
+import { clock, fromFile, MIN_BYTES, openMicrophone, pickFormat, record, RECORDED, RECORDINGS, stayAwake, uploadTake } from "@/lib/recorder";
 
 /**
  * Records a spoken answer and uploads it to the private bucket at
@@ -29,6 +29,9 @@ export function SpeakRecorder({
   const [secs, setSecs] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [unsent, setUnsent] = useState<{ blob: Blob; ext: string } | null>(null);   // recorded, but the upload failed: kept to send again
+  const [byFile, setByFile] = useState(false);   // this browser cannot record: a file from the phone's recorder
+  const fileId = useId();
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -46,11 +49,23 @@ export function SpeakRecorder({
     rec.current?.stream.getTracks().forEach((tr) => tr.stop());
   }, []);
 
+  async function send(blob: Blob, ext: string) {
+    setState("uploading"); setError(null);
+    const { path, error: upErr } = await uploadTake(`${centerId}/${homeworkId}/${studentId}`, questionId, ext, blob);
+    setState("idle");
+    if (!path) { setUnsent({ blob, ext }); setError(t(upErr!)); return; }
+    setUnsent(null);
+    if (value) void createClient().storage.from(RECORDINGS).remove([value]);   // the old take; refused silently once submitted
+    setUrl(URL.createObjectURL(blob));
+    onRecorded(path);
+  }
+
   async function start() {
     setError(null);
     const format = pickFormat();
     if (!format) {
-      setError(t("This browser cannot record. Open the homework in Chrome or Safari."));
+      setByFile(true);
+      setError(t("This browser cannot record. Open the homework in Chrome or Safari, or add a recording from your phone."));
       return;
     }
     setState("asking");
@@ -59,22 +74,21 @@ export function SpeakRecorder({
       stream = await openMicrophone();
     } catch {
       setState("idle");
-      setError(t("Allow the microphone for this site, then try again."));
+      setByFile(true);
+      setError(t("Allow the microphone for this site and try again, or add a recording from your phone."));
       return;
     }
     const { recorder: r, blob: take } = record(stream, format[0]);
     rec.current = r;
+    const sleep = stayAwake();
+    // a call or another app took the microphone: keep what was said so far
+    stream.getAudioTracks()[0]?.addEventListener("ended", () => { if (r.state === "recording") r.stop(); });
     void take.then(async (blob) => {
       stream.getTracks().forEach((tr) => tr.stop());
       if (timer.current) clearInterval(timer.current);
+      void sleep.then((release) => release());
       if (blob.size < MIN_BYTES) { setState("idle"); setError(t("Nothing was recorded. Check your microphone.")); return; }
-      setState("uploading");
-      const { path, error: upErr } = await uploadTake(`${centerId}/${homeworkId}/${studentId}`, questionId, format[1], blob);
-      if (!path) { setState("idle"); setError(t(upErr!)); return; }
-      if (value) void createClient().storage.from(RECORDINGS).remove([value]);   // the old take; refused silently once submitted
-      setUrl(URL.createObjectURL(blob));
-      setState("idle");
-      onRecorded(path);
+      await send(blob, format[1]);
     });
     setSecs(0);
     setState("recording");
@@ -111,7 +125,22 @@ export function SpeakRecorder({
       )}
       {state !== "recording" && <p className="text-[11.5px] text-muted-foreground">{t("Up to {time}. Recording stops by itself.", { time: clock(maxSeconds) })}</p>}
       {url && value && state === "idle" && <audio controls src={url} className="h-10 w-full" />}
-      {error && <p className="text-[12px] text-[#B4483D]">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-[#B4483D]">{error}</p>}
+      {unsent && state === "idle" && (
+        <button type="button" onClick={() => void send(unsent.blob, unsent.ext)} disabled={disabled} className="h-11 rounded-[12px] border border-[#12392B] px-4 text-[13.5px] font-medium">{t("Send the recording again")}</button>
+      )}
+      {byFile && state === "idle" && (
+        <>
+          <input id={fileId} type="file" accept={["audio/*", ...Object.keys(RECORDED).map((e) => `.${e}`)].join(",")} disabled={disabled} className="peer sr-only"
+            onChange={async (e) => {
+              const file = e.currentTarget.files?.[0]; e.currentTarget.value = "";
+              if (!file) return;
+              const r = await fromFile(file, maxSeconds);
+              if (r.blob) await send(r.blob, r.ext!); else setError(t(r.error!));
+            }} />
+          <label htmlFor={fileId} className="inline-flex h-11 cursor-pointer items-center rounded-[12px] border border-border/80 px-4 text-[13.5px] font-medium peer-focus-visible:ring-2">{t("Add a recording from your phone")}</label>
+        </>
+      )}
     </div>
   );
 }

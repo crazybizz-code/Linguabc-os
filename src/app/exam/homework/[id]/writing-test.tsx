@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { TaskFigure } from "@/components/questions/figure";
+import { Media } from "@/components/homework/media";
 import { buttonPrimary, cn, inputClass } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 import type { Question } from "@/lib/questions";
@@ -125,7 +125,7 @@ export function WritingTest({ homeworkId, title, started }: { homeworkId: string
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel>
           <p className="whitespace-pre-line text-[14px] leading-relaxed">{q.prompt}</p>
-          {q.data && <TaskFigure figure={q.data} t={t} />}
+          <Media of={q} t={t} />
         </Panel>
         <div>
           <textarea key={q.id} value={answers[q.id] ?? ""} onChange={(e) => write(q.id, e.target.value)} maxLength={20000} aria-label={t("Task {n}", { n: task + 1 })}

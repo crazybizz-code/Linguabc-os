@@ -1,7 +1,7 @@
 import { Check, X } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import type { T } from "@/i18n";
-import { TaskFigure } from "./figure";
+import { Media } from "@/components/homework/media";
 import {
   answerText, blocksOf, choicesFor, correctText, isChosen, optionLabel, wordLimit,
   type AnswerKey, type Answers, type Marks, type Question, type QuestionGroup,
@@ -34,10 +34,10 @@ export function QuestionList({
       {blocksOf(questions, groups, start).map((block, bi) => {
         return (
           <section key={bi} className="space-y-3">
-            {block.group?.instructions && (
+            {(block.group?.instructions || block.group?.image || block.group?.data) && (
               <div className="rounded-[12px] bg-[#F5ECE8]/70 px-3.5 py-3">
-                {block.group?.instructions && <p className="text-[12.5px] font-medium text-[#3B4A42]">{block.group.instructions}</p>}
-                
+                {block.group.instructions && <p className="text-[12.5px] font-medium text-[#3B4A42]">{block.group.instructions}</p>}
+                <Media of={block.group} t={t} />
               </div>
             )}
 
@@ -60,7 +60,7 @@ export function QuestionList({
                       )}
                       <span className="whitespace-pre-line">{n}. {q.prompt}</span>
                     </p>
-                    {q.data && <TaskFigure figure={q.data} t={t} />}
+                    <Media of={q} t={t} />
 
                     {q.type === "speak" ? (
                       <div className="mt-1.5 space-y-1 pl-6">

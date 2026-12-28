@@ -5,6 +5,7 @@ import { requireAccess } from "@/lib/auth/current";
 import { voiceOptions } from "@/lib/ai/voice";
 import { openInEditor, type Opened } from "@/lib/homework/open";
 import type { Draft } from "@/lib/ai/draft";
+import { studioOf } from "../ai-blocked";
 import { WriteFlow } from "../drafting";
 
 export const metadata = { title: "Write it yourself" };
@@ -23,7 +24,7 @@ export default async function Page({ searchParams }: PageProps<"/homework/new/wr
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{t(opened?.edit ? "Edit assignment" : "Write it yourself")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Type or paste your own text and questions. No AI is used.")}</p>
       </div>
-      <WriteFlow voices={await voiceOptions("centre")} opened={opened as Opened<Draft> | undefined} />
+      <WriteFlow studio={await studioOf(supabase, workspace.centerId)} voices={await voiceOptions("centre")} opened={opened as Opened<Draft> | undefined} />
     </div>
   );
 }

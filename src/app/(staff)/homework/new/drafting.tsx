@@ -16,6 +16,7 @@ import { AudioPanel } from "@/components/questions/audio-panel";
 import { useOnce } from "@/components/ai/use-once";
 import type { Opened } from "@/lib/homework/open";
 import { SaveBar } from "./save-bar";
+import { FilesField, Materials, OwnAudio, type Studio } from "./materials";
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 const SKILLS = ["reading", "listening", "writing", "speaking", "vocabulary", "grammar"];
@@ -59,7 +60,7 @@ export function EarlierDraft({ busy, error, onAnother }: { busy: boolean; error?
   );
 }
 
-export function UploadFlow({ voices }: { voices: Voice[] }) {
+export function UploadFlow({ voices, studio }: { voices: Voice[]; studio: Studio }) {
   const t = useT();
   const [draft, setDraft] = useState<Draft>();
   const [asked, setAsked] = useState<FormData>();     // what this draft was made from
@@ -75,7 +76,7 @@ export function UploadFlow({ voices }: { voices: Voice[] }) {
     setDraft(r.draft); setAsked(f); setEarlier(Boolean(r.replayed)); setRound((n) => n + 1);
   });
   const another = asked && earlier ? <EarlierDraft busy={pending} error={error} onAnother={() => { asked.set("fresh", "1"); send(asked); }} /> : null;
-  if (draft) return <div className="space-y-4">{another}<DraftEditor key={round} initial={draft} source="upload" voices={voices} onRestart={() => setDraft(undefined)} /></div>;
+  if (draft) return <div className="space-y-4">{another}<DraftEditor studio={studio} key={round} initial={draft} source="upload" voices={voices} onRestart={() => setDraft(undefined)} /></div>;
   if (pending) return <Working label={t("Reading your worksheet and preparing questions — this can take up to a minute.")} />;
   return (
     <Card className="max-w-2xl p-6">
@@ -95,7 +96,7 @@ export function UploadFlow({ voices }: { voices: Voice[] }) {
   );
 }
 
-export function AiFlow({ voices }: { voices: Voice[] }) {
+export function AiFlow({ voices, studio }: { voices: Voice[]; studio: Studio }) {
   const t = useT();
   const [draft, setDraft] = useState<Draft>();
   const [asked, setAsked] = useState<FormData>();     // what this draft was made from
@@ -111,7 +112,7 @@ export function AiFlow({ voices }: { voices: Voice[] }) {
     setDraft(r.draft); setAsked(f); setEarlier(Boolean(r.replayed)); setRound((n) => n + 1);
   });
   const another = asked && earlier ? <EarlierDraft busy={pending} error={error} onAnother={() => { asked.set("fresh", "1"); send(asked); }} /> : null;
-  if (draft) return <div className="space-y-4">{another}<DraftEditor key={round} initial={draft} source="ai" voices={voices} onRestart={() => setDraft(undefined)} /></div>;
+  if (draft) return <div className="space-y-4">{another}<DraftEditor studio={studio} key={round} initial={draft} source="ai" voices={voices} onRestart={() => setDraft(undefined)} /></div>;
   if (pending) return <Working label={t("Writing your assignment — this usually takes 10–30 seconds.")} />;
   return (
     <Card className="max-w-2xl p-6">
@@ -134,14 +135,15 @@ export function AiFlow({ voices }: { voices: Voice[] }) {
 const blank = (): Draft => ({ title: "", skill: "reading", level: "B1", course: "general", passage: "", groups: [], questions: [emptyQuestion("q1", "mc")] });
 
 /** The editor without AI: the teacher writes everything. Needs no AI plan and costs nothing. */
-export function WriteFlow({ voices, opened }: { voices: Voice[]; opened?: Opened<Draft> }) {
+export function WriteFlow({ voices, studio, opened }: { voices: Voice[]; studio: Studio; opened?: Opened<Draft> }) {
   const [round, setRound] = useState(0);
-  return <DraftEditor key={round} initial={opened?.draft ?? blank()} source={opened?.source ?? "upload"} heading={opened ? "Check the questions" : "Write your assignment"} voices={voices} opened={opened} onRestart={() => setRound(round + 1)} />;
+  return <DraftEditor studio={studio} key={round} initial={opened?.draft ?? blank()} source={opened?.source ?? "upload"} heading={opened ? "Check the questions" : "Write your assignment"} voices={voices} opened={opened} onRestart={() => setRound(round + 1)} />;
 }
 
-function DraftEditor({ initial, source, heading = "Check the draft", voices, opened, onRestart }: { initial: Draft; source: "upload" | "ai"; heading?: string; voices: Voice[]; opened?: Opened<Draft>; onRestart: () => void }) {
+function DraftEditor({ initial, source, heading = "Check the draft", voices, studio, opened, onRestart }: { studio: Studio; initial: Draft; source: "upload" | "ai"; heading?: string; voices: Voice[]; opened?: Opened<Draft>; onRestart: () => void }) {
   const t = useT();
   const [d, setD] = useState(initial);
+  const [uploads, setUploads] = useState(0);
 
   const setQ = (i: number, patch: Partial<DraftQuestion>) =>
     setD((x) => ({ ...x, questions: x.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)) }));
@@ -162,7 +164,7 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, ope
   const firstProblem = problems.findIndex(Boolean);
 
   return (
-    <div className="space-y-4">
+    <Materials studio={studio} busy={(n) => setUploads((x) => x + n)}><div className="space-y-4">
       <Card className="space-y-4 p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[15px] font-semibold">{t(heading)}</h2>
@@ -197,7 +199,9 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, ope
             <textarea value={d.passage} rows={8} maxLength={30000} onChange={(e) => setD({ ...d, passage: e.target.value })} className={area} />
           </FieldLabel>
         )}
-        {d.skill === "listening" && <AudioPanel script={d.passage} audioPath={d.audio_path} voices={voices} record={generateAudio} onChange={(audio_path) => setD((x) => ({ ...x, audio_path }))} />}
+        {d.skill === "listening" && <OwnAudio path={d.audio_path} onChange={(audio_path) => setD((x) => ({ ...x, audio_path }))} />}
+        {d.skill === "listening" && (studio.noVoice ? <p className="text-[12px] text-muted-foreground">{t(studio.noVoice)}</p> : <AudioPanel script={d.passage} audioPath={d.audio_path} voices={voices} record={generateAudio} onChange={(audio_path) => setD((x) => ({ ...x, audio_path }))} />)}
+        <FilesField files={d.files ?? []} onChange={(update) => setD((x) => ({ ...x, files: update(x.files ?? []) }))} />
       </Card>
 
       {d.questions.map((q, i) => (
@@ -222,8 +226,8 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, ope
         </div>
       </details>
 
-      <SaveBar draft={d} source={source} opened={opened} label={t("Save assignment")} ready={firstProblem < 0 && d.questions.length > 0}
+      <SaveBar busy={uploads > 0} draft={d} source={source} opened={opened} label={t("Save assignment")} ready={firstProblem < 0 && d.questions.length > 0}
         problem={firstProblem >= 0 ? `${t("Question {n}", { n: firstProblem + 1 })} ${t(problems[firstProblem]!)}` : null} save={(to) => saveDraft(d, source, to)} />
-    </div>
+    </div></Materials>
   );
 }

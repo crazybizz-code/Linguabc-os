@@ -10,8 +10,8 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 |---|---|---|---|
 | 1. Right marking and a guarded answer bank | **PASS** | 0098 | `49g_homework_correct.sh`, `homework-correct.test.mjs`, `e2e/homework/batch1.mjs` |
 | 2. Mentors' daily work | **PASS** | 0099 | `49h_homework_workflow.sh`, `homework-workflow.test.mjs`, `e2e/homework/batch2.mjs` |
-| 3. Pictures, files, own audio | FAIL (next) | | |
-| 4. All of IELTS as homework | FAIL | | |
+| 3. Pictures, files, own audio | **PASS** (real phones: BLOCKED) | 0100 | `49i_homework_materials.sh`, `homework-materials.test.mjs`, `e2e/homework/batch3.mjs` |
+| 4. All of IELTS as homework | FAIL (next) | | |
 | 5. General English, A1–C2 | FAIL | | |
 
 ## Batch 1
@@ -47,14 +47,19 @@ Good to know:
 
 ## Batch 3
 
-| Requirement | Status |
-|---|---|
-| Pictures, charts, tables, maps, process diagrams | FAIL (table, bar and line in the full Writing test only) |
-| PDF and DOCX attachments | FAIL |
-| The teacher's own audio | FAIL |
-| Files private to the centre and the students it was set for | FAIL |
-| Playing and recording on phones | FAIL (simulated only) |
-| Everything by hand, without AI credits | FAIL (questions yes, listening no) |
+| Requirement | Status | Note |
+|---|---|---|
+| Pictures, charts, tables, maps, process diagrams | PASS | A picture and a figure (table, bar, line, pie, steps of a process) on any question and on a shared list; pictures with the text. Maps are pictures. Also in Writing Task 1 |
+| PDF and DOCX attachments | PASS | 10 files at most, 25 MB each. Checked by what is inside, not only by name |
+| The teacher's own audio | PASS | MP3, M4A or WAV up to 50 MB, for listening homework. Ogg is refused: iPhones may not play it |
+| Files private to the centre and the students it was set for | PASS | `app.can_open_homework_file`: the staff and mentors of the centre, and a student only through homework asked of them; a test's picture only once the test is open. Photos lose the place and phone stored inside them |
+| Playing and recording on phones | PASS in a phone-sized Chromium; **BLOCKED** on real devices | The recording goes on after a lost connection or an old link. A take that could not be sent is kept and sent again. The screen stays on. Where the browser cannot record (inside Telegram, for example), the student adds a file from the phone's recorder. Somebody has to walk it on a real iPhone and a real Android phone before the pilot |
+| Everything by hand, without AI credits | PASS | Walked in a centre whose AI plan has ended: no AI request was made |
+| Homework saves itself | PASS | Found in the audit: text was lost on reload. Saved 3 seconds after a change, when the page is left, and again after a lost connection |
+
+Good to know:
+- The AI marker cannot see pictures. It gets the teacher's description of the picture, and the table's numbers. Without either, it says that the figures could not be checked.
+- A file taken out of the editor is deleted if nothing else uses it. A file uploaded into an editor that was then closed without saving stays in storage (not reachable by students).
 
 ## Batch 4
 
@@ -102,4 +107,6 @@ Good to know:
 
 `scripts/staging-release.sh apply workflow` runs 0099 after 0098, on its own go-ahead. The older app works with 0099; the new app needs it. The way back, `supabase/rollback/0099_homework_workflow.down.sql`, stops while homework for chosen students or withdrawn homework exists, because the older app would show it to the whole group; it deletes earlier attempts and drafts.
 
-Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs` and `batch2.mjs`.
+`scripts/staging-release.sh apply materials` runs 0100 after 0099, on its own go-ahead. The older app works with 0100; the new app needs it. The way back, `supabase/rollback/0100_homework_materials.down.sql`, stops while files, M4A or WAV recordings or the new figures are in use.
+
+Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`, `batch2.mjs` and `batch3.mjs`.

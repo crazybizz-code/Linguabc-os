@@ -6,6 +6,7 @@
  * and the small helpers both the student and staff views need.
  */
 import type { Figure } from "./exams.ts";
+import type { HomeworkFile, Picture } from "./homework/files.ts";
 
 export const QUESTION_TYPES = ["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open", "speak"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
@@ -31,15 +32,17 @@ export type Question = {
    * the wording when absent.
    */
   task?: string;
-  /** "open", Writing Task 1 (Academic): the figures to describe, also given to the assessor. */
+  /** A table, chart or process with the question; the assessor gets its numbers too. */
   data?: Figure;
+  image?: Picture;
   /** A speaking test: asked after the question before it. The AI may ask its own instead; this one is the spare (0092). */
   followup?: boolean;
   /** Who asked a follow-up, once it is settled for this student. `prompt` is then what was really asked. */
   asked?: "ai" | "spare";
 };
 
-export type QuestionGroup = { id: string; instructions?: string; options?: string[] };
+/** A shared list; its picture or figure (a map to label, a table to complete) stands above all its questions. */
+export type QuestionGroup = { id: string; instructions?: string; options?: string[]; image?: Picture; data?: Figure };
 
 export type Content = {
   passage?: string | null;
@@ -48,6 +51,8 @@ export type Content = {
   audio_path?: string | null;
   groups?: QuestionGroup[];
   questions?: Question[];
+  /** Pictures shown with the text, and documents to open. */
+  files?: HomeworkFile[];
   /** A speaking or writing test (src/lib/exams.ts), taken in the test screen. */
   exam?: string | null;
 };

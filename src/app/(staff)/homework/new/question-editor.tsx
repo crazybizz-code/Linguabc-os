@@ -6,6 +6,7 @@ import { optionLabel, TFNG, YNNG, CHOICE_LABEL, type QuestionType } from "@/lib/
 import { emptyQuestion, type Course, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
 import { TASK_LABEL, tasksFor } from "@/lib/assessment/tasks";
 import { useT } from "@/i18n/client";
+import { MediaEditor, mediaProblem } from "./materials";
 
 const TYPE_LABEL: Record<QuestionType, string> = {
   mc: "Multiple choice",
@@ -27,6 +28,8 @@ const small = cn(inputClass, "h-9 text-[13px]");
 /** What is still missing before this question can be saved, if anything. */
 export function questionProblem(q: DraftQuestion, groups: DraftGroup[]): string | null {
   if (!q.prompt.trim()) return "needs a question";
+  const media = mediaProblem(q) ?? mediaProblem(groups.find((g) => g.id === q.group));
+  if (media) return media;
   const opts = q.options.filter((o) => o.trim()).length;
   const list = groups.find((g) => g.id === q.group)?.options ?? [];
   const pool = list.filter((o) => o.trim()).length;
@@ -87,7 +90,7 @@ export function QuestionEditor({
           value={q.type}
           onChange={(e) => {
             const type = e.target.value as QuestionType;
-            onChange({ ...emptyQuestion(q.id, type), prompt: q.prompt, explanation: q.explanation, group: q.group });
+            onChange({ ...emptyQuestion(q.id, type), prompt: q.prompt, explanation: q.explanation, group: q.group, image: q.image, figure: q.figure });
           }}
           className="h-8 rounded-[8px] border border-border/80 bg-[#FCF8F4] px-2 text-[12px]"
         >
@@ -112,6 +115,8 @@ export function QuestionEditor({
 
       <textarea value={q.prompt} rows={2} maxLength={2000} onChange={(e) => onChange({ prompt: e.target.value })}
         placeholder={q.type === "gap" ? t("Sentence with ____ where the answer goes") : t("Question")} className={area} />
+
+      <MediaEditor image={q.image} figure={q.figure} onChange={onChange} />
 
       {(q.type === "mc" || q.type === "multi") && (
         <div className="space-y-2">
@@ -204,7 +209,7 @@ export function QuestionEditor({
             {tasksFor(q.type, course).map((k) => <option key={k} value={k}>{t(TASK_LABEL[k])}</option>)}
           </select>
           <p className="w-full text-[11px] text-muted-foreground">{t("Decides which criteria the AI marks with.")}
-            {q.task === "writing_academic_t1" ? ` ${t("Put the chart or table's data in the passage: the AI cannot see pictures, and a teacher must check the figures without it.")}` : ""}</p>
+            {q.task === "writing_academic_t1" ? ` ${t("Add the figures as a table or chart, or say what the picture shows: the AI cannot see pictures, and a teacher must check the figures without them.")}` : ""}</p>
           </>}
           <label className="text-[12px] text-muted-foreground" htmlFor={`marks-${q.id}`}>{t("Marks")}</label>
           <input id={`marks-${q.id}`} type="number" min={1} max={100} step={1} value={q.marks ?? 10}
@@ -229,6 +234,7 @@ export function QuestionEditor({
         <div className="space-y-2 rounded-[12px] bg-[#F5ECE8]/70 p-3">
           <input value={group.instructions} maxLength={500} placeholder={t("Instructions for this list")}
             onChange={(e) => onGroupChange(group.id, { instructions: e.target.value })} className={small} />
+          <MediaEditor image={group.image} figure={group.figure} onChange={(patch) => onGroupChange(group.id, patch)} />
           {group.options.map((o, i) => (
             <div key={i} className="flex items-center gap-2">
               <input type="radio" name={`pool-${q.id}`} aria-label={t("Correct option")} checked={q.answer === i}

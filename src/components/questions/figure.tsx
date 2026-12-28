@@ -1,8 +1,8 @@
 import type { T } from "@/i18n";
 import { cellNumber, chartValues, type Figure } from "@/lib/exams";
 
-/** The figures of a Writing Task 1: a table, or a simple bar or line chart with its numbers underneath. */
-const COLORS = ["#257de0", "#f47230", "#00b894"];
+/** A table, a simple bar, line or pie chart with its numbers underneath, or the steps of a process. */
+const COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
 const W = 560, H = 260, L = 46, R = 12, TOP = 12, B = 34;
 
 /** A round axis top and step just above the highest value. */
@@ -60,19 +60,66 @@ function Chart({ f, values }: { f: Figure; values: number[][] }) {
   );
 }
 
+/** One pie per data column, the rows as slices in the same colours. Every slice carries its number. */
+function Pies({ f, values }: { f: Figure; values: number[][] }) {
+  const names = f.columns.slice(1);
+  return (
+    <div className="flex flex-wrap justify-center gap-x-6 gap-y-3">
+      {names.map((n, s) => {
+        const total = values.reduce((a, r) => a + r[s], 0);
+        const at = (turn: number, r: number) => `${(100 + r * Math.sin(2 * Math.PI * turn)).toFixed(2)} ${(100 - r * Math.cos(2 * Math.PI * turn)).toFixed(2)}`;
+        const from = values.map((_, i) => values.slice(0, i).reduce((a, r) => a + r[s], 0) / total);
+        return (
+          <figure key={n} className="w-[210px]">
+            <svg viewBox="0 0 200 200" className="w-full" role="img" aria-label={`${n}: ${f.rows.map((r) => `${r[0]} ${r[s + 1]}`).join(", ")}`}>
+              {values.map((r, i) => {
+                const share = r[s] / total, a = from[i], b = a + share;
+                if (!share) return null;
+                return (
+                  <g key={i}>
+                    {share > 0.9999 ? <circle cx={100} cy={100} r={72} fill={COLORS[i]} />
+                      : <path d={`M100 100L${at(a, 72)}A72 72 0 ${share > 0.5 ? 1 : 0} 1 ${at(b, 72)}Z`} fill={COLORS[i]} stroke="#fff" strokeWidth={2} strokeLinejoin="round" />}
+                    {share >= 0.03 && <text x={at((a + b) / 2, 86).split(" ")[0]} y={at((a + b) / 2, 86).split(" ")[1]} dy={4} textAnchor="middle" fontSize={11} fill="#3B4A42">{f.rows[i][s + 1]}</text>}
+                    <title>{`${n}, ${f.rows[i][0]}: ${f.rows[i][s + 1]}`}</title>
+                  </g>
+                );
+              })}
+            </svg>
+            {names.length > 1 && <figcaption className="text-center text-[12.5px] font-medium">{n}</figcaption>}
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
+
+function Steps({ f }: { f: Figure }) {
+  return (
+    <ol className="space-y-1.5">
+      {f.rows.map((r, i) => (
+        <li key={i}>
+          {i > 0 && <span aria-hidden className="mb-1.5 ml-3.5 block text-[14px] leading-none text-[#5F6B66]">↓</span>}
+          <div className="flex gap-3 rounded-[9px] border border-[#D5D0C8] bg-[#F3F0EA]/60 px-3 py-2 text-[13px]"><span className="shrink-0 font-semibold">{r[0]}</span><span className="min-w-0 break-words">{r[1]}</span></div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function TaskFigure({ figure: f, t }: { figure: Figure; t: T }) {
   const values = chartValues(f);
-  const names = f.columns.slice(1);
+  const names = f.columns.slice(1), pie = f.chart === "pie";
+  const legend = pie ? f.rows.map((r) => r[0]) : names;
   return (
     <figure className="my-3 space-y-2 rounded-[10px] border border-[#E5E1DA] bg-white p-3 text-[#17211D]">
       {(f.title || f.unit) && <figcaption className="text-[13px] font-semibold">{f.title}{f.unit && <span className="font-normal text-[#5F6B66]">{f.title ? " · " : ""}{f.unit}</span>}</figcaption>}
-      {values ? <>
-        {(names.length > 1 || !f.title) && (
+      {f.chart === "process" ? <Steps f={f} /> : values ? <>
+        {(pie || names.length > 1 || !f.title) && (
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
-            {names.map((n, i) => <li key={i} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: COLORS[i] }} aria-hidden />{n}</li>)}
+            {legend.map((n, i) => <li key={i} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: COLORS[i] }} aria-hidden />{n}</li>)}
           </ul>
         )}
-        <Chart f={f} values={values} />
+        {pie ? <Pies f={f} values={values} /> : <Chart f={f} values={values} />}
         <details className="text-[12.5px]"><summary className="cursor-pointer text-[#5F6B66]">{t("Show the numbers")}</summary><div className="mt-2"><Table f={f} /></div></details>
       </> : <Table f={f} />}
     </figure>

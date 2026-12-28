@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { voiceOptions } from "@/lib/ai/voice";
-import { AiBlocked, aiBlocked } from "../ai-blocked";
+import { AiBlocked, aiBlocked, studioOf } from "../ai-blocked";
 import { UploadFlow } from "../drafting";
 
 export const metadata = { title: "Upload your material" };
@@ -19,7 +19,7 @@ export default async function Page() {
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{t("Upload your material")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Bring a worksheet you already trust. PDF, DOCX or plain text.")}</p>
       </div>
-      {why ? <AiBlocked why={why} t={t} /> : <UploadFlow voices={await voiceOptions("centre")} />}
+      {why ? <AiBlocked why={why} t={t} /> : <UploadFlow studio={await studioOf(supabase, workspace.centerId)} voices={await voiceOptions("centre")} />}
     </div>
   );
 }

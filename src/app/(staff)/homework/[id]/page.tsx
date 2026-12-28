@@ -129,7 +129,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={asAsked(questions, (asked ?? []).filter((x) => x.submission_id === r.id))} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}
-                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data)} exam={exam} course={h.assignments?.course} byMentor={spoken && !speakingOn} />
+                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data || q.image?.alt)} exam={exam} course={h.assignments?.course} byMentor={spoken && !speakingOn} />
                   )}
                   {isIn(r) && !h.exam && !h.withdrawn_at && here.has(r.student_id) && can("grade") && <ReturnDialog submissionId={r.id} homeworkId={h.id} student={r.students?.full_name ?? ""} />}
                  </div>

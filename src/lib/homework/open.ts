@@ -2,7 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { content, type AnswerKey } from "@/lib/questions";
 import { COURSES, LEVELS, SKILLS, type Draft } from "@/lib/ai/draft";
 import { toDraftQuestion } from "@/lib/ai/draft-store";
-import { examDraftOf, examOf, type ExamDraft } from "@/lib/exams";
+import { examDraftOf, examOf, figureDraftOf, type ExamDraft } from "@/lib/exams";
 
 /** What the editor was opened on: an assignment to change, or an unfinished draft. A copy has neither. */
 export type Opened<D> = { draft: D; source: "upload" | "ai"; edit?: { id: string; revision: number }; draftId?: string };
@@ -33,8 +33,8 @@ export async function openInEditor(supabase: Awaited<ReturnType<typeof createCli
   const exam = examOf(body.exam);
   const draft: Draft | ExamDraft = exam ? examDraftOf(exam, a.title, level, questions) : {
     title: a.title, skill: SKILLS.find((s) => s === a.skill) ?? "reading", level, course: COURSES.find((c) => c === a.course) ?? "general",
-    passage: body.passage ?? key.transcript ?? "", groups: (body.groups ?? []).map((g) => ({ id: g.id, instructions: g.instructions ?? "", options: g.options ?? [] })),
-    questions: questions.map((q) => toDraftQuestion(q, answers[q.id])), ...(body.audio_path ? { audio_path: body.audio_path } : {}),
+    passage: body.passage ?? key.transcript ?? "", groups: (body.groups ?? []).map((g) => ({ id: g.id, instructions: g.instructions ?? "", options: g.options ?? [], ...(g.image ? { image: g.image } : {}), ...(g.data ? { figure: figureDraftOf(g.data) } : {}) })),
+    questions: questions.map((q) => toDraftQuestion(q, answers[q.id])), ...(body.audio_path ? { audio_path: body.audio_path } : {}), ...(body.files ? { files: body.files } : {}),
   };
   return { draft, source: a.source === "ai" ? "ai" : "upload", ...(edit ? { edit: { id: edit, revision: a.revision } } : {}) };
 }

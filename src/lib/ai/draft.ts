@@ -3,6 +3,8 @@
  * No server-only imports here, so client components can use them.
  */
 import type { QuestionType } from "@/lib/questions";
+import type { FigureDraft } from "@/lib/exams";
+import type { HomeworkFile, Picture } from "@/lib/homework/files";
 
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export const SKILLS = ["reading", "listening", "writing", "speaking", "vocabulary", "grammar"] as const;
@@ -37,9 +39,11 @@ export type DraftQuestion = {
   task?: string;
   group?: string;
   explanation: string;
+  image?: Picture;
+  figure?: FigureDraft;
 };
 
-export type DraftGroup = { id: string; instructions: string; options: string[] };
+export type DraftGroup = { id: string; instructions: string; options: string[]; image?: Picture; figure?: FigureDraft };
 export type Draft = {
   title: string;
   skill: Skill;
@@ -47,10 +51,12 @@ export type Draft = {
   /** Missing in drafts kept from before 0098: General English. */
   course?: Course;
   passage: string;
-  /** Listening: the generated recording in storage. The passage is then its transcript. */
+  /** Listening: the recording in storage, generated or the teacher's own. The passage is then its transcript. */
   audio_path?: string;
   groups: DraftGroup[];
   questions: DraftQuestion[];
+  /** Pictures shown with the text, and documents to open. */
+  files?: HomeworkFile[];
 };
 
 export function emptyQuestion(id: string, type: QuestionType = "mc"): DraftQuestion {

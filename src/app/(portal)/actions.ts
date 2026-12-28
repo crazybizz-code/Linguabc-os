@@ -35,7 +35,7 @@ export async function connectRecovery(_: { error?: string; link?: string } | und
 }
 
 /** Students save progress or submit their homework answers ({question id: option index}). */
-export async function saveHomework(homeworkId: string, answers: Answers, submit: boolean, revision?: number) {
+export async function saveHomework(homeworkId: string, answers: Answers, submit: boolean, revision?: number, quiet = false) {
   const index = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 20;
   const clean = Object.fromEntries(
     Object.entries(answers).filter(([k, v]) => /^[\w-]{1,40}$/.test(k)
@@ -47,7 +47,7 @@ export async function saveHomework(homeworkId: string, answers: Answers, submit:
   if (plain) return { error: plain[0] };
   if (error) return { error: /already submitted/i.test(error.message) ? "This homework was already submitted." : /too long/i.test(error.message) ? "Your answers are too long."
     : /recording is missing/i.test(error.message) ? "A recording is missing. Record your answer again." : "Could not save. Please try again." };
-  revalidatePath("/student", "layout");
+  if (!quiet) revalidatePath("/student", "layout");   // an automatic save must not redraw the page under the student
   // A head start for the queued AI assessment. The dispatcher (pg_cron) is
   // what guarantees it runs; this only saves up to a minute.
   if (submit) after(() => headStart({ jobBudgetMs: 60_000 }));
