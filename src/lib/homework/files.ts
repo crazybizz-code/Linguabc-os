@@ -52,6 +52,28 @@ export function looksLike(ext: string, b: Uint8Array): boolean {
   }
 }
 
+/**
+ * Whether the sound inside plays on every phone and computer: an M4A can hold
+ * Apple Lossless (a setting of the iPhone's Voice Memos), a WAV an old telephone
+ * codec. `b`: the whole file. What cannot be told is let through.
+ */
+export function playsEverywhere(ext: string, b: Uint8Array): boolean {
+  const code = (at: number) => String.fromCharCode(...b.subarray(at, at + 4));
+  if (ext === "m4a") {
+    for (let i = 0; i + 20 <= b.length; i++) if (b[i] === 0x73 && code(i) === "stsd") return ["mp4a", "Opus"].includes(code(i + 16));
+    return true;
+  }
+  if (ext === "wav") {
+    for (let i = 12; i + 10 <= b.length;) {   // chunks: name, size, content
+      const size = b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] * 2 ** 24);
+      if (code(i) === "fmt ") return [1, 3, 0xfffe].includes(b[i + 8] | (b[i + 9] << 8));
+      i += 8 + size + (size % 2);
+    }
+  }
+  return true;
+}
+export const RARE_SOUND = "This recording does not play on every phone. Save it as MP3 and add it again.";
+
 /** Why this file cannot be used here, or null. `head`: its first kilobyte. */
 export function fileProblem(name: string, size: number, head: Uint8Array, kinds: Kind[]): string | null {
   const ext = extOf(name), type = ext ? TYPES[ext] : undefined;

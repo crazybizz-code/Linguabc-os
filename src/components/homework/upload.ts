@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
-import { AUDIO_BUCKET, extOf, FILES_BUCKET, fileProblem, isPicture, mimeOf, type HomeworkFile } from "@/lib/homework/files";
+import { AUDIO_BUCKET, extOf, FILES_BUCKET, fileProblem, isPicture, mimeOf, playsEverywhere, RARE_SOUND, type HomeworkFile } from "@/lib/homework/files";
 
 /** Larger than any phone or laptop shows it; keeps small print in a chart readable. */
 const LONGEST = 2000;
@@ -36,7 +36,10 @@ export async function uploadHomeworkFile(centerId: string, file: File, kinds: ("
   try {
     const problem = fileProblem(file.name, file.size, new Uint8Array(await file.slice(0, 1024).arrayBuffer()), kinds);
     if (problem) return { error: problem };
-    let ext = extOf(file.name)!, blob: Blob = file, size = {};
+    if (kinds.includes("audio") && !playsEverywhere(extOf(file.name)!, new Uint8Array(await file.arrayBuffer()))) return { error: RARE_SOUND };
+    let ext = extOf(file.name)!, size = {};
+    // the type goes by the name: Chrome calls an M4A "audio/x-m4a", some phones say nothing, and the bucket would refuse both
+    let blob = new Blob([file], { type: mimeOf(ext) });
     if (isPicture(file.name)) {
       const drawn = await redraw(file);
       if (!drawn) return { error: "This picture cannot be read. Save it as PNG or JPG." };

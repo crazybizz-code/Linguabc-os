@@ -55,3 +55,12 @@ test("pictures and figures survive editing, on questions, shared lists and in a 
   assert.deepEqual(examDraftOf("writing", "Test", "B2", examQuestions(d)).image, image);
   assert.ok(!("image" in examQuestions({ ...d, kind: "general" })[0]), "a letter has no picture");
 });
+
+test("recordings: AAC and plain WAV are taken; Apple Lossless and telephone codecs are not", async () => {
+  const { playsEverywhere } = await import("../../src/lib/homework/files.ts"), { readFileSync } = await import("node:fs");
+  const at = (f) => new Uint8Array(readFileSync(new URL(`./fixtures/audio/${f}`, import.meta.url)));
+  for (const f of ["aac.m4a", "aac-fragmented.m4a", "chrome-opus.m4a"]) assert.ok(playsEverywhere("m4a", at(f)), f);
+  const alac = at("aac.m4a"), i = Buffer.from(alac).indexOf("stsd"); alac.set(Buffer.from("alac"), i + 16); assert.equal(playsEverywhere("m4a", alac), false);
+  const wav = (tag, before = []) => Uint8Array.from([...Buffer.from("RIFF\0\0\0\0WAVE"), ...before, ...Buffer.from("fmt "), 16, 0, 0, 0, tag & 255, tag >> 8, 1, 0]);
+  assert.ok(playsEverywhere("wav", wav(1)) && playsEverywhere("wav", wav(0xfffe))); assert.equal(playsEverywhere("wav", wav(17)), false); assert.equal(playsEverywhere("wav", wav(17, [...Buffer.from("JUNK"), 3, 0, 0, 0, 0, 0, 0, 0])), false);
+});

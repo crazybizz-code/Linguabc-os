@@ -117,6 +117,7 @@ export const homework: Record<string, { uz: string; ru: string }> = {
   "Use an MP3, M4A or WAV recording.": { uz: "MP3, M4A yoki WAV yozuvidan foydalaning.", ru: "Используйте запись в формате MP3, M4A или WAV." },
   "Use a picture (PNG, JPG, WEBP), a PDF or a Word file (DOCX).": { uz: "Rasm (PNG, JPG, WEBP), PDF yoki Word (DOCX) faylidan foydalaning.", ru: "Используйте картинку (PNG, JPG, WEBP), PDF или файл Word (DOCX)." },
   "Use a PNG, JPG or WEBP picture.": { uz: "PNG, JPG yoki WEBP rasmdan foydalaning.", ru: "Используйте картинку PNG, JPG или WEBP." },
+  "This recording does not play on every phone. Save it as MP3 and add it again.": { uz: "Bu yozuv hamma telefonda ham ijro etilmaydi. Uni MP3 qilib saqlab, qayta qo‘shing.", ru: "Эта запись воспроизводится не на всех телефонах. Сохраните её в MP3 и добавьте снова." },
   "The recording is larger than 50 MB. Save it as MP3.": { uz: "Yozuv 50 MB dan katta. Uni MP3 qilib saqlang.", ru: "Запись больше 50 МБ. Сохраните её в MP3." },
   "The file is larger than 25 MB.": { uz: "Fayl 25 MB dan katta.", ru: "Файл больше 25 МБ." },
   "This file is damaged or has the wrong extension. Save it again and retry.": { uz: "Fayl buzilgan yoki kengaytmasi noto'g'ri. Uni qayta saqlab, yana urinib ko'ring.", ru: "Файл повреждён или имеет неверное расширение. Сохраните его заново и повторите." },

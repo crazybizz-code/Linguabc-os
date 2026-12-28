@@ -147,7 +147,7 @@ function FileUpload({ centerId, groupId, unitId }: { centerId: string; groupId: 
     try {
       const path = `${centerId}/${groupId}/${crypto.randomUUID()}.${ext}`;
       const storage = createClient().storage.from(MATERIALS_BUCKET);
-      const { error: up } = await storage.upload(path, file, { contentType: FILE_TYPES[ext].mime, upsert: false });
+      const { error: up } = await storage.upload(path, new Blob([file], { type: FILE_TYPES[ext].mime }), { contentType: FILE_TYPES[ext].mime, upsert: false });
       if (up) return setError(t("The file could not be uploaded. Check your connection and try again."));
       const title = String(form.get("title") ?? "").trim() || file.name.replace(/\.[^.]+$/, "").slice(0, 200);
       const r = await addFile(groupId, unitId, title, path, file.name);

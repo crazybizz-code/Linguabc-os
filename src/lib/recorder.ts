@@ -1,5 +1,6 @@
 /** Recording a spoken answer in the browser, for homework and for the speaking test. */
 import { createClient } from "@/lib/supabase/client";
+import { playsEverywhere, RARE_SOUND } from "@/lib/homework/files";
 
 export const RECORDINGS = "speaking-answers";   // also in src/lib/speaking.ts
 
@@ -30,6 +31,7 @@ export async function fromFile(file: File, maxSeconds: number): Promise<{ blob?:
   if (!mime) return { error: "Use an M4A, MP3, OGG or WAV recording." };
   if (file.size > MAX_TAKE_MB * 1024 * 1024) return { error: "The recording is too large. Record a shorter answer." };
   if (file.size < MIN_BYTES) return { error: "Nothing was recorded. Check your microphone." };
+  if (!playsEverywhere(ext === "mp4" ? "m4a" : ext, new Uint8Array(await file.arrayBuffer()))) return { error: RARE_SOUND };
   const url = URL.createObjectURL(file);
   const seconds = await new Promise<number>((done) => {
     const a = new Audio(); a.preload = "metadata";

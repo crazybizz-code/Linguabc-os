@@ -15,7 +15,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const forms = (en) => [en, uz[en], ru[en]].filter(Boolean).map((s) => esc(s).replace(/\\\{\w+\\\}/g, ".+")).join("|");
 export const T = (en) => new RegExp(forms(en), "i"), X = (en) => new RegExp(`^\\s*(${forms(en)})\\s*$`, "i");
 export const log = (s) => { console.log(s); appendFileSync(OUT + "results.log", s + "\n"); };
-export const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+export const browser = await chromium.launch({ ...(process.env.QA_CHROMIUM && { executablePath: process.env.QA_CHROMIUM }), args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required", ...(process.env.QA_CHROMIUM ? ["--no-sandbox"] : [])] });   // QA_CHROMIUM: a build that plays AAC, for audio-qa
 export async function signIn(email, mobile) {
   const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ["microphone"] } : { viewport: { width: 1360, height: 900 } });
   const p = await ctx.newPage(); p.setDefaultTimeout(12000);
