@@ -70,7 +70,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
     [t("Seats filled"), r.capacity.seats ? `${pct(r.capacity.filled, r.capacity.seats)}%` : String(r.capacity.filled), `${r.capacity.filled} / ${r.capacity.seats || "—"}`],
     [t("Active students"), String(r.students.active), t("+{a} joined · {b} left", { a: r.students.joined, b: r.students.left })],
     [t("Homework"), String(r.academic.homework_set), t("{n} submissions · average {s}", { n: r.academic.submitted, s: r.academic.average_score == null ? "—" : `${r.academic.average_score}%` })],
-    [t("Mocks"), String(r.academic.mocks), t("average band {b}", { b: r.academic.average_band == null ? "—" : Number(r.academic.average_band).toFixed(1) })],
+    [t("Mocks"), String(r.academic.mocks), t("average practice band {b}", { b: r.academic.average_band == null ? "—" : Number(r.academic.average_band).toFixed(1) })],
   ];
 
   return (
@@ -156,7 +156,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                       <td className="py-2 pr-3 tabular-nums">{g.students}</td>
                       <td className={cn("py-2 pr-3 tabular-nums", g.left > 0 && "text-[#B4483D]")}>{g.left}</td>
                       <td className="py-2 pr-3 tabular-nums">{g.attendance == null ? "—" : `${g.attendance}%`}</td>
-                      <td className="py-2 pr-3 tabular-nums">{[g.band != null ? t("band {b}", { b: Number(g.band).toFixed(1) }) : null, g.ml_score != null ? t("Multilevel {s}", { s: g.ml_score }) : null].filter(Boolean).join(" · ") || "—"}</td>
+                      <td className="py-2 pr-3 tabular-nums">{[g.band != null ? t("practice band {b}", { b: Number(g.band).toFixed(1) }) : null, g.ml_score != null ? t("Multilevel {s}", { s: g.ml_score }) : null].filter(Boolean).join(" · ") || "—"}</td>
                       <td className="py-2 pr-3 text-right tabular-nums whitespace-nowrap">{num(g.invoiced - g.credited)}</td>
                       <td className="py-2 pr-3 text-right tabular-nums whitespace-nowrap">{num(g.paid)}</td>
                       <td className="py-2 pr-3 text-right tabular-nums whitespace-nowrap">{ec.payroll_used ? num(g.teacher_pay) : "—"}</td>

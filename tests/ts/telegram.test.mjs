@@ -172,14 +172,14 @@ test("Uzbek texts: money, Tashkent time, HTML escaping, no English titles", () =
   assert.match(wk, /Darslarda: 3\/4\n/);
   assert.match(wk, /Uy vazifasi: 2\/3/);
   assert.match(wk, /Tangalar: \+40/);
-  assert.match(wk, /«December mock»: <b>6.5<\/b>/);
+  assert.match(wk, /«December mock»: <b>6.5 \(mashq bandi\)<\/b>/);
   const quiet = renderNotification("weekly_report", { student: "<b>", week: "2026-12-05", attended: 2, lessons: 2, hw_due: 0, coins: null, mock: "ML", score: 56, level: "B2" });
   assert.match(quiet, /&lt;b&gt;/);
   assert.match(quiet, /hammasida qatnashdi/);
   assert.doesNotMatch(quiet, /Uy vazifasi|Tangalar/);
   assert.match(quiet, /«ML»: <b>56 \(B2\)<\/b>/);
   assert.match(renderNotification("mock_released", { name: "ML", score: 56, level: "B2" }), /umumiy ball <b>56<\/b> \(B2\)/);
-  assert.match(renderNotification("mock_released", { name: "Dec", overall: 6.5 }), /umumiy ball <b>6.5<\/b>/);
+  assert.match(renderNotification("mock_released", { name: "Dec", overall: 6.5 }), /umumiy ball <b>6.5<\/b> \(mashq bandi, rasmiy IELTS natijasi emas\)/);
   assert.match(renderSection("pay", "Aziz", { due_total: 720000, overdue_total: 0, open: [], recent: [] }), /720 000 so‘m/);
 });
 

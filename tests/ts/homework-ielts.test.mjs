@@ -79,3 +79,9 @@ test("a recording opened again goes on where it would be now", () => {
   assert.equal(playedTo(d, 440), null); assert.deepEqual(playedTo(d, -5), { part: 0, at: 0 });
 });
 
+
+test("0104: right answers come first, and no band is called an IELTS score", async () => {
+  const { rawAndBand, practiceNotes, GENERAL_NOTE, PRACTICE_NOTE } = await import("../../src/lib/practice-band.ts");
+  assert.equal(rawAndBand(6.5, 31, 40), "31/40 · ≈6.5"); assert.equal(rawAndBand("7", null, null), "7.0"); assert.equal(rawAndBand(null, 0, 40), "0/40"); assert.equal(rawAndBand(null), "—");
+  assert.equal(practiceNotes((k) => k), PRACTICE_NOTE); assert.ok(practiceNotes((k) => k, true).endsWith(GENERAL_NOTE)); assert.match(PRACTICE_NOTE, /not official/); assert.match(GENERAL_NOTE, /right answers first/);
+});

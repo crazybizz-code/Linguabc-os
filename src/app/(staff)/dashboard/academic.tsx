@@ -62,7 +62,7 @@ export async function AcademicDashboard({ ctx }: { ctx: StaffContext }) {
         <StatCard label={t("Waiting for approval")} value={(approvals.data ?? []).length} hint={t("assignments by mentors")} icon={BookOpen} />
         <StatCard label={t("Homework to mark")} value={(waiting.data ?? []).length} hint={t("handed in, not yet marked")} icon={ClipboardCheck} />
         <StatCard label={t("Mocks in the next two weeks")} value={(mocks.data ?? []).length} hint={t("scheduled or running")} icon={ClipboardList} />
-        <StatCard label={t("Average band")} value={avgBand} hint={t("completed mocks")} icon={BarChart3} />
+        <StatCard label={t("Average practice band")} value={avgBand} hint={t("completed mocks")} icon={BarChart3} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">

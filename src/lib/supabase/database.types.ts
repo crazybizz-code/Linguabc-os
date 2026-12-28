@@ -2279,6 +2279,9 @@ export type Database = {
         Row: {
           listening_raw: number | null
           reading_raw: number | null
+          reading_total: number | null
+          listening_total: number | null
+          reading_course: string | null
           released_at: string | null
           center_id: string
           id: string
@@ -2300,6 +2303,9 @@ export type Database = {
         Insert: {
           listening_raw?: number | null
           reading_raw?: number | null
+          reading_total?: number | null
+          listening_total?: number | null
+          reading_course?: string | null
           released_at?: string | null
           center_id: string
           id?: string
@@ -2321,6 +2327,9 @@ export type Database = {
         Update: {
           listening_raw?: number | null
           reading_raw?: number | null
+          reading_total?: number | null
+          listening_total?: number | null
+          reading_course?: string | null
           released_at?: string | null
           center_id?: string
           id?: string
@@ -2988,6 +2997,9 @@ export type Database = {
         Row: {
           listening_raw: number | null
           reading_raw: number | null
+          reading_total: number | null
+          listening_total: number | null
+          reading_course: string | null
           released_at: string | null
           center_id: string | null
           id: string | null
@@ -3429,6 +3441,8 @@ export type Database = {
       speaking_ai_on: { Args: never; Returns: boolean }
       homework_ai: { Args: { p_homework: string }; Returns: Json }
       platform_ai_beta: { Args: never; Returns: Json }
+      platform_storage_cleanup: { Args: never; Returns: Json }
+      set_storage_cleanup: { Args: { p_on: boolean }; Returns: undefined }
       platform_ai_agreement: { Args: never; Returns: Json }
       ai_calibration_export: { Args: { p_version: string }; Returns: Json }
       record_ai_quality_check: { Args: { p: Json }; Returns: Json }

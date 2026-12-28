@@ -2,18 +2,20 @@ import Link from "next/link";
 import { ArrowUpRight, Building2, Cpu, FileUp, Library, Mic } from "lucide-react";
 import { getPlatformContext } from "@/lib/auth/platform";
 import { Card, PageHeader } from "@/components/ui/primitives";
+import { StorageCard, type Cleanup } from "./storage-card";
 
 export const metadata = { title: "Jamy platform" };
 
 /** Entry to the platform area: what Jamy runs for every centre. */
 export default async function PlatformHome() {
   const { supabase, t } = await getPlatformContext();
-  const [centres, tests, podcasts, plans, drafts] = await Promise.all([
+  const [centres, tests, podcasts, plans, drafts, cleanup] = await Promise.all([
     supabase.rpc("platform_centers"),
     supabase.from("library_tests").select("id", { count: "exact", head: true }),
     supabase.from("library_items").select("id", { count: "exact", head: true }).eq("kind", "podcast"),
     supabase.from("ai_plans").select("code", { count: "exact", head: true }),
     supabase.from("library_imports").select("external_id", { count: "exact", head: true }).is("reviewed_at", null),
+    supabase.rpc("platform_storage_cleanup"),
   ]);
   const cards = [
     { href: "/platform/centres", icon: Building2, title: t("Centres"), body: t("Subscriptions, payments received and demo workspaces."), n: (centres.data as { totals: { centers: number } } | null)?.totals.centers },
@@ -40,6 +42,7 @@ export default async function PlatformHome() {
           </Link>
         ))}
       </div>
+      {cleanup.data && <StorageCard t={t} c={cleanup.data as unknown as Cleanup} />}
     </div>
   );
 }

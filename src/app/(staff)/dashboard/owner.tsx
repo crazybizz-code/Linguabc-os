@@ -106,7 +106,7 @@ export async function OwnerDashboard({ ctx }: { ctx: StaffContext }) {
         <StatCard label={t("Mentors")} value={allMentors.length} hint={invitedMentors ? t("{n} yet to accept invite", { n: invitedMentors }) : t("teaching {n} groups", { n: gr.length })} icon={GraduationCap} />
         <StatCard label={t("Active groups")} value={gr.length} hint={t("{n} at capacity", { n: atCapacity })} icon={Layers} />
         <StatCard label={t("Mocks completed")} value={completedMocks} hint={t("{n} scheduled", { n: scheduledMocks })} icon={Target} />
-        <StatCard label={t("Average band")} value={avgBand} hint={t("across all students")} icon={BarChart3} />
+        <StatCard label={t("Average practice band")} value={avgBand} hint={t("across all students")} icon={BarChart3} />
       </div>
 
       {br.length > 0 && (
@@ -217,7 +217,7 @@ export async function OwnerDashboard({ ctx }: { ctx: StaffContext }) {
             <Link href="/academic" className={buttonSecondary}>{t("Academic overview")} <ArrowUpRight className="h-4 w-4" /></Link>
           </div>
           <div className="mt-4 grid grid-cols-3 gap-3">
-            <StatCard label={t("Average band")} value={avgBand} hint={t("across all students")} icon={BarChart3} />
+            <StatCard label={t("Average practice band")} value={avgBand} hint={t("across all students")} icon={BarChart3} />
             <StatCard label={t("Homework to mark")} value={awaitingReview.count ?? 0} hint={t("handed in, not yet marked")} icon={ClipboardCheck} />
             <StatCard label={t("Waiting for approval")} value={awaitingApproval.count ?? 0} hint={t("assignments by mentors")} icon={GraduationCap} />
           </div>

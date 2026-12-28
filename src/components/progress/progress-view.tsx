@@ -1,3 +1,4 @@
+import { practiceNotes } from "@/lib/practice-band";
 import { Badge, cn, type Tone } from "@/components/ui/primitives";
 import type { T } from "@/i18n";
 import type { Progress } from "@/lib/progress";
@@ -74,7 +75,7 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
         ) : (
           <>
             {p.mocks.length > 1 && (
-              <Line ariaLabel={t("Overall band by mock")} min={0} max={9} ticks={[0, 3, 6, 9]} decimals={1}
+              <Line ariaLabel={t("Practice band by mock")} min={0} max={9} ticks={[0, 3, 6, 9]} decimals={1}
                 points={p.mocks.map((m) => ({ label: date(m.date).replace(/,? \d{4}$/, ""), value: m.overall, tip: `${m.name}: ${t("Overall")} ${band(m.overall)}` }))} />
             )}
             <div className="mt-2 overflow-x-auto">
@@ -85,8 +86,8 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
                     <tr key={i} className="border-t border-border/50">
                       <td className="py-1.5 pr-3 font-medium">{m.name}</td>
                       <td className="py-1.5 pr-3 text-muted-foreground">{m.date ? date(m.date) : "—"}</td>
-                      <td className="py-1.5 pr-3">{band(m.listening)}</td>
-                      <td className="py-1.5 pr-3">{band(m.reading)}</td>
+                      <td className="py-1.5 pr-3">{m.listeningText}</td>
+                      <td className="py-1.5 pr-3">{m.readingText}</td>
                       <td className="py-1.5 pr-3">{band(m.writing)}</td>
                       <td className="py-1.5 pr-3">{band(m.speaking)}</td>
                       <td className="py-1.5 pr-3 font-semibold">{band(m.overall)}</td>
@@ -95,6 +96,7 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
                 </tbody>
               </table>
             </div>
+            <p className="mt-2 text-[11.5px] text-[#9A5B1E]">{practiceNotes(t, p.mocks.some((m) => m.general))}</p>
           </>
         )}
       </Panel>

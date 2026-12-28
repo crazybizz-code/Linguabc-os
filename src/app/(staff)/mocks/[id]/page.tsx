@@ -1,3 +1,4 @@
+import { practiceNotes } from "@/lib/practice-band";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -90,6 +91,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
             <h2 className="text-[15px] font-semibold">{t("Results")}</h2>
             <p className="text-[12px] text-muted-foreground">{canEdit ? t("Online reading and listening fill in by themselves. Add writing and speaking, save, then send the results — families see nothing until you do.") : t("Only the academic manager and the session's mentor examiner can enter results.")}</p>
           </div>
+          {s.exam !== "multilevel" && <p className="px-5 pb-1 text-[11.5px] text-[#9A5B1E]">{practiceNotes(t, (tests.data ?? []).some((x) => x.id === s.reading_test_id && x.course === "ielts_general"))}</p>}
           {/* keyed on what is released, so the sheet picks up the refresh after "Send results" */}
           <ResultsSheet key={rows.filter((r) => r.released).length} sessionId={s.id} modules={[...modules]} initial={rows} canEdit={canEdit} exam={s.exam === "multilevel" ? "multilevel" : "ielts"} />
           {canRun && rows.some((r) => !r.released) && <ReleaseBar sessionId={s.id} ready={rows.filter((r) => !r.released && (r.absent || modules.every((m) => r[m] != null))).length} />}
@@ -129,7 +131,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
             <Card className="p-5">
               <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#5F6B66]">{t("Group average")}</p>
               <p className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">{avg}</p>
-              <p className="text-[12px] text-muted-foreground">{t("Overall band across {n} completed results", { n: overalls.length })}</p>
+              <p className="text-[12px] text-muted-foreground">{t("Practice band across {n} completed results", { n: overalls.length })}</p>
             </Card>
           )}
         </div>

@@ -31,7 +31,7 @@ export function HomeworkResult({ res, questions, t }: { res: ResultView; questio
             : <p className="text-[15px] font-medium text-[#9A5B1E]">{t("Waiting for review")}<span className="mt-1 block text-[12.5px] font-normal text-muted-foreground">{t("Your teacher will mark the written or spoken part and set the score.")}</span></p>
           : <p className="text-[30px] font-semibold tracking-[-0.03em]">—</p>}
       {res.test && <TestResult r={res.test} t={t} />}
-      {res.assessment?.band != null && <p className="mt-1 text-[13px] font-medium">{t("Estimated IELTS band {band}", { band: res.assessment.band.toFixed(1) })}</p>}
+      {res.assessment?.band != null && <p className="mt-1 text-[13px] font-medium">{t("Estimated practice band {band}", { band: res.assessment.band.toFixed(1) })}</p>}
       {res.assessment?.band != null
         ? <p className="mt-0.5 text-[11.5px] text-[#9A5B1E]">{t(!res.assessment.by_hand && (res.assessment.items || res.assessment.exam) ? ESTIMATE_NOTE : BAND_BY_HAND)}</p>
         : !res.assessment?.by_hand && Object.keys(res.assessment?.items ?? {}).length > 0 && <p className="mt-0.5 text-[11.5px] text-[#9A5B1E]">{t(SCORE_NOTE)}</p>}

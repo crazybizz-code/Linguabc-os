@@ -56,7 +56,7 @@ export default async function AcademicOverviewPage() {
         </>} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatCard label={t("Average band")} value={band(overall)} hint={t("latest mock · {n} students", { n: latest.length })} icon={BarChart3} />
+        <StatCard label={t("Average practice band")} value={band(overall)} hint={t("latest mock · {n} students", { n: latest.length })} icon={BarChart3} />
         <StatCard label={t("Band trend")} value={`↑${rising} ↓${falling}`} hint={t("since the previous mock")} icon={TrendingUp} />
         <StatCard label={t("Attendance")} value={pct(att)} hint={t("{n} active students", { n: active.length })} icon={CheckCircle2} />
         <StatCard label={t("Homework done")} value={pct(hw)} hint={t("of homework set")} icon={BookOpen} />

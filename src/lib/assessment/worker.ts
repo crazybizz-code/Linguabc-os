@@ -5,6 +5,7 @@ import { aiReady, generateJson } from "@/lib/ai/gemini";
 import { SPEAKING_BUCKET } from "@/lib/speaking";
 import { FILES_BUCKET } from "@/lib/homework/files";
 import { toWav } from "./speech/convert";
+import { cleanStorage } from "@/lib/storage-cleanup";
 import { purgeSpeakingAudio as purge, runAssessments as run, type EngineDeps, type RunSummary } from "./engine";
 
 /**
@@ -53,6 +54,12 @@ export async function runAssessments(opts: { budgetMs: number; maxJobs?: number;
 export function headStart(opts: { jobBudgetMs?: number } = {}): Promise<unknown> {
   if (process.env.ASSESSMENT_HEAD_START === "off") return Promise.resolve();
   return runAssessments({ budgetMs: 1, maxJobs: 1, ...opts }).catch(() => undefined);
+}
+
+/** Uploads nobody uses any more (src/lib/storage-cleanup.ts). */
+export async function cleanUploads(limit = 100) {
+  const admin = createAdminClient(), d = deps();
+  return admin && d ? cleanStorage({ rpc: d.rpc, remove: async (bucket, names) => !(await admin.storage.from(bucket).remove(names)).error }, limit) : { found: 0, removed: 0, reason: "no_service_key" };
 }
 
 export async function purgeSpeakingAudio(limit = 50) {

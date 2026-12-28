@@ -1,3 +1,4 @@
+import { practiceNotes, rawAndBand } from "@/lib/practice-band";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowUpRight, ChevronLeft } from "lucide-react";
@@ -58,7 +59,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     supabase.from("guardians").select("id, full_name, phone, relationship, is_primary, membership_id, memberships!guardians_membership_id_center_id_fkey(id, status, invite_expires_at)").eq("student_id", id),
     supabase.from("attendance_records").select("id, status, note, lessons(starts_at, groups(name))").eq("student_id", id).order("marked_at", { ascending: false }).limit(60),
     supabase.from("activities").select("id, type, title, detail, occurred_at").eq("student_id", id).order("occurred_at", { ascending: false }).limit(20),
-    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, overall_score, cefr_level, reading_score, listening_score, writing_score, speaking_score").eq("student_id", id).eq("status", "completed").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, overall_score, cefr_level, reading_raw, reading_total, reading_course, listening_raw, listening_total, reading_score, listening_score, writing_score, speaking_score").eq("student_id", id).eq("status", "completed").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     isAdmin ? supabase.from("invoice_balances").select("*").eq("student_id", id).order("period", { ascending: false }) : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("payments").select("id, kind, amount, method, receipt_no, paid_at, invoice_id, refund_of, note").eq("student_id", id).order("paid_at", { ascending: false }) : Promise.resolve({ data: null }),
     isAdmin ? supabase.from("invoices").select("id, void_reason").eq("student_id", id).eq("status", "void") : Promise.resolve({ data: null }),
@@ -221,7 +222,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               </Card>
             )}
             <Card className="p-5">
-              <h2 className="text-[15px] font-semibold">{t("Current bands")}</h2>
+              <h2 className="text-[15px] font-semibold">{t(mock.data?.overall_score != null ? "Current scores" : "Practice bands")}</h2>
               <p className="mt-0.5 text-[12.5px] text-muted-foreground">{mock.data ? t("Latest mock · overall {band}", { band: mock.data.overall_band ?? (mock.data.overall_score != null ? `${mock.data.overall_score} (${mock.data.cefr_level ?? "—"})` : "—") }) : t("No mock results yet")}</p>
               {mock.data && (
                 <div className="mt-4 space-y-3">
@@ -232,11 +233,12 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                     const max = band != null ? 9 : 75;
                     return (
                       <div key={s}>
-                        <div className="flex justify-between text-[12.5px]"><span className="text-muted-foreground">{t(cap(s))}</span><span className="font-semibold">{v ?? "—"}</span></div>
+                        <div className="flex justify-between text-[12.5px]"><span className="text-muted-foreground">{t(cap(s))}</span><span className="font-semibold">{band != null && (s === "reading" || s === "listening") ? rawAndBand(band, mock.data![`${s}_raw`], mock.data![`${s}_total`]) : v ?? "—"}</span></div>
                         <div className="mt-1.5"><Progress value={v == null ? 0 : (Number(v) / max) * 100} /></div>
                       </div>
                     );
                   })}
+                  {mock.data.overall_score == null && <p className="text-[11.5px] text-[#9A5B1E]">{practiceNotes(t, mock.data.reading_course === "ielts_general")}</p>}
                 </div>
               )}
             </Card>

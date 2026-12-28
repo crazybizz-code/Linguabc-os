@@ -1,4 +1,5 @@
 import "server-only";
+import { rawAndBand } from "@/lib/practice-band";
 import type { PortalContext } from "./context";
 
 /**
@@ -12,7 +13,7 @@ export async function loadSummary(ctx: PortalContext, studentId: string) {
       .eq("student_id", studentId).eq("status", "active").order("start_date", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("attendance_records").select("id, status, marked_at, lessons(starts_at)").eq("student_id", studentId).order("marked_at", { ascending: false }).limit(60),
     supabase.from("submissions").select("status, submitted_at, homework(exam_title, assignments(title))").eq("student_id", studentId),
-    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, overall_score, cefr_level, updated_at, mock_sessions(name, scheduled_at, exam)")
+    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, overall_score, cefr_level, reading_raw, reading_total, reading_course, listening_raw, listening_total, updated_at, mock_sessions(name, scheduled_at, exam)")
       .eq("student_id", studentId).eq("status", "completed").order("updated_at", { ascending: false }).limit(2),
     supabase.from("invoice_balances").select("*").eq("student_id", studentId).order("period", { ascending: false }),
     supabase.from("payments").select("id, kind, amount, method, receipt_no, paid_at, invoice_id").eq("student_id", studentId).order("paid_at", { ascending: false }),
@@ -55,7 +56,8 @@ export async function loadSummary(ctx: PortalContext, studentId: string) {
         overall: ml ? m.overall_score : m.overall_band,
         overallText: ml ? (m.overall_score != null ? `${m.overall_score} (${m.cefr_level ?? "—"})` : null) : m.overall_band,
         skills: {
-          reading: ml ? m.reading_score : m.reading_band, listening: ml ? m.listening_score : m.listening_band,
+          reading: ml ? m.reading_score : m.reading_band == null ? null : rawAndBand(m.reading_band, m.reading_raw, m.reading_total),
+          listening: ml ? m.listening_score : m.listening_band == null ? null : rawAndBand(m.listening_band, m.listening_raw, m.listening_total),
           writing: ml ? m.writing_score : m.writing_band, speaking: ml ? m.speaking_score : m.speaking_band,
         },
       };

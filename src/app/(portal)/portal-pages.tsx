@@ -246,7 +246,7 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
                   </span>
                  </div>
                  {results[h.id]?.raw != null ? <TestResult r={results[h.id] as TestResultView} t={t} />
-                  : results[h.id]?.band != null && <p className="mt-1 text-[12.5px] font-medium">{t("Estimated IELTS band {band}", { band: Number(results[h.id].band).toFixed(1) })}</p>}
+                  : results[h.id]?.band != null && <p className="mt-1 text-[12.5px] font-medium">{t("Estimated practice band {band}", { band: Number(results[h.id].band).toFixed(1) })}</p>}
                  {results[h.id]?.estimate ? <div className="mt-2"><ExamEstimateView e={results[h.id].estimate!} t={t} /></div>
                    : results[h.id]?.raw == null && results[h.id]?.band != null && <p className="text-[11.5px] text-[#9A5B1E]">{t(BAND_BY_HAND)}</p>}
                 </li>

@@ -1,5 +1,6 @@
 import { counts, handedIn, isIn } from "./homework/status.ts";
 import "server-only";
+import { rawAndBand } from "@/lib/practice-band";
 import type { createClient } from "@/lib/supabase/server";
 
 /**
@@ -16,7 +17,7 @@ const MONTHS = 6;
 export type MonthPoint = { month: string; value: number | null; detail: string };
 export type HomeworkRow = { id: string; title: string; skill: string | null; due_at: string; status: string; score: number | null; onTime: boolean | null };
 export type MultilevelRow = { name: string; date: string; listening: number | null; reading: number | null; writing: number | null; speaking: number | null; overall: number | null; level: string | null };
-export type MockRow = { name: string; date: string; listening: number | null; reading: number | null; writing: number | null; speaking: number | null; overall: number | null };
+export type MockRow = { name: string; date: string; listening: number | null; reading: number | null; writing: number | null; speaking: number | null; overall: number | null; /** Right answers first (0104). */ readingText: string; listeningText: string; general: boolean };
 
 /** "2026-11" in Tashkent time. */
 const monthKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit" }).slice(0, 7);
@@ -37,7 +38,7 @@ export async function loadProgress(supabase: Client, studentId: string) {
     supabase.from("attendance_records").select("status, lessons(starts_at)").eq("student_id", studentId).limit(1000),
     supabase.from("enrollments").select("group_id, start_date, end_date").eq("student_id", studentId),
     supabase.from("submissions").select("homework_id, status, score, submitted_at, first_submitted_at, attempt").eq("student_id", studentId),
-    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, overall_score, cefr_level, mock_sessions(name, scheduled_at)")
+    supabase.from("mock_result_scores").select("reading_band, listening_band, writing_band, speaking_band, overall_band, reading_score, listening_score, writing_score, speaking_score, overall_score, cefr_level, reading_raw, reading_total, reading_course, listening_raw, listening_total, mock_sessions(name, scheduled_at)")
       .eq("student_id", studentId).eq("status", "completed"),
   ]);
 
@@ -95,6 +96,7 @@ export async function loadProgress(supabase: Client, studentId: string) {
     .map((r) => ({
       name: r.mock_sessions?.name ?? "Mock", date: r.mock_sessions?.scheduled_at ?? "",
       listening: num(r.listening_band), reading: num(r.reading_band), writing: num(r.writing_band), speaking: num(r.speaking_band), overall: num(r.overall_band),
+      readingText: rawAndBand(r.reading_band, r.reading_raw, r.reading_total), listeningText: rawAndBand(r.listening_band, r.listening_raw, r.listening_total), general: r.reading_course === "ielts_general",
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 

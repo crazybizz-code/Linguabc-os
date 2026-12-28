@@ -93,7 +93,7 @@ async function objective() {
   });
   await step(st, "student: 31 of 40 is Academic band 7.0, with the texts and answers", async () => {
     await fill(st, ac, READ, 10, 31); await handIn(st, hw); await st.goto(`${BASE}/student/homework/${hw}`);
-    await st.getByText("31 of 40 right").waitFor(); await st.getByText(/Estimated IELTS band 7\.0/).waitFor(); await st.getByText(/Not an official IELTS score/).first().waitFor();
+    await st.getByText("31 of 40 right").waitFor(); await st.getByText(/Estimated practice band 7\.0/).waitFor(); await st.getByText(/Not an official IELTS score/).first().waitFor();
     await st.getByText("QA passage 3").first().waitFor(); ok(Number(mine(hw).score) === 77.5, `score ${mine(hw).score}`);
   });
   await step(mentor, "mentor and parent see the same result", async () => {
@@ -103,7 +103,7 @@ async function objective() {
   });
   await step(st, "General Training: the same 31 of 40 is band 6.0", async () => {
     const g = await set(mentor, gt); await start(st, g); await fill(st, gt, READ, 1, 31); await handIn(st, g); await st.goto(`${BASE}/student/homework/${g}`);
-    await st.getByText("31 of 40 right").waitFor(); await st.getByText(/Estimated IELTS band 6\.0/).waitFor(); await st.getByText(/IELTS General Training/).first().waitFor();
+    await st.getByText("31 of 40 right").waitFor(); await st.getByText(/Estimated practice band 6\.0/).waitFor(); await st.getByText(/IELTS General Training/).first().waitFor();
   });
   await step(st, "one passage is ordinary homework: 13 questions, a score, no band", async () => {
     part = await set(mentor, ac, 1); const own = ac.questions.slice(13, 26); await st.goto(`${BASE}/student/homework/${part}`); await st.locator(".library-prose").first().waitFor();
@@ -117,7 +117,7 @@ async function objective() {
     ok(await st.locator("audio").count() === 0, "a player that can be rewound");
     st.once("dialog", (d) => d.accept()); await st.goto(`${BASE}/exam/homework/${hw}`); await st.getByRole("button", { name: X("Continue the test") }).click(); await st.getByText(/Playing: Part [234]/).waitFor();
     await fill(st, li, LISTEN, 1, 26); await st.getByText("The recording has finished.").waitFor({ timeout: 40000 }); await handIn(st, hw);
-    await st.goto(`${BASE}/student/homework/${hw}`); await st.getByText("26 of 40 right").waitFor(); await st.getByText(/Estimated IELTS band 6\.5/).waitFor();
+    await st.goto(`${BASE}/student/homework/${hw}`); await st.getByText("26 of 40 right").waitFor(); await st.getByText(/Estimated practice band 6\.5/).waitFor();
     await st.getByText("Listen again").first().click(); await until("the recording", () => st.locator("audio").first().evaluate((a) => a.readyState > 0)); await st.getByText("QA goodbye").or(st.getByText(/You will hear a made-up recording/)).first().waitFor();
   });
   await step(st, "one Listening part: the student hears it on the homework page", async () => {

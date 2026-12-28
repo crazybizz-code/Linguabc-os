@@ -1,3 +1,4 @@
+import { practiceNotes } from "@/lib/practice-band";
 import Link from "next/link";
 import { invoiceLabel } from "@/lib/billing";
 import { BarChart3, BookOpen, CalendarClock, Bell, ChevronRight, Wallet } from "lucide-react";
@@ -90,7 +91,7 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
         <div className="grid grid-cols-3 gap-2">
           <Stat label={t("Attendance")} value={s.attendancePct == null ? "—" : `${s.attendancePct}%`} warn={s.attendancePct != null && s.attendancePct < 85} />
           <Stat label={t("Homework")} value={`${s.homework.done}/${s.homework.total}`} />
-          <Stat label={t(latestMock?.ml ? "Overall score" : "Average band")} value={latestMock?.overallText ?? "—"} />
+          <Stat label={t(latestMock?.ml ? "Overall score" : "Practice band")} value={latestMock?.overallText ?? "—"} />
         </div>
         {s.lastFive.length > 0 && (
           <>
@@ -125,6 +126,7 @@ export function HomeView({ ctx, child, s, kind }: { ctx: PortalContext; child: {
               {[latestMock.mock_sessions?.name, mockDate && new Date(mockDate).toLocaleDateString(L, { timeZone: TZ, day: "numeric", month: "short" })].filter(Boolean).join(" · ")}
               {" · "}{t("overall {band}", { band: latestMock.overallText ?? "—" })}
             </p>
+            {!latestMock.ml && <p className="mt-1 text-[11.5px] text-[#9A5B1E]">{practiceNotes(t, latestMock.reading_course === "ielts_general")}</p>}
           </>
         ) : (
           <p className="text-[13px] text-muted-foreground">{t("No mock results yet")}</p>

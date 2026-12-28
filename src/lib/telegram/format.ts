@@ -1,3 +1,5 @@
+import { rawAndBand } from "../practice-band.ts";
+
 // Texts for the parent Telegram bot, in Uzbek (default) and Russian. Pure
 // functions (no imports with "@/" or "server-only") so `npm run test:ts` can
 // load this file directly. Messages use Telegram's HTML parse mode: every
@@ -107,6 +109,7 @@ const W = {
   mocks: ["Mock imtihonlar", "Пробные экзамены (mock)"],
   absentMock: ["qatnashmadi", "не участвовал(а)"],
   overall: ["umumiy", "общий"],
+  practice: ["Bu markazning mashq natijalari, rasmiy IELTS natijasi emas. R va L bandi to‘g‘ri javoblar soniga qarab taxmin qilingan.", "Это учебные результаты центра, не официальный результат IELTS. Баллы R и L оценены по числу верных ответов."],
   noMocks: ["E’lon qilingan mock natijasi hali yo‘q.", "Опубликованных результатов mock пока нет."],
   noPhone: ["Telefon kiritilmagan", "Телефон не указан"],
   callCentre: ["Savollar bo‘yicha markazga qo‘ng‘iroq qiling.", "По вопросам звоните в центр."],
@@ -231,7 +234,7 @@ export function renderSection(section: Section, child: string, d: Json, opts: { 
       if (Number(done.set ?? 0) > 0) lines.push(`${w("hwDone", lang)}: ${esc(done.done)} / ${esc(done.set)}`);
       lines.push(mocks.length ? `\n${w("mocks", lang)}:\n` + mocks.map((m) =>
         m.status === "absent" ? `• ${esc(m.name)} (${D(m.at)}): ${w("absentMock", lang)}`
-          : `• ${esc(m.name)} (${D(m.at)}): ${w("overall", lang)} <b>${esc(m.overall ?? "—")}</b> — R ${esc(m.reading ?? "—")}, L ${esc(m.listening ?? "—")}, W ${esc(m.writing ?? "—")}, S ${esc(m.speaking ?? "—")}`).join("\n")
+          : `• ${esc(m.name)} (${D(m.at)}): ${w("overall", lang)} <b>${esc(m.overall ?? "—")}</b> — R ${esc(rawAndBand(m.reading as number | null, m.reading_raw as number | null, m.reading_total as number | null))}, L ${esc(rawAndBand(m.listening as number | null, m.listening_raw as number | null, m.listening_total as number | null))}, W ${esc(m.writing ?? "—")}, S ${esc(m.speaking ?? "—")}`).join("\n") + `\n<i>${w("practice", lang)}</i>`
         : `\n${w("noMocks", lang)}`);
       return head + lines.join("\n");
     }
@@ -277,7 +280,7 @@ export function renderNotification(kind: string, d: Json, tz = DEFAULT_TZ, lang:
     case "mock_released": {
       // IELTS: overall band; Multilevel (0055): score out of 75 and a CEFR level
       const result = d.score != null ? `<b>${esc(d.score)}</b>${d.level ? ` (${esc(d.level)})` : ""}`
-        : d.overall != null ? `<b>${esc(d.overall)}</b>` : "";
+        : d.overall != null ? `<b>${esc(d.overall)}</b> ${ru ? "(учебный балл, не официальный результат IELTS)" : "(mashq bandi, rasmiy IELTS natijasi emas)"}` : "";
       return ru ? `📊 Опубликован результат mock${d.name ? `: «${esc(d.name)}»` : ""}${result ? `, общий балл ${result}` : ""}.\nПодробнее: «📊 Результаты».`
         : `📊 Mock natijasi e’lon qilindi${d.name ? `: «${esc(d.name)}»` : ""}${result ? `, umumiy ball ${result}` : ""}.\nBatafsil: “📊 Natijalar”.`;
     }
@@ -324,7 +327,7 @@ function weeklyReport(who: string, d: Json, lang: Lang): string {
   const coins = num(d.coins);
   if (coins) lines.push(`🪙 ${ru ? "Монеты" : "Tangalar"}: ${coins > 0 ? "+" : ""}${coins}`);
   if (d.mock) {
-    const result = num(d.score) != null ? `${esc(d.score)}${d.level ? ` (${esc(d.level)})` : ""}` : num(d.band) != null ? esc(d.band) : null;
+    const result = num(d.score) != null ? `${esc(d.score)}${d.level ? ` (${esc(d.level)})` : ""}` : num(d.band) != null ? `${esc(d.band)} ${ru ? "(учебный балл)" : "(mashq bandi)"}` : null;
     if (result) lines.push(`📊 «${esc(d.mock)}»: <b>${result}</b>`);
   }
   lines.push(ru ? "Подробнее: «📊 Результаты» и «✅ Посещаемость»." : "Batafsil: “📊 Natijalar” va “✅ Davomat”.");

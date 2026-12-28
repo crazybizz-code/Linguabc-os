@@ -75,7 +75,7 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "mock_released":
       return { title: t("Mock results"), body: d.score != null || d.level != null
           ? t("{name}: {score} ({level}).", { name: s("name"), score: d.score == null ? "—" : String(d.score), level: s("level") || "—" })
-          : t("{name}: overall band {band}.", { name: s("name"), band: d.overall == null ? "—" : Number(d.overall).toFixed(1) }),
+          : t("{name}: practice band {band} (not an official IELTS result).", { name: s("name"), band: d.overall == null ? "—" : Number(d.overall).toFixed(1) }),
         href: `${base}/progress${child}` };
     case "lesson_cancelled":
       return { title: t("Lesson cancelled"), body: t("The {group} lesson on {date} is cancelled.", { group: s("group"), date: when("at") }),
@@ -103,7 +103,7 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
         Number(d.lessons) > 0 ? t("Lessons: {a} of {b}", { a: s("attended"), b: s("lessons") }) : "",
         Number(d.hw_due) > 0 ? t("Homework: {a} of {b}", { a: s("hw_done"), b: s("hw_due") }) : "",
         d.coins != null && Number(d.coins) !== 0 ? t("Coins: {n}", { n: s("coins") }) : "",
-        d.band != null ? `${s("mock")}: ${Number(d.band).toFixed(1)}` : d.score != null ? `${s("mock")}: ${s("score")} (${t(s("level"))})` : "",
+        d.band != null ? `${s("mock")}: ${t("practice band {b}", { b: Number(d.band).toFixed(1) })}` : d.score != null ? `${s("mock")}: ${s("score")} (${t(s("level"))})` : "",
       ].filter(Boolean);
       return { title: t("Week report: {student}", { student: s("student") }), body: parts.join(" · "), href: audience === "parent" ? `/parent/progress${child}` : null };
     }
