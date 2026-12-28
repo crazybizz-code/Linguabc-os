@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { withParams } from "@/lib/auth/portals";
 import { InstallApp, type InstallTexts } from "@/components/install-app";
 import {
   ArrowRight, BarChart3, BookOpen, Briefcase, CalendarClock, Check, ClipboardList, Inbox, MessageCircle, ShieldCheck, Sparkles,
@@ -264,7 +265,7 @@ export function Landing({ lang }: { lang: LandingLang }) {
                 </Link>
               ))}
             </span>
-            <Link href="/login" className="rounded-full px-3 py-1.5 font-medium text-[#E8F0EB] hover:bg-white/10">{c.nav.login}</Link>
+            <Link href={withParams("/signin", lang)} className="rounded-full px-3 py-1.5 font-medium text-[#E8F0EB] hover:bg-white/10">{c.nav.login}</Link>
             <Link href="/register" className="hidden rounded-full bg-[#FCF8F4] px-3.5 py-1.5 font-medium text-[#12392B] hover:bg-white sm:inline-block">{c.nav.start}</Link>
           </nav>
         </header>
@@ -417,7 +418,7 @@ export function Landing({ lang }: { lang: LandingLang }) {
           {(Object.keys(LANG_LABEL) as LandingLang[]).map((l) => (
             <Link key={l} href={l === "uz" ? "/" : `/?lang=${l}`} className="hover:text-[#12392B]">{LANG_LABEL[l]}</Link>
           ))}
-          <Link href="/login" className="hover:text-[#12392B]">{c.nav.login}</Link>
+          <Link href={withParams("/signin", lang)} className="hover:text-[#12392B]">{c.nav.login}</Link>
           <a href={SUPPORT} target="_blank" rel="noopener noreferrer" className="hover:text-[#12392B]">{c.support}</a>
         </span>
       </footer>

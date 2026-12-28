@@ -7,7 +7,7 @@ import { acceptInviteSignedIn, joinWithInvite } from "../actions";
 
 export function JoinForm({ code, defaultName, defaultEmail }: { code: string; defaultName: string; defaultEmail: string }) {
   const [state, action] = useActionState(joinWithInvite, undefined);
-  if (state?.sent) return <CheckEmail email={state.sent} what="confirm your account and join your centre" />;
+  if (state?.sent) return <CheckEmail email={state.sent} text="We sent a link to {email}. Open it to confirm your account and join your centre." />;
   return (
     <>
       <FormError message={state?.error} />

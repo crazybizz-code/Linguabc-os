@@ -1,9 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "@/lib/supabase/config";
+import { LOGIN_PATHS } from "@/lib/auth/portals";
 
 // The voice-worker webhook has no session: it is signed (HMAC) and checked per job (see its route).
-const PUBLIC_PATHS = ["/login", "/register", "/join", "/forgot-password", "/recover", "/auth", "/api/audio-jobs/callback", "/api/telegram/webhook", "/api/telegram/dispatch", "/api/assessments/dispatch", "/manifest.webmanifest", "/api/health", "/api/support/webhook", "/c"];
+const PUBLIC_PATHS = [...LOGIN_PATHS, "/register", "/join", "/forgot-password", "/recover", "/auth", "/api/audio-jobs/callback", "/api/telegram/webhook", "/api/telegram/dispatch", "/api/assessments/dispatch", "/manifest.webmanifest", "/api/health", "/api/support/webhook", "/c"];
 
 /**
  * Refreshes the Supabase session cookie on every request and sends

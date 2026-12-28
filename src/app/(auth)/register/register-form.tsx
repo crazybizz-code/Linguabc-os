@@ -7,7 +7,7 @@ import { registerCenter } from "../actions";
 
 export function RegisterForm() {
   const [state, action] = useActionState(registerCenter, undefined);
-  if (state?.sent) return <CheckEmail email={state.sent} what="confirm your account and open your centre" />;
+  if (state?.sent) return <CheckEmail email={state.sent} text="We sent a link to {email}. Open it to confirm your account and open your centre." />;
   return (
     <>
       <FormError message={state?.error} />

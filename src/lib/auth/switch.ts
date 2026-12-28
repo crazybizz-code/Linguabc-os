@@ -5,7 +5,16 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaces } from "./workspace";
 import { actAs } from "./current";
-import { ACTIVE_MEMBERSHIP_COOKIE, can, homePath, pickWorkspace } from "./access";
+import { langOf, PORTAL_COOKIE, portalCookie, portalOf } from "./portals";
+import { ACTIVE_MEMBERSHIP_COOKIE, can, homePath, pickWorkspace, type Role } from "./access";
+
+/** Who came in through a portal signs out to the one of the role they switched to. */
+async function followPortal(role: Role) {
+  const jar = await cookies(), used = jar.get(PORTAL_COOKIE)?.value;
+  if (used) jar.set(PORTAL_COOKIE, portalCookie(portalOf(role), langOf(used.split(".")[1])), {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365,
+  });
+}
 
 /**
  * Switch to another of the signed-in person's memberships (an owner who also
@@ -32,6 +41,7 @@ export async function switchWorkspace(membershipId: string): Promise<void> {
   (await cookies()).set(ACTIVE_MEMBERSHIP_COOKIE, target.membershipId, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365,
   });
+  await followPortal(target.role);
   redirect(homePath(target.role));
 }
 
@@ -66,5 +76,6 @@ export async function addOwnRole(role: "mentor" | "academic_manager"): Promise<{
   (await cookies()).set(ACTIVE_MEMBERSHIP_COOKIE, membershipId, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365,
   });
+  await followPortal(role);
   redirect(homePath(role));
 }

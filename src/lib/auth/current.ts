@@ -34,9 +34,9 @@ export async function actAs(supabase: Client, workspaces: readonly { membershipI
  * Someone who turned on two-step sign-in must enter their code before any
  * workspace opens. (The claims say which level this session reached.)
  */
-export async function requireSecondStep(supabase: Awaited<ReturnType<typeof createClient>>) {
+export async function requireSecondStep(supabase: Awaited<ReturnType<typeof createClient>>, back?: string) {
   const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (data?.currentLevel === "aal1" && data?.nextLevel === "aal2") redirect("/mfa");
+  if (data?.currentLevel === "aal1" && data?.nextLevel === "aal2") redirect(back ? `/mfa?next=${encodeURIComponent(back)}` : "/mfa");
 }
 
 /**

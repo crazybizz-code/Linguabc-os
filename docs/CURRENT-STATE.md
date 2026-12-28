@@ -2,6 +2,13 @@
 
 _Last updated: 2026-12-28. Update this file at the end of every working session._
 
+## 2026-12-28 (late night): three login portals (branch `claude/funny-thompson-94v26c`)
+- **No migration.** Not deployed or merged. `/signin` (the website's *Log in*) offers Jamy Business (`/business/login`: owner, admin), Jamy Academic (`/academic/login`: academic manager, mentor) and Jamy Learn (`/learn/login`: student, parent), in Uzbek, Russian and English. Table and rules: `src/lib/auth/portals.ts`.
+- One account and one sign-in (`signIn`). The roles come from the memberships in the database. Someone at the wrong portal is signed in, told why, and offered their own roles; with several roles the portal opens one of its own, and `switchWorkspace` does the rest. Signing out leads back to the portal used.
+- `/login` works as before, for every role and for Jamy administrators (who also get to `/platform` from any portal). Protected pages still send visitors to `/login?next=`.
+- Limits: `/login`, joining, registering, the two-step code and choosing the new password are still in English only. Signing out ends the account's sessions on every device (as before; since 0097 at once).
+- Tests: `tests/ts/portals.test.mjs`, `tests/e2e/portals-qa.mjs` (23 steps, local stack).
+
 ## 2026-12-28 (night): password recovery hardened (branch `claude/funny-thompson-94v26c`)
 - Migration **0097_recovery_hardening**, with its rollback. **Not applied, deployed or merged.** On staging: after 0096, with its own go-ahead, `scripts/staging-release.sh apply recovery`, then **the app of this branch right after it**: the older app can't send links. The new app before 0097 says links aren't available. How it works: `docs/SECURITY.md`.
 - The administrator starts a reset, the link goes to the Telegram the student connected, and the administrator never sees it. Not connected: no reset. Ended sessions are refused at once, for every role.

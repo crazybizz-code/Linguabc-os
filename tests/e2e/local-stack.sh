@@ -23,6 +23,8 @@ sync_project() {
   [ -d supabase ] || "$SB" init --force >/dev/null
   # the CLI writes config.jsonc (newer) or config.toml (older)
   sed -i -E "s#(\"site_url\": |site_url = )\"http://[^\"]*\"#\1\"http://localhost:$APP_PORT\"#" supabase/config.*
+  # two-step sign-in with an app, as the hosted projects have it
+  sed -i '/"totp": {/,/}/s/_enabled": false/_enabled": true/; /^\[auth.mfa.totp\]/,/^$/s/_enabled = false/_enabled = true/' supabase/config.*
   rm -rf supabase/migrations && mkdir -p supabase/migrations
   cp "$REPO"/supabase/migrations/*.sql supabase/migrations/
   # production has pg_cron; pg_net is a prerequisite of migration 0078 (docs/ASSESSMENT-STAGING.md)

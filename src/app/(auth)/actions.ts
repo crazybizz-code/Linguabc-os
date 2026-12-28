@@ -6,7 +6,8 @@ import { safeNext } from "@/lib/safe-next";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { finishOnboarding } from "@/lib/auth/workspace";
+import { finishOnboarding, getWorkspaces } from "@/lib/auth/workspace";
+import { afterPortalLogin, isPortal, langOf, loginFromCookie, PORTAL_COOKIE, portalCookie, portalLogin } from "@/lib/auth/portals";
 import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { siteUrl } from "@/lib/supabase/config";
 
@@ -60,7 +61,24 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   }
 
   const problem = await finishOnboarding(supabase, data.user);
-  redirect(problem ? `/?notice=${encodeURIComponent(problem)}` : next);
+  const portal = form.get("portal"), cookieStore = await cookies();
+  if (!isPortal(portal)) {
+    cookieStore.delete(PORTAL_COOKIE);
+    redirect(problem ? `/?notice=${encodeURIComponent(problem)}` : next);
+  }
+  // Through a portal (src/lib/auth/portals.ts): the same sign-in, then the
+  // memberships in the database say whether one of them belongs here.
+  const lang = langOf(form.get("lang"));
+  const keep = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 } as const;
+  cookieStore.set(PORTAL_COOKIE, portalCookie(portal, lang), keep);
+  if (problem) redirect(`/?notice=${encodeURIComponent(problem)}`);
+  // with two-step sign-in on, the database shows nothing until the code is entered: the portal page goes on from there
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.currentLevel === "aal1" && aal.nextLevel === "aal2") redirect(`/mfa?next=${encodeURIComponent(portalLogin(portal, lang, next))}`);
+  const go = afterPortalLogin(await getWorkspaces(supabase, data.user.id), cookieStore.get(ACTIVE_MEMBERSHIP_COOKIE)?.value, portal, lang, next);
+  // a preference among their own memberships; every request checks it again
+  if (go.activate) cookieStore.set(ACTIVE_MEMBERSHIP_COOKIE, go.activate, keep);
+  redirect(go.to);
 }
 
 // ---------------------------------------------------------- register centre
@@ -238,7 +256,8 @@ export async function recoverWithCode(_: RecoverState, form: FormData): Promise<
   return { done: true };
 }
 
-export async function signOut() {
+/** Back to the login page they came through; "Use another account" on a portal page names it. */
+export async function signOut(form?: FormData) {
   const supabase = await createClient();
   await supabase.auth.signOut();
   // forget the chosen workspace (role switcher), so the next person starts fresh
@@ -249,5 +268,6 @@ export async function signOut() {
   cookieStore.set("jamy_signout_notice", "1", {
     path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60,
   });
-  redirect("/login");
+  const portal = form?.get("portal");
+  redirect(isPortal(portal) ? portalLogin(portal, langOf(form?.get("lang"))) : loginFromCookie(cookieStore.get(PORTAL_COOKIE)?.value));
 }

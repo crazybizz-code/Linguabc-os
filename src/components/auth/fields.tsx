@@ -64,15 +64,17 @@ export function FormError({ message }: { message?: string }) {
   );
 }
 
-export function CheckEmail({ email, what }: { email: string; what: string }) {
+/** `text` holds {email} once. */
+export function CheckEmail({ email, title = "Check your inbox", text }: { email: string; title?: string; text: string }) {
+  const [before, after] = text.split("{email}");
   return (
     <div className="flex flex-col items-center py-2 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#E7EFE4]">
         <MailCheck className="h-6 w-6 text-[#3F6B4A]" strokeWidth={2} />
       </div>
-      <p className="mt-4 text-[13px] font-medium text-[#17211D]">Check your inbox</p>
+      <p className="mt-4 text-[13px] font-medium text-[#17211D]">{title}</p>
       <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
-        We sent a link to <span className="font-medium text-[#17211D]">{email}</span>. Open it to {what}.
+        {before}<span className="font-medium text-[#17211D]">{email}</span>{after}
       </p>
     </div>
   );

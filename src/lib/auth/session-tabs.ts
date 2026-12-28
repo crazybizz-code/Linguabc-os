@@ -1,3 +1,5 @@
+import { LOGIN_PATHS } from "./portals.ts";
+
 const SIGN_OUT_KEY = "jamy.auth.signed-out";
 const NOTICE_COOKIE = "jamy_signout_notice=1";
 const CHANNEL_NAME = "jamy.auth.session";
@@ -8,7 +10,7 @@ export function listenForSignOut(win: Window): () => void {
   try { initial = win.localStorage.getItem(SIGN_OUT_KEY); } catch { /* storage may be disabled */ }
   let reloading = false;
   const reload = () => {
-    if (reloading || win.location.pathname === "/login") return;
+    if (reloading || LOGIN_PATHS.includes(win.location.pathname)) return;
     reloading = true;
     win.location.reload();
   };

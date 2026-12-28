@@ -15,6 +15,7 @@ Pages are server components that read through the Supabase client using the **si
 | Path | Holds |
 |---|---|
 | `proxy.ts` | Refreshes the session cookie and sends signed-out visitors to `/login`. It doesn't authorise anything. |
+| `lib/auth/portals.ts` | The three login pages (`/business/login`, `/academic/login`, `/learn/login`) and the choice at `/signin`: which roles belong to which, and where somebody goes after signing in. A door, never a permission. `/login` is the neutral one for everybody. |
 | `app/(auth)/` | Login, register, join, forgot and reset password, plus their server actions |
 | `app/auth/callback`, `app/auth/confirm` | Landing routes for links in auth emails (`confirm` verifies a `token_hash`) |
 | `app/page.tsx` | Sends each person to their workspace by role |

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeNext } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -48,8 +49,9 @@ export async function verifySignInCode(_: { error?: string } | undefined, form: 
   const supabase = await createClient();
   const { data: list } = await supabase.auth.mfa.listFactors();
   const factor = list?.totp?.[0];
-  if (!factor) redirect("/");
+  const next = safeNext(form.get("next"));
+  if (!factor) redirect(next);
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
   if (error) return { error: "That code is not right. Check the time on your phone and try again." };
-  redirect("/");
+  redirect(next);
 }

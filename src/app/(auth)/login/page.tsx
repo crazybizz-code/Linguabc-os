@@ -2,12 +2,15 @@ import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "./login-form";
 import { SignOutNotice } from "@/components/auth/session-tabs";
+import { withParams } from "@/lib/auth/portals";
+import { safeNext } from "@/lib/safe-next";
 
 export const metadata = { title: "Log in" };
 
+/** The neutral door: every account, whatever its role, and every older link. The portals are at /signin. */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
-  const nextPath = typeof next === "string" ? next : "/";
+  const nextPath = safeNext(next);
   return (
     <AuthShell
       title="Welcome back"
@@ -25,6 +28,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <Link href="/join" className="underline-offset-2 hover:underline">
               Open your invitation link
             </Link>
+          </div>
+          <div className="text-[11px] text-muted-foreground/80">
+            <Link href={withParams("/signin", "en", nextPath)} className="underline-offset-2 hover:underline">Choose your portal</Link>
           </div>
         </div>
       }
