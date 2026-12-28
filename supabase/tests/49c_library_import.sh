@@ -250,7 +250,7 @@ psql -q -1 -v ON_ERROR_STOP=1 -d "$DB" -f $M
 [ "$(psql -qtA -d "$DB" -c "select (select count(*) from assignments a join library_items i on i.id = a.library_item_id) - (select count(*) from assignment_materials), (select count(*) from assignment_materials where library_item_id = 'jamy-article-b1-01')")" = "0|1" ] || fail "old homework has no copy"
 B=${DB}_base; dump() { pg_dump -s -d "$1" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d'; }
 psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $B" -c "create database $B" >/dev/null
-{ cat tests/00_supabase_stub.sql; for f in migrations/*.sql; do [ "$f" = "$M" ] || [[ "${PROD_SHAPE:-0}" = 1 && "$f" =~ /00(29|30)_ ]] || echo "\\i $f"; done; } > "$OUT/base.sql"
+{ cat tests/00_supabase_stub.sql; for f in migrations/*.sql; do [[ ! "$f" < "$M" ]] || [[ "${PROD_SHAPE:-0}" = 1 && "$f" =~ /00(29|30)_ ]] || echo "\\i $f"; done; } > "$OUT/base.sql"
 psql -q -v ON_ERROR_STOP=1 -d "$B" -f "$OUT/base.sql" >/dev/null 2>"$OUT/log" || { tail -5 "$OUT/log"; fail "the migrations before do not apply"; }
 dump "$B" > "$OUT/before"
 for f in "$M" "$R"; do psql -q -1 -v ON_ERROR_STOP=1 -d "$B" -f "$f" >/dev/null; done

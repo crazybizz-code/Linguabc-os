@@ -319,4 +319,6 @@ export const homework: Record<string, { uz: string; ru: string }> = {
   "Listening recordings": { uz: "Tinglash yozuvlari", ru: "Записи для аудирования" },
   "Students' spoken answers": { uz: "O'quvchilarning og'zaki javoblari", ru: "Устные ответы учеников" },
   "Group materials": { uz: "Guruh materiallari", ru: "Материалы группы" },
+  "Near the mentor": { uz: "Mentorga yaqin", ru: "Близко к наставнику" },
+  "Result": { uz: "Natija", ru: "Результат" },
 };

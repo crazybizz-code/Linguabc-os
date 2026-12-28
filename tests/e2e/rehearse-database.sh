@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The database half of the release, rehearsed with the release script itself on
+# a throwaway local database in staging's shape: 0082 without 0029, 0030, 0033,
+# with the seed's data. Every step forward; then every rollback, newest first,
+# after each of which the schema must be exactly what it was before that step
+# and no row of before may be missing; then forward again to the same schema.
+#   su postgres -c "bash tests/e2e/rehearse-database.sh"     (about two minutes; supabase/ must be committed)
+set -euo pipefail
+cd "$(dirname "$0")/../.."; DB=jamy_rehearsal; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export REHEARSAL=local STAGING_DB_URL="postgresql:///$DB" BACKUP_VERIFIED="rehearsal, no real data" RELEASE_OUT="$T/out"
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD"
+STEPS="1 4 6 6b library integrity payroll recovery homework workflow materials ielts levels beta bands storage"
+q() { psql -X -qtA -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+schema() { pg_dump -s -d "$DB" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d' | sort; }
+rows() { q -F' ' -c "$(q -c "select string_agg(format('select %L, count(*) from public.%I', tablename, tablename), ' union all ' order by tablename) from pg_tables where schemaname = 'public'")" | LC_ALL=C sort; }
+no() { echo "FAIL: $1"; exit 1; }
+[ -z "$(git status --porcelain -- supabase)" ] || no "supabase/ has uncommitted changes"
+
+psql -X -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $DB" -c "create database $DB"
+q -f supabase/tests/00_supabase_stub.sql >/dev/null
+q -c "create schema if not exists supabase_migrations" -c "create table if not exists supabase_migrations.schema_migrations (version text primary key, name text, statements text[])" >/dev/null
+i=0; for f in supabase/migrations/*.sql; do n=$(basename "$f" .sql); [[ "${n%%_*}" > 0082 ]] && break; case "${n%%_*}" in 0029|0030|0033) continue;; esac
+  q -1 -f "$f" >/dev/null 2>&1 || no "$n"; i=$((i + 1))
+  { printf '\\set body `cat %s`\n' "$f"; echo "insert into supabase_migrations.schema_migrations values ('2026$(printf %010d $i)', '$n', array[:'body']);"; } | q -f - >/dev/null; done
+q -f supabase/local/seed.sql >/dev/null 2>&1 || echo "(the seed did not load whole)"
+echo "staging's shape: $i migrations, $(q -c "select (select count(*) from students) || ' students, ' || (select count(*) from submissions) || ' answers, ' || (select count(*) from payments) || ' payments'")"
+schema > "$T/s-0082"; rows > "$T/r-0082"; at() { q -c "select left(name, 4) from supabase_migrations.schema_migrations order by name collate \"C\" desc limit 1"; }
+declare -a done_=()
+for s in $STEPS; do
+  echo STAGING | bash scripts/staging-release.sh apply "$s" > "$T/log" 2>&1 || { tail -5 "$T/log"; no "step $s"; }
+  a=$(at); schema > "$T/s-$a"; done_+=("$a"); echo "forward: step $s, now at $a. $(grep 'no table lost' "$T/log")"
+done
+rows > "$T/r-top"
+for n in $(ls supabase/migrations | sed 's/_.*//' | awk '$1 > "0082"' | sort -r); do
+  echo STAGING | bash scripts/staging-release.sh undo "$n" > "$T/log" 2>&1 || { tail -5 "$T/log"; no "undo $n"; }
+  a=$(at); same=""; if [ -e "$T/s-$a" ]; then schema > "$T/now"; diff "$T/s-$a" "$T/now" > "$T/d" && same=", exactly the schema of $a" || { head -20 "$T/d"; no "after undoing $n the schema is not that of $a"; }; fi
+  echo "back: $n undone$same"
+done
+rows > "$T/r-back"; LC_ALL=C join "$T/r-0082" "$T/r-back" | awk '$2 != $3 {print; bad = 1} END {exit bad}' || no "rows are missing after the way back"
+[ "$(wc -l < "$T/r-0082")" = "$(wc -l < "$T/r-back")" ] || no "tables are missing"; echo "all rows of 0082 are there"
+for s in $STEPS; do echo STAGING | bash scripts/staging-release.sh apply "$s" > "$T/log" 2>&1 || { tail -5 "$T/log"; no "step $s, the second time"; }; done
+schema > "$T/now"; diff "$T/s-$(at)" "$T/now" > "$T/d" || { head -20 "$T/d"; no "another schema the second time"; }
+rows | diff "$T/r-top" - || no "other rows the second time"
+echo "PASS: forward, back and forward again; at $(at)"; psql -X -q -d postgres -c "drop database $DB"
