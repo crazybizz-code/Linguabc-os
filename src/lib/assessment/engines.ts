@@ -17,8 +17,11 @@
  */
 import { levelSpeaking, levelWriting } from "./level-marker.ts";
 import { levelTask } from "./levels.ts";
-import { homeworkMarker, oneStepSpeaking, writingAssessor, type HomeworkMarker, type SpeakingAssessor, type WritingAssessor } from "./providers.ts";
-import { LEVEL_VERSION, PROMPT_VERSION, RELEASE_MODEL, RELEASES, stamp, type Release } from "./release.ts";
+import { homeworkMarker, oneStepSpeaking, seeingHomework, seeingWriter, writingAssessor, type HomeworkMarker, type SpeakingAssessor, type WritingAssessor } from "./providers.ts";
+import { routeOf } from "../ai/routes.ts";
+import { audioModelEvidence, languageJudge, twoStepSpeaking } from "./speech/providers.ts";
+import { levelTwoStep } from "./speech/level.ts";
+import { BETA_HEARING, BETA_LEVEL_VERSION, BETA_VERSION, LEVEL_VERSION, PROMPT_VERSION, RELEASE_MODEL, RELEASES, stamp, type Release } from "./release.ts";
 import { resolveTask, type ResolvedTask } from "./tasks.ts";
 
 export type Parts = { writing: WritingAssessor | null; homework: HomeworkMarker | null; speaking: SpeakingAssessor | null };
@@ -51,4 +54,15 @@ function published(version: string): Engine {
   return engine(version, model, oneModel(model, r.rubrics), r);
 }
 
-export const ENGINES: readonly Engine[] = Object.freeze([published(PROMPT_VERSION), levels(LEVEL_VERSION)]);
+/**
+ * The supervised beta: the same rubrics as the releases above, but the marker sees the task's pictures, one model hears the
+ * recording and another judges its language, and every model has a host that keeps nothing.
+ */
+function beta(version: string, scale: "band" | "level"): Engine {
+  const r = RELEASES.find((x) => x.prompt === version)!, model = RELEASE_MODEL[version], takes = routeOf(BETA_HEARING)?.audio ?? [];
+  if (scale === "level") return Object.freeze({ ...engine(version, model, { writing: null, homework: levelWriting(model, true), speaking: levelTwoStep({ model: BETA_HEARING, takes }, model) }, r), resolveTask: (type: "open" | "speak") => ({ task: levelTask(type), guessed: false }) });
+  const set = r.rubrics!;
+  return engine(version, model, { writing: seeingWriter(model, set), homework: seeingHomework(model, set), speaking: twoStepSpeaking(audioModelEvidence(BETA_HEARING, takes, set), languageJudge(model, set), set) }, r);
+}
+
+export const ENGINES: readonly Engine[] = Object.freeze([published(PROMPT_VERSION), levels(LEVEL_VERSION), beta(BETA_VERSION, "band"), beta(BETA_LEVEL_VERSION, "level")]);

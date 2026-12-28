@@ -11,11 +11,11 @@ import { answerText, correctText, type AnswerKey, type Answers, type Marks, type
 import { useT } from "@/i18n/client";
 import { approveAssessment, requestAssessment } from "./assessment-actions";
 import { asScores, assessmentStatus, criterionMark, ESTIMATE_NOTE, FLAG_LABEL, itemMark, LEVEL_NOTE, type AssessmentView } from "@/lib/assessment/view";
-import { tasksByQuestion } from "@/lib/assessment/release";
+import { isBeta, tasksByQuestion } from "@/lib/assessment/release";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { Media } from "@/components/homework/media";
 import { hasBand, hasCriteria, TASK_LABEL } from "@/lib/assessment/tasks";
-import { handParts, type HandItems } from "@/lib/assessment/by-hand";
+import { fromAi, handParts, type HandItems } from "@/lib/assessment/by-hand";
 import { CriteriaByHand } from "./criteria";
 
 const SCORE_NOTE_STAFF = "AI estimate, not calibrated. Read the work before you approve it.";
@@ -117,11 +117,11 @@ function ReviewFields({ score, feedback, assessment, banded, course, level, ques
         <input type="hidden" name="assessment_id" value={aiv.id} />
         <input type="hidden" name="expected_release" value={assessment?.release?.id ?? ""} />
       </>}
-      {byHand.length > 0 && !aiv && <CriteriaByHand parts={byHand} questions={questions} auto={auto} before={assessment?.mine} whole={banded} level={level} onUse={(r) => {
+      {byHand.length > 0 && <CriteriaByHand parts={byHand} questions={questions} auto={auto} before={assessment?.mine} ai={aiv ? fromAi(aiv.items, byHand) : null} whole={banded} level={level} onUse={(r) => {
         setItems(r?.items ?? null);
         if (r) { setBand(r.band != null ? String(r.band) : ""); setScore(String(r.score)); }
       }} />}
-      {items && !aiv && <input type="hidden" name="items" value={JSON.stringify(items)} />}
+      {items && <input type="hidden" name="items" value={JSON.stringify(items)} />}
       {banded && (
         <FieldLabel label={t("Band")} hint={t(band == null ? "Optional. The band you give for the whole work." : "Optional. Change it only if you disagree with the AI.")}>
           <input name="band" type="number" min={0} max={9} step={0.5} value={typedBand ?? (band != null ? String(band) : "")} onChange={(e) => setBand(e.target.value)} className={inputClass} />
@@ -162,6 +162,7 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
     <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">
+          {isBeta(a?.made.release?.prompt) && <span className="mr-1.5 rounded-[6px] bg-[#5B4A7A] px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-white">{t("Beta")}</span>}
           {t(text, { band: a?.band != null ? a.band.toFixed(1) : "—", score: a?.final ?? "—" })}
         </span>
         <span className="flex gap-1.5">
@@ -192,9 +193,9 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
       {a && <p className="mt-1.5 text-[11.5px] text-[#9A5B1E]">{t(a.band != null ? ESTIMATE_NOTE : SCORE_NOTE_STAFF)}{Object.values(a.items).some((i) => i.scale === "level") && ` ${t(LEVEL_NOTE, { level: level ?? "" })}`}</p>}
       {a?.exam && <div className="mt-2"><ExamEstimateView e={a.exam} t={t} note={false} /></div>}
       {kinds.some((k) => k.guessed) && course !== "general" && <p className="mt-1 text-[11.5px] text-muted-foreground">{t("Some task types were guessed from the question. Set the task type on the question to be sure the right criteria are used.")}</p>}
-      {kinds.some((k) => k.task === "writing_academic_t1") && !material && <p className="mt-1 text-[11.5px] text-[#9A5B1E]">{t("The AI had no chart or table data, so check the figures in the Task 1 report yourself.")}</p>}
+      {kinds.some((k) => k.task === "writing_academic_t1") && !material && !Object.values(a?.items ?? {}).some((i) => i.visual) && <p className="mt-1 text-[11.5px] text-[#9A5B1E]">{t("The AI had no chart or table data, so check the figures in the Task 1 report yourself.")}</p>}
       {a && released && <p className="mt-1 text-muted-foreground">{view.release!.kind === "auto" ? t("Released automatically. Save a new mark below to override it.") : t("Released. Save a new mark below to override it.")}</p>}
-      {a && !a.redacted && Object.entries(a.items).map(([id, raw]) => [id, banded(id) ? raw : asScores(raw)] as const).map(([id, it]) => (
+      {a && !a.redacted && Object.entries(a.items).map(([id, raw]) => [id, raw, banded(id) ? raw : asScores(raw)] as const).map(([id, raw, it]) => (
         <details key={id} className="mt-2 rounded-[8px] bg-white/70 px-2 py-1" open={Object.keys(a.items).length === 1}>
           <summary className="cursor-pointer font-medium">{prompt(id).slice(0, 80)} · {itemMark(it, t)}</summary>
           {tasks[id] && <p className="mt-1 text-[11.5px] text-muted-foreground">{course === "general" ? t("General English") : t(TASK_LABEL[tasks[id].task])}{course !== "general" && tasks[id].guessed ? ` (${t("guessed")})` : ""}</p>}
@@ -205,6 +206,13 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
             <ul className="mt-1 space-y-0.5">
               {it.corrections!.map((c, i) => <li key={i}><s className="text-[#B4483D]">{c.original}</s> → <span className="text-[#3F6B4A]">{c.better}</span>{c.why ? <span className="text-muted-foreground"> · {c.why}</span> : null}</li>)}
             </ul>
+          )}
+          {raw.visual && (
+            <div className="mt-1 rounded-[7px] bg-[#EEF3F8] px-2 py-1">
+              <p><span className="font-medium">{t("What the AI read in the picture:")}</span> {raw.visual.shows}</p>
+              <ul className="ml-4 list-disc text-muted-foreground">{raw.visual.facts.map((f, i) => <li key={i}>{f}</li>)}</ul>
+              {raw.visual.wrong.map((w, i) => <p key={i} className="text-[#9A5B1E]">{t("Does not match the picture:")} “{w.quote}” · {w.picture}</p>)}
+            </div>
           )}
           {it.transcript && <p className="mt-1 whitespace-pre-line text-muted-foreground">{t("What the AI heard:")} {it.transcript}</p>}
         </details>

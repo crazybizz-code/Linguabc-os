@@ -71,7 +71,7 @@ async function engine(items, passage = null, file = TONE) {
 }
 
 test("the assessor of Task 1 gets its figures, and of a written answer no audio is reserved", async () => {
-  const s = await engine([{ id: "q1", type: "open", task: "writing_academic_t1", prompt: "The chart shows visitors.", answer: "Visitors rose. ".repeat(80), material: "Visitors\nYear | Samarkand\n2015 | 210" }], "another text");
+  const s = await engine([{ id: "q1", type: "open", task: "writing_academic_t1", prompt: "The chart shows visitors.", answer: "Visitors rose. ".repeat(80), material: "Visitors\nYear | Samarkand\n2015 | 210", visual: { data: true, pictures: [], files: [], documents: 0 } }], "another text");
   assert.match(s.prompts[0], /2015 \| 210/); assert.doesNotMatch(s.prompts[0], /another text/);
   assert.equal("p_max_audio" in s.starts[0], false);
 });

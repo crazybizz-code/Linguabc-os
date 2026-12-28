@@ -112,7 +112,7 @@ test("models: drafting reads the environment, marking never does", async () => {
     { speaking_exam: PINNED, writing_exam: PINNED, homework_marking: PINNED, homework_generation: "cheap/one", extraction: "openai/gpt-6.1-terra", library_text: "library/one" });
   await assert.rejects(ask("writing_exam", { model: undefined }), { code: "ai_unconfigured" }, "no default for marking");
   // the releases: a pin is only ever added (a change here is a new release after calibration)
-  assert.deepEqual(RELEASE_MODEL, { "assess-2026-12.2": "google/gemini-3.7-flash", "assess-2026-12.3": "google/gemini-3.7-flash" });
+  assert.deepEqual(RELEASE_MODEL, { "assess-2026-12.2": "google/gemini-3.7-flash", "assess-2026-12.3": "google/gemini-3.7-flash", "assess-2027-01.1": "openai/gpt-6.1-terra", "assess-2027-01.2": "openai/gpt-6.1-terra" });
   for (const e of ENGINES) assert.equal(e.model, RELEASE_MODEL[e.version]);
   for (const v of Object.keys(RELEASE_MODEL)) assert.ok(RELEASES.some((r) => r.prompt === v));
   assert.doesNotMatch(readFileSync(join(ROOT, "src/lib/assessment/engine.ts"), "utf8") + readFileSync(join(ROOT, "src/lib/assessment/engines.ts"), "utf8"), /process\.env/);

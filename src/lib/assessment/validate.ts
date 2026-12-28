@@ -17,10 +17,11 @@ import { MODEL_FLAGS } from "./prompt.ts";
 import { bandFromCriteria, snapBand } from "./policy.ts";
 import { rubricFor, type TaskKind } from "./rubrics.ts";
 import { minimumWords, stripInvisible, wordCount } from "./text.ts";
+import type { SeenVisual } from "./visual.ts";
 
 export type Flag =
   | "too_short" | "off_topic" | "not_english" | "suspected_injection" | "unverified_quotes"
-  | "inconsistent" | "outlier" | "unassessable" | "no_audio" | "audio_too_long";
+  | "inconsistent" | "outlier" | "unassessable" | "no_audio" | "audio_too_long" | "visual_missing" | "visual_unreadable";
 
 export type CleanItem = {
   band: number;
@@ -29,6 +30,8 @@ export type CleanItem = {
   feedback: string;
   words: number;
   transcript?: string;
+  /** What the model read from the task's picture; for the mentor. */
+  visual?: SeenVisual;
 };
 
 // a number, or a number written as text; null stays null (Number(null) would be 0)

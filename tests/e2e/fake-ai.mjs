@@ -69,6 +69,10 @@ createServer((req, res) => {
         if (kind === "MC") { const [prompt, ...options] = rest.split("|").map((x) => x.trim()); return { type: "mc", prompt, options, answer: 0, explanation: "" }; }
         return { type: "open", prompt: rest, explanation: "" };
       }) };
+    } else if (schema.pronunciation) {
+      // the one that hears the recording (speech/level.ts, speech/providers.ts)
+      const own = schema.pronunciation.properties;
+      out = { speech: true, transcript: "I like my town because it is small and quiet and I walk there every day with my friends.", pronunciation: own.mark ? { mark: 4, comment: "Easy to understand." } : { band: 6, comment: "Easy to understand." }, delivery: schema.delivery?.type === "array" ? ["A steady speed"] : {} };
     } else if (schema.criteria?.items?.properties?.mark) {
       // marks for the level (level-marker.ts)
       const first = answer.split(/\s+/).slice(0, 3).join(" ");
@@ -85,6 +89,10 @@ createServer((req, res) => {
         feedback: `A clear position with relevant ideas (${words} words). Develop each main point with a specific example.`,
         words, flags: /plov/i.test(answer) ? ["off_topic"] : [] };
     }
+    // a request with the task's picture: it "reads" every picture, except when the task says the picture is blurred
+    if (schema.visual) out.visual = /blurred/i.test(text) ? { readable: false, shows: "", facts: [], wrong: [] }
+      : { readable: true, shows: "A made-up chart.", facts: ["Bus: 45% in 2005", "Bicycle: 30% in 2025", "Car: 15% in 2025"], wrong: [] };
+    last.pictures = user.filter((p) => p.type === "image_url").length;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({
       model: "fake/assessor", choices: [{ message: { content: JSON.stringify(out) }, finish_reason: "stop" }],

@@ -300,14 +300,14 @@ const byschema = (band) => (schema) => ({
 
 test("engine: each answer is marked with its task's rubric and the result is stamped", async () => {
   const items = [
-    { id: "q1", type: "open", task: "writing_academic_t1", prompt: "The chart below shows sales.", answer: essay(160) },
+    { id: "q1", type: "open", task: "writing_academic_t1", prompt: "The chart below shows sales.", answer: essay(160), visual: { data: true, pictures: [], files: [], documents: 0 } },
     { id: "q2", type: "open", task: null, prompt: "Essay number 1", answer: essay(260) },
     { id: "q3", type: "speak", task: "speaking_p2", prompt: "Describe a book", audio_path: "p" },
   ];
   const h = harness({ items, reply: byschema(6), passage: "Sales: 2010 5, 2020 9" });
   await h.run();
   assert.equal(h.seen.fail, null);
-  assert.deepEqual(h.seen.claim.p_versions, ENGINES.map((e) => e.version), "the worker says which releases it has");
+  assert.deepEqual(h.seen.claim.p_versions, ENGINES.filter((e) => e.model === ENGINES[0].model).map((e) => e.version), "the worker says which releases it has for this model");
   assert.equal(h.seen.complete.p_result.prompt_version, `${PROMPT_VERSION}+r${CURRENT_RUBRIC_SET}:AwL`);
   const sys = h.seen.ai.map((c) => c.opts.system).sort();
   assert.equal(sys.filter((s) => s.includes("Task type: Writing Task 1 (Academic)")).length, 1);
@@ -350,7 +350,7 @@ test("engine: once its time budget is spent the worker claims nothing (why the t
   assert.equal((await runAssessments(deps, { budgetMs: 1 })).claimed, 0);
   assert.equal(claims, 0);
   await runAssessments(deps, { budgetMs: 60_000 });
-  assert.equal(claims, 1);
+  assert.equal(claims, new Set(ENGINES.map((e) => e.model)).size, "once for each model it can mark with");
 });
 
 test("engine: a missing or empty recording costs nothing and scores nothing; a silent one scores nothing", async () => {

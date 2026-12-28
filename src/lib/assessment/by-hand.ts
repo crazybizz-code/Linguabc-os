@@ -52,6 +52,22 @@ export function markByHand(questions: Question[], parts: HandPart[], bands: Hand
   return { band, score, items };
 }
 
+/** The AI's marks as a start for the mentor's own: one set for all the speaking, the mean of its answers to the nearest half. */
+export function fromAi(items: Record<string, AssessmentItem> | null | undefined, parts: HandPart[]): Record<string, AssessmentItem> {
+  const out: Record<string, AssessmentItem> = {}, all = Object.entries(items ?? {});
+  for (const p of parts) {
+    const mine = p.key === ALL_SPEAKING ? all.filter(([, i]) => i.type === "speak").map(([, i]) => i) : all.filter(([k]) => k === p.key).map(([, i]) => i);
+    const criteria = p.criteria.flatMap((name) => {
+      const given = mine.flatMap((i) => i.criteria ?? []).filter((c) => c.name === name).map((c) => (p.level ? c.mark : c.band)).filter((n): n is number => n != null);
+      if (!given.length) return [];
+      const v = Math.round((given.reduce((a, b) => a + b, 0) / given.length) * 2) / 2;
+      return [p.level ? { name, mark: v } : { name, band: v }];
+    });
+    if (criteria.length) out[p.key] = { type: mine[0].type, criteria, ...(mine.length === 1 && mine[0].feedback ? { feedback: mine[0].feedback } : {}) } as AssessmentItem;
+  }
+  return out;
+}
+
 /** The marks a mentor gave before, back in the form. */
 export function handState(items: Record<string, AssessmentItem> | null | undefined): { bands: HandBands; feedback: Record<string, string> } {
   const bands: HandBands = {}, feedback: Record<string, string> = {};

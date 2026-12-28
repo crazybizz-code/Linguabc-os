@@ -32,9 +32,17 @@ export const RELEASES: readonly Release[] = Object.freeze([
   Object.freeze({ prompt: "assess-2026-12.2", rubrics: "1.1.0", scoring: "jamy-scoring-1.0.0", calibration: "uncalibrated" }),
   // General English by the level (levels.ts, level-marker.ts); beside the one above, for its own kind of homework
   Object.freeze({ prompt: "assess-2026-12.3", rubrics: LEVEL_SET, scoring: LEVEL_POLICY, calibration: "uncalibrated" }),
+  // the supervised beta (0103): the same rubrics, with the task's pictures and speaking in two steps, on providers that keep nothing.
+  // "uncalibrated" stays true until the gate in docs/CALIBRATION.md is passed; the pre-launch check does not change it.
+  Object.freeze({ prompt: "assess-2027-01.1", rubrics: "1.1.0", scoring: "jamy-scoring-1.0.0", calibration: "uncalibrated" }),
+  Object.freeze({ prompt: "assess-2027-01.2", rubrics: LEVEL_SET, scoring: LEVEL_POLICY, calibration: "uncalibrated" }),
 ] as Release[]);
 /** The release for work marked by the level. The database makes it current apart from PROMPT_VERSION's (assessment_engines.scale, 0102). */
 export const LEVEL_VERSION = "assess-2026-12.3";
+
+/** The beta releases: IELTS, and General English by the level. The database decides where and when they mark (0103). */
+export const BETA_VERSION = "assess-2027-01.1", BETA_LEVEL_VERSION = "assess-2027-01.2";
+export const isBeta = (version: string | null | undefined) => version === BETA_VERSION || version === BETA_LEVEL_VERSION;
 
 /**
  * The model that marks with each release. Part of the release: it is never
@@ -44,7 +52,12 @@ export const LEVEL_VERSION = "assess-2026-12.3";
 export const RELEASE_MODEL: Readonly<Record<string, string>> = Object.freeze({
   "assess-2026-12.2": "google/gemini-3.7-flash",
   "assess-2026-12.3": "google/gemini-3.7-flash",
+  "assess-2027-01.1": "openai/gpt-6.1-terra",
+  "assess-2027-01.2": "openai/gpt-6.1-terra",
 });
+
+/** Who hears the recordings in the beta releases; the model above judges the language from the transcript. */
+export const BETA_HEARING = "mistralai/voxtral-small-24b-2507";
 
 export const STAMP_MAX = 40;   // submission_assessments.prompt_version
 

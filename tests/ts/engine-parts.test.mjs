@@ -262,7 +262,7 @@ test("candidates cover the agreed comparison and cannot mark real work", () => {
   for (const bad of ["", "gpt", "terra+terra", "azure", "azure+", "azure+terra+sol", "toString", "mimo+constructor"]) assert.equal(candidate(bad), null, bad);
   for (const c of [...Object.keys(WRITING_MODELS), "voxtral+sol", "mimo+sol"]) for (const m of candidate(c).models) assert.ok(ROUTES[m]);
   // the app runs published releases only, and nothing in it can reach a candidate or Azure
-  assert.deepEqual(ENGINES.map((e) => [e.version, e.model]), [["assess-2026-12.2", GEMINI], ["assess-2026-12.3", GEMINI]]);
+  assert.deepEqual(ENGINES.map((e) => [e.version, e.model]), [["assess-2026-12.2", GEMINI], ["assess-2026-12.3", GEMINI], ["assess-2027-01.1", "openai/gpt-6.1-terra"], ["assess-2027-01.2", "openai/gpt-6.1-terra"]]);
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : []; });
   const using = (re) => walk(join(ROOT, "src")).filter((p) => re.test(readFileSync(p, "utf8"))).map((p) => relative(ROOT, p));
   assert.deepEqual(using(/from "[^"]*\/candidates(\.ts)?"/), []); assert.deepEqual(using(/from "[^"]*\/azure-speech(\.ts)?"/), []);

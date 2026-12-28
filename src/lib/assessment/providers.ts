@@ -22,6 +22,7 @@ import type { TaskKind } from "./rubrics.ts";
 import type { LevelTask } from "./levels.ts";
 import { checkItem, type CleanItem, type CleanLevelItem, type Flag } from "./validate.ts";
 import type { SpeechEvidence } from "./speech/evidence.ts";
+import { checkVisual, PICTURE_TOKENS, visualRules, withVisual, type PictureFile } from "./visual.ts";
 
 export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean; ref?: string };
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
@@ -42,7 +43,7 @@ export type Services = {
 export type Call = { model: string; input: number; audio: number; output: number; /** false: the provider names no price, the database uses its own list */ costReported?: boolean; send: () => Promise<{ data: unknown; usage: Usage }> };
 export type Caller = (c: Call) => Promise<unknown>;
 
-export type WrittenAnswer = { feature: MarkingFeature; task: TaskKind | LevelTask; prompt: string; answer: string; level: string | null; passage: string | null };
+export type WrittenAnswer = { feature: MarkingFeature; task: TaskKind | LevelTask; prompt: string; answer: string; level: string | null; passage: string | null; /** The task's own pictures, opened and checked. Only for a marker that sees them. */ pictures?: PictureFile[] };
 /** file: null when it could not be opened. */
 export type SpokenAnswer = { feature: MarkingFeature; task: TaskKind | LevelTask; prompt: string; level: string | null; file: Uint8Array | null };
 /** partial and evidence are for calibration and logs of a run; only item and flags are stored with the student's work. */
@@ -52,6 +53,8 @@ type Marker<K extends string, A> = {
   readonly kind: K;
   /** Every model it calls, for the reservation and the privacy check. */
   readonly models: readonly string[];
+  /** It looks at the task's pictures. Without this, an answer that needs one never reaches it. */
+  readonly sees?: boolean;
   readonly mark: (answer: A, services: Services, call: Caller) => Promise<Marked>;
 };
 export type WritingAssessor = Marker<"writing", WrittenAnswer>;
@@ -98,9 +101,10 @@ export function openRecording(file: Uint8Array | null): Heard | { why: Flag } {
 }
 
 const base64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
+export const picturePart = (p: PictureFile): Part => ({ inlineData: { mimeType: p.mime, data: base64(p.bytes) } });
 export const audioPart = (h: Heard): Part => ({ inlineData: { mimeType: h.mime, data: base64(h.bytes) } });
 
-const REASONING = 1024, WRITTEN_OUTPUT = 2000, SPOKEN_OUTPUT = 3500;
+const REASONING = 1024, WRITTEN_OUTPUT = 2000, SEEN_OUTPUT = 2600, SPOKEN_OUTPUT = 3500;
 
 /** What a written answer is marked with: the rubric's prompt, one call, the server's own checks. Used for both kinds of writing. */
 function markWritten(model: string, set: string) {
@@ -121,6 +125,36 @@ function markWritten(model: string, set: string) {
 }
 export const writingAssessor = (model: string, set: string): WritingAssessor => ({ kind: "writing", models: [model], mark: markWritten(model, set) });
 export const homeworkMarker = (model: string, set: string): HomeworkMarker => ({ kind: "homework", models: [model], mark: markWritten(model, set) });
+
+/**
+ * The same marking with the task's pictures: the same rubric, call limits and
+ * checks, plus the picture rules (visual.ts). An answer without a picture is
+ * asked exactly as markWritten asks it.
+ */
+function markSeen(model: string, set: string) {
+  const plain = markWritten(model, set);
+  return async (a: WrittenAnswer, s: Services, call: Caller): Promise<Marked> => {
+    const pictures = a.pictures ?? [];
+    if (!pictures.length) return plain(a, s, call);
+    const flags = new Set<Flag>(), task = ieltsTask(a.task), t1 = task === "writing_academic_t1";
+    if (injectionSuspected(a.answer)) flags.add("suspected_injection");
+    const p = writingPrompt({ set, task, prompt: a.prompt, answer: a.answer, level: a.level, passage: [a.passage, "The visual itself is attached."].filter(Boolean).join("\n") }, newNonce());
+    const system = p.system + visualRules(pictures.length, t1), schema = withVisual(outputSchema(task, set));
+    const data = await call({
+      model, input: textTokens(system + p.user + JSON.stringify(schema)) + pictures.length * PICTURE_TOKENS, audio: 0, output: SEEN_OUTPUT + REASONING,
+      send: () => s.generateJson([...pictures.map(picturePart), { text: p.user }], schema, { feature: a.feature, model, system, temperature: 0.1, maxOutput: SEEN_OUTPUT, reasoningBudget: REASONING }),
+    });
+    const v = checkVisual(data, { prompt: a.prompt, answer: a.answer, t1 });
+    if ("error" in v) throw new InvalidOutput(v.error);
+    if (!v.seen) return unmarked(...v.flags);
+    const c = checkItem("open", data, { prompt: a.prompt, answer: a.answer, task, set, audio: false, material: true });
+    if ("error" in c) throw new InvalidOutput(c.error);
+    [...v.flags, ...c.flags].forEach((f) => flags.add(f));
+    return { item: c.item && { ...c.item, visual: v.seen }, flags: [...flags] };
+  };
+}
+export const seeingWriter = (model: string, set: string): WritingAssessor => ({ kind: "writing", models: [model], sees: true, mark: markSeen(model, set) });
+export const seeingHomework = (model: string, set: string): HomeworkMarker => ({ kind: "homework", models: [model], sees: true, mark: markSeen(model, set) });
 
 /** One model hears the recording and marks everything in one answer (release assess-2026-12.2). */
 export function oneStepSpeaking(model: string, set: string): SpeakingAssessor {

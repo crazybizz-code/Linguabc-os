@@ -643,7 +643,15 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
     items = raw ? (JSON.parse(raw) as Json) : undefined;   // the database checks every criterion
   } catch { return { error: "The marks by criterion could not be read. Reload the page." }; }
   let error;
-  if (assessment) {
+  if (assessment && items) {
+    // the mentor's own marks by criterion: a result of its own beside the AI's, which stays as it was (0103)
+    const id = str(form.get("submission_id"));
+    const { data: rel, error: e } = await supabase.from("assessment_releases").select("id, supersedes").eq("submission_id", id);
+    const old = new Set((rel ?? []).map((r) => r.supersedes)), now = (rel ?? []).find((r) => !old.has(r.id))?.id ?? "";
+    if (e) return { error: friendly(e.message) };
+    if (now !== str(form.get("expected_release"))) return { error: "This result was changed by someone else. Reload and try again." };
+    ({ error } = await supabase.rpc("review_submission", { p_submission: id, p_score: score, p_feedback: feedback, p_band: band, p_items: items }));
+  } else if (assessment) {
     // An AI result exists: the mark is recorded as an override of it, and
     // refused if someone else released a result since this dialog opened.
     ({ error } = await supabase.rpc("release_assessment", {

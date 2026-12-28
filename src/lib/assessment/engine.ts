@@ -26,12 +26,15 @@ import { ENGINES, type Engine } from "./engines.ts";
 import { unmarked, type Caller, type Marked, type Services, type Usage } from "./providers.ts";
 import type { ResolvedTask } from "./tasks.ts";
 import type { MarkingFeature } from "../ai/features.ts";
+import { readPicture, visualPlan, type PictureFile, type VisualSource } from "./visual.ts";
 
 export { GRACE_SECONDS, MAX_AUDIO_SECONDS, TOKENS_PER_SECOND, type Usage } from "./providers.ts";
 type RpcResult = { data: unknown; error: { message: string } | null };
 export type EngineDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<RpcResult>;
   download: (path: string) => Promise<Uint8Array | null>;
+  /** A picture of the homework, at a path the database gave (homework-files). */
+  picture?: (path: string) => Promise<Uint8Array | null>;
   remove: (paths: string[]) => Promise<boolean>;
   /** The releases this worker can run; every one the app has (engines.ts), except in tests. */
   engines?: readonly Engine[];
@@ -51,7 +54,7 @@ const JOB_BUDGET_MS = 150_000;
 /** Errors worth another attempt; the rest fail the job (or, for credits and a missing key, hold it in SQL). */
 const RETRYABLE = new Set<string>(["ai_busy", "ai_timeout", "ai_unreadable", "ai_error", "invalid_output", "worker_timeout", "storage_error", "engine_missing"]);
 
-type InputItem = { id: string; type: "open" | "speak"; task?: string | null; prompt: string; answer?: string; audio_path?: string; material?: string | null };
+type InputItem = { id: string; type: "open" | "speak"; task?: string | null; prompt: string; answer?: string; audio_path?: string; material?: string | null; /** What the question shows (0103). */ visual?: VisualSource | null };
 type Input = { center_id: string; submission_id: string; level: string | null; skill: string | null; passage: string | null; answers_hash: string; engine_version?: string | null; exam?: string | null; items: InputItem[]; done?: string[] };
 type UsageRow = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; ok: boolean; unknown?: boolean; call: number };
 
@@ -207,10 +210,22 @@ async function markItem(deps: EngineDeps, engine: Engine, feature: MarkingFeatur
   const about = { feature, task, prompt: it.prompt, level: input.level };
   const part = it.type === "speak" ? engine.speaking : input.exam === "writing" ? engine.writing : engine.homework;
   if (!part) return unmarked("unassessable");
+  let pictures: PictureFile[] | undefined;
+  if (it.type === "open") {
+    // a chart nobody can show the model is never judged from the text around it
+    const plan = visualPlan(task, it.visual);
+    if (plan.needed) {
+      if ("why" in plan) return unmarked(plan.why);
+      if (!(part as { sees?: boolean }).sees || !deps.picture) return unmarked("visual_missing");
+      const got = await Promise.all(plan.paths.map(async (p) => readPicture(await deps.picture!(p))));
+      if (got.some((p) => !p)) return unmarked("visual_unreadable");
+      pictures = got as PictureFile[];
+    }
+  }
   // no host may see it now: the job waits, unspent. Never another model.
   if (deps.ai.ready && !(await deps.ai.ready(feature, part.models))) throw new JobError("ai_unconfigured");
   if (part.kind === "speaking") return part.mark({ ...about, file: it.audio_path ? await deps.download(it.audio_path) : null }, deps.ai, call);
-  return part.mark({ ...about, answer: it.answer ?? "", passage: it.material ?? input.passage }, deps.ai, call);   // a question's own figures, or the assignment's passage
+  return part.mark({ ...about, answer: it.answer ?? "", passage: it.material ?? input.passage, pictures }, deps.ai, call);   // a question's own figures, or the assignment's passage
 }
 
 /**

@@ -61,7 +61,9 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   // speaking: only when a Jamy admin has switched it on (0091); without that function it is off
   const spoken = questions.some((q) => q.type === "speak");
   const speakingOn = spoken && (await supabase.rpc("speaking_ai_on")).data === true;
-  const aiOn = aiConfigured(exam === "speaking" ? "speaking_exam" : exam === "writing" ? "writing_exam" : "homework_marking") && (!spoken || speakingOn);
+  // a beta release marks only the kinds of work this centre is in the beta for (0103); without that function, as before
+  const beta = questions.some((q) => q.type === "open" || q.type === "speak") ? ((await supabase.rpc("homework_ai", { p_homework: h.id })).data as { on?: boolean } | null) : null;
+  const aiOn = beta?.on !== false && aiConfigured(exam === "speaking" ? "speaking_exam" : exam === "writing" ? "writing_exam" : "homework_marking") && (!spoken || speakingOn);
   // signed links for spoken answers, per submission (storage RLS: staff and the group's teacher)
   const recordings = new Map(await Promise.all((subs ?? []).filter((r) => r.status === "submitted" || r.status === "reviewed")
     .map(async (r) => [r.id, await recordingLinks(supabase, questions, (r.answers ?? {}) as Answers)] as const)));

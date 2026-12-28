@@ -3427,6 +3427,14 @@ export type Database = {
       ai_total: { Args: never; Returns: Json }
       set_ai_total: { Args: { p_cap_usd: number; p_period: string; p_library_on?: boolean }; Returns: undefined }
       speaking_ai_on: { Args: never; Returns: boolean }
+      homework_ai: { Args: { p_homework: string }; Returns: Json }
+      platform_ai_beta: { Args: never; Returns: Json }
+      platform_ai_agreement: { Args: never; Returns: Json }
+      ai_calibration_export: { Args: { p_version: string }; Returns: Json }
+      record_ai_quality_check: { Args: { p: Json }; Returns: Json }
+      accept_ai_quality_check: { Args: { p_id: number; p_note: string }; Returns: undefined }
+      set_ai_beta: { Args: { p_version: string; p_on: boolean; p_reason: string }; Returns: number }
+      set_ai_beta_center: { Args: { p_center: string; p_scopes: string[]; p_privacy_on: string | null; p_privacy_note: string | null }; Returns: number }
       set_speaking_ai: { Args: { p_on: boolean; p_reason: string }; Returns: number }
       set_ai_followups: { Args: { p_on: boolean; p_reason: string }; Returns: undefined }
       claim_followup: { Args: { p_submission: string; p_question: string; p_model: string; p_max_output: number }; Returns: Json }

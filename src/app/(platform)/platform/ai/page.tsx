@@ -3,6 +3,7 @@ import { Badge, buttonSecondary, Card, inputClass } from "@/components/ui/primit
 import { FieldLabel } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/workspace/form-dialog";
 import { todayISO } from "@/lib/dates";
+import { BetaCard, type Agreement, type Beta } from "./beta-card";
 import { addOtherSpend, checkBill, saveAiDefaults, saveAiPlan, saveCenterAiLimits, saveModelPrice, savePlatformBudget, saveSpeakingSwitch, saveTotal } from "./actions";
 
 export const metadata = { title: "Jamy AI" };
@@ -52,7 +53,7 @@ export default async function PlatformAiPage() {
   const today = todayISO();
   const from = new Date(`${today}T12:00:00Z`);
   from.setUTCDate(from.getUTCDate() - 29);
-  const [{ data: usage }, { data: defaults }, { data: prices }, { data: planRows }, { data: costData }, { data: totalData }] = await Promise.all([
+  const [{ data: usage }, { data: defaults }, { data: prices }, { data: planRows }, { data: costData }, { data: totalData }, { data: betaData }, { data: agreementData }] = await Promise.all([
     supabase.rpc("platform_ai_usage", { p_from: from.toISOString().slice(0, 10), p_to: today }),
     supabase.from("ai_limit_defaults").select("*").maybeSingle(),
     supabase.from("ai_model_prices").select("model, effective_from, input_usd_per_mtok, output_usd_per_mtok, reasoning_usd_per_mtok, audio_usd_per_mtok, source")
@@ -60,6 +61,8 @@ export default async function PlatformAiPage() {
     supabase.from("ai_plans").select("code, name, assessments_per_day, assessments_per_month, monthly_budget_usd, no_budget_cap, features").order("code"),
     supabase.rpc("platform_ai_costs"),
     supabase.rpc("ai_total"),
+    supabase.rpc("platform_ai_beta"),
+    supabase.rpc("platform_ai_agreement"),
   ]);
   const costs = costData as Costs | null;
   const total = totalData as Total | null;
@@ -79,6 +82,7 @@ export default async function PlatformAiPage() {
       </div>
 
       {total && <TotalCard t={t} c={total} />}
+      {betaData && <BetaCard t={t} b={betaData as unknown as Beta} a={agreementData as unknown as Agreement | null} today={today} />}
       {costs && <CostCard t={t} c={costs} />}
 
       <Card className="overflow-hidden">

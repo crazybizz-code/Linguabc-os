@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aiConfigured } from "@/lib/ai/features";
 import { aiReady, generateJson } from "@/lib/ai/gemini";
 import { SPEAKING_BUCKET } from "@/lib/speaking";
+import { FILES_BUCKET } from "@/lib/homework/files";
 import { toWav } from "./speech/convert";
 import { purgeSpeakingAudio as purge, runAssessments as run, type EngineDeps, type RunSummary } from "./engine";
 
@@ -25,6 +26,10 @@ function deps(): EngineDeps | null {
     },
     download: async (path) => {
       const { data, error } = await bucket().download(path);
+      return error || !data ? null : new Uint8Array(await data.arrayBuffer());
+    },
+    picture: async (path) => {
+      const { data, error } = await admin.storage.from(FILES_BUCKET).download(path);
       return error || !data ? null : new Uint8Array(await data.arrayBuffer());
     },
     remove: async (paths) => !(await bucket().remove(paths)).error,

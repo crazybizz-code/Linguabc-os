@@ -16,21 +16,24 @@ import type { Question } from "@/lib/questions";
  * marks" puts them into the fields below; after that every change here goes
  * there too, and the student gets the criteria with the result.
  */
-export function CriteriaByHand({ parts, questions, auto, before, whole, level, onUse }: {
+export function CriteriaByHand({ parts, questions, auto, before, whole, level, onUse, ai }: {
   parts: HandPart[]; questions: Question[]; auto?: { earned: number; total: number; weight?: number | null }; before?: Record<string, AssessmentItem> | null;
   /** The homework can have an overall band. */
   whole: boolean; level?: string | null; onUse: (r: HandResult | null) => void;
+  /** The AI's marks: the start when the mentor has given none, and the form stays closed until it is needed. */
+  ai?: Record<string, AssessmentItem> | null;
 }) {
   const t = useT();
-  const [{ bands, feedback }, setMarks] = useState(() => handState(before));
+  const [{ bands, feedback }, setMarks] = useState(() => handState(before ?? ai));
   const [used, setUsed] = useState(!!before);
   const r = markByHand(questions, parts, bands, feedback, auto);
   const change = (next: { bands: typeof bands; feedback: typeof feedback }) => { setMarks(next); if (used) onUse(markByHand(questions, parts, next.bands, next.feedback, auto)); };
   // two tasks of the same kind are told apart by their number
   const label = (p: HandPart) => { const i = questions.findIndex((q) => q.id === p.key); return parts.filter((x) => x.label === p.label).length > 1 && i >= 0 ? `${i + 1}. ${t(p.label)}` : t(p.label); };
   return (
-    <details className="rounded-[12px] border border-border/70 bg-white/40 p-3 text-[12.5px]" open>
-      <summary className="cursor-pointer font-semibold">{t("Mark by the criteria (optional)")}</summary>
+    <details className="rounded-[12px] border border-border/70 bg-white/40 p-3 text-[12.5px]" open={!ai || !!before}>
+      <summary className="cursor-pointer font-semibold">{t(ai ? "Correct the marks by criterion (optional)" : "Mark by the criteria (optional)")}</summary>
+      {ai && <p className="mt-1 text-muted-foreground">{t("Give your own marks where you disagree with the AI. Both are kept: the student gets yours.")}</p>}
       {parts.map((p) => (
         <fieldset key={p.key} className="mt-2 space-y-2">
           <legend className="font-medium">{label(p)}</legend>

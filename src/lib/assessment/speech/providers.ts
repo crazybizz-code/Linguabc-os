@@ -13,8 +13,8 @@
  * complete result: it goes to the mentor, with the three other criteria only
  * in the calibration report. Pure: clients are passed in.
  *
- * NOT IN USE: these are candidates (../candidates.ts) until audio formats,
- * privacy and calibration are settled (docs/CALIBRATION.md).
+ * Used by the beta release (../engines.ts) with one hearing and one language
+ * model; every other combination, and Azure, is a candidate (../candidates.ts).
  */
 import { z } from "zod";
 import { fenceSafe, injectionSuspected, newNonce, rubricText } from "../prompt.ts";

@@ -15,6 +15,8 @@ export type AssessmentItem = {
   criteria?: { name: string; band?: number; mark?: number; percent?: number; comment?: string }[];
   corrections?: { original: string; better?: string; why?: string }[];
   feedback?: string; words?: number; transcript?: string;
+  /** What the AI read in the task's picture (0103). Staff only: app.shown_items leaves it out. */
+  visual?: { shows: string; facts: string[]; wrong: { quote: string; picture: string }[] };
 };
 export type AssessmentVersion = {
   id: string; version: number; source: "ai" | "mentor"; band: number | null; final: number | null;
@@ -68,6 +70,8 @@ export const FLAG_LABEL: Record<string, string> = {
   unassessable: "Could not be marked fairly",
   no_audio: "A recording could not be opened",
   audio_too_long: "Recordings too long for AI",
+  visual_missing: "The AI did not have the chart or picture: mark this answer yourself",
+  visual_unreadable: "The AI could not read the chart or picture: mark this answer yourself",
   incomplete: "Something is missing, so there is no band for the whole test",
 };
 
@@ -111,6 +115,7 @@ export function assessmentStatus(v: AssessmentView): { state: AssessmentState; l
   if (ended === "failed") return { state: "failed", live: false, text: j!.error === "calls_lost" ? "The AI was asked twice and its answer did not arrive. Mark it yourself or ask again." : "The AI could not check this work. Mark it yourself or ask again." };
   if (ended === "cancelled") return { state: "cancelled", live: false, text: j!.error === "already_reviewed" ? "The AI check was stopped: this work was already marked."
     : j!.error === "speaking_off" ? "The AI does not mark speaking for now. Listen to the recordings and mark it yourself."
+    : j!.error === "beta_off" ? "The AI does not mark this kind of work in your centre for now. Mark it yourself."
     : j!.error === "disabled" ? "The AI check was stopped: automatic assessment was switched off."
     : j!.error === "answers_changed" ? "The AI check was stopped: the answers changed. Ask again to check the new ones."
     : "The AI check was stopped. Mark it yourself or ask again." };

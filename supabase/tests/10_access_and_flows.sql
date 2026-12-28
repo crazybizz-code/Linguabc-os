@@ -4749,7 +4749,7 @@ select tests.assert(not exists (
 -- ------------------------------------------------ 78a. homework keeps its fields
 :as_mentor
 select create_custom_assignment(:'center_a', 'Pinned essays', 'writing', 'B2', 'upload', null,
-  '[{"id":"t1","type":"open","prompt":"Report the chart","marks":20,"task":"writing_academic_t1","evil":"x"},
+  '[{"id":"t1","type":"open","prompt":"Report the chart","marks":20,"task":"writing_academic_t1","data":{"chart":"bar","title":"Sales","unit":"thousands","columns":["Year","Tea"],"rows":[["2019","41"],["2023","52"]]},"evil":"x"},
     {"id":"t2","type":"open","prompt":"Discuss both views","marks":40},
     {"id":"m1","type":"mc","prompt":"Pick","options":["a","b"],"marks":7,"task":"writing_t2","max_seconds":60}]', '{"m1":{"answer":0}}') as v78a \gset
 select create_custom_assignment(:'center_a', 'Pinned speaking', 'speaking', 'B2', 'upload', null,

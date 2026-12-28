@@ -19,7 +19,7 @@ function moneyOrNull(v: string): number | null | "bad" {
 }
 const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that."
   : /no AI plan/i.test(m) ? "There is no AI plan with that code."
-  : /monthly budget, or|plan code|assessments a day|Say in a sentence/i.test(m) ? m.replace(/^.*?ERROR:\s*/, "")
+  : /monthly budget, or|plan code|assessments a day|Say in a sentence|quality check|beta release|Write down how the centre|Choose kinds of work/i.test(m) ? m.replace(/^.*?ERROR:\s*/, "")
   : "Could not save. Please try again.");
 
 const FEATURES = ["assessment", "generate", "extract", "audio", "test"];
@@ -122,6 +122,32 @@ export async function saveSpeakingSwitch(_: ActionState, form: FormData): Promis
   const which = str(form.get("which")), args = { p_on: form.get("on") === "true", p_reason: str(form.get("reason")) };
   if (which !== "marks" && which !== "followups") return { error: "Something went wrong. Try again." };
   const { error } = which === "marks" ? await supabase.rpc("set_speaking_ai", args) : await supabase.rpc("set_ai_followups", args);
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/platform/ai");
+  return { ok: true };
+}
+
+/** Jamy admin: the supervised beta (0103): accept a passed quality check, switch a release on or off, or set what a centre is in it for. */
+export async function acceptCheck(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const { error } = await supabase.rpc("accept_ai_quality_check", { p_id: Number(str(form.get("id"))), p_note: str(form.get("note")) });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/platform/ai");
+  return { ok: true };
+}
+export async function saveBetaRelease(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const { error } = await supabase.rpc("set_ai_beta", { p_version: str(form.get("version")), p_on: form.get("on") === "true", p_reason: str(form.get("reason")) });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/platform/ai");
+  return { ok: true };
+}
+export async function saveBetaCenter(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const center = str(form.get("center_id")), on = str(form.get("privacy_on"));
+  if (!/^[0-9a-f-]{36}$/i.test(center)) return { error: "Could not save. Please try again." };
+  const scopes = ["ielts_writing", "ielts_speaking", "level_writing", "level_speaking"].filter((s) => form.get(s) === "on");
+  const { error } = await supabase.rpc("set_ai_beta_center", { p_center: center, p_scopes: scopes, p_privacy_on: /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : null, p_privacy_note: str(form.get("privacy_note")) || null });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/platform/ai");
   return { ok: true };

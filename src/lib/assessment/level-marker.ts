@@ -9,8 +9,9 @@ import { z } from "zod";
 import type { Level } from "../ai/draft.ts";
 import { asLevel, LEVEL_CRITERIA, LEVEL_EXPECTS, LEVEL_LOOK_FOR, levelPercent, MARK_LABEL } from "./levels.ts";
 import { fenceSafe, injectionSuspected, MODEL_FLAGS, newNonce } from "./prompt.ts";
-import { audioPart, InvalidOutput, openRecording, textTokens, TOKENS_PER_SECOND, unmarked, type HomeworkMarker, type SpeakingAssessor, type WrittenAnswer } from "./providers.ts";
+import { audioPart, picturePart, InvalidOutput, openRecording, textTokens, TOKENS_PER_SECOND, unmarked, type HomeworkMarker, type SpeakingAssessor, type WrittenAnswer } from "./providers.ts";
 import type { CleanLevelItem, Flag } from "./validate.ts";
+import { checkVisual, PICTURE_TOKENS, visualRules, withVisual } from "./visual.ts";
 import { minimumWords, stripInvisible, wordCount } from "./text.ts";
 
 type Kind = "open" | "speak";
@@ -109,11 +110,14 @@ export function checkLevelItem(kind: Kind, value: unknown, ctx: { prompt: string
 
 const REASONING = 1024, WRITTEN_OUTPUT = 2000, SPOKEN_OUTPUT = 3500;
 
-export function levelWriting(model: string): HomeworkMarker {
+/** sees: with the task's pictures (the beta release); a question without one is asked as before. */
+export function levelWriting(model: string, sees = false): HomeworkMarker {
   return {
-    kind: "homework", models: [model],
+    kind: "homework", models: [model], ...(sees && { sees }),
     mark: async (a: WrittenAnswer, s, call) => {
-      const level = asLevel(a.level), nonce = newNonce(), system = levelSystem("open", level, nonce), schema = levelSchema("open");
+      const level = asLevel(a.level), nonce = newNonce(), pictures = (sees && a.pictures) || [];
+      const system = levelSystem("open", level, nonce) + (pictures.length ? visualRules(pictures.length, false) : ""), schema = pictures.length ? withVisual(levelSchema("open")) : levelSchema("open");
+      const most = pictures.length ? WRITTEN_OUTPUT + 600 : WRITTEN_OUTPUT;
       const user = [
         a.passage ? `Task material the question refers to (for context only):\n${fence("task_material", nonce, fenceSafe(a.passage, nonce).slice(0, 6000))}` : "",
         `Question:\n${fence("task_question", nonce, fenceSafe(a.prompt, nonce).slice(0, 2000))}`,
@@ -121,12 +125,15 @@ export function levelWriting(model: string): HomeworkMarker {
         fence("student_answer", nonce, fenceSafe(a.answer, nonce).slice(0, 20000)),
       ].filter(Boolean).join("\n\n");
       const data = await call({
-        model, input: textTokens(system + user + JSON.stringify(schema)), audio: 0, output: WRITTEN_OUTPUT + REASONING,
-        send: () => s.generateJson([{ text: user }], schema, { feature: a.feature, model, system, temperature: 0.1, maxOutput: WRITTEN_OUTPUT, reasoningBudget: REASONING }),
+        model, input: textTokens(system + user + JSON.stringify(schema)) + pictures.length * PICTURE_TOKENS, audio: 0, output: most + REASONING,
+        send: () => s.generateJson([...pictures.map(picturePart), { text: user }], schema, { feature: a.feature, model, system, temperature: 0.1, maxOutput: most, reasoningBudget: REASONING }),
       });
+      const v = pictures.length ? checkVisual(data, { prompt: a.prompt, answer: a.answer, t1: false }) : null;
+      if (v && "error" in v) throw new InvalidOutput(v.error);
+      if (v && !v.seen) return unmarked(...v.flags);
       const c = checkLevelItem("open", data, { prompt: a.prompt, answer: a.answer, level });
       if ("error" in c) throw new InvalidOutput(c.error);
-      return { item: c.item, flags: [...new Set<Flag>([...(injectionSuspected(a.answer) ? ["suspected_injection" as const] : []), ...c.flags])] };
+      return { item: c.item && v?.seen ? { ...c.item, visual: v.seen } : c.item, flags: [...new Set<Flag>([...(injectionSuspected(a.answer) ? ["suspected_injection" as const] : []), ...(v?.flags ?? []), ...c.flags])] };
     },
   };
 }
