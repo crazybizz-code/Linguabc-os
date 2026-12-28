@@ -3530,6 +3530,9 @@ export type Database = {
         Returns: number
       }
       reissue_invite: { Args: { p_membership: string }; Returns: string }
+      start_password_reset: { Args: { p_student: string; p_checked_by: string }; Returns: { code: string; expires_at: string; phone_end: string }[] }
+      claim_password_reset: { Args: { p_code: string; p_phone: string }; Returns: { reset_id: string; user_id: string }[] }
+      finish_password_reset: { Args: { p_reset: string; p_done: boolean }; Returns: undefined }
       practice_library_item: { Args: { p_item: string; p_answers: Json }; Returns: Json }
       my_practice_blocked: { Args: Record<string, never>; Returns: string[] }
       center_report: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }

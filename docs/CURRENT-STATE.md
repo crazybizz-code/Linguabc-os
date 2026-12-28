@@ -2,14 +2,20 @@
 
 _Last updated: 2026-12-28. Update this file at the end of every working session._
 
+## 2026-12-28 (later): the four gaps of the CRM audit are closed (branch `claude/funny-thompson-94v26c`)
+- Migration **0095_crm_integrity**, with its rollback. **Not applied, deployed or merged.** On staging: after 0094, with its own go-ahead, `scripts/staging-release.sh apply integrity`, then the app of this branch. The older app works with 0095, with one exception: saving attendance for a lesson that a since-departed student was marked in is refused until the new app is out. The new app works before 0095 (the password link then says it isn't available).
+- **Payments:** no date in the future, none in a month whose payroll is approved; late money is recorded today and counts in the next payroll. **Attendance:** only between the first and the last day in the group, in the centre's time zone. All three are triggers, so no way in goes round them. **Phone-only students:** *Reset password* on the student's page (`docs/SECURITY.md`).
+- Existing rows are not touched. `supabase/queries/crm-integrity.sql` (reads only) lists the ones the rules would refuse: run it on staging before 0095.
+- Tests: `supabase/tests/49d_crm_integrity.sh`, `tests/ts/integrity.test.mjs`, `tests/e2e/recovery-qa.mjs`; the audit's three findings are now checks that fail the run (`tests/e2e/crm-audit.mjs`, 26 of 26 locally, so it needs 0095 on staging).
+- Known limits: parents and staff without an email have no password link yet. A teacher can't see a student who has left, so only the office can mark them for earlier lessons. **Not fixed, not part of this task:** marking a lesson of an already approved payroll month pays the teacher nothing for it; use a pay adjustment in the open month.
+
 ## 2026-12-28: tools for the pilot (branch `claude/funny-thompson-94v26c`, on top of `claude/library-importer`)
 No migration, nothing applied or deployed, no paid call. App code unchanged.
 - **CRM audit: `tests/e2e/crm-audit.mjs`** (25 seconds; local, or staging with a go-ahead). Leads, enrolment, groups, attendance, payments, debts, payroll, 27 actions as 9 kinds of people, two centres. It keeps its own ledger and compares every figure with it. Local result on 0094: **23 passed, 0 failed, 3 findings.** Not run on staging.
-- **The three findings.** Only the centre's own administrator calling the database directly can do them, the pages cannot, so they do not stop the pilot. Fix in the next migration: `record_payment` accepts a date in the future; it accepts a date in a month whose payroll is approved (a teacher's share of it is then paid to nobody); `mark_attendance` accepts a student who has already left the group.
+- **The three findings.** Only the centre's own administrator calling the database directly can do them, the pages cannot, so they do not stop the pilot. **Closed by 0095, see above:** `record_payment` accepts a date in the future; it accepts a date in a month whose payroll is approved (a teacher's share of it is then paid to nobody); `mark_attendance` accepts a student who has already left the group.
 - **Calibration: `scripts/calibrate.mjs`**, marking pages for four mentors, $8 limit over all runs (`docs/CALIBRATION.md`, section 4).
 - **Library: `scripts/library-batches.mjs`** (`docs/LIBRARY-IMPORT.md`). Tried on made-up files only: the real files are not in the repository and were not given to the assistant.
 - **MyFamily Edu: `docs/MYFAMILY-ONBOARDING.md`** and `supabase/queries/pilot-readiness.sql`.
-- Known gap: an account made with only a phone number cannot reset its password in the app (`requestPasswordReset` takes an email). Until that is built, a technical admin sets a new one in Supabase.
 
 ## 2026-12-27: Jamy library importer (branch `claude/library-importer`)
 - From the approved release `4b0feec`. Migration **0094** (0093 stays reserved for assessment activation). **Not applied, deployed or merged**; it waits until the staging release is done. How it works, its rules and how to bring it in: `docs/LIBRARY-IMPORT.md`.

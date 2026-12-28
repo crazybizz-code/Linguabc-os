@@ -15,6 +15,7 @@ import { EnrollExisting } from "./enroll-existing";
 import type { GroupOption } from "../add-student";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
+import { ResetPassword } from "./reset-password";
 import { ChangeFee } from "./change-fee";
 import { BillingPlan } from "./billing-plan";
 import { EndEnrollment } from "./end-enrollment";
@@ -152,6 +153,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               </div>
             )}
             {isAdmin && !studentLogin && <LoginInvite label={t("Invite student")} field="student_id" value={student.id} action={inviteStudentLogin} who={student.full_name} />}
+            {isAdmin && studentLogin?.status === "active" && <ResetPassword studentId={student.id} student={student.full_name} />}
             {isAdmin && primary && !primary.membership_id && <LoginInvite label={t("Invite parent")} field="guardian_id" value={primary.id} action={inviteParentLogin} who={primary.full_name} />}
             {isAdmin && <EnrollExisting studentId={student.id} student={student.full_name} groups={joinable} today={todayLocal} />}
             {isAdmin && <EditStudent s={student} branches={branchList.data ?? []} />}

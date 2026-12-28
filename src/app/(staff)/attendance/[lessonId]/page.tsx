@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
-import { nowMs } from "@/lib/dates";
+import { inGroupOn, nowMs } from "@/lib/dates";
 import { Card } from "@/components/ui/primitives";
 import { AttendanceSheet } from "./sheet";
 import { intlLocale } from "@/i18n";
@@ -21,7 +21,7 @@ export default async function LessonAttendancePage({ params }: PageProps<"/atten
 
   const lessonDay = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(lesson.starts_at));
   const [enrollments, records, live, joins] = await Promise.all([
-    supabase.from("enrollments").select("student_id, start_date, students(full_name)").eq("group_id", lesson.group_id).eq("status", "active").lte("start_date", lessonDay),
+    supabase.from("enrollments").select("student_id, start_date, end_date, status, students(full_name)").eq("group_id", lesson.group_id).lte("start_date", lessonDay),
     supabase.from("attendance_records").select("student_id, status").eq("lesson_id", lessonId),
     supabase.from("live_links").select("group_id, lesson_id, url").eq("group_id", lesson.group_id).or(`lesson_id.is.null,lesson_id.eq.${lesson.id}`),
     supabase.from("lesson_joins").select("student_id, first_joined_at").eq("lesson_id", lesson.id),
@@ -30,10 +30,13 @@ export default async function LessonAttendancePage({ params }: PageProps<"/atten
   const url = linkFor(live.data ?? [], lesson);
   const joined = Object.fromEntries((joins.data ?? []).map((j) => [j.student_id, new Date(j.first_joined_at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })]));
   const over = Date.parse(lesson.ends_at) <= nowMs() || lesson.status === "cancelled";
-  const students = (enrollments.data ?? [])
+  // Who was in the group that day, also if they have left since; the database refuses anyone else (0095).
+  // A teacher can no longer read a student who left, so those stay with the office.
+  const there = (enrollments.data ?? []).filter((e) => e.students && inGroupOn(e, lessonDay));
+  const students = [...new Map(there.map((e) => [e.student_id, e])).values()]
     .map((e) => ({ id: e.student_id, name: e.students?.full_name ?? "—" }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const initial = Object.fromEntries((records.data ?? []).map((r) => [r.student_id, r.status]));
+  const initial = Object.fromEntries((records.data ?? []).filter((r) => students.some((s) => s.id === r.student_id)).map((r) => [r.student_id, r.status]));
   const when = new Date(lesson.starts_at).toLocaleString(intlLocale(locale), { timeZone: TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
   return (

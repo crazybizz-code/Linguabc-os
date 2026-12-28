@@ -79,10 +79,10 @@ If it is a no, tell MyFamily the same hour.
 ## When something goes wrong
 | | |
 |---|---|
-| A student joined by phone forgot the password | The app cannot reset it. A technical admin sets a new one: Supabase → Authentication → Users |
+| A student joined by phone forgot the password | Owner or administrator: the student's page → *Reset password*, say how you made sure it is them, and give them the link. It works once, for an hour, and asks for their phone number. Needs 0095 |
 | "This phone number already has an account" | They log in with it first, then open the invitation again |
 | Invitation expired or lost | New link on the same page |
 | Wrong fee | *Change fee or discount* on the student's page, with a reason. Never a second enrolment |
 | Wrong payment | Refund by the owner, then enter it again |
 | Imported with the wrong month | Cancel the invoice with a reason, before any payment is on it |
-| Jamy cannot be reached | Attendance and payments on paper, entered the same evening. A payment gets the time it is entered: enter them before midnight |
+| Jamy cannot be reached | Attendance and payments on paper, entered the same evening. A payment gets the time it is entered: enter them before midnight. If the month is already approved in payroll, it counts in the next one |

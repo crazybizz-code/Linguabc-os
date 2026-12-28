@@ -113,6 +113,8 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
     case "schedule_changed":
       return { title: t("Timetable changed"), body: t("The {group} timetable changes from {date}: {time}.", { group: s("group"), date: String(d.from ?? ""), time: `${s("start")}–${s("end")}` }),
         href: audience === "student" ? "/student/schedule" : null };
+    case "password_reset":   // 0095: to the student and the parents
+      return { title: t("Password changed"), body: t("The student's Jamy password was changed with a link from the centre. If nobody in the family asked for it, tell the centre."), href: null };
     default:
       return { title: t(n.title), body: n.body ?? "", href: null };
   }

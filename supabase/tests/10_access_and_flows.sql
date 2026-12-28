@@ -1676,7 +1676,7 @@ select id as les_g1b from lessons where group_id = :'group1' and status = 'sched
 update lessons set starts_at = starts_at + interval '30 minutes', ends_at = ends_at + interval '30 minutes' where id = :'les_g1b';
 select tests.assert((select count(*) from telegram_outbox o join notifications n on n.id = o.notification_id
   where n.data->>'kind' = 'lesson_moved' and o.status = 'queued') = 1, 'move queued');
-update enrollments set status = 'dropped' where student_id = :'st1' and group_id = :'group1';
+update enrollments set status = 'dropped', end_date = current_date where student_id = :'st1' and group_id = :'group1';
 insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'g3', 500000);
 :as_service_role
 select tests.expect_count('select * from tg_outbox_claim(10)', 0);
@@ -2626,7 +2626,7 @@ select tests.expect_fail('select app.send_lead_reminders()', 'permission denied'
 :as_superuser
 insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Coins group') returning id as cg \gset
 insert into students (center_id, full_name) values (:'center_a', 'Coin Kid') returning id as ck \gset
-insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'cg', 1), (:'center_a', :'st2', :'cg', 1), (:'center_a', :'ck', :'cg', 1);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, start_date) values (:'center_a', :'st1', :'cg', 1, current_date - 4), (:'center_a', :'st2', :'cg', 1, current_date - 4), (:'center_a', :'ck', :'cg', 1, current_date - 4);
 insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '3 hours', now() - interval '2 hours', 'held') returning id as cl1 \gset
 insert into lessons (center_id, group_id, starts_at, ends_at, status) values (:'center_a', :'cg', now() - interval '27 hours', now() - interval '26 hours', 'held') returning id as cl0 \gset
 -- switched off: nothing is awarded
@@ -2868,7 +2868,7 @@ update centers set weekly_report = true where id = :'center_a';
 :as_superuser
 insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'center_a', :'branch_a', :'course_a', :'m_mentor', 'Streak group') returning id as sg \gset
 insert into students (center_id, full_name) values (:'center_a', 'Streak Kid') returning id as sk \gset
-insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'sk', :'sg', 1);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, start_date) values (:'center_a', :'sk', :'sg', 1, '2026-01-01');
 -- one lesson a week on Wednesdays 15:00 Tashkent, 2 Jan to 11 Mar 2026
 insert into lessons (center_id, group_id, starts_at, ends_at, status)
 select :'center_a', :'sg', (d::date + 2 + time '15:00') at time zone 'Asia/Tashkent', (d::date + 2 + time '16:00') at time zone 'Asia/Tashkent', 'held'
@@ -3128,7 +3128,7 @@ insert into students (center_id, full_name) values (:'center_a', 'Risky Absent')
 insert into students (center_id, full_name) values (:'center_a', 'Risky Debtor') returning id as rk2 \gset
 insert into students (center_id, full_name) values (:'center_a', 'Steady Student') returning id as rk3 \gset
 insert into students (center_id, full_name) values (:'center_a', 'Elsewhere Absent') returning id as rk4 \gset
-insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'rk1', :'rg', 1), (:'center_a', :'rk2', :'rg', 1), (:'center_a', :'rk3', :'rg', 1), (:'center_a', :'rk4', :'rg2', 1);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, start_date) values (:'center_a', :'rk1', :'rg', 1, current_date - 30), (:'center_a', :'rk2', :'rg', 1, current_date - 30), (:'center_a', :'rk3', :'rg', 1, current_date - 30), (:'center_a', :'rk4', :'rg2', 1, current_date - 30);
 select id as rk2e from enrollments where student_id = :'rk2' \gset
 -- six lessons: rk1 misses the last three, rk2 the last two, rk3 is there; rk4 misses three in another group
 insert into lessons (center_id, group_id, starts_at, ends_at, status)

@@ -11,6 +11,7 @@ import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { siteUrl } from "@/lib/supabase/config";
 
 export type FormState = { error?: string; sent?: string } | undefined;
+export type RecoverState = { error?: string; done?: boolean; code?: string; phone?: string } | undefined;
 
 const callbackUrl = (next = "/") => `${siteUrl()}/auth/callback?next=${encodeURIComponent(next)}`;
 
@@ -205,6 +206,34 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: "Your reset link has expired. Request a new one." };
   redirect("/");
+}
+
+/**
+ * A student without an email sets a new password with the link their centre
+ * gave them (startPasswordReset). The database checks the code and the phone
+ * number and says whose password it is; Supabase Auth sets it and signs that
+ * login out everywhere.
+ */
+export async function recoverWithCode(_: RecoverState, form: FormData): Promise<RecoverState> {
+  const code = String(form.get("code") ?? "").trim(), phone = String(form.get("phone") ?? "").trim(), password = String(form.get("password") ?? "");
+  const again = (error: string) => ({ error, code, phone });
+  // looked at first: a slip here must not use up the link
+  if (password.length < 8) return again("Use at least 8 characters for your password.");
+  if (password !== String(form.get("confirm") ?? "")) return again("Passwords do not match.");
+  const admin = createAdminClient();
+  if (!admin) return again("This isn't available right now. Ask your centre.");
+
+  const { data, error } = await admin.rpc("claim_password_reset", { p_code: code, p_phone: phone });
+  if (error) { console.error("recover: claim", error.message); return again("Something went wrong. Try again."); }
+  const claim = data?.[0];
+  // one answer for a wrong code, an old one and a wrong phone number
+  if (!claim) return again("This link and phone number don't work together. Check the number, or ask your centre for a new link.");
+
+  const { error: refused } = await admin.auth.admin.updateUserById(claim.user_id, { password });
+  const { error: unfinished } = await admin.rpc("finish_password_reset", { p_reset: claim.reset_id, p_done: !refused });
+  if (unfinished) console.error("recover: finish", unfinished.message);
+  if (refused) return again(refused.code === "weak_password" ? "This password is too easy to guess. Choose another one." : "We couldn't save this password. Try another one.");
+  return { done: true };
 }
 
 export async function signOut() {

@@ -7,8 +7,8 @@
 //   node --no-warnings tests/e2e/crm-audit.mjs
 //   QA_BASE=https://linguabc-os-staging.vercel.app node --no-warnings tests/e2e/crm-audit.mjs   (staging: needs a go-ahead, it writes)
 // Local stack or staging only. It makes two centres of its own (qa-crm-…),
-// touches no other row, starts no AI and sends nothing. A line that starts
-// with FINDING is a known gap that does not fail the run (docs/CURRENT-STATE.md).
+// touches no other row, starts no AI and sends nothing. Needs the
+// database at 0095: the last three checks fail on anything older.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
@@ -37,14 +37,12 @@ async function step(area, name, fn) {
   results.push({ ...r, ms: Date.now() - t0 }); console.log(`${r.ok ? "PASS" : "FAIL"}  [${area}] ${name}${r.note ? ` - ${r.note}` : ""}${r.error ? `: ${r.error}` : ""}`);
   return r.ok;
 }
-/** Something the audit wants to be refused or right, known to be otherwise, and not a stopper. */
-async function watch(area, name, fn) { let e; try { await fn(); } catch (x) { e = String(x.message ?? x).slice(0, 300); } results.push({ area, name, ok: true, ...(e ? { finding: e } : {}) }); console.log(e ? `FINDING  [${area}] ${name}: ${e}` : `PASS  [${area}] ${name}`); }
 let browser;
 async function finish(stopped) {
   if (browserErrors.length) results.push({ area: "pages", name: "no errors in the browser", ok: false, error: [...new Set(browserErrors)].slice(0, 5).join(" | ") });
-  const bad = results.filter((r) => !r.ok).length, finds = results.filter((r) => r.finding).length;
-  writeFileSync(`${OUT}/results.json`, JSON.stringify({ target, at: new Date().toISOString(), centres: [`QA CRM ${RUN} A`, `QA CRM ${RUN} B`], stopped: !!stopped, passed: results.length - bad - finds, findings: finds, failed: bad, results }, null, 2));
-  await browser?.close(); console.log(`${stopped ? "STOPPED EARLY. " : ""}${results.length - bad - finds} passed, ${finds} findings, ${bad} failed (${OUT})`); process.exit(bad ? 1 : 0);
+  const bad = results.filter((r) => !r.ok).length;
+  writeFileSync(`${OUT}/results.json`, JSON.stringify({ target, at: new Date().toISOString(), centres: [`QA CRM ${RUN} A`, `QA CRM ${RUN} B`], stopped: !!stopped, passed: results.length - bad, failed: bad, results }, null, 2));
+  await browser?.close(); console.log(`${stopped ? "STOPPED EARLY. " : ""}${results.length - bad} passed, ${bad} failed (${OUT})`); process.exit(bad ? 1 : 0);
 }
 const need = async (...a) => { if (!await step(...a)) await finish(true); };
 
@@ -299,8 +297,22 @@ await step("audit", "every payment, invoice and enrolment left a line in the aud
   for (const t of ["payments", "invoices", "enrollments"]) { const rows = await must(service.from("audit_log").select("row_id, actor_user_id").eq("center_id", A.id).eq("table_name", t).eq("action", "insert"), t), n = (await count())[t]; const have = new Set(rows.map((r) => r.row_id)); const real = await must(service.from(t).select("id").eq("center_id", A.id), t); const miss = real.filter((r) => !have.has(r.id)); if (miss.length) throw new Error(`${t}: ${miss.length} of ${n} without a line`); if (rows.some((r) => !r.actor_user_id)) throw new Error(`${t}: a line without a person`); }
 });
 
-// ------------------------------------------------------------ edges the audit looks at on purpose
-await watch("payments", "a payment dated in the future is refused", () => refused(P.admin.rpc("record_payment", { p_invoice: inv("one", M[0]).id, p_amount: 1, p_method: "cash", p_paid_at: noon(plus(TODAY, 40)) }), null, "a payment dated 40 days ahead"));
-await watch("attendance", "a student who left is not marked in lessons after the last day", async () => { const l = (await lessons("g2", M[0], 1))[0]; if (l) await refused(P.admin.rpc("mark_attendance", { p_lesson: l, p_records: [{ student_id: S.left, status: "present" }] }), null, "marking a student who left last month"); });
-await watch("payroll", "a payment dated into an approved month still reaches somebody's pay", () => refused(P.admin.rpc("record_payment", { p_invoice: inv("debt", M[1]).id, p_amount: 1000, p_method: "cash", p_paid_at: noon(inLast) }), null, "a payment dated into the approved month (40% of it is then paid to nobody)"));
+// ------------------------------------------------------------ refused since 0095
+await step("payments", "a payment dated in the future is refused, and leaves nothing", async () => {
+  const before = await count(); for (const d of [40, 1]) await refused(P.admin.rpc("record_payment", { p_invoice: inv("one", M[0]).id, p_amount: 1, p_method: "cash", p_paid_at: noon(plus(TODAY, d)) }), /dated in the future/, `a payment dated ${d} days ahead`); same(await count(), before, "rows");
+});
+await step("attendance", "a student who left is not marked in lessons after the last day; the old marks stay, and can be corrected", async () => {
+  const mark = (l, status) => P.admin.rpc("mark_attendance", { p_lesson: l, p_records: [{ student_id: S.left, status }] });
+  const l = (await lessons("g2", M[0], 1))[0]; if (l) await refused(mark(l, "present"), /not in this group/, "marking a student who left last month");
+  const old = async () => (await must(service.from("attendance_records").select("lesson_id, status").eq("student_id", S.left).order("lesson_id"), "marks")); const was = await old(); if (!was.length) throw new Error("the old marks are gone");
+  await must(mark(was[0].lesson_id, "excused"), "correcting"); same((await old())[0].status, "excused", "the corrected mark"); await must(mark(was[0].lesson_id, was[0].status), "back"); same(await old(), was, "old marks");
+  return l ? "" : "no lesson this month yet";
+});
+await step("payroll", "a payment can't be dated into the approved month; dated today it is this month's, and the payslips stand", async () => {
+  const slips = async () => must(service.from("payslips").select("*").eq("center_id", A.id).order("member_id"), "payslips"), was = await slips();
+  const late = (more) => P.admin.rpc("record_payment", { p_invoice: inv("debt", M[1]).id, p_amount: 1000, p_method: "cash", ...more });
+  await refused(late({ p_paid_at: noon(inLast) }), /already approved.*today's date/, "a payment dated into the approved month");
+  const base = async () => sum((await rpc(P.owner, "payroll_month", { p_center: A.id, p_month: M[0] })).lines, (r) => Number(r.fee_base)), had = await base();
+  await must(late({}), "the same money, today"); same(await base(), had + 1000, "fees counted in this month's payroll"); same(await slips(), was, "payslips of the approved month");
+});
 await finish();

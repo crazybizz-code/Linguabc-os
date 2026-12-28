@@ -10,7 +10,7 @@ import { siteUrl } from "@/lib/supabase/config";
 import { publicDbError } from "@/lib/db-error";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
 
-export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number } | undefined;
+export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; phoneEnd?: string; id?: string; count?: number } | undefined;
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
@@ -235,6 +235,19 @@ export async function inviteStudentLogin(_: ActionState, form: FormData): Promis
   if (error) return { error: friendly(error.message) };
   // No revalidate here: the page refreshes when the link dialog is closed.
   return { ok: true, link: `${siteUrl()}/join?code=${data?.[0]?.invite_code}` };
+}
+
+/**
+ * A link with which a student who has no email chooses a new password (0095).
+ * The database decides who may ask, for whom, and how often. The code goes
+ * after the "#": it is never sent to a server until the student submits it.
+ */
+export async function startPasswordReset(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getStaffContext();
+  const { data, error } = await supabase.rpc("start_password_reset", { p_student: str(form.get("student_id")), p_checked_by: str(form.get("checked_by")) });
+  if (error?.code === "PGRST202") return { error: "Password links aren't available yet." };   // app released before 0095
+  if (error || !data?.[0]) return { error: friendly(error?.message ?? "Something went wrong. Try again.") };
+  return { ok: true, link: `${siteUrl()}/recover#${data[0].code}`, phoneEnd: data[0].phone_end };
 }
 
 export async function inviteParentLogin(_: ActionState, form: FormData): Promise<ActionState> {

@@ -7,6 +7,7 @@
 #   scripts/staging-release.sh check               reads only: is staging what we rehearsed on?
 #   scripts/staging-release.sh apply 1|4|6|6b      1: 0083-0087  4: 0088-0089  6: 0090  6b: 0091-0092
 #   scripts/staging-release.sh apply library       afterwards, approved on its own: 0094 (docs/LIBRARY-IMPORT.md)
+#   scripts/staging-release.sh apply integrity     after the library, approved on its own: 0095 (payments, attendance, password links)
 #   scripts/staging-release.sh undo 0092           one rollback; the newest first
 #
 # apply and undo need BACKUP_VERIFIED="who, when" and ask for the word STAGING.
@@ -61,7 +62,7 @@ case "${1:-}" in
   check) check; echo "rows:"; counts ;;
   apply)
     case "${2:-}" in 1) from=0082 list="0083 0084 0085 0086 0087";; 4) from=0087 list="0088 0089";; 6) from=0089 list="0090";; 6b) from=0090 list="0091 0092";;
-      library) from=0092 list="0094"; [ "$(last)" = 0093 ] && from=0093;; *) die "apply 1, 4, 6, 6b or library";; esac
+      library) from=0092 list="0094"; [ "$(last)" = 0093 ] && from=0093;; integrity) from=0094 list="0095";; *) die "apply 1, 4, 6, 6b, library or integrity";; esac
     at=$(last); if [ "$at" != "$from" ]; then [[ " $list " == *" $at "* && "$at" != "${list##* }" ]] && list="${list#*"$at" }" || die "staging is at $at; step $2 starts at $from"; fi
     check; sure "apply $list"
     todo() { for n in $list; do one "$(file "$n")"; done; }; around "apply-$2" todo; echo "staging is at $(last). Now do the checks of this step before the next one" ;;
@@ -69,5 +70,5 @@ case "${1:-}" in
     [ "$(last)" = "${2:-}" ] && [[ "$2" > 0082 ]] || die "staging is at $(last): only the newest can be rolled back, and nothing before 0083"
     sure "roll back $2 (put the older app back FIRST)"; mkdir -p "$OUT"; counts > "$OUT/$(date -u +%Y%m%dT%H%M%SZ)-undo-$2.before"
     back "$2"; q -c "notify pgrst, 'reload schema'"; echo "staging is at $(last)" ;;
-  *) die "check | apply 1|4|6|6b|library | undo NNNN" ;;
+  *) die "check | apply 1|4|6|6b|library|integrity | undo NNNN" ;;
 esac

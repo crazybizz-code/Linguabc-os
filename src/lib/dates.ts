@@ -16,6 +16,11 @@ export function monthStartISO(tz = CENTER_TZ): string {
   return `${todayISO(tz).slice(0, 7)}-01`;
 }
 
+/** Whether an enrolment covers a day; first and last day included. The same rule as app.in_group_on (0095). */
+export function inGroupOn(e: { start_date: string; end_date: string | null; status: string }, day: string): boolean {
+  return e.start_date <= day && (e.end_date ? e.end_date >= day : e.status === "active");
+}
+
 /** Request-time window for the attendance list: last 7 days up to tomorrow. */
 export function attendanceWindow() {
   const now = Date.now();

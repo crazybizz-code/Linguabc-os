@@ -86,9 +86,19 @@ A few specific rules:
   - A parent invite must point to an existing guardian without a login.
 - `/join` shows only the centre name and role (`invite_preview`).
 
+## Password links for students (0095)
+For a student who joined with a phone number and no email. Everybody else resets by email.
+- **Who asks:** the owner or an administrator of the student's own centre, from the student's page. They must say how they made sure who it is (in person, called the number on record, parent). They get a link, never a password.
+- **For whom:** only a login that is a student of this centre and nothing else. With any other membership (also a former one), another centre or Jamy admin rights it is refused, and Jamy support has to help.
+- **The link:** 64 random bits after the `#`, so it reaches no server log and no link preview uses it. Once, for one hour, and only together with the phone number of the login; dead after five wrong numbers. A new link cancels the last. Only the hash is stored. At most 5 a day for a login and 50 for a centre.
+- **Checked again on use:** the student is still active, and so is the staff member who made the link.
+- **Afterwards:** every session of the login is ended (a page already open can go on until its token runs out, up to an hour), the student and the parents with an account are told, and the owner sees every step in the audit log (`password_resets`).
+- **What it cannot stop:** a dishonest administrator who knows the student's number can use the link themselves. It is in the audit log with their name, and the family is told.
+
 ## Payments
 - Whole UZS in `bigint`. Payme's tiyin conversion belongs at the integration boundary.
 - Append-only ledger: payments can't be updated or deleted, even by the owner. Refunds are new rows, and only the owner can make them.
+- A payment or refund can't be dated in the future, or in a month whose payroll is approved (0095, a trigger, so it holds for the API, Payme and the server's key too). Late money is recorded with today's date: it settles the old invoice and the teacher's share goes into the next payroll. Approved payslips never change.
 - Receipt numbers are sequential per centre, advanced only inside `record_payment`. Overpaying is refused.
 - `(method, provider_txn_id)` is unique, so provider retries are idempotent.
 - No card data is stored. Click and Payme are still refused by the server, a leftover of the earlier V2 decision.
