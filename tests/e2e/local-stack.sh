@@ -58,6 +58,10 @@ AUDIO_SEGMENT_CACHE=off
 AI_STUDENT_PRIVACY=confirmed
 ASSESSMENT_DISPATCH_SECRET=$(cat "$WORK/dispatch_secret")
 ASSESSMENT_HEAD_START=off
+TELEGRAM_API_BASE=http://127.0.0.1:8081
+TELEGRAM_BOT_TOKEN=1000001:local-fake-token-local-fake
+TELEGRAM_BOT_USERNAME=jamy_local_bot
+TELEGRAM_WEBHOOK_SECRET=local-webhook-secret-local-webhook-secret
 EOF
   echo "ready: env file $WORK/env.e2e"
 }

@@ -3,11 +3,10 @@
 import { FieldLabel } from "@/components/ui/dialog";
 import { inputClass } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/workspace/form-dialog";
-import { CopyLink } from "../../staff/invite-staff";
 import { startPasswordReset } from "../../actions";
 import { useT } from "@/i18n/client";
 
-/** A one-hour link with which a student without an email chooses a new password (0095). */
+/** Has a link for a new password sent to the Telegram the student connected (0097). Nobody here sees it. */
 export function ResetPassword({ studentId, student }: { studentId: string; student: string }) {
   const t = useT();
   return (
@@ -15,17 +14,14 @@ export function ResetPassword({ studentId, student }: { studentId: string; stude
       subtle
       trigger={t("Reset password")}
       title={t("New password for {name}", { name: student })}
-      description={t("You get a link to give to the student. They choose the password themselves; you never see it.")}
-      submitLabel={t("Make the link")}
+      description={t("A link goes to the Telegram the student connected in their profile. They choose the password themselves; you see neither.")}
+      submitLabel={t("Send the link")}
       action={startPasswordReset}
       width="max-w-[480px]"
-      success={(s) => (
-        <div className="space-y-3">
-          <CopyLink link={s.link!} />
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-            {t("Give it only to the student. It works once, for one hour, and asks for the phone number they log in with: it ends in {digits}.", { digits: s.phoneEnd ?? "" })}
-          </p>
-        </div>
+      success={() => (
+        <p role="status" className="text-[12.5px] leading-relaxed text-muted-foreground">
+          {t("Sent to the student's Telegram. It works once, for 15 minutes, and asks for the phone number they log in with. Never ask them to show or forward it.")}
+        </p>
       )}
     >
       <input type="hidden" name="student_id" value={studentId} />

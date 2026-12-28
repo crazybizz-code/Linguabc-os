@@ -17,6 +17,8 @@ OWNER=$(q "select id from memberships where center_id = (select id from centers 
 MENTOR=$(q "select m.id from memberships m join centers c on c.id = m.center_id where c.slug = 'alpha' and m.role = 'mentor' and m.user_id = '00000000-0000-0000-0000-0000000000a1'")
 [ -n "$OWNER" ] && [ -n "$MENTOR" ] || fail "fixtures missing"
 SESSION=44444444-4444-4444-8444-444444444444
+# from 0097 a token counts only while its session exists
+q "insert into auth.sessions (id, user_id) select s::uuid, '00000000-0000-0000-0000-0000000000a1' from unnest(array['$SESSION', '66666666-6666-4666-8666-666666666666']) s on conflict do nothing" >/dev/null
 switch() {
   psql -qtA -d "$DB" <<SQL >/dev/null 2>&1
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","session_id":"$SESSION"}', false) \g /dev/null

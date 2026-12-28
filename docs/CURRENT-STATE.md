@@ -2,6 +2,13 @@
 
 _Last updated: 2026-12-28. Update this file at the end of every working session._
 
+## 2026-12-28 (night): password recovery hardened (branch `claude/funny-thompson-94v26c`)
+- Migration **0097_recovery_hardening**, with its rollback. **Not applied, deployed or merged.** On staging: after 0096, with its own go-ahead, `scripts/staging-release.sh apply recovery`, then **the app of this branch right after it**: the older app can't send links. The new app before 0097 says links aren't available. How it works: `docs/SECURITY.md`.
+- The administrator starts a reset, the link goes to the Telegram the student connected, and the administrator never sees it. Not connected: no reset. Ended sessions are refused at once, for every role.
+- **Needs outside Jamy:** the Telegram bot (free): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` and the webhook (`docs/TELEGRAM-BOT.md`). Without it no phone-only student can recover a password.
+- Limits: students have to connect Telegram **before** they forget the password; those who haven't can't be helped by the centre. Parents and staff without an email still have no recovery. The rollback leaves password links switched off on purpose.
+- Tests: `supabase/tests/49f_recovery_hardening.sh`, `tests/e2e/recovery-qa.mjs` (17 of 17 locally, with a stand-in for Telegram), `tests/ts/integrity.test.mjs`.
+
 ## 2026-12-28 (evening): lessons marked after the payroll was approved are paid (branch `claude/funny-thompson-94v26c`)
 - Migration **0096_late_pay**, with its rollback. **Not applied, deployed or merged.** On staging: after 0095, with its own go-ahead, `scripts/staging-release.sh apply payroll`, then the app of this branch. Either app works with or without 0096; the older one shows the reason in English only.
 - A lesson of an approved month that is marked, corrected, taken back, moved or given to another teacher: that month's pay for the group is worked out before and after with `app.payroll_compute`, under that month's rules, and the difference becomes a pay adjustment in the first open month (`late_month`, `late_days`, `late_group_id`, `late_cause`). Saving the same again makes no difference, so no second payment. Nobody can remove one by hand; a bonus or deduction can still be added beside it. Approved months and payslips never change.

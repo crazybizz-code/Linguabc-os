@@ -3530,7 +3530,11 @@ export type Database = {
         Returns: number
       }
       reissue_invite: { Args: { p_membership: string }; Returns: string }
-      start_password_reset: { Args: { p_student: string; p_checked_by: string }; Returns: { code: string; expires_at: string; phone_end: string }[] }
+      start_password_reset: { Args: { p_student: string; p_checked_by: string }; Returns: { reset_id: string; expires_at: string }[] }
+      send_password_reset: { Args: { p_reset: string }; Returns: { code: string; chat_id: number }[] }
+      cancel_password_reset: { Args: { p_reset: string }; Returns: undefined }
+      my_recovery: { Args: Record<string, never>; Returns: Json }
+      start_recovery_connect: { Args: { p_user: string }; Returns: string }
       claim_password_reset: { Args: { p_code: string; p_phone: string }; Returns: { reset_id: string; user_id: string }[] }
       finish_password_reset: { Args: { p_reset: string; p_done: boolean }; Returns: undefined }
       practice_library_item: { Args: { p_item: string; p_answers: Json }; Returns: Json }

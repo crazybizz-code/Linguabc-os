@@ -4,13 +4,14 @@ import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { kickTelegramDispatch, telegramReadiness } from "@/lib/telegram/server";
+import { recoveryReady, sendRecoveryLink } from "@/lib/auth/recovery";
 import { z } from "zod";
 import { getStaffContext, ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { siteUrl } from "@/lib/supabase/config";
 import { publicDbError } from "@/lib/db-error";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
 
-export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; phoneEnd?: string; id?: string; count?: number } | undefined;
+export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number } | undefined;
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
@@ -238,16 +239,19 @@ export async function inviteStudentLogin(_: ActionState, form: FormData): Promis
 }
 
 /**
- * A link with which a student who has no email chooses a new password (0095).
- * The database decides who may ask, for whom, and how often. The code goes
- * after the "#": it is never sent to a server until the student submits it.
+ * Starts a new password for a student who has no email (0097). The database
+ * decides who may ask, for whom, and how often; the link goes to the Telegram
+ * the student connected. Whoever asks never sees it, also not when it fails.
  */
 export async function startPasswordReset(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase } = await getStaffContext();
+  if (!(await recoveryReady())) return { error: "Password links can't be sent: the Telegram bot is not set up." };
   const { data, error } = await supabase.rpc("start_password_reset", { p_student: str(form.get("student_id")), p_checked_by: str(form.get("checked_by")) });
-  if (error?.code === "PGRST202") return { error: "Password links aren't available yet." };   // app released before 0095
-  if (error || !data?.[0]) return { error: friendly(error?.message ?? "Something went wrong. Try again.") };
-  return { ok: true, link: `${siteUrl()}/recover#${data[0].code}`, phoneEnd: data[0].phone_end };
+  if (error && error.code !== "PGRST202") return { error: friendly(error.message) };
+  const reset = data?.[0]?.reset_id;
+  if (!reset) return { error: "Password links aren't available yet." };   // app released before 0097
+  if (!(await sendRecoveryLink(reset))) return { error: "Telegram did not take the message, so there is no link. Ask the student to open the Jamy bot, then try again." };
+  return { ok: true };
 }
 
 export async function inviteParentLogin(_: ActionState, form: FormData): Promise<ActionState> {

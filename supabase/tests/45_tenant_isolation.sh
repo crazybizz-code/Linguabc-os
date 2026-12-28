@@ -248,6 +248,7 @@ create table iso.who as
   select distinct on (m.role) m.role::text as role, m.id as membership, m.user_id, gen_random_uuid() as session
   from memberships m, iso.c where m.center_id = a and m.status = 'active' and m.user_id is not null
   order by m.role, (m.user_id::text like '%0000a_') desc, m.created_at;
+insert into auth.sessions (id, user_id) select session, user_id from iso.who;   -- 0097: a token needs its session
 insert into active_roles (user_id, session_id, membership_id) select user_id, session, membership from iso.who;
 do $$ begin
   if (select count(*) from iso.who) <> 6 then raise exception 'expected the six roles in alpha, found %', (select string_agg(role, ', ') from iso.who); end if;

@@ -4381,7 +4381,8 @@ drop schema net cascade;
 select membership_id as m_owner_mentor, invite_code as code_om from invite_member(:'center_a', 'mentor', 'Owner A') \gset
 select accept_invite(:'code_om');
 :as_superuser
-create function tests.login_session(p_user text, p_session text, p_extra jsonb default '{}') returns void language sql as $$
+create function tests.login_session(p_user text, p_session text, p_extra jsonb default '{}') returns void language sql security definer as $$
+  insert into auth.sessions (id, user_id) values (p_session::uuid, ('00000000-0000-0000-0000-0000000000' || p_user)::uuid) on conflict (id) do update set user_id = excluded.user_id;
   select set_config('request.jwt.claims',
     (jsonb_build_object('sub', '00000000-0000-0000-0000-0000000000' || p_user, 'role', 'authenticated', 'session_id', p_session) || p_extra)::text, false);
 $$;
@@ -4733,7 +4734,7 @@ select tests.assert((
   where n.nspname in ('app', 'public') and p.prosrc ~ 'user_id = app\.current_uid\(\)')
   = array['app.acting_membership', 'app.can_mark_submission', 'app.is_platform_admin',
           'public.accept_invite', 'public.add_pay_adjustment', 'public.claim_admin_ai_request', 'public.claim_ai_request',
-          'public.finish_ai_request', 'public.give_coins', 'public.mark_my_notifications_read', 'public.set_member_status',
+          'public.finish_ai_request', 'public.give_coins', 'public.mark_my_notifications_read', 'public.my_recovery', 'public.set_member_status',
           'public.set_pay_rule', 'public.void_pay_adjustment'],
   'only "is this me?" checks use every membership');
 select tests.assert(not exists (

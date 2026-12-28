@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { headStart } from "@/lib/assessment/worker";
 import { getPortalContext } from "@/lib/portal/context";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isPasswordOf } from "@/lib/auth/recovery";
+import { telegramReadiness } from "@/lib/telegram/server";
 import type { Answers } from "@/lib/questions";
 import { statusFingerprint } from "@/components/assessment/fingerprint";
 
@@ -13,6 +16,22 @@ export async function setParentLocale(locale: string) {
   const { supabase, userId } = await getPortalContext("parent");
   await supabase.from("profiles").update({ locale }).eq("id", userId);
   revalidatePath("/parent", "layout");
+}
+
+/**
+ * A signed-in student who has no email chooses the Telegram that gets the link
+ * when they forget their password (0097). It takes their password: a phone
+ * left open is not enough. The database makes the link and checks the login.
+ */
+export async function connectRecovery(_: { error?: string; link?: string } | undefined, form: FormData): Promise<{ error?: string; link?: string }> {
+  const { supabase, userId } = await getPortalContext("student");
+  const [{ data }, bot] = await Promise.all([supabase.auth.getUser(), telegramReadiness()]);
+  const admin = createAdminClient();
+  if (!admin || !bot.ready || !data.user?.email) return { error: "This isn't available right now. Try again later." };
+  if (!(await isPasswordOf(data.user.email, String(form.get("password") ?? "")))) return { error: "The current password is wrong." };
+  const { data: token, error } = await admin.rpc("start_recovery_connect", { p_user: userId });
+  if (error || !token) return { error: "This isn't available right now. Try again later." };
+  return { link: `https://t.me/${bot.username}?start=${token}` };
 }
 
 /** Students save progress or submit their homework answers ({question id: option index}). */

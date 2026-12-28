@@ -86,14 +86,18 @@ A few specific rules:
   - A parent invite must point to an existing guardian without a login.
 - `/join` shows only the centre name and role (`invite_preview`).
 
-## Password links for students (0095)
+## Password recovery for students without an email (0095, hardened in 0097)
 For a student who joined with a phone number and no email. Everybody else resets by email.
-- **Who asks:** the owner or an administrator of the student's own centre, from the student's page. They must say how they made sure who it is (in person, called the number on record, parent). They get a link, never a password.
-- **For whom:** only a login that is a student of this centre and nothing else. With any other membership (also a former one), another centre or Jamy admin rights it is refused, and Jamy support has to help.
-- **The link:** 64 random bits after the `#`, so it reaches no server log and no link preview uses it. Once, for one hour, and only together with the phone number of the login; dead after five wrong numbers. A new link cancels the last. Only the hash is stored. At most 5 a day for a login and 50 for a centre.
-- **Checked again on use:** the student is still active, and so is the staff member who made the link.
-- **Afterwards:** every session of the login is ended (a page already open can go on until its token runs out, up to an hour), the student and the parents with an account are told, and the owner sees every step in the audit log (`password_resets`).
-- **What it cannot stop:** a dishonest administrator who knows the student's number can use the link themselves. It is in the audit log with their name, and the family is told.
+- **The proof is the student's own Telegram.** The student connects it from their profile while signed in, and has to type their password. The centre can't do it for them, see which one it is, or change it. A parent's Telegram or portal is no substitute: the centre hands out those links. Student and parents with an account are told when it is connected.
+- **Who starts a reset:** the owner or an administrator of the student's own centre, saying how they made sure who it is. They get no link and no code: `start_password_reset` returns only an id, and `send_password_reset` (server key only) makes the code once and gives it to the bot. A phone number proves nothing by itself.
+- **No way round:** no Telegram connected, bot not set up, or Telegram refuses the message: there is no link, and the page says so.
+- **For whom:** only a login that is a student of this centre and nothing else. With any other membership (also a former one), another centre or Jamy admin rights it is refused at every step.
+- **The link:** 128 random bits after the `#`, so it reaches no server log. Once, 15 minutes, and only together with the phone number of the login; dead after five wrong numbers. A new reset or another Telegram cancels it. Only the hash is stored. At most 5 a day for a login and 50 for a centre.
+- **Sessions:** using the link deletes every session of the login, before and after the password is set. Refresh tokens go with them.
+- **Access tokens of an ended session are refused at once,** for everybody, not only after a reset: `app.aal_ok()` (asked by every table's `aal_required` policy, storage and `app.current_uid()`) checks that the token's `session_id` is still in `auth.sessions`. Signing out, "sign out everywhere" and a password change end access the same way. New tables need `aal_required`, and new functions `app.current_uid()`, never `auth.uid()`; the SQL suite checks both.
+- **A login stays with its student:** once a student has a login, nobody signed in can take it off the record and invite somebody else instead (trigger `students_login_kept`).
+- **Records:** audit log `password_resets` (issue, send, not_delivered, wrong_phone, claim, release, use) and `recovery_channels` (connect_start, connect), without codes, tokens or chat ids. Student and parents are told when the password changes.
+- **What it cannot stop:** somebody who already knows the student's password (for example staff who typed it when the account was made) can connect their own Telegram; the family is told. Whoever holds the student's unlocked Telegram gets the link. Links to files already opened (signed addresses) work until they run out by themselves.
 
 ## Payments
 - Whole UZS in `bigint`. Payme's tiyin conversion belongs at the integration boundary.

@@ -98,6 +98,7 @@ begin
              from memberships m where m.status = 'active' and m.user_id is not null) x where k <= 4 loop
     s := md5(w.id::text)::uuid;
     delete from active_roles where user_id = w.user_id;
+    insert into auth.sessions (id, user_id) values (s, w.user_id) on conflict (id) do nothing;   -- 0097
     insert into active_roles (user_id, session_id, membership_id) values (w.user_id, s, w.id);
     perform set_config('request.jwt.claims', json_build_object('sub', w.user_id, 'role', 'authenticated', 'session_id', s, 'aal', 'aal2')::text, true);
     for r in select c.oid::regclass as t, c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'

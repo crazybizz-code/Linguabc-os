@@ -28,7 +28,7 @@ export default function ForgotPasswordPage() {
             <Field label="Email address" name="email" type="email" icon={Mail} autoFocus autoComplete="email" placeholder="you@example.com" required />
             <SubmitButton pending="Sending…">Send reset link</SubmitButton>
           </form>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">Joined with a phone number and no email? Students: ask your centre&apos;s administrator for a password link. They make it on your student page.</p>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">Joined with a phone number and no email? Students: ask your centre&apos;s administrator to send you a password link. It comes to the Telegram you connected in your profile. No Telegram connected? Then your centre can&apos;t reset it; contact Jamy support.</p>
         </>
       )}
     </AuthShell>

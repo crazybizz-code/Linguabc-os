@@ -32,6 +32,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // a Jamy admin who belongs to no centre goes straight to the platform area
   if (!chosen && !notice && (await isPlatformAdmin())) redirect("/platform");
 
+  // a token whose session has ended (password changed, signed out elsewhere) shows no data (0097)
+  const ended = !workspaces.length && !notice && Boolean((await supabase.auth.getUser()).error);
+  if (ended) {
+    return (
+      <AuthShell title="Signed out" subtitle="This device was signed out, for example because the password was changed.">
+        <form action={signOut}><button className="flex h-11 w-full items-center justify-center rounded-[11px] bg-[#12392B] text-[13px] font-medium text-[#FAF5EF] hover:bg-[#0D3024]">Log in again</button></form>
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell
       title={workspaces.length ? "Almost there" : "No workspace yet"}

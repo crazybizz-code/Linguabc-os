@@ -55,6 +55,7 @@ If it is a no, tell MyFamily the same hour.
 
 **Rehearsal, on real phones: 3 staff, 3 students, one parent**
 - [ ] Student opens the invitation, joins **with phone number and password**, without email
+- [ ] Student connects their own Telegram (*Profile → If you forget your password*). Without it a forgotten password can't be reset
 - [ ] Teacher marks attendance, gives homework; student hands it in; teacher marks it; student sees it
 - [ ] Administrator takes a payment, shows the receipt; the parent sees attendance and balance
 - [ ] Student records a speaking answer on their own phone
@@ -79,7 +80,7 @@ If it is a no, tell MyFamily the same hour.
 ## When something goes wrong
 | | |
 |---|---|
-| A student joined by phone forgot the password | Owner or administrator: the student's page → *Reset password*, say how you made sure it is them, and give them the link. It works once, for an hour, and asks for their phone number. Needs 0095 |
+| A student joined by phone forgot the password | Owner or administrator: the student's page → *Reset password*, say how you made sure it is them. The link goes to the Telegram the student connected; you never see it. It works once, for 15 minutes. **Not connected: nobody at the centre can reset it.** Needs 0097 and the Telegram bot |
 | "This phone number already has an account" | They log in with it first, then open the invitation again |
 | Invitation expired or lost | New link on the same page |
 | Wrong fee | *Change fee or discount* on the student's page, with a reason. Never a second enrolment |

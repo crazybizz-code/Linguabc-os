@@ -209,10 +209,10 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
 }
 
 /**
- * A student without an email sets a new password with the link their centre
- * gave them (startPasswordReset). The database checks the code and the phone
- * number and says whose password it is; Supabase Auth sets it and signs that
- * login out everywhere.
+ * A student without an email sets a new password with the link sent to their
+ * own Telegram (startPasswordReset). The database checks the code and the phone
+ * number and says whose password it is; Supabase Auth sets it. Every session
+ * of that login ends, with the access tokens already given out (0097).
  */
 export async function recoverWithCode(_: RecoverState, form: FormData): Promise<RecoverState> {
   const code = String(form.get("code") ?? "").trim(), phone = String(form.get("phone") ?? "").trim(), password = String(form.get("password") ?? "");
@@ -227,10 +227,12 @@ export async function recoverWithCode(_: RecoverState, form: FormData): Promise<
   if (error) { console.error("recover: claim", error.message); return again("Something went wrong. Try again."); }
   const claim = data?.[0];
   // one answer for a wrong code, an old one and a wrong phone number
-  if (!claim) return again("This link and phone number don't work together. Check the number, or ask your centre for a new link.");
+  if (!claim) return again("This link and phone number don't work together. Check the number, or ask your centre to send a new link.");
 
   const { error: refused } = await admin.auth.admin.updateUserById(claim.user_id, { password });
-  const { error: unfinished } = await admin.rpc("finish_password_reset", { p_reset: claim.reset_id, p_done: !refused });
+  const finish = () => admin.rpc("finish_password_reset", { p_reset: claim.reset_id, p_done: !refused });
+  let { error: unfinished } = await finish();
+  if (unfinished) ({ error: unfinished } = await finish());   // it ends the sessions and tells the family: worth a second try
   if (unfinished) console.error("recover: finish", unfinished.message);
   if (refused) return again(refused.code === "weak_password" ? "This password is too easy to guess. Choose another one." : "We couldn't save this password. Try another one.");
   return { done: true };

@@ -19,16 +19,16 @@ export function RecoverForm() {
   const toLogin = <Link href="/login" className="font-medium text-[#12392B] hover:underline">{state?.done ? "Log in" : "Back to log in"}</Link>;
   if (state?.done) {
     return (
-      <AuthShell title="Password changed" subtitle="Log in with your phone number and the new password. Other devices are signed out within an hour." footer={toLogin}>
+      <AuthShell title="Password changed" subtitle="Log in with your phone number and the new password. Every other device is signed out." footer={toLogin}>
         <p role="status" className="text-[12.5px] text-muted-foreground">Keep the password to yourself. Your centre never needs it.</p>
       </AuthShell>
     );
   }
   return (
-    <AuthShell title="Choose a new password" subtitle="Use the link your centre gave you. It works once, for one hour." footer={toLogin}>
+    <AuthShell title="Choose a new password" subtitle="Use the link you got in Telegram. It works once, for 15 minutes." footer={toLogin}>
       <FormError message={state?.error} />
       <form action={action} className="space-y-3.5">
-        <Field key={code} label="Code from the link" name="code" icon={KeyRound} defaultValue={code || state?.code} autoComplete="off" placeholder="0000000000000000" required />
+        <Field key={code} label="Code from the link" name="code" icon={KeyRound} defaultValue={code || state?.code} autoComplete="off" placeholder="From the Telegram message" required />
         <Field label="Phone number you log in with" name="phone" type="tel" icon={Phone} defaultValue={state?.phone} autoComplete="tel" placeholder="+998 90 123 45 67" required />
         <Field label="New password" name="password" type="password" icon={Lock} autoComplete="new-password" placeholder="••••••••" required />
         <Field label="Confirm" name="confirm" type="password" icon={Lock} autoComplete="new-password" placeholder="••••••••" required />

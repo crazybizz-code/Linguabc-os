@@ -36,6 +36,8 @@ const TEXTS = {
     notLinked: "👋 Assalomu alaykum! Bu Jamy ota-onalar boti.\n\nHisobingiz hali ulanmagan. Markaz administratoridan <b>Telegram havola</b> so‘rang va uni shu telefonda oching.",
     badLink: "⚠️ Havola yaroqsiz yoki muddati o‘tgan. Markazdan yangi havola so‘rang.",
     linked: (center: string) => `✅ Hisobingiz ulandi: <b>${esc(center)}</b>.\nEndi farzandingiz haqidagi ma’lumotlarni shu yerda ko‘rasiz va muhim xabarlarni olasiz.`,
+    recoveryOn: "✅ Tayyor. Jamy parolingizni unutsangiz, yangi parol havolasi shu yerga keladi. Uni hech kimga yubormang.",
+    recoveryBad: "⚠️ Havola yaroqsiz yoki muddati o‘tgan. Jamy’dagi profilingizda yangisini oching.",
     forbidden: "⛔ Bu ma’lumot sizga ochiq emas. Kerak bo‘lsa, markaz bilan bog‘laning.",
     pickChild: "Farzandingizni tanlang:",
     pickSection: "Bo‘limni tanlang:",
@@ -49,6 +51,8 @@ const TEXTS = {
     notLinked: "👋 Здравствуйте! Это бот Jamy для родителей.\n\nВаш аккаунт ещё не подключён. Попросите у администратора центра <b>ссылку для Telegram</b> и откройте её на этом телефоне.",
     badLink: "⚠️ Ссылка недействительна или устарела. Попросите в центре новую.",
     linked: (center: string) => `✅ Аккаунт подключён: <b>${esc(center)}</b>.\nТеперь здесь можно смотреть информацию о ребёнке и получать важные сообщения.`,
+    recoveryOn: "✅ Готово. Если вы забудете пароль Jamy, ссылка для нового придёт сюда. Никому её не пересылайте.",
+    recoveryBad: "⚠️ Ссылка недействительна или устарела. Откройте новую в своём профиле Jamy.",
     forbidden: "⛔ Эта информация вам недоступна. При необходимости свяжитесь с центром.",
     pickChild: "Выберите ребёнка:",
     pickSection: "Выберите раздел:",
@@ -91,6 +95,12 @@ export async function handleUpdate(u: TgUpdate, deps: BotDeps): Promise<void> {
     let lang = await langOf(deps, from);
     const t = (text ?? "").trim();
     const start = /^\/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]{20,64}))?$/.exec(t);
+    // a student connects their own Telegram for a forgotten password (0097); not a parent's link
+    if (start?.[1]?.startsWith("recovery-")) {
+      const { data, error } = await deps.rpc("finish_recovery_connect", { p_token: start[1], p_tg_user: from.id, p_chat: chat.id, p_username: from.username ?? null });
+      if (error) throw new Error("recovery connect");
+      return void (await reply(deps, chat.id, data === true ? TEXTS[lang].recoveryOn : TEXTS[lang].recoveryBad));
+    }
     if (start?.[1]) {
       const { data, error } = await deps.rpc("tg_redeem_link", { p_token: start[1], p_tg_user: from.id, p_chat: chat.id, p_username: from.username ?? null });
       if (error) throw new Error(`redeem: ${error.message}`);

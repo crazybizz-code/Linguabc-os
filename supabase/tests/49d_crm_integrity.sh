@@ -140,7 +140,16 @@ select tests.assert(pg_temp.mark(:'mid', :'s5') = 1, 'the academic manager marks
 select tests.expect_fail(format('select pg_temp.mark(%L, %L)', :'mid', :'s5'), 'forbidden');
 
 \echo '95d. a password link: who may ask, for whom'
-create function pg_temp.link(s uuid, how text default 'in_person') returns text language sql as $$ select code from start_password_reset(s, how) $$;
+reset role;
+-- from 0097 only the server sees the code, and only for a student with Telegram connected (49f)
+insert into recovery_channels (user_id, telegram_user_id, connected_at) select ('00000000-0000-0000-0000-0000000000' || u)::uuid, u::bigint, now() from unnest(array['75', '77']) u;
+create function tests.server_code(p_reset uuid) returns text language plpgsql security definer as $$
+declare was text := current_setting('request.jwt.claims', true); v text; begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', false); select code into v from public.send_password_reset(p_reset);
+  perform set_config('request.jwt.claims', was, false); return v; end $$;
+grant execute on function tests.server_code(uuid) to public;
+create function pg_temp.link(s uuid, how text default 'in_person') returns text language sql as $$ select tests.server_code(reset_id) from start_password_reset(s, how) $$;
+:as_other
 select tests.expect_fail(format('select pg_temp.link(%L)', :'s5'), 'forbidden');
 :as_acad
 select tests.expect_fail(format('select pg_temp.link(%L)', :'s5'), 'forbidden');
@@ -171,11 +180,11 @@ insert into memberships (center_id, user_id, role, status, full_name) values (:'
 select pg_temp.more('a student in another centre'); delete from memberships where id = :'x';
 insert into platform_admins (user_id) values ('00000000-0000-0000-0000-000000000077'); select pg_temp.more('a Jamy admin'); delete from platform_admins where user_id::text like '%77';
 
-\echo '95e. using it: once, with the right phone number, for an hour'
+\echo '95e. using it: once, with the right phone number, for 15 minutes'
 :as_admin
-select code as c1, phone_end, expires_at from start_password_reset(:'s5', 'called_number') \gset
-select tests.assert(:'c1' ~ '^[0-9A-F]{16}$' and :'phone_end' = '0005' and :'expires_at'::timestamptz between now() + interval '59 minutes' and now() + interval '61 minutes', 'a link for an hour');
+select pg_temp.link(:'s5', 'called_number') as c1 \gset
 :as_super
+select tests.assert(:'c1' ~ '^[0-9A-F]{32}$' and (select expires_at between now() + interval '14 minutes' and now() + interval '16 minutes' from password_resets), 'a link for 15 minutes');
 select tests.assert((select r::text not like '%' || :'c1' || '%' and r.checked_by = 'called_number' and r.issued_by = w.id from password_resets r, who w where w.u = '72'), 'only the hash is kept, with who and how');
 :as_server
 create function pg_temp.claim(p_code text, p_phone text) returns text language sql as $$ select coalesce((select right(user_id::text, 2) from claim_password_reset(p_code, p_phone)), '-') $$;
@@ -192,12 +201,12 @@ select finish_password_reset(:'r1', true);
 select tests.assert(pg_temp.claim(:'c1', '+998770000005') = '-', 'spent');
 select tests.expect_fail(format('select finish_password_reset(%L, true)', :'r1'), 'not being used');
 :as_super
-select tests.assert((select string_agg(action, ' ' order by id) from audit_log where table_name = 'password_resets' and row_id = :'r1') = 'issue wrong_phone wrong_phone claim release claim use', 'every step is in the audit log: ' || (select string_agg(action, ' ' order by id) from audit_log where row_id = :'r1'));
+select tests.assert((select string_agg(action, ' ' order by id) from audit_log where table_name = 'password_resets' and row_id = :'r1') = 'issue send wrong_phone wrong_phone claim release claim use', 'every step is in the audit log: ' || (select string_agg(action, ' ' order by id) from audit_log where row_id = :'r1'));
 select tests.assert((select actor_user_id::text like '%72' and center_id = :'c' and new_data->>'checked_by' = 'called_number' from audit_log where row_id = :'r1' and action = 'issue'), 'and who asked for it');
 select tests.assert(not exists (select 1 from audit_log where table_name = 'password_resets' and (new_data::text ~ 'hash' or new_data::text like '%' || :'c1' || '%')), 'never the code or its hash');
 select tests.assert((select string_agg(w.u, ' ' order by w.u) from notifications n join who w on w.id = n.recipient_id where n.data->>'kind' = 'password_reset') = '75 78', 'the student and the parent are told');
 :as_owner
-select tests.assert((select count(*) from audit_log where table_name = 'password_resets') = 7, 'the owner reads the log');
+select tests.assert((select count(*) from audit_log where table_name = 'password_resets') = 8, 'the owner reads the log');
 :as_other
 select tests.expect_count('select 1 from audit_log where table_name = ''password_resets''', 0);
 
@@ -214,7 +223,7 @@ select pg_temp.link(:'s5') as c4 \gset
 :as_super
 update password_resets set expires_at = now() - interval '1 second' where used_at is null and cancelled_at is null;
 :as_server
-select tests.assert(pg_temp.claim(:'c4', '+998770000005') = '-', 'after an hour');
+select tests.assert(pg_temp.claim(:'c4', '+998770000005') = '-', 'after its time');
 :as_admin
 select pg_temp.link(:'s5') as c5 \gset
 select tests.expect_fail(format('select pg_temp.link(%L)', :'s5'), 'Too many');

@@ -1,6 +1,7 @@
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { BAND_BY_HAND } from "@/lib/assessment/view";
 import type { ExamEstimate } from "@/lib/exams";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { getPortalContext, pickChild, type PortalKind } from "@/lib/portal/context";
@@ -14,6 +15,8 @@ import { ReceiptView } from "@/components/portal/receipt-view";
 import { LanguageSwitch } from "@/components/workspace/language-switch";
 import { PrintButton } from "../(staff)/payments/receipt/[id]/print-button";
 import { signOut } from "../(auth)/actions";
+import { recoveryReady } from "@/lib/auth/recovery";
+import { RecoveryForm } from "@/components/portal/recovery-form";
 import { setParentLocale } from "./actions";
 import { intlLocale } from "@/i18n";
 import { nowMs } from "@/lib/dates";
@@ -31,11 +34,18 @@ function NoChild({ text }: { text: string }) {
   return <PortalCard><p className="text-[13px] text-muted-foreground">{text}</p></PortalCard>;
 }
 
+/** Whether this student's Telegram is connected for password recovery; null: they reset by email. */
+async function recoveryOf(ctx: Awaited<ReturnType<typeof getPortalContext>>) {
+  const { data } = await ctx.supabase.rpc("my_recovery");
+  return data as { connected: boolean; username: string | null } | null;
+}
+
 export async function PortalHome({ kind, searchParams }: { kind: PortalKind; searchParams: SP }) {
   const { ctx, child } = await setup(kind, searchParams);
   if (!child) return <NoChild text={ctx.t("Your account is not linked to a student yet. Ask the centre to check your invitation.")} />;
   // a student whose online lesson is on, or opens within the hour, sees it first
   const { data: live } = kind === "student" ? await ctx.supabase.rpc("my_live_lessons") : { data: null };
+  const unsafe = kind === "student" && (await recoveryOf(ctx))?.connected === false && (await recoveryReady());
   const next = live?.find((l) => Date.parse(l.opens_at) <= nowMs() + 3_600_000);
   return (
     <>
@@ -45,6 +55,7 @@ export async function PortalHome({ kind, searchParams }: { kind: PortalKind; sea
           <div className="mt-3"><JoinButton lessonId={next.lesson_id} opensAt={next.opens_at} endsAt={next.ends_at} now={nowMs()} /></div>
         </PortalCard>
       )}
+      {unsafe && <PortalCard><p className="text-[12.5px] leading-relaxed">Forgot your password one day? <Link href="/student/profile" className="font-medium text-[#12392B] underline">Connect your Telegram</Link> now, so you can get back in.</p></PortalCard>}
       <HomeView ctx={ctx} child={child} s={await loadSummary(ctx, child.id)} kind={kind} />
     </>
   );
@@ -154,6 +165,9 @@ export async function PortalReceipt({ kind, id }: { kind: PortalKind; id: string
 export async function PortalProfile({ kind }: { kind: PortalKind }) {
   const ctx = await getPortalContext(kind);
   const { t } = ctx;
+  // a student without an email; nothing before 0097 or for anybody else
+  const own = kind === "student" ? await recoveryOf(ctx) : null;
+  const canConnect = own ? await recoveryReady() : false;
   return (
     <>
       <PortalCard title={t("Profile")}>
@@ -163,6 +177,14 @@ export async function PortalProfile({ kind }: { kind: PortalKind }) {
           <p className="mt-3 text-[12.5px] text-[#3B4A42]">{t("Children")}: {ctx.children.map((c) => c.full_name).join(", ")}</p>
         )}
       </PortalCard>
+      {own && (
+        <PortalCard title="If you forget your password">
+          <p className="text-[12.5px] leading-relaxed text-[#3B4A42]">{own.connected
+            ? <>Your centre can have a link sent to your Telegram{own.username ? <b> @{own.username}</b> : ""}. Is that not yours? Connect your own.</>
+            : "Connect your own Telegram. If you forget your password, the link for a new one is sent there. Without it your centre can't help you back in."}</p>
+          {canConnect ? <RecoveryForm again={own.connected} /> : <p className="mt-3 text-[12px] text-muted-foreground">Connecting Telegram isn&apos;t available right now.</p>}
+        </PortalCard>
+      )}
       {kind === "parent" && (
         <PortalCard title={t("Language")}>
           <LanguageSwitch locale={ctx.locale} onChange={setParentLocale} />

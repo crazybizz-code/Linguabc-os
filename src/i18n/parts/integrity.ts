@@ -20,18 +20,33 @@ export const integrity: Record<string, { uz: string; ru: string }> = {
   "Password links aren't available yet.": { uz: "Parol havolalari hali ishga tushmagan.", ru: "Ссылки для смены пароля пока недоступны." },
   "Reset password": { uz: "Parolni tiklash", ru: "Сбросить пароль" },
   "New password for {name}": { uz: "{name} uchun yangi parol", ru: "Новый пароль: {name}" },
-  "You get a link to give to the student. They choose the password themselves; you never see it.": { uz: "Sizga o'quvchiga beriladigan havola chiqadi. Parolni o'quvchining o'zi tanlaydi, siz uni ko'rmaysiz.", ru: "Вы получите ссылку для ученика. Пароль он выберет сам, вы его не увидите." },
-  "Make the link": { uz: "Havola yaratish", ru: "Создать ссылку" },
-  "Give it only to the student. It works once, for one hour, and asks for the phone number they log in with: it ends in {digits}.": {
-    uz: "Uni faqat o'quvchining o'ziga bering. U bir marta, bir soat davomida ishlaydi va kirishda ishlatiladigan telefon raqamini so'raydi: oxirgi raqamlari {digits}.",
-    ru: "Передайте её только ученику. Она сработает один раз в течение часа и спросит номер телефона, с которым он входит: он заканчивается на {digits}." },
   "How did you make sure it is the student?": { uz: "Bu o'quvchining o'zi ekaniga qanday ishonch hosil qildingiz?", ru: "Как вы убедились, что это сам ученик?" },
   "Saved in the audit log with your name.": { uz: "Audit jurnalida ismingiz bilan saqlanadi.", ru: "Сохраняется в журнале аудита с вашим именем." },
   "They are here in person": { uz: "U shu yerda, yonimda", ru: "Он здесь лично" },
   "I called the phone number in their record": { uz: "Kartochkasidagi telefon raqamiga qo'ng'iroq qildim", ru: "Я позвонил(а) по номеру из его карточки" },
   "Their parent confirmed it": { uz: "Ota-onasi tasdiqladi", ru: "Подтвердил родитель" },
   "Password changed": { uz: "Parol o'zgartirildi", ru: "Пароль изменён" },
-  "The student's Jamy password was changed with a link from the centre. If nobody in the family asked for it, tell the centre.": {
-    uz: "O'quvchining Jamy paroli markaz bergan havola orqali o'zgartirildi. Agar oilangizdan hech kim buni so'ramagan bo'lsa, markazga xabar bering.",
-    ru: "Пароль ученика в Jamy изменён по ссылке от центра. Если никто из семьи об этом не просил, сообщите центру." },
+  // 0097
+  "The student's Jamy password was changed with a link sent to the student's own Telegram. If nobody in the family asked for it, tell the centre.": {
+    uz: "O'quvchining Jamy paroli uning o'z Telegramiga yuborilgan havola orqali o'zgartirildi. Agar oilangizdan hech kim buni so'ramagan bo'lsa, markazga xabar bering.",
+    ru: "Пароль ученика в Jamy изменён по ссылке, отправленной в его собственный Telegram. Если никто из семьи об этом не просил, сообщите центру." },
+  "Telegram connected for password recovery": { uz: "Parolni tiklash uchun Telegram ulandi", ru: "Подключён Telegram для восстановления пароля" },
+  "Codes for a new Jamy password now go to the Telegram the student connected. If the student did not do this, tell the centre.": {
+    uz: "Yangi Jamy paroli uchun kodlar endi o'quvchi ulagan Telegramga keladi. Agar buni o'quvchi qilmagan bo'lsa, markazga xabar bering.",
+    ru: "Коды для нового пароля Jamy теперь приходят в Telegram, который подключил ученик. Если ученик этого не делал, сообщите центру." },
+  "This student has not connected Telegram for password recovery, so nobody can reset the password from here.": {
+    uz: "Bu o'quvchi parolni tiklash uchun Telegramini ulamagan, shuning uchun parolni bu yerdan hech kim tiklay olmaydi.",
+    ru: "Этот ученик не подключил Telegram для восстановления пароля, поэтому сбросить пароль отсюда никто не может." },
+  "This student already has a login. It can't be replaced by another one.": { uz: "Bu o'quvchining akkaunti bor. Uni boshqasiga almashtirib bo'lmaydi.", ru: "У этого ученика уже есть вход. Заменить его другим нельзя." },
+  "Password links can't be sent: the Telegram bot is not set up.": { uz: "Parol havolalarini yuborib bo'lmaydi: Telegram bot sozlanmagan.", ru: "Ссылки для пароля отправить нельзя: Telegram-бот не настроен." },
+  "Telegram did not take the message, so there is no link. Ask the student to open the Jamy bot, then try again.": {
+    uz: "Telegram xabarni qabul qilmadi, shuning uchun havola yo'q. O'quvchidan Jamy botini ochishini so'rang va qayta urinib ko'ring.",
+    ru: "Telegram не принял сообщение, поэтому ссылки нет. Попросите ученика открыть бот Jamy и попробуйте снова." },
+  "A link goes to the Telegram the student connected in their profile. They choose the password themselves; you see neither.": {
+    uz: "Havola o'quvchi profilida ulagan Telegramga boradi. Parolni o'quvchining o'zi tanlaydi; siz ikkalasini ham ko'rmaysiz.",
+    ru: "Ссылка придёт в Telegram, который ученик подключил в профиле. Пароль он выбирает сам; вы не увидите ни ссылку, ни пароль." },
+  "Send the link": { uz: "Havolani yuborish", ru: "Отправить ссылку" },
+  "Sent to the student's Telegram. It works once, for 15 minutes, and asks for the phone number they log in with. Never ask them to show or forward it.": {
+    uz: "O'quvchining Telegramiga yuborildi. U bir marta, 15 daqiqa davomida ishlaydi va kirishda ishlatiladigan telefon raqamini so'raydi. Uni ko'rsatishni yoki yuborishni hech qachon so'ramang.",
+    ru: "Отправлено в Telegram ученика. Ссылка сработает один раз в течение 15 минут и спросит номер телефона для входа. Никогда не просите показать или переслать её." },
 };
