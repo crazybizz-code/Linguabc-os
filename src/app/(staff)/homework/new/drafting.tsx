@@ -8,7 +8,8 @@ import { buttonPrimary, buttonSecondary, Card, inputClass } from "@/components/u
 import { FormError } from "@/components/workspace/form-dialog";
 import { useT } from "@/i18n/client";
 import { draftFromUpload, draftWithAI, generateAudio, saveDraft, type DraftResult } from "./actions";
-import { emptyQuestion, type Draft, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
+import { COURSES, COURSE_LABEL, emptyQuestion, type Course, type Draft, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
+import { withCourse, withoutGroupOption } from "@/lib/ai/draft-store";
 import { QuestionEditor, questionProblem, TYPE_ORDER, typeLabel } from "./question-editor";
 import type { QuestionType } from "@/lib/questions";
 import { MAX_SCRIPT_CHARS, type Voice } from "@/lib/ai/script";
@@ -23,7 +24,10 @@ const area = `${inputClass} h-auto py-2 leading-relaxed`;
 function SkillLevel({ skill = "reading", level = "B1" }: { skill?: string; level?: string }) {
   const t = useT();
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-3">
+      <FieldLabel label={t("Course")}>
+        <select name="course" defaultValue="general" className={inputClass}>{COURSES.map((c) => <option key={c} value={c}>{t(COURSE_LABEL[c])}</option>)}</select>
+      </FieldLabel>
       <FieldLabel label={t("Skill")}>
         <select name="skill" defaultValue={skill} className={inputClass}>{SKILLS.map((s) => <option key={s} value={s}>{t(cap(s))}</option>)}</select>
       </FieldLabel>
@@ -126,7 +130,7 @@ export function AiFlow({ voices }: { voices: Voice[] }) {
   );
 }
 
-const blank = (): Draft => ({ title: "", skill: "reading", level: "B1", passage: "", groups: [], questions: [emptyQuestion("q1", "mc")] });
+const blank = (): Draft => ({ title: "", skill: "reading", level: "B1", course: "general", passage: "", groups: [], questions: [emptyQuestion("q1", "mc")] });
 
 /** The editor without AI: the teacher writes everything. Needs no AI plan and costs nothing. */
 export function WriteFlow({ voices }: { voices: Voice[] }) {
@@ -169,7 +173,12 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, onR
         <FieldLabel label={t("Title")}>
           <input value={d.title} maxLength={200} onChange={(e) => setD({ ...d, title: e.target.value })} className={inputClass} />
         </FieldLabel>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <FieldLabel label={t("Course")}>
+            <select value={d.course ?? "general"} onChange={(e) => setD(withCourse(d, e.target.value as Course))} className={inputClass}>
+              {COURSES.map((c) => <option key={c} value={c}>{t(COURSE_LABEL[c])}</option>)}
+            </select>
+          </FieldLabel>
           <FieldLabel label={t("Skill")}>
             <select value={d.skill} onChange={(e) => setD({ ...d, skill: e.target.value as Draft["skill"] })} className={inputClass}>
               {SKILLS.map((x) => <option key={x} value={x}>{t(cap(x))}</option>)}
@@ -194,7 +203,8 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, onR
       </Card>
 
       {d.questions.map((q, i) => (
-        <QuestionEditor key={i} q={q} n={i + 1} groups={d.groups}
+        <QuestionEditor key={i} q={q} n={i + 1} groups={d.groups} course={d.course ?? "general"}
+          onGroupOptionRemove={(g, k) => setD((x) => withoutGroupOption(x, g, k))}
           onChange={(patch) => setQ(i, patch)}
           onRemove={() => setD({ ...d, questions: d.questions.filter((_, j) => j !== i) })}
           onGroupChange={setGroup} />

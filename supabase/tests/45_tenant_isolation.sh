@@ -26,7 +26,6 @@ insert into iso.shared_ok values
   ('centers',             'the centre itself; checked by its id like a center_id table'),
   ('profiles',            'only the person''s own row; checked separately below'),
   ('library_items',       'the Jamy library is shared by every centre (published items only)'),
-  ('library_answer_keys', 'homework keys of the shared library, staff and mentors only (docs/SECURITY.md)'),
   ('library_tests',       'published mock tests, staff and mentors only; no answer keys in the row');
 
 -- Views that do not run with the caller's rights. None.

@@ -22,7 +22,7 @@ export function testToStored(t: TestDraft) {
     const id = `s${i + 1}`;
     const gid = (g?: string) => (g ? `${id}-${g.replace(/^s\d+-/, "")}` : undefined);
     const questions = storedQuestions(s.questions, from, gid);
-    Object.assign(answers, storedAnswers(s.questions, from));
+    Object.assign(answers, storedAnswers(s.questions, from, s.groups));
     from += s.questions.length;
     if (listening && s.passage.trim()) transcripts[id] = s.passage.trim();
     return {

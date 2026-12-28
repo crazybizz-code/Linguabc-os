@@ -163,7 +163,7 @@ export function PodcastEditor({ id, status, initial, voices, audioUrl, engines }
           <div key={k} className="rounded-[12px] border border-border/60 px-4 py-3 text-[13px]"><span className="font-medium">{k + 1}.</span> {q.prompt}</div>
         ) : (
           <QuestionEditor key={k} q={q} n={k + 1} groups={[]} onChange={(patch) => setQ(k, patch)}
-            onRemove={() => update({ questions: d.questions.filter((_, j) => j !== k) })} onGroupChange={() => {}} />
+            onRemove={() => update({ questions: d.questions.filter((_, j) => j !== k) })} onGroupChange={() => {}} onGroupOptionRemove={() => {}} />
         ))}
         {!locked && (
           <div className="flex flex-wrap gap-2">

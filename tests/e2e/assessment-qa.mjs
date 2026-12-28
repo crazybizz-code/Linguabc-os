@@ -246,7 +246,9 @@ await step(mentor, "mentor", "upload a worksheet with a question and two essays"
     "OPEN: Some people think cities should ban cars from their centres. Give your opinion in at least 50 words.\n") });
   await mentor.getByRole("button", { name: Tin("Extract questions") }).click();
   await expectText(mentor, /capital of Uzbekistan/, 20000);
-  // the second essay's task type is chosen by the mentor; the first is left to be guessed
+  // an IELTS homework: only that has task types and bands (0098)
+  await mentor.locator('select:has(option[value="ielts_academic"])').selectOption("ielts_academic");
+  await mentor.locator('select[id^="task-"]').nth(0).selectOption("writing_t2");
   await mentor.locator('select[id^="task-"]').nth(1).selectOption("writing_t2");
   await mentor.locator('input[id^="marks-"]').nth(1).fill("20");
   await mentor.screenshot({ path: `${OUT}/task-type.png`, fullPage: true });
@@ -255,7 +257,7 @@ await step(mentor, "mentor", "upload a worksheet with a question and two essays"
   links.assignment = mentor.url();
   // the task type and the custom marks are really stored (0080); drafting was metered as drafting
   const q = JSON.parse(sql(`select content->'questions' from assignments where id = '${mentor.url().split("/").pop()}'`)).filter((x) => x.type === "open");
-  if (q[1].task !== "writing_t2" || q[1].marks !== 20 || q[0].task || q[0].marks) throw new Error(`stored ${JSON.stringify(q)}`);
+  if (q[1].task !== "writing_t2" || q[1].marks !== 20 || q[0].task !== "writing_t2" || q[0].marks) throw new Error(`stored ${JSON.stringify(q)}`);
   const kinds = sql(`select string_agg(distinct kind, ',') from ai_requests where center_id = '${CENTER}'`);
   if (kinds !== "extract") throw new Error(`metered as ${kinds}`);
   if (sql(`select count(*) from assessment_jobs where center_id = '${CENTER}'`) !== "0") throw new Error("making an assignment touched the marking queue");
@@ -318,7 +320,7 @@ await step(mentor, "system", "pg_cron + pg_net dispatch the job; the worker asse
   }, 150000);
   if (state !== "completed") throw new Error(`job ${state}: ${sql(`select last_error from assessment_jobs where submission_id = '${SUB}'`)}`);
   const made = sql(`select prompt_version from submission_assessments where submission_id = '${SUB}' and source = 'ai'`);
-  if (!/\+r[\d.]+:wT$/.test(made)) throw new Error(`stamp ${made}: expected a guessed practice task and the chosen Task 2`);
+  if (!/\+r[\d.]+:TT$/.test(made)) throw new Error(`stamp ${made}: expected Task 2 for both essays`);
   const net = sql("select count(*) from net._http_response where status_code = 200");
   return `completed ${Math.round((Date.now() - submittedAt) / 1000)} s after submit; ${net} dispatch calls answered 200`;
 });

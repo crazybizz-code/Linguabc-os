@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { cn, inputClass } from "@/components/ui/primitives";
 import { optionLabel, TFNG, YNNG, CHOICE_LABEL, type QuestionType } from "@/lib/questions";
-import { emptyQuestion, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
+import { emptyQuestion, type Course, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
 import { TASK_LABEL, tasksFor } from "@/lib/assessment/tasks";
 import { useT } from "@/i18n/client";
 
@@ -28,20 +28,22 @@ const small = cn(inputClass, "h-9 text-[13px]");
 export function questionProblem(q: DraftQuestion, groups: DraftGroup[]): string | null {
   if (!q.prompt.trim()) return "needs a question";
   const opts = q.options.filter((o) => o.trim()).length;
-  const pool = groups.find((g) => g.id === q.group)?.options.filter((o) => o.trim()).length ?? 0;
+  const list = groups.find((g) => g.id === q.group)?.options ?? [];
+  const pool = list.filter((o) => o.trim()).length;
+  const twice = (xs: string[]) => { const w = xs.map((o) => o.trim().toLowerCase()).filter(Boolean); return new Set(w).size < w.length; };
   switch (q.type) {
     case "mc":
-      return opts < 2 ? "needs at least two options" : q.answer == null ? "needs a correct option" : null;
+      return opts < 2 ? "needs at least two options" : !q.options[q.answer ?? -1]?.trim() ? "needs a correct option" : twice(q.options) ? "has the same option twice" : null;
     case "multi":
       return opts < 3 ? "needs at least three options"
-        : q.answers.length < 2 ? "needs at least two correct options"
-        : q.answers.length >= opts ? "cannot have every option correct" : null;
+        : q.answers.filter((i) => q.options[i]?.trim()).length < 2 ? "needs at least two correct options"
+        : q.answers.length >= opts ? "cannot have every option correct" : twice(q.options) ? "has the same option twice" : null;
     case "tfng":
     case "ynng":
       return q.choice ? null : "needs a correct answer";
     case "matching":
     case "headings":
-      return pool < 2 ? "needs a list of options" : q.answer == null ? "needs a correct option" : null;
+      return pool < 2 ? "needs a list of options" : !list[q.answer ?? -1]?.trim() ? "needs a correct option" : twice(list) ? "has the same option twice" : null;
     case "gap":
       return q.accepted.some((a) => a.trim()) ? null : "needs an accepted answer";
     default:
@@ -50,14 +52,18 @@ export function questionProblem(q: DraftQuestion, groups: DraftGroup[]): string 
 }
 
 export function QuestionEditor({
-  q, n, groups, onChange, onRemove, onGroupChange,
+  q, n, groups, course, onChange, onRemove, onGroupChange, onGroupOptionRemove,
 }: {
   q: DraftQuestion;
   n: number;
   groups: DraftGroup[];
+  /** Decides which task types there are. */
+  course?: Course;
   onChange: (patch: Partial<DraftQuestion>) => void;
   onRemove: () => void;
   onGroupChange: (groupId: string, patch: Partial<DraftGroup>) => void;
+  /** Takes an option out of a shared list and moves the answers of every question that uses it (withoutGroupOption). */
+  onGroupOptionRemove: (groupId: string, index: number) => void;
 }) {
   const t = useT();
   const group = groups.find((g) => g.id === q.group);
@@ -190,14 +196,16 @@ export function QuestionEditor({
 
       {(q.type === "open" || q.type === "speak") && (
         <div className="flex flex-wrap items-center gap-2">
+          {course === "general" ? <p className="w-full text-[11px] text-muted-foreground">{t("General English: marked with a score and comments, never with an IELTS band.")}</p> : <>
           <label className="text-[12px] text-muted-foreground" htmlFor={`task-${q.id}`}>{t("Task type")}</label>
           <select id={`task-${q.id}`} value={q.task ?? ""} onChange={(e) => onChange({ task: e.target.value || undefined })}
             className="h-8 rounded-[8px] border border-border/80 bg-[#FCF8F4] px-2 text-[12px]">
-            <option value="">{t("Guess from the question")}</option>
-            {tasksFor(q.type).map((k) => <option key={k} value={k}>{t(TASK_LABEL[k])}</option>)}
+            <option value="">{t("Not chosen (no band)")}</option>
+            {tasksFor(q.type, course).map((k) => <option key={k} value={k}>{t(TASK_LABEL[k])}</option>)}
           </select>
           <p className="w-full text-[11px] text-muted-foreground">{t("Decides which criteria the AI marks with.")}
             {q.task === "writing_academic_t1" ? ` ${t("Put the chart or table's data in the passage: the AI cannot see pictures, and a teacher must check the figures without it.")}` : ""}</p>
+          </>}
           <label className="text-[12px] text-muted-foreground" htmlFor={`marks-${q.id}`}>{t("Marks")}</label>
           <input id={`marks-${q.id}`} type="number" min={1} max={100} step={1} value={q.marks ?? 10}
             onChange={(e) => onChange({ marks: Math.min(Math.max(Number(e.target.value) || 10, 1), 100) })}
@@ -229,7 +237,7 @@ export function QuestionEditor({
               <input value={o} maxLength={300} className={cn(small, q.answer === i && "border-[#3F6B4A] bg-[#E7EFE4]/50")}
                 onChange={(e) => onGroupChange(group.id, { options: group.options.map((x, k) => (k === i ? e.target.value : x)) })} />
               {group.options.length > 2 && (
-                <button type="button" aria-label={t("Remove option")} onClick={() => onGroupChange(group.id, { options: group.options.filter((_, k) => k !== i) })}
+                <button type="button" aria-label={t("Remove option")} onClick={() => onGroupOptionRemove(group.id, i)}
                   className="rounded-[8px] p-1 text-muted-foreground hover:text-[#B4483D]">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

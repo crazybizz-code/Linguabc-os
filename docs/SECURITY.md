@@ -26,7 +26,7 @@ Before launch: set a spending limit on the OpenRouter key and at Fish (the last 
 - RLS hides other centres completely. The SQL suite checks two centres against each other: section 5, "who sees what".
 - Only the Jamy library is shared across centres:
   - published `library_items` can be read by any signed-in user;
-  - `library_answer_keys` can be read by staff and mentors of any centre (`app.is_any_staff()`).
+  - `library_answer_keys` is read by Jamy's administrators only (0098). An academic manager or mentor gets one item's answers through `library_item_key`, if Jamy opened the Library for their centre (`center_library_access`, `platform_set_library_access`). Other centres can set 10 different items as homework and see the answers of those in `assignment_keys`.
 - New tables must include `center_id`, composite foreign keys and RLS. Revoke `anon`.
 
 ## RLS

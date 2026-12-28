@@ -5,10 +5,12 @@
  */
 import { readStamp, type StampInfo } from "./release.ts";
 import type { ExamEstimate } from "../exams.ts";
+import { bandPercent } from "./score.ts";
 
 export type AssessmentItem = {
   type?: "open" | "speak"; band?: number; percent?: number;
-  criteria?: { name: string; band: number; comment?: string }[];
+  /** Bands for an IELTS task, percentages for anything else (app.shown_items; asScores for staff). */
+  criteria?: { name: string; band?: number; percent?: number; comment?: string }[];
   corrections?: { original: string; better?: string; why?: string }[];
   feedback?: string; words?: number; transcript?: string;
 };
@@ -32,6 +34,17 @@ export const ESTIMATE_NOTE = "AI estimate, not calibrated against examiner marks
 
 /** The same for a band a teacher gave without an AI result. */
 export const BAND_BY_HAND = "A band given by the teacher. Not an official IELTS score.";
+
+/** The same for work that has no band. */
+export const SCORE_NOTE = "An estimate by the AI. Your teacher's mark is the one that counts.";
+
+const pct = (n: number | undefined) => (n == null ? "—" : `${Math.round(n)}%`);
+export const criterionMark = (c: { band?: number; percent?: number }) => (c.band != null ? c.band.toFixed(1) : pct(c.percent));
+export const itemMark = (it: AssessmentItem, t: (k: string, v?: Record<string, string | number>) => string) =>
+  (it.band != null ? t("estimated band {band}", { band: it.band.toFixed(1) }) : pct(it.percent));
+/** What a result that is not an IELTS task shows, also to staff: the same judgement, without a band. */
+export const asScores = (it: AssessmentItem): AssessmentItem => ({ ...it, band: undefined, percent: it.percent ?? (it.band != null ? bandPercent(it.band) : undefined),
+  criteria: it.criteria?.map((c) => ({ name: c.name, comment: c.comment, percent: c.percent ?? (c.band != null ? bandPercent(c.band) : undefined) })) });
 
 /** Plain-English labels (translated in the UI) for the flags that send work to a mentor. */
 export const FLAG_LABEL: Record<string, string> = {
@@ -83,7 +96,7 @@ export function assessmentStatus(v: AssessmentView): { state: AssessmentState; l
       : ended === "cancelled" ? "The new AI check was stopped. This is the earlier result." : undefined;
     return v.ai.final == null
       ? { state: "unscored", live: false, text: "The AI could not mark every answer (see the warnings). Give the score yourself.", note }
-      : { state: "ready", live: false, text: "AI estimate (uncalibrated) · band {band} · {score}%", note };
+      : { state: "ready", live: false, text: v.ai.band == null ? "AI estimate (uncalibrated) · {score}%" : "AI estimate (uncalibrated) · band {band} · {score}%", note };
   }
   if (ended === "failed") return { state: "failed", live: false, text: j!.error === "calls_lost" ? "The AI was asked twice and its answer did not arrive. Mark it yourself or ask again." : "The AI could not check this work. Mark it yourself or ask again." };
   if (ended === "cancelled") return { state: "cancelled", live: false, text: j!.error === "already_reviewed" ? "The AI check was stopped: this work was already marked."

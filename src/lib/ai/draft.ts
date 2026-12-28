@@ -6,6 +6,10 @@ import type { QuestionType } from "@/lib/questions";
 
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export const SKILLS = ["reading", "listening", "writing", "speaking", "vocabulary", "grammar"] as const;
+/** What the student studies for; apart from the skill and the level. Only IELTS work can have an IELTS band (0098). */
+export const COURSES = ["general", "ielts_academic", "ielts_general"] as const;
+export type Course = (typeof COURSES)[number];
+export const COURSE_LABEL: Record<Course, string> = { general: "General English", ielts_academic: "IELTS Academic", ielts_general: "IELTS General Training" };
 export type Level = (typeof LEVELS)[number];
 export type Skill = (typeof SKILLS)[number];
 
@@ -40,6 +44,8 @@ export type Draft = {
   title: string;
   skill: Skill;
   level: Level;
+  /** Missing in drafts kept from before 0098: General English. */
+  course?: Course;
   passage: string;
   /** Listening: the generated recording in storage. The passage is then its transcript. */
   audio_path?: string;

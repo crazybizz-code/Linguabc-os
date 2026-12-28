@@ -10,17 +10,18 @@ import { reviewSubmission } from "../../actions";
 import { answerText, correctText, type AnswerKey, type Answers, type Marks, type Question, type QuestionGroup } from "@/lib/questions";
 import { useT } from "@/i18n/client";
 import { approveAssessment, requestAssessment } from "./assessment-actions";
-import { assessmentStatus, ESTIMATE_NOTE, FLAG_LABEL, type AssessmentView } from "@/lib/assessment/view";
+import { asScores, assessmentStatus, criterionMark, ESTIMATE_NOTE, FLAG_LABEL, itemMark, type AssessmentView } from "@/lib/assessment/view";
 import { tasksByQuestion } from "@/lib/assessment/release";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { TaskFigure } from "@/components/questions/figure";
-import { TASK_LABEL } from "@/lib/assessment/tasks";
+import { hasBand, TASK_LABEL } from "@/lib/assessment/tasks";
 import type { ExamKind } from "@/lib/exams";
 import { CriteriaByHand } from "./criteria";
 
+const SCORE_NOTE_STAFF = "AI estimate, not calibrated. Read the work before you approve it.";
 const NO_ASSESSMENT: AssessmentView = { job: null, ai: null, release: null, history: [] };
 
-export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material, exam, byMentor }: {
+export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material, exam, course, byMentor }: {
   submissionId: string; student: string; questions: Question[]; groups?: QuestionGroup[];
   answers: Answers; keyed: AnswerKey; marks: Marks;
   score: number | null; feedback: string | null; reviewed: boolean;
@@ -34,6 +35,8 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
   material?: boolean;
   /** A speaking or writing test: it can have a band without an AI result. */
   exam?: ExamKind | null;
+  /** Only IELTS work has bands (assignments.course). */
+  course?: string;
   /** The AI does not mark spoken work here (0091): said once, in place of the AI panel. */
   byMentor?: boolean;
 }) {
@@ -79,9 +82,9 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
       </ol>
       {byMentor && !assessment?.ai && <p className="rounded-[12px] border border-border/70 bg-white/40 p-3 text-[12.5px] text-muted-foreground">{t("Speaking is marked by the teacher for now. Listen to each recording; the student sees your mark, band and feedback.")}</p>}
       {(assessment?.ai || (assessment && !byMentor) || (ai && answered)) && (
-        <AssessmentPanel submissionId={submissionId} view={assessment ?? NO_ASSESSMENT} canAsk={!!ai && answered} questions={questions} answers={answers} material={!!material} reviewed={reviewed} />
+        <AssessmentPanel submissionId={submissionId} view={assessment ?? NO_ASSESSMENT} canAsk={!!ai && answered} questions={questions} answers={answers} material={!!material} reviewed={reviewed} course={course} />
       )}
-      <ReviewFields assessment={assessment} score={score} feedback={feedback} exam={exam} questions={questions} />
+      <ReviewFields assessment={assessment} score={score} feedback={feedback} exam={exam} banded={hasBand(course, questions)} questions={questions} />
     </FormDialog>
   );
 }
@@ -92,7 +95,7 @@ export function ReviewDialog({ submissionId, student, questions, groups, answers
  * types, the fields follow the page: an AI result that arrives while the
  * dialog is open fills them, and never replaces what the mentor wrote.
  */
-function ReviewFields({ score, feedback, assessment, exam, questions }: { score: number | null; feedback: string | null; assessment?: AssessmentView; exam?: ExamKind | null; questions: Question[] }) {
+function ReviewFields({ score, feedback, assessment, exam, banded, questions }: { score: number | null; feedback: string | null; assessment?: AssessmentView; exam?: ExamKind | null; banded: boolean; questions: Question[] }) {
   const t = useT();
   const aiv = assessment?.ai;
   // Before release, the AI's result is the starting point, shown exactly (80.29, not 80): saved as it is, it is
@@ -115,7 +118,7 @@ function ReviewFields({ score, feedback, assessment, exam, questions }: { score:
         // the last set of lines is replaced, what the mentor wrote stays
         setText([r.lines, text.startsWith(used) ? text.slice(used.length).trimStart() : text].filter(Boolean).join("\n")); setUsed(r.lines);
       }} />}
-      {(aiv || exam) && (
+      {banded && (
         <FieldLabel label={t("Band")} hint={t(band == null ? "Optional. The band you give for the whole work." : "Optional. Change it only if you disagree with the AI.")}>
           <input name="band" type="number" min={0} max={9} step={0.5} value={typedBand ?? (band != null ? String(band) : "")} onChange={(e) => setBand(e.target.value)} className={inputClass} />
         </FieldLabel>
@@ -133,7 +136,7 @@ function ReviewFields({ score, feedback, assessment, exam, questions }: { score:
 const RELEASED: Record<string, string> = { auto: "released automatically", approved: "approved and released", override: "changed and released", manual: "marked by hand" };
 
 /** The automatic assessment: where it stands, the AI's result, and the mentor's choices. */
-function AssessmentPanel({ submissionId, view, canAsk, questions, answers, material, reviewed }: { submissionId: string; view: AssessmentView; canAsk: boolean; questions: Question[]; answers: Answers; material: boolean; reviewed: boolean }) {
+function AssessmentPanel({ submissionId, view, canAsk, questions, answers, material, reviewed, course }: { submissionId: string; view: AssessmentView; canAsk: boolean; questions: Question[]; answers: Answers; material: boolean; reviewed: boolean; course?: string }) {
   const t = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -149,6 +152,7 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
   });
   const tasks = a ? tasksByQuestion(a.made, questions, answers) : {};
   const kinds = Object.values(tasks);
+  const banded = (id: string) => { const q = questions.find((x) => x.id === id); return !!q && hasBand(course, [q]); };
   const prompt = (id: string) => questions.find((q) => q.id === id)?.prompt ?? id;
   return (
     <div className="rounded-[12px] border border-[#D9CFE8] bg-[#F6F2FB] p-3 text-[12.5px]">
@@ -181,17 +185,17 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
           {a.flags.map((f) => <span key={f} className="rounded-[7px] bg-[#FBEEDC] px-2 py-0.5 text-[11.5px] text-[#9A5B1E]">{t(FLAG_LABEL[f] ?? f)}</span>)}
         </p>
       )}
-      {a && <p className="mt-1.5 text-[11.5px] text-[#9A5B1E]">{t(ESTIMATE_NOTE)}</p>}
+      {a && <p className="mt-1.5 text-[11.5px] text-[#9A5B1E]">{t(a.band != null ? ESTIMATE_NOTE : SCORE_NOTE_STAFF)}</p>}
       {a?.exam && <div className="mt-2"><ExamEstimateView e={a.exam} t={t} note={false} /></div>}
-      {kinds.some((k) => k.guessed) && <p className="mt-1 text-[11.5px] text-muted-foreground">{t("Some task types were guessed from the question. Set the task type on the question to be sure the right criteria are used.")}</p>}
+      {kinds.some((k) => k.guessed) && course !== "general" && <p className="mt-1 text-[11.5px] text-muted-foreground">{t("Some task types were guessed from the question. Set the task type on the question to be sure the right criteria are used.")}</p>}
       {kinds.some((k) => k.task === "writing_academic_t1") && !material && <p className="mt-1 text-[11.5px] text-[#9A5B1E]">{t("The AI had no chart or table data, so check the figures in the Task 1 report yourself.")}</p>}
       {a && released && <p className="mt-1 text-muted-foreground">{view.release!.kind === "auto" ? t("Released automatically. Save a new mark below to override it.") : t("Released. Save a new mark below to override it.")}</p>}
-      {a && !a.redacted && Object.entries(a.items).map(([id, it]) => (
+      {a && !a.redacted && Object.entries(a.items).map(([id, raw]) => [id, banded(id) ? raw : asScores(raw)] as const).map(([id, it]) => (
         <details key={id} className="mt-2 rounded-[8px] bg-white/70 px-2 py-1" open={Object.keys(a.items).length === 1}>
-          <summary className="cursor-pointer font-medium">{prompt(id).slice(0, 80)} · {t("estimated band {band}", { band: it.band?.toFixed(1) ?? "—" })}</summary>
-          {tasks[id] && <p className="mt-1 text-[11.5px] text-muted-foreground">{t(TASK_LABEL[tasks[id].task])}{tasks[id].guessed ? ` (${t("guessed")})` : ""}</p>}
+          <summary className="cursor-pointer font-medium">{prompt(id).slice(0, 80)} · {itemMark(it, t)}</summary>
+          {tasks[id] && <p className="mt-1 text-[11.5px] text-muted-foreground">{course === "general" ? t("General English") : t(TASK_LABEL[tasks[id].task])}{course !== "general" && tasks[id].guessed ? ` (${t("guessed")})` : ""}</p>}
           <ul className="mt-1 space-y-0.5">
-            {(it.criteria ?? []).map((c) => <li key={c.name}><span className="font-medium">{t(c.name)} {c.band.toFixed(1)}</span>{c.comment ? ` · ${c.comment}` : ""}</li>)}
+            {(it.criteria ?? []).map((c) => <li key={c.name}><span className="font-medium">{t(c.name)} {criterionMark(c)}</span>{c.comment ? ` · ${c.comment}` : ""}</li>)}
           </ul>
           {(it.corrections ?? []).length > 0 && (
             <ul className="mt-1 space-y-0.5">

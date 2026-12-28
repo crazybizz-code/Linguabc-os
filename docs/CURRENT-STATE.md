@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-28. Update this file at the end of every working session._
 
+## 2026-12-28 (homework, batch 1 of 5): right marking (branch `claude/lucid-dirac-r9vn8j`)
+- The founder approved five P0 batches for homework. **Plan, living matrix and how to bring it in: `docs/HOMEWORK-P0.md`.** Next: batch 2.
+- Migration **0098_homework_correct**, with its rollback. **Not applied, deployed or merged.** On staging: after 0097, with its own go-ahead, `scripts/staging-release.sh apply homework`, then the app of this branch.
+- Answers are read in English, Uzbek and Russian; an empty option no longer moves the key; `assignments.course` keeps General English free of IELTS bands; the Library's answers are closed to centres until Jamy opens the Library for them.
+
 ## 2026-12-28 (late night): three login portals (branch `claude/funny-thompson-94v26c`)
 - **No migration.** Not deployed or merged. `/signin` (the website's *Log in*) offers Jamy Business (`/business/login`: owner, admin), Jamy Academic (`/academic/login`: academic manager, mentor) and Jamy Learn (`/learn/login`: student, parent), in Uzbek, Russian and English. Table and rules: `src/lib/auth/portals.ts`.
 - One account and one sign-in (`signIn`). The roles come from the memberships in the database. Someone at the wrong portal is signed in, told why, and offered their own roles; with several roles the portal opens one of its own, and `switchWorkspace` does the rest. Signing out leads back to the portal used.

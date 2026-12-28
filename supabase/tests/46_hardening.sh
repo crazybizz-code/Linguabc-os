@@ -78,7 +78,7 @@ echo "82d. platform prices, notification texts and TRUNCATE are closed to a cent
 
 # 82e. The same rows for the same people: the policies of 0082 (taken from the
 # rollback) against the new ones, on every table with a policy. Two tables
-# differ on purpose (82d).
+# differ on purpose (82d), and the Library's answers since 0098 (49g).
 C=${DB}_cmp
 psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $C" -c "create database $C template $DB" >/dev/null
 sed -n '/^-- the policies/,/^-- end of the policies/p' rollback/$M.down.sql > "$OUT/old.sql"
@@ -102,7 +102,7 @@ begin
     insert into active_roles (user_id, session_id, membership_id) values (w.user_id, s, w.id);
     perform set_config('request.jwt.claims', json_build_object('sub', w.user_id, 'role', 'authenticated', 'session_id', s, 'aal', 'aal2')::text, true);
     for r in select c.oid::regclass as t, c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
-              and c.relname not in ('ai_limit_defaults', 'ai_model_prices') and has_any_column_privilege('authenticated', c.oid, 'select') order by 2 loop
+              and c.relname not in ('ai_limit_defaults', 'ai_model_prices', 'library_answer_keys') and has_any_column_privilege('authenticated', c.oid, 'select') order by 2 loop
       set local role authenticated;
       execute format('select count(*) || '' '' || coalesce(md5(string_agg(x, '','' order by x)), '''') from (select concat_ws(''/'', %s) x from %s) q',
         (select string_agg(format('%I', attname), ', ' order by attnum) from pg_attribute where attrelid = r.t::oid and attnum > 0 and not attisdropped

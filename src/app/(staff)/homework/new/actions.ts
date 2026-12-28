@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured } from "@/lib/ai/features";
 import { AiFailed, type Part, type Usage } from "@/lib/ai/gemini";
-import { LEVELS, SKILLS, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
+import { COURSES, LEVELS, SKILLS, type Course, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
 import { fileExtractor, homeworkGenerator } from "@/lib/ai/drafters";
 import { examOf, examProblem, examQuestions, type ExamDraft } from "@/lib/exams";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
@@ -44,10 +44,11 @@ const askOf = (form: FormData) => ({ attempt: form.get("attempt"), fresh: form.g
 export async function draftWithAI(form: FormData): Promise<DraftResult> {
   const skill = pick<Skill>(str(form.get("skill")), SKILLS, "reading");
   const level = pick<Level>(str(form.get("level")), LEVELS, "B1");
+  const course = pick<Course>(str(form.get("course")), COURSES, "general");
   const count = Math.min(15, Math.max(1, Number(str(form.get("count"))) || 6));
   const focus = str(form.get("focus")).slice(0, 300);
   const topic = str(form.get("topic")).slice(0, 200);
-  return withAi("generate", ["homework", skill, level, focus, topic, count], askOf(form), homeworkGenerator.homeworkLimit({ skill, count }), () => homeworkGenerator.homework({ skill, level, focus, topic, count }));
+  return withAi("generate", ["homework", course, skill, level, focus, topic, count], askOf(form), homeworkGenerator.homeworkLimit({ skill, count }), async () => { const r = await homeworkGenerator.homework({ skill, level, focus, topic, count }); return { ...r, draft: { ...r.draft, course } }; });
 }
 
 export async function draftFromUpload(form: FormData): Promise<DraftResult> {
@@ -56,6 +57,7 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
   if (file.size > MAX_FILE) return { error: "The file is larger than 4 MB. Split it or save a smaller PDF." };
   const skill = pick<Skill>(str(form.get("skill")), SKILLS, "reading");
   const level = pick<Level>(str(form.get("level")), LEVELS, "B1");
+  const course = pick<Course>(str(form.get("course")), COURSES, "general");
   const name = file.name.toLowerCase();
   const bytes = Buffer.from(await file.arrayBuffer());
 
@@ -87,7 +89,7 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
   }
 
   if (!fileExtractor.takes(part)) return { error: "The AI in use cannot read this kind of file. Upload a photo or a text file." };
-  return withAi("extract", [skill, level, bytes], askOf(form), fileExtractor.limit(part), () => fileExtractor.extract({ file: part, skill, level }));
+  return withAi("extract", [course, skill, level, bytes], askOf(form), fileExtractor.limit(part), async () => { const r = await fileExtractor.extract({ file: part, skill, level }); return { ...r, draft: { ...r.draft, course } }; });
 }
 
 export type AudioResult = { path?: string; url?: string; error?: string };
@@ -167,7 +169,7 @@ export async function saveDraft(draft: Draft, source: "upload" | "ai"): Promise<
   if (!["upload", "ai"].includes(source)) return { error: "Unsupported source." };
 
   const questions = storedQuestions(draft.questions);
-  const answers = storedAnswers(draft.questions);
+  const answers = storedAnswers(draft.questions, 1, draft.groups);
   const groups = storedGroups(draft.groups, draft.questions);
 
   const { data, error } = await supabase.rpc("create_custom_assignment", {
@@ -180,6 +182,7 @@ export async function saveDraft(draft: Draft, source: "upload" | "ai"): Promise<
     p_questions: questions,
     p_answers: answers,
     p_groups: groups,
+    p_course: pick<Course>(draft.course ?? "", COURSES, "general"),
     // With generated audio, the passage is the transcript; the database keeps it with the key.
     ...(draft.skill === "listening" && draft.audio_path ? { p_audio_path: draft.audio_path } : {}),
   });

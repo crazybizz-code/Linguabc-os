@@ -6,7 +6,7 @@ import { switchWorkspace } from "@/lib/auth/switch";
 import { getWorkspaces } from "@/lib/auth/workspace";
 import { todayISO } from "@/lib/dates";
 import { STATE_LABEL, STATE_TONE, type SubState } from "@/lib/subscription";
-import { correctSubscriptionPayment, createDemo, deleteDemo, recordSubscriptionPayment, removeSubscription, resetDemo, savePlan, setSubscription } from "./actions";
+import { correctSubscriptionPayment, createDemo, deleteDemo, recordSubscriptionPayment, removeSubscription, resetDemo, savePlan, setLibraryAccess, setSubscription } from "./actions";
 
 export const metadata = { title: "Centres" };
 
@@ -33,10 +33,11 @@ const TH = ({ t, heads }: { t: T; heads: string[] }) => (
  */
 export default async function PlatformCentresPage() {
   const { supabase, userId, t } = await getPlatformContext();
-  const [{ data, error }, { data: aiPlans }, mine] = await Promise.all([
+  const [{ data, error }, { data: aiPlans }, mine, { data: opened }] = await Promise.all([
     supabase.rpc("platform_centers"),
     supabase.from("ai_plans").select("code, name").order("code"),
     getWorkspaces(supabase, userId),
+    supabase.from("center_library_access").select("center_id"),
   ]);
   if (error) throw new Error(error.message);
   const { plans, centers, totals } = data as Data;
@@ -44,6 +45,7 @@ export default async function PlatformCentresPage() {
   const demos = centers.filter((c) => c.is_demo);
   /** My owner role in a demo, to open it with. */
   const own = (id: string) => mine.find((w) => w.centerId === id && w.role === "owner")?.membershipId;
+  const library = new Set((opened ?? []).map((r) => r.center_id));
   const planName = new Map(plans.map((p) => [p.code, p.name]));
 
   return (
@@ -106,6 +108,12 @@ export default async function PlatformCentresPage() {
                     <div className="flex flex-wrap justify-end gap-2">
                       <SubscriptionDialog t={t} c={c} plans={plans} />
                       {c.plan_code && <PaymentDialog t={t} c={c} price={plans.find((p) => p.code === c.plan_code)?.monthly_price ?? 0} />}
+                      <FormDialog subtle trigger={t(library.has(c.id) ? "Library: open" : "Library: 10 items")} title={t("Jamy library for {name}", { name: c.name })}
+                        submitLabel={t(library.has(c.id) ? "Limit to 10 items" : "Open the whole library")} action={setLibraryAccess}>
+                        <input type="hidden" name="center_id" value={c.id} />
+                        <input type="hidden" name="open" value={library.has(c.id) ? "0" : "1"} />
+                        <p className="text-[13px] text-muted-foreground">{t("Open: academic managers and mentors can set every item and see its answers. Not open: the centre can set 10 different items and sees the answers of those only. Homework that is already set stays.")}</p>
+                      </FormDialog>
                       {c.state && (
                         <FormDialog subtle trigger={t("Remove")} title={t("Remove the subscription of {name}?", { name: c.name })} submitLabel={t("Remove")} action={removeSubscription}>
                           <input type="hidden" name="center_id" value={c.id} />

@@ -36,6 +36,14 @@ export async function savePlan(_: ActionState, form: FormData): Promise<ActionSt
   return done(error);
 }
 
+/** The whole Library and its answers for a centre's academic staff, or 10 items (0098). */
+export async function setLibraryAccess(_: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase } = await getPlatformContext();
+  const center = uuid(form.get("center_id"));
+  if (!center) return { error: "Could not save. Please try again." };
+  return done((await supabase.rpc("platform_set_library_access", { p_center: center, p_open: form.get("open") === "1" })).error);
+}
+
 export async function setSubscription(_: ActionState, form: FormData): Promise<ActionState> {
   const { supabase } = await getPlatformContext();
   const center = uuid(form.get("center_id"));

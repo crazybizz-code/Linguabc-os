@@ -397,7 +397,8 @@ insert into library_answer_keys (item_id, answers) values ('lib-1', '{"q1":{"ans
 select tests.expect_count($$select * from library_items$$, 2);
 select tests.expect_count($$select * from library_answer_keys$$, 0);
 :as_mentor
-select tests.expect_count($$select * from library_answer_keys$$, 1);
+-- since 0098 not even staff: only through library_item_key, for a centre Jamy has opened the Library for (49g)
+select tests.expect_count($$select * from library_answer_keys$$, 0);
 select assign_library_item(:'center_a', 'lib-1', :'group1', now() + interval '2 days', 'Read twice') as hw_lib \gset
 select tests.assert((select note from homework where id = :'hw_lib') = 'Read twice', 'note stored on homework');
 select tests.assert((select status from assignments a join homework h on h.assignment_id = a.id where h.id = :'hw_lib') = 'approved', 'library work needs no approval');
@@ -944,7 +945,7 @@ select tests.expect_fail(format($$select assign_library_item(%L, %L, %L, now() +
 select set_library_podcast_status(:'pod', 'published');
 select tests.expect_fail(format($$select save_library_podcast(%L, 'Changed', '', 'A1', 'A2', '{}', '[]', '[]', '{}', '[]', null, null, 0)$$, :'pod'), 'Unpublish');
 :as_mentor
-select tests.expect_count(format($$select * from library_answer_keys where item_id = %L$$, :'pod'), 1);
+select tests.expect_count(format($$select * from library_answer_keys where item_id = %L$$, :'pod'), 0);
 select assign_library_item(:'center_a', :'pod', :'group1', now() + interval '2 days') as hw_pod \gset
 :as_student
 select tests.expect_count(format($$select * from library_items where id = %L and audio_url is not null$$, :'pod'), 1);
@@ -3815,7 +3816,7 @@ insert into groups (center_id, branch_id, course_id, mentor_id, name) values (:'
 insert into enrollments (center_id, student_id, group_id, monthly_fee) values (:'center_a', :'st1', :'aig', 1), (:'center_a', :'st2', :'aig', 1);
 :as_acad
 select create_custom_assignment(:'center_a', 'Essay and a question', 'writing', 'B2', 'upload', null,
-  '[{"id":"q1","type":"mc","prompt":"Pick","options":["a","b"]},{"id":"e1","type":"open","prompt":"Write about your town"}]',
+  '[{"id":"q1","type":"mc","prompt":"Pick","options":["a","b"]},{"id":"e1","type":"open","prompt":"Write about your town","task":"writing_t2"}]',
   '{"q1":{"answer":0}}') as aia \gset
 :as_superuser
 insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
@@ -4164,7 +4165,7 @@ select tests.assert((select cost_usd = 0.002 and cost_status = 'computed' and au
 -- ---------------------------------------------------------------- large homework: marked in batches, never partial
 :as_acad
 select create_custom_assignment(:'center_a', 'Eight essays', 'writing', 'B2', 'upload', null,
-  (select jsonb_agg(jsonb_build_object('id', 'w' || g, 'type', 'open', 'prompt', 'Essay number ' || g)) from generate_series(1, 8) g),
+  (select jsonb_agg(jsonb_build_object('id', 'w' || g, 'type', 'open', 'prompt', 'Essay number ' || g, 'task', 'writing_t2')) from generate_series(1, 8) g),
   '{}'::jsonb) as aib \gset
 :as_superuser
 insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
@@ -5084,10 +5085,15 @@ select tests.assert((select count(*) = 2 and count(*) filter (where cost_status 
   'the lost call has its real cost, the timed-out one stays counted');
 
 -- ------------------------------------------------ 79e. exact scores
+-- (its own IELTS homework: since 0098 only that has a band)
+insert into assignments (center_id, title, skill, level, source, content, status, course, created_by, approved_by, approved_at)
+  select h.center_id, 'Exact scores', 'writing', 'B2', 'upload', '{"questions":[{"id":"t1","type":"open","prompt":"Discuss","task":"writing_t2"}]}', 'approved', 'ielts_academic', h.assigned_by, h.assigned_by, now()
+    from submissions s join homework h on h.id = s.homework_id where s.id = :'v78sub' returning id as x1a \gset
+insert into homework (center_id, assignment_id, group_id, assigned_by, due_at)
+  select h.center_id, :'x1a', h.group_id, h.assigned_by, now() + interval '2 days' from submissions s join homework h on h.id = s.homework_id where s.id = :'v78sub' returning id as x1h \gset
+delete from submissions where homework_id = :'x1h';
 insert into submissions (center_id, homework_id, student_id, status, answers, submitted_at)
-  select s.center_id, h.id, s.student_id, 'submitted', '{}', now() from submissions s cross join lateral (
-    select hw.id from homework hw where hw.center_id = s.center_id and not exists (select 1 from submissions x where x.homework_id = hw.id and x.student_id = s.student_id)
-      and exists (select 1 from groups g where g.id = hw.group_id and g.mentor_id = :'m_mentor') limit 1) h
+  select s.center_id, :'x1h', s.student_id, 'submitted', '{}', now() from submissions s
   where s.id = :'v78sub' returning id as x1 \gset
 create temp table frac as select n, f, null::uuid as ai from (values (1, 80.29), (2, 66.67), (3, 0.01), (4, 99.99), (5, 80.00), (6, 55.56)) v(n, f);
 grant all on frac to authenticated;

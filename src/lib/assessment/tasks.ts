@@ -23,7 +23,17 @@ export const TASK_LABEL: Readonly<Record<TaskKind, string>> = {
 export type ResolvedTask = { task: TaskKind; guessed: boolean };
 
 /** The tasks a question of this type may be. */
-export const tasksFor = (type: string): readonly TaskKind[] => type === "speak" ? SPEAKING_PARTS : type === "open" ? WRITING_TASKS : [];
+export const tasksFor = (type: string, course?: string): readonly TaskKind[] => type === "speak" ? (course === "general" ? [] : SPEAKING_PARTS)
+  : type !== "open" ? [] : WRITING_TASKS.filter((t) => t === "writing_practice" || !course
+    || (course !== "general" && t !== (course === "ielts_general" ? "writing_academic_t1" : "writing_general_t1")));
+
+/** Only these have an IELTS band, and only in an IELTS course (app.has_band and app.shown_items, 0098). */
+export const isIeltsTask = (task: unknown) => typeof task === "string" && task !== "writing_practice" && ([...WRITING_TASKS, ...SPEAKING_PARTS] as string[]).includes(task);
+/** May the whole of this work carry a band? */
+export function hasBand(course: string | null | undefined, questions: { type: string; task?: unknown; options?: unknown }[]): boolean {
+  const s = questions.filter((q) => q.type === "open" || q.type === "speak");
+  return !!course && course !== "general" && s.length > 0 && s.every((q) => isIeltsTask(authoredTask(q)));
+}
 
 /** A stored value, when it is a real task for this question type. */
 export function taskOf(type: string, value: unknown): TaskKind | undefined {

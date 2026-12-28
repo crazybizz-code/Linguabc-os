@@ -11,6 +11,7 @@ import { AssignDialog } from "../../library/[id]/assign";
 import { assignAssignment } from "../../../actions";
 import { ApproveButton } from "./approve";
 import { WeightControl } from "./weight";
+import { COURSE_LABEL, type Course } from "@/lib/ai/draft";
 import { EXAM_LABEL, examOf } from "@/lib/exams";
 import { subjectiveMarks } from "@/lib/assessment/score";
 import { clipCount } from "@/lib/speaking-exam/examiner";
@@ -27,7 +28,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   const { id } = await params;
   const { supabase, workspace, can, t } = await requireAccess("/homework/assignments/[id]");
   const [{ data: a }, { data: key }, { data: groups }, { data: weightRow }] = await Promise.all([
-    supabase.from("assignments").select("id, title, skill, level, source, status, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
+    supabase.from("assignments").select("id, title, skill, level, course, source, status, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
     supabase.from("assignment_keys").select("answers, transcript").eq("assignment_id", id).maybeSingle(),
     supabase.from("groups").select("id, name").eq("center_id", workspace.centerId).eq("status", "active").order("name"),
     supabase.from("assignment_weights").select("objective_weight").eq("assignment_id", id).maybeSingle(),
@@ -54,7 +55,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
         <div>
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
             <Badge tone={TONE[a.status]}>{t(LABEL[a.status])}</Badge>
-            {[exam && t(EXAM_LABEL[exam]), t(SOURCE[a.source]), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}
+            {[exam && t(EXAM_LABEL[exam]), t(SOURCE[a.source]), t(COURSE_LABEL[a.course as Course]), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}
           </div>
           <h1 className="mt-2 text-[26px] font-semibold tracking-[-0.03em]">{a.title}</h1>
         </div>

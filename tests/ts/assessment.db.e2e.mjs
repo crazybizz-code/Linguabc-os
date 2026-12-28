@@ -56,7 +56,7 @@ const deps = {
 };
 
 let CENTER, GROUP, ASSIGN, MENTOR;
-const essay = "My town is small and green. " + "It has a river, two parks and a busy market where people meet every weekend. ".repeat(6);
+const essay = "My town is small and green. " + "It has a river, two parks and a busy market where people meet every weekend. ".repeat(18);
 function newHomework() {
   return sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${ASSIGN}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
 }
@@ -184,7 +184,7 @@ test("a long job keeps renewing its lease", async () => {
 });
 
 test("a long homework (8 written answers) is marked in two batches, each answer once, then scored as one result", async () => {
-  const questions = Array.from({ length: 8 }, (_, i) => ({ id: `w${i + 1}`, type: "open", prompt: `Essay number ${i + 1}` }));
+  const questions = Array.from({ length: 8 }, (_, i) => ({ id: `w${i + 1}`, type: "open", prompt: `Essay number ${i + 1}`, task: "writing_t2" }));
   const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Eight essays e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
   const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
   asUser("a5", `select save_submission('${hw}', ${lit(Object.fromEntries(questions.map((q) => [q.id, essay])))}, true)`);
@@ -205,7 +205,7 @@ test("a long homework (8 written answers) is marked in two batches, each answer 
 });
 
 test("a spoken answer without a usable recording is not guessed: no score, flagged for the mentor", async () => {
-  const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Speak e2e', 'speaking', 'B2', 'upload', null, ${lit([{ id: "s1", type: "speak", prompt: "Describe your town" }])}, '{}'::jsonb)`).split("\n").at(-1);
+  const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Speak e2e', 'speaking', 'B2', 'upload', null, ${lit([{ id: "s1", type: "speak", prompt: "Describe your town", task: "speaking_p2" }])}, '{}'::jsonb)`).split("\n").at(-1);
   const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
   sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'`);
   // a real-looking recording path whose file the worker then cannot download
@@ -242,7 +242,8 @@ test("the author's task type reaches the engine, and the stored result names its
   assert.equal(a.prompt_version, "assess-2026-12.2+r1.1.0:Gw");
   assert.equal(a.items.t1.criteria[0].name, "Task Achievement");
   assert.equal(a.items.t2.criteria[0].name, "Task Response");
-  assert.equal(Number(a.band), 6);
+  assert.equal(a.band, null, "one of the two is not said to be IELTS: no band for the whole (0098)");
+  assert.equal(Number(a.items.t1.band), 6);
   assert.throws(() => sql(`update submission_assessments set prompt_version = 'other' where id = '${a.id}'`), /never edited/);
   assert.equal(sql(`select status from submissions where id = '${sub}'`), "submitted", "still waits for the mentor");
 
@@ -257,7 +258,7 @@ test("the author's task type reaches the engine, and the stored result names its
 
 test("a new release published between two batches: the running job finishes on its own release", async () => {
   sql(`update assessment_jobs set run_after = now() + interval '1 day' where status = 'pending'`);
-  const questions = Array.from({ length: 8 }, (_, i) => ({ id: `w${i + 1}`, type: "open", prompt: `Essay number ${i + 1}` }));
+  const questions = Array.from({ length: 8 }, (_, i) => ({ id: `w${i + 1}`, type: "open", prompt: `Essay number ${i + 1}`, task: "writing_t2" }));
   const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Release change e2e', 'writing', 'B2', 'upload', null, ${lit(questions)}, '{}'::jsonb)`).split("\n").at(-1);
   const give = () => {
     const hw = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
@@ -387,7 +388,7 @@ test("a release of several models is switched on, marks writing and speech for t
     const a = JSON.parse(sql(`select to_jsonb(a) from submission_assessments a where submission_id = '${sub}'`));
     assert.match(a.prompt_version, new RegExp(`^${V}\\+r1.1.0:`)); assert.equal(sql(`select status from submissions where id = '${sub}'`), "submitted", "the mentor decides");
     // a recording: heard by one model as WAV, its words judged by another
-    const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Speak release', 'speaking', 'B2', 'upload', null, ${lit([{ id: "s1", type: "speak", prompt: "Describe your town" }])}, '{}'::jsonb)`).split("\n").at(-1);
+    const assign = asUser("a3", `select create_custom_assignment('${CENTER}', 'Speak release', 'speaking', 'B2', 'upload', null, ${lit([{ id: "s1", type: "speak", prompt: "Describe your town", task: "speaking_p2" }])}, '{}'::jsonb)`).split("\n").at(-1);
     const talk = sql(`insert into homework (center_id, assignment_id, group_id, assigned_by, due_at) values ('${CENTER}', '${assign}', '${GROUP}', '${MENTOR}', now() + interval '2 days') returning id`).split("\n")[0];
     const student = sql(`select st.id from students st join memberships m on m.id = st.membership_id where m.user_id = '00000000-0000-0000-0000-0000000000a7' and st.center_id = '${CENTER}'`), path = `${CENTER}/${talk}/${student}/s1-abcdef987.webm`;
     sql(`insert into storage.objects (bucket_id, name) values ('speaking-answers', '${path}')`);

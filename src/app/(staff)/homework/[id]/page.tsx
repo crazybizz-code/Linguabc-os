@@ -9,6 +9,7 @@ import { content as parseContent, type AnswerKey, type Answers, type Marks } fro
 import { ReviewDialog } from "./review";
 import { aiConfigured } from "@/lib/ai/features";
 import { asAsked, examOf } from "@/lib/exams";
+import { COURSE_LABEL, type Course } from "@/lib/ai/draft";
 import { assessmentBadge, buildViews, jobsFingerprint } from "@/lib/assessment/view";
 import { LiveAssessments } from "@/components/assessment/live-status";
 
@@ -22,7 +23,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   const { supabase, can, t, locale } = await requireAccess("/homework/[id]");
   const L = intlLocale(locale);
   const { data: h } = await supabase.from("homework")
-    .select("id, due_at, assigned_at, note, group_id, assignment_id, groups(name), assignments(title, skill, level, library_item_id, content)").eq("id", id).maybeSingle();
+    .select("id, due_at, assigned_at, note, group_id, assignment_id, groups(name), assignments(title, skill, level, course, library_item_id, content)").eq("id", id).maybeSingle();
   if (!h) notFound();
   const [{ data: subs }, { data: keyRow }] = await Promise.all([
     supabase.from("submissions").select("id, status, score, feedback, answers, submitted_at, reviewed_via, students(full_name)").eq("homework_id", id),
@@ -72,7 +73,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
       <div>
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{h.assignments?.title}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          {[h.groups?.name, h.assignments?.level, t("{n} questions", { n: nq }), t("due {date}", { date: fmt(h.due_at) })].filter(Boolean).join(" · ")}
+          {[h.groups?.name, h.assignments && t(COURSE_LABEL[h.assignments.course as Course]), h.assignments?.level, t("{n} questions", { n: nq }), t("due {date}", { date: fmt(h.due_at) })].filter(Boolean).join(" · ")}
         </p>
       </div>
       <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
@@ -95,7 +96,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
                     <ReviewDialog ai={aiOn} submissionId={r.id} student={r.students?.full_name ?? ""} questions={asAsked(questions, (asked ?? []).filter((x) => x.submission_id === r.id))} groups={body.groups}
                       answers={(r.answers ?? {}) as Answers} keyed={keyed} marks={(marksBySub.get(r.id) ?? {}) as Marks}
                       score={r.score != null ? Number(r.score) : null} feedback={r.feedback} reviewed={r.status === "reviewed"} recordings={recordings.get(r.id)}
-                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data)} exam={exam} byMentor={spoken && !speakingOn} />
+                      assessment={views.get(r.id)} material={!!body.passage?.trim() || questions.some((q) => q.data)} exam={exam} course={h.assignments?.course} byMentor={spoken && !speakingOn} />
                   )}
                 </li>
               ))}

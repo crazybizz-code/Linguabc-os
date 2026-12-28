@@ -38,7 +38,7 @@ Pages are server components that read through the Supabase client using the **si
 - `centers` is the tenant. Every business table has `center_id`.
 - Child tables reference parents through composite `(id, center_id)` foreign keys, so the database refuses a row that points into another centre.
 - A person belongs to a centre through `memberships` (role, status `invited`/`active`/`suspended`). One user can hold memberships in several centres.
-- **Shared across centres:** `library_items` (published content, readable by any signed-in user) and `library_answer_keys` (readable by staff and mentors of any centre). Each centre gets its own copy as an `assignments` row plus `assignment_keys` when the content is assigned.
+- **Shared across centres:** `library_items` (published content, readable by any signed-in user) and `library_answer_keys` (closed since 0098: one item at a time, for centres Jamy has opened the Library for). Each centre gets its own copy as an `assignments` row plus `assignment_keys` when the content is assigned.
 
 ## Database
 Migrations live in `supabase/migrations/` (0001–0030):

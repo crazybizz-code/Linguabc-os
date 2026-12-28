@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutGroupOption } from "@/lib/ai/draft-store";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Megaphone, Plus, Sparkles, Trash2, Undo2 } from "lucide-react";
@@ -201,7 +202,7 @@ function SectionCard({ index, section: s, first, testId, skill, level, voices, e
           <QuestionEditor key={k} q={q} n={first + k} groups={s.groups}
             onChange={(patch) => setQ(k, patch)}
             onRemove={() => onChange({ questions: s.questions.filter((_, j) => j !== k) })}
-            onGroupChange={setGroup} />
+            onGroupChange={setGroup} onGroupOptionRemove={(g, i) => { const d = withoutGroupOption(s, g, i); onChange({ groups: d.groups, questions: d.questions }); }} />
         )
       ))}
       {!locked && (

@@ -49,19 +49,22 @@ for t in tests/4*_*.sql tests/4*_*.sh; do
   else DB=$copy bash "$t" > "$OUT4/$n" 2>&1 & fi
   pids+=($!); names+=("$n")
 done
+# The bot and the assessment engine against the real functions (needs Node
+# 22+), on their own copies as well. A pass prints the counts; a failure
+# prints everything.
+node_suite() {
+  local out="$OUT4/$2.out"
+  if (cd .. && DB=$1 node --no-warnings --test "tests/ts/$2") > "$out" 2>&1; then grep -E '^(#|ℹ) (pass|fail)' "$out"; else cat "$out"; return 1; fi
+}
+if command -v node >/dev/null; then
+  for n in telegram.db.e2e.mjs assessment.db.e2e.mjs; do
+    copy="${DB}_${n%%.*}"
+    psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $copy" -c "create database $copy template $DB" >/dev/null
+    node_suite "$copy" "$n" > "$OUT4/$n" 2>&1 & pids+=($!); names+=("$n")
+  done
+fi
 bad=0
 for i in "${!pids[@]}"; do
   if wait "${pids[$i]}"; then cat "$OUT4/${names[$i]}"; else cat "$OUT4/${names[$i]}"; echo "FAIL: ${names[$i]}"; bad=1; fi
 done
 rm -rf "$OUT4"; [ $bad = 0 ]
-# The bot and the assessment engine against the real functions (needs Node
-# 22+). A pass prints the counts; a failure prints everything.
-node_suite() {
-  local out; out=$(mktemp)
-  if (cd .. && node --no-warnings --test "$1") > "$out" 2>&1; then grep -E '^(#|ℹ) (pass|fail)' "$out"; rm -f "$out"
-  else cat "$out"; rm -f "$out"; echo "FAIL: $1"; return 1; fi
-}
-if command -v node >/dev/null; then
-  node_suite tests/ts/telegram.db.e2e.mjs
-  node_suite tests/ts/assessment.db.e2e.mjs
-fi

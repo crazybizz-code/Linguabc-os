@@ -34,8 +34,8 @@ insert into center_ai_limits (center_id, plan_code) values (:'c', 'full') on con
 update center_ai_limits set plan_code = 'full', features = '{assessment,generate,extract,audio}', assessments_per_day = 500, assessments_per_month = 5000, monthly_budget_usd = null, no_budget_cap = true, valid_until = null where center_id = :'c';
 update app.ai_total set cap_usd = 1000, speaking_on = default;   -- section 10 had switched it on
 :as_acad
-select create_custom_assignment(:'c', 'Say it', 'speaking', 'B1', 'upload', null, '[{"id":"s1","type":"speak","prompt":"Your town"},{"id":"w1","type":"open","prompt":"Your home"}]', '{}') as sa \gset
-select create_custom_assignment(:'c', 'Write it', 'writing', 'B1', 'upload', null, '[{"id":"w1","type":"open","prompt":"Your home"}]', '{}') as wa \gset
+select create_custom_assignment(:'c', 'Say it', 'speaking', 'B1', 'upload', null, '[{"id":"s1","type":"speak","prompt":"Your town","task":"speaking_p1"},{"id":"w1","type":"open","prompt":"Your home","task":"writing_t2"}]', '{}') as sa \gset
+select create_custom_assignment(:'c', 'Write it', 'writing', 'B1', 'upload', null, '[{"id":"w1","type":"open","prompt":"Your home","task":"writing_t2"}]', '{}') as wa \gset
 create function pg_temp.dummy() returns int language sql as 'select 1';
 :as_mentor
 select assign_homework(:'sa', :'g', now() + interval '1 day') as h1 \gset

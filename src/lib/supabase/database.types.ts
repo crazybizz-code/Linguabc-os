@@ -543,6 +543,12 @@ export type Database = {
           { foreignKeyName: "learning_units_group_id_center_id_fkey"; columns: ["group_id", "center_id"]; isOneToOne: false; referencedRelation: "groups"; referencedColumns: ["id", "center_id"] },
         ]
       }
+      center_library_access: {
+        Row: { center_id: string; opened_at: string; opened_by: string | null }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
       assignment_materials: {
         Row: { assignment_id: string; center_id: string; library_item_id: string; kind: string; title: string; body_html: string | null; body_format: string; audio_url: string | null; audio_path: string | null; transcript: Json | null; vocabulary: Json; author: string | null; source_name: string | null; source_url: string | null; licence: string | null; copied_at: string }
         Insert: { [_ in never]: never }
@@ -754,6 +760,7 @@ export type Database = {
           approved_by: string | null
           center_id: string
           content: Json
+          course: string
           created_at: string
           created_by: string
           id: string
@@ -3342,6 +3349,8 @@ export type Database = {
       set_platform_ai_budget: { Args: { p_budget_usd: number }; Returns: undefined }
       platform_save_plan: { Args: { p_code: string; p_name: string; p_monthly_price: number; p_student_limit: number | null; p_ai_plan: string; p_active: boolean }; Returns: undefined }
       platform_set_subscription: { Args: { p_center: string; p_plan: string; p_trial: boolean; p_period_start: string | null; p_period_end: string; p_note?: string | null }; Returns: undefined }
+      platform_set_library_access: { Args: { p_center: string; p_open: boolean }; Returns: undefined }
+      library_item_key: { Args: { p_center: string; p_item: string }; Returns: Json }
       platform_remove_subscription: { Args: { p_center: string }; Returns: undefined }
       platform_record_subscription_payment: { Args: { p_center: string; p_amount: number; p_months: number; p_paid_on: string; p_note?: string | null }; Returns: string }
       platform_correct_subscription_payment: { Args: { p_payment: string; p_reason: string }; Returns: string }
@@ -3402,6 +3411,7 @@ export type Database = {
       create_custom_assignment: {
         Args: {
           p_exam?: string
+          p_course?: string
           p_answers: Json
           p_audio_path?: string
           p_audio_url?: string

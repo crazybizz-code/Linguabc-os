@@ -75,7 +75,7 @@ No table lost or gained a row in the rollback of 0089 and 0088. Not covered loca
 
 ## Known and accepted, unless the founder says otherwise
 - Anyone who signs up can open a centre, without a limit on how many.
-- A self-registered owner can read the answer keys of the shared homework library. That is how the library works today.
+- Until 0098 is applied, a self-registered owner can read the answer keys of the shared homework library (`docs/HOMEWORK-P0.md`).
 
 ## Decision
 | | |

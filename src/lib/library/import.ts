@@ -63,8 +63,14 @@ export type LibraryFile = z.infer<typeof libraryFile>;
 export type Material = LibraryFile["material"];
 
 /** app.norm_answer: how marking reads an answer. Compared with the database in supabase/tests/49c_library_import.sh. */
-export const norm = (s: string) => s.toLowerCase().replace(/([0-9]),([0-9])/g, "$1$2").replace(/[^a-z0-9/'’\-\s.]/g, " ")
-  .replace(/\.(?![0-9])/g, " ").replace(/(^|[^0-9])\./g, "$1 ").replace(/\s+/g, " ").trim();
+export const norm = (s: string) => {
+  const x = s.normalize("NFC").toLowerCase().replace(/[\u2018\u2019\u201B\u02BB\u02BC\u02B9\u0060\u00B4\u2032\uFF07]/g, "'")
+    .replace(/[\u2010-\u2013\u2212]/g, "-").replace(/ё/g, "е").replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
+    .replace(/[àáâãäåçèéêëìíîïñòóôõöùúûüýÿ]/g, (c) => c.normalize("NFD")[0])
+    .replace(/([0-9]),([0-9])/g, "$1$2").replace(/[^a-z0-9\u00DF-\u00F6\u00F8-\u024F\u0400-\u052F/'\-\s.]/g, " ")
+    .replace(/\.(?![0-9])/g, " ").replace(/(^|[^0-9])\./g, "$1 ").replace(/\s+/g, " ").trim();
+  return /^'.*'$/.test(x) ? x.replace(/^[' ]+|[' ]+$/g, "") : x;   // 'quoted'
+};
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const plainHtml = (s: string) => s.replace(/<[^>]*>/g, " ");
 /** A script's words as heard: no names, no [notes]. */

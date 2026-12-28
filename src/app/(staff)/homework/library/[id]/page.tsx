@@ -18,18 +18,24 @@ export default async function LibraryItemPage({ params }: PageProps<"/homework/l
   const { supabase, workspace, can, t } = await requireAccess("/homework/library/[id]");
   const [{ data: published }, { data: libraryKey }, { data: groups }] = await Promise.all([
     supabase.from("library_items").select("*").eq("id", id).eq("status", "published").maybeSingle(),
-    supabase.from("library_answer_keys").select("answers").eq("item_id", id).maybeSingle(),
+    // null when Jamy has not opened the Library for this centre (0098)
+    supabase.rpc("library_item_key", { p_center: workspace.centerId, p_item: id }),
     supabase.from("groups").select("id, name").eq("center_id", workspace.centerId).eq("status", "active").order("name"),
   ]);
   // hidden or unpublished since: what this centre's homework kept of it
-  const kept = published ? null : (await supabase.from("assignment_materials").select("*, assignments(level, content, assignment_keys(answers))")
+  // or its key, when the centre has set it before
+  const kept = published && libraryKey ? null : (await supabase.from("assignment_materials").select("*, assignments(level, content, assignment_keys(answers))")
     .eq("center_id", workspace.centerId).eq("library_item_id", id).limit(1).maybeSingle()).data;
   const a = kept?.assignments;
   const item = published ?? (kept && a ? { ...kept, id, summary: null, level_min: a.level, level_max: a.level, questions: (a.content as { questions?: Json })?.questions ?? [] } : null);
   if (!item) notFound();
-  const key = published ? libraryKey : a?.assignment_keys;
+  // a one-to-one embed may come as an object or a list of one
+  const ownKey = [a?.assignment_keys ?? []].flat()[0]?.answers;
+  // the centre's copy may be older than the item: only its own key fits its own questions
+  const same = !published || JSON.stringify((a?.content as { questions?: Json } | undefined)?.questions) === JSON.stringify(published.questions);
+  const key = libraryKey ?? (same ? ownKey : undefined);
   const questions = (item.questions ?? []) as Question[];
-  const answers = (key?.answers ?? {}) as AnswerKey;
+  const answers = (key ?? {}) as AnswerKey;
   const due = new Date(`${todayISO()}T12:00:00Z`);
   due.setUTCDate(due.getUTCDate() + 3);
 
@@ -56,7 +62,7 @@ export default async function LibraryItemPage({ params }: PageProps<"/homework/l
         <div className="space-y-5">
           <Card className="p-5">
             <h2 className="text-[15px] font-semibold">{t("Questions")}</h2>
-            <p className="mb-3 text-[12px] text-muted-foreground">{t("Correct answers are shown to staff only.")}</p>
+            <p className="mb-3 text-[12px] text-muted-foreground">{t(key ? "Correct answers are shown to staff only." : "You see the correct answers once you set this for a group. Answers are still marked automatically.")}</p>
             <QuestionList questions={questions} answerKey={answers} t={t} />
           </Card>
           {Array.isArray(item.vocabulary) && item.vocabulary.length > 0 && (
