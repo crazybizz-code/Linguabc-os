@@ -56,6 +56,9 @@ export { minimumWords, wordCount } from "./text.ts";
 
 const norm = (s: string) => stripInvisible(s).toLowerCase().replace(/[’`]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 
+/** The same for work marked by the level (level-marker.ts). */
+export type CleanLevelItem = Omit<CleanItem, "band" | "criteria"> & { scale: "level"; percent: number; criteria: { name: string; mark: number; comment: string }[] };
+
 export type CheckResult = { item: CleanItem | null; flags: Flag[] } | { error: string };
 export type CheckContext = {
   prompt: string;

@@ -9,8 +9,10 @@ import { bandPercent } from "./score.ts";
 
 export type AssessmentItem = {
   type?: "open" | "speak"; band?: number; percent?: number;
+  /** Marked by the level (levels.ts): criteria have `mark`, out of 5. */
+  scale?: "level"; level?: string;
   /** Bands for an IELTS task, percentages for anything else (app.shown_items; asScores for staff). */
-  criteria?: { name: string; band?: number; percent?: number; comment?: string }[];
+  criteria?: { name: string; band?: number; mark?: number; percent?: number; comment?: string }[];
   corrections?: { original: string; better?: string; why?: string }[];
   feedback?: string; words?: number; transcript?: string;
 };
@@ -40,16 +42,19 @@ export const BAND_BY_HAND = "A band given by the teacher. Not an official IELTS 
 /** The same for the marks of a whole Reading or Listening test (0101). */
 export const BAND_BY_MARKS = "An estimate from the number of right answers. Not an official IELTS score.";
 
+/** What marks out of 5 mean. */
+export const LEVEL_NOTE = "Marks are out of 5 for level {level}: 3 is what the level asks for.";
+
 /** The same for work that has no band. */
 export const SCORE_NOTE = "An estimate by the AI. Your teacher's mark is the one that counts.";
 
 const pct = (n: number | undefined) => (n == null ? "—" : `${Math.round(n)}%`);
-export const criterionMark = (c: { band?: number; percent?: number }) => (c.band != null ? c.band.toFixed(1) : pct(c.percent));
+export const criterionMark = (c: { band?: number; mark?: number; percent?: number }) => (c.mark != null ? `${c.mark}/5` : c.band != null ? c.band.toFixed(1) : pct(c.percent));
 export const itemMark = (it: AssessmentItem, t: (k: string, v?: Record<string, string | number>) => string) =>
   (it.band != null ? t(it.type === "speak" ? "practice estimate {band}" : "estimated band {band}", { band: it.band.toFixed(1) }) : it.percent != null ? pct(it.percent) : "");
 /** What a result that is not an IELTS task shows, also to staff: the same judgement, without a band. */
 export const asScores = (it: AssessmentItem): AssessmentItem => ({ ...it, band: undefined, percent: it.percent ?? (it.band != null ? bandPercent(it.band) : undefined),
-  criteria: it.criteria?.map((c) => ({ name: c.name, comment: c.comment, percent: c.percent ?? (c.band != null ? bandPercent(c.band) : undefined) })) });
+  criteria: it.criteria?.map((c) => ({ name: c.name, comment: c.comment, mark: c.mark, percent: c.percent ?? (c.band != null ? bandPercent(c.band) : undefined) })) });
 
 /** Plain-English labels (translated in the UI) for the flags that send work to a mentor. */
 export const FLAG_LABEL: Record<string, string> = {

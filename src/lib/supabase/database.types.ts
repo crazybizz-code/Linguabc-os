@@ -775,6 +775,7 @@ export type Database = {
       assignments: {
         Row: {
           revision: number
+          mixed: boolean
           approved_at: string | null
           approved_by: string | null
           center_id: string
@@ -796,6 +797,7 @@ export type Database = {
         }
         Insert: {
           revision?: number
+          mixed?: boolean
           approved_at?: string | null
           approved_by?: string | null
           center_id: string
@@ -814,6 +816,7 @@ export type Database = {
         }
         Update: {
           revision?: number
+          mixed?: boolean
           approved_at?: string | null
           approved_by?: string | null
           center_id?: string
@@ -3381,7 +3384,7 @@ export type Database = {
       change_homework: { Args: { p_homework: string; p_due_at: string; p_note?: string }; Returns: undefined }
       withdraw_homework: { Args: { p_homework: string; p_reason?: string }; Returns: undefined }
       return_submission: { Args: { p_submission: string; p_note: string }; Returns: undefined }
-      update_custom_assignment: { Args: { p_assignment: string; p_title: string; p_skill: Database["public"]["Enums"]["skill"]; p_level: Database["public"]["Enums"]["cefr_level"]; p_passage: string; p_questions: Json; p_answers: Json; p_groups?: Json; p_audio_url?: string; p_audio_path?: string; p_course?: string; p_revision?: number; p_files?: Json }; Returns: string }
+      update_custom_assignment: { Args: { p_assignment: string; p_title: string; p_skill: Database["public"]["Enums"]["skill"]; p_level: Database["public"]["Enums"]["cefr_level"]; p_passage: string; p_questions: Json; p_answers: Json; p_groups?: Json; p_audio_url?: string; p_audio_path?: string; p_course?: string; p_revision?: number; p_files?: Json; p_mixed?: boolean; p_transcript?: string }; Returns: string }
       archive_assignment: { Args: { p_assignment: string; p_archived?: boolean }; Returns: undefined }
       save_assignment_draft: { Args: { p_center: string; p_id: string | null; p_source: Database["public"]["Enums"]["assignment_source"]; p_body: Json }; Returns: string }
       delete_assignment_draft: { Args: { p_id: string }; Returns: undefined }
@@ -3473,6 +3476,8 @@ export type Database = {
           p_exam?: string
           p_course?: string
           p_files?: Json
+          p_mixed?: boolean
+          p_transcript?: string
           p_answers: Json
           p_audio_path?: string
           p_audio_url?: string

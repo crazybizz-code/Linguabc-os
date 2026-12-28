@@ -40,7 +40,7 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
     supabase.from("lessons").select("id, group_id, starts_at, ends_at, status, mentor_id, topic").eq("center_id", center)
       .gte("starts_at", dayStart).lt("starts_at", dayEnd).neq("status", "cancelled")
       .or(`mentor_id.eq.${me},group_id.in.(${(groupIds.length ? groupIds : none).join(",")})`).order("starts_at"),
-    supabase.from("homework").select("id, group_id, due_at, assigned_at, audience, withdrawn_at, assignments(title, skill)").eq("center_id", center)
+    supabase.from("homework").select("id, group_id, due_at, assigned_at, audience, withdrawn_at, assignments(title, skill, mixed)").eq("center_id", center)
       .in("group_id", groupIds.length ? groupIds : none).gte("due_at", twoMonthsAgo).order("due_at"),
     supabase.from("assignments").select("id, title, status, created_at").eq("center_id", center).eq("created_by", me)
       .in("status", ["draft", "pending_approval"]).order("created_at", { ascending: false }).limit(10),
@@ -86,7 +86,7 @@ export async function loadMentorToday(supabase: Client, center: string, me: stri
   const allSubs = subs.data ?? [];
   const queue = allSubs.filter((s) => s.status === "submitted" && s.score == null)
     .map((s) => ({ submission: s.id, homework: s.homework_id, student: s.students?.full_name ?? "", submitted: s.submitted_at,
-      title: hw.get(s.homework_id)?.assignments?.title ?? "", skill: hw.get(s.homework_id)?.assignments?.skill ?? null,
+      title: hw.get(s.homework_id)?.assignments?.title ?? "", skill: hw.get(s.homework_id)?.assignments?.mixed ? "mixed" : hw.get(s.homework_id)?.assignments?.skill ?? null,
       group: groupName.get(hw.get(s.homework_id)?.group_id ?? "") ?? "" }))
     .sort((a, b) => String(a.submitted).localeCompare(String(b.submitted)));
 

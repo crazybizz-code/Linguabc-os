@@ -19,7 +19,8 @@ import type { MarkingFeature } from "../ai/features.ts";
 import { injectionSuspected, newNonce, outputSchema, speakingPrompt, writingPrompt } from "./prompt.ts";
 import { measureRecording } from "./duration.ts";
 import type { TaskKind } from "./rubrics.ts";
-import { checkItem, type CleanItem, type Flag } from "./validate.ts";
+import type { LevelTask } from "./levels.ts";
+import { checkItem, type CleanItem, type CleanLevelItem, type Flag } from "./validate.ts";
 import type { SpeechEvidence } from "./speech/evidence.ts";
 
 export type Usage = { model: string; prompt: number; completion: number; reasoning: number; audio: number; cost: number | null; unknown?: boolean; ref?: string };
@@ -41,11 +42,11 @@ export type Services = {
 export type Call = { model: string; input: number; audio: number; output: number; /** false: the provider names no price, the database uses its own list */ costReported?: boolean; send: () => Promise<{ data: unknown; usage: Usage }> };
 export type Caller = (c: Call) => Promise<unknown>;
 
-export type WrittenAnswer = { feature: MarkingFeature; task: TaskKind; prompt: string; answer: string; level: string | null; passage: string | null };
+export type WrittenAnswer = { feature: MarkingFeature; task: TaskKind | LevelTask; prompt: string; answer: string; level: string | null; passage: string | null };
 /** file: null when it could not be opened. */
-export type SpokenAnswer = { feature: MarkingFeature; task: TaskKind; prompt: string; level: string | null; file: Uint8Array | null };
+export type SpokenAnswer = { feature: MarkingFeature; task: TaskKind | LevelTask; prompt: string; level: string | null; file: Uint8Array | null };
 /** partial and evidence are for calibration and logs of a run; only item and flags are stored with the student's work. */
-export type Marked = { item: CleanItem | null; flags: Flag[]; partial?: Record<string, number | null>; evidence?: SpeechEvidence };
+export type Marked = { item: CleanItem | CleanLevelItem | null; flags: Flag[]; partial?: Record<string, number | null>; evidence?: SpeechEvidence };
 
 type Marker<K extends string, A> = {
   readonly kind: K;
@@ -64,6 +65,12 @@ export class InvalidOutput extends Error {
 }
 
 export const unmarked = (...flags: Flag[]): Marked => ({ item: null, flags });
+
+/** The IELTS markers know IELTS tasks only; a level task never reaches them (engines.ts). */
+export function ieltsTask(task: TaskKind | LevelTask): TaskKind {
+  if (task === "writing_level" || task === "speaking_level") throw new Error(`${task} is not marked by an IELTS rubric`);
+  return task;
+}
 
 /** Rounded up: English is about four letters a token, Uzbek and Russian about two and a half. */
 export const textTokens = (...texts: (string | unknown)[]) =>
@@ -98,15 +105,15 @@ const REASONING = 1024, WRITTEN_OUTPUT = 2000, SPOKEN_OUTPUT = 3500;
 /** What a written answer is marked with: the rubric's prompt, one call, the server's own checks. Used for both kinds of writing. */
 function markWritten(model: string, set: string) {
   return async (a: WrittenAnswer, s: Services, call: Caller): Promise<Marked> => {
-    const flags = new Set<Flag>();
+    const flags = new Set<Flag>(), task = ieltsTask(a.task);
     if (injectionSuspected(a.answer)) flags.add("suspected_injection");
-    const p = writingPrompt({ set, task: a.task, prompt: a.prompt, answer: a.answer, level: a.level, passage: a.passage }, newNonce());
-    const schema = outputSchema(a.task, set);
+    const p = writingPrompt({ set, task, prompt: a.prompt, answer: a.answer, level: a.level, passage: a.passage }, newNonce());
+    const schema = outputSchema(task, set);
     const data = await call({
       model, input: textTokens(p.system + p.user + JSON.stringify(schema)), audio: 0, output: WRITTEN_OUTPUT + REASONING,
       send: () => s.generateJson([{ text: p.user }], schema, { feature: a.feature, model, system: p.system, temperature: 0.1, maxOutput: WRITTEN_OUTPUT, reasoningBudget: REASONING }),
     });
-    const c = checkItem("open", data, { prompt: a.prompt, answer: a.answer, task: a.task, set, audio: false, material: !!a.passage?.trim() });
+    const c = checkItem("open", data, { prompt: a.prompt, answer: a.answer, task, set, audio: false, material: !!a.passage?.trim() });
     if ("error" in c) throw new InvalidOutput(c.error);
     c.flags.forEach((f) => flags.add(f));
     return { item: c.item, flags: [...flags] };
@@ -122,14 +129,14 @@ export function oneStepSpeaking(model: string, set: string): SpeakingAssessor {
     mark: async (a, s, call) => {
       const rec = openRecording(a.file);
       if ("why" in rec) return unmarked(rec.why);
-      const audio = Math.ceil(rec.seconds * TOKENS_PER_SECOND);
-      const p = speakingPrompt({ set, task: a.task, prompt: a.prompt, level: a.level }, newNonce());
-      const schema = outputSchema(a.task, set);
+      const audio = Math.ceil(rec.seconds * TOKENS_PER_SECOND), task = ieltsTask(a.task);
+      const p = speakingPrompt({ set, task, prompt: a.prompt, level: a.level }, newNonce());
+      const schema = outputSchema(task, set);
       const data = await call({
         model, input: textTokens(p.system + p.user + JSON.stringify(schema)) + audio, audio, output: SPOKEN_OUTPUT + REASONING,
         send: () => s.generateJson([{ text: p.user }, audioPart(rec)], schema, { feature: a.feature, model, system: p.system, temperature: 0.1, maxOutput: SPOKEN_OUTPUT, reasoningBudget: REASONING }),
       });
-      const c = checkItem("speak", data, { prompt: a.prompt, answer: null, task: a.task, set, audio: true, material: false });
+      const c = checkItem("speak", data, { prompt: a.prompt, answer: null, task, set, audio: true, material: false });
       if ("error" in c) throw new InvalidOutput(c.error);
       const flags = new Set<Flag>(c.flags);
       if (injectionSuspected(c.item?.transcript ?? "")) flags.add("suspected_injection");

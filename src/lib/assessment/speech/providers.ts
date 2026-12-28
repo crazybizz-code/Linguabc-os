@@ -18,7 +18,7 @@
  */
 import { z } from "zod";
 import { fenceSafe, injectionSuspected, newNonce, rubricText } from "../prompt.ts";
-import { audioPart, InvalidOutput, openRecording, textTokens, TOKENS_PER_SECOND, unmarked, type Caller, type Heard, type Services, type SpeakingAssessor, type SpokenAnswer } from "../providers.ts";
+import { audioPart, ieltsTask, InvalidOutput, openRecording, textTokens, TOKENS_PER_SECOND, unmarked, type Caller, type Heard, type Services, type SpeakingAssessor, type SpokenAnswer } from "../providers.ts";
 import { PART_NOTE, rubricFor, type SpeakingPart } from "../rubrics.ts";
 import { snapBand } from "../policy.ts";
 import { checkItem } from "../validate.ts";
@@ -221,7 +221,7 @@ export function twoStepSpeaking(evidence: SpeechEvidenceProvider, language: Lang
       // the one place the two meet. A text model that marked pronunciation anyway broke its rules.
       if (j.data.criteria.some((c) => /^\s*pron/i.test(c.name))) throw new InvalidOutput("pronunciation_from_text");
       const all = [...j.data.criteria, { name: PRONUNCIATION, band: e.pronunciation.band, comment: e.pronunciation.comment }];
-      const c = checkItem("speak", { ...j.data, transcript: e.transcript, criteria: all }, { prompt: a.prompt, answer: null, task: a.task, set, audio: true, material: false });
+      const c = checkItem("speak", { ...j.data, transcript: e.transcript, criteria: all }, { prompt: a.prompt, answer: null, task: ieltsTask(a.task), set, audio: true, material: false });
       if ("error" in c) throw new InvalidOutput(c.error);
       const flags = new Set(c.flags);
       if (injectionSuspected(e.transcript)) flags.add("suspected_injection");

@@ -2,10 +2,15 @@
 
 _Last updated: 2026-12-28. Update this file at the end of every working session._
 
+## 2026-12-28 (homework, batch 5 of 5): General English, A1 to C2 (branch `claude/lucid-dirac-r9vn8j`)
+- Migration **0102_homework_levels**, with its rollback. **Not applied, deployed or merged.** On staging: after 0101, with its own go-ahead, `scripts/staging-release.sh apply levels`.
+- Whole-sentence questions, ready-made exercises, mixed-skill homework, marks out of 5 for the level (never a band), AI drafts that follow the level. The AI's marks for the level (release `assess-2026-12.3`) are built but switched off.
+- Matrix, tests, limits and the switch: `docs/HOMEWORK-P0.md`. **All five batches are built. Next:** the staging release (blocked until the backup is verified and approved), then the CRM audit on staging and the calibration.
+
 ## 2026-12-28 (homework, batch 4 of 5): all of IELTS as homework (branch `claude/lucid-dirac-r9vn8j`)
 - Migration **0101_homework_ielts**, with its rollback. **Not applied, deployed or merged.** On staging: after 0100, with its own go-ahead, `scripts/staging-release.sh apply ielts`.
 - A whole Library Reading (Academic, General Training) or Listening test, or one part of it, is set from Library without a mock. Writing Task 1, the letter and Task 2, and Speaking Parts 1, 2 and 3, can be set alone. Mentors mark each task by its four criteria; a part of Speaking never has a band.
-- Matrix, tests and limits: `docs/HOMEWORK-P0.md`. **Next: batch 5** (General English, A1 to C2).
+- Matrix, tests and limits: `docs/HOMEWORK-P0.md`.
 
 ## 2026-12-28 (homework, batch 3 of 5): pictures, files and own audio (branch `claude/lucid-dirac-r9vn8j`)
 - Migration **0100_homework_materials**, with its rollback. **Not applied, deployed or merged.** On staging: after 0099, with its own go-ahead, `scripts/staging-release.sh apply materials`.
@@ -17,7 +22,7 @@ _Last updated: 2026-12-28. Update this file at the end of every working session.
 - Whoever counts homework must ask `app.homework_expected` (in the app: `src/lib/homework/status.ts`), or students are blamed for work that was not theirs.
 
 ## 2026-12-28 (homework, batch 1 of 5): right marking (branch `claude/lucid-dirac-r9vn8j`)
-- The founder approved five P0 batches for homework. **Plan, living matrix and how to bring it in: `docs/HOMEWORK-P0.md`.** Batches 1 to 3 are done; next: batch 4.
+- The founder approved five P0 batches for homework. **Plan, living matrix and how to bring it in: `docs/HOMEWORK-P0.md`.**
 - Migration **0098_homework_correct**, with its rollback. **Not applied, deployed or merged.** On staging: after 0097, with its own go-ahead, `scripts/staging-release.sh apply homework`, then the app of this branch.
 - Answers are read in English, Uzbek and Russian; an empty option no longer moves the key; `assignments.course` keeps General English free of IELTS bands; the Library's answers are closed to centres until Jamy opens the Library for them.
 

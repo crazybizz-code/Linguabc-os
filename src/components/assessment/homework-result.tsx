@@ -4,7 +4,7 @@ import type { ExamEstimate } from "@/lib/exams";
 import { ExamEstimateView } from "./exam-estimate";
 import { TestResult, type TestResultView } from "./test-result";
 import { ALL_SPEAKING } from "@/lib/assessment/by-hand";
-import { BAND_BY_HAND, criterionMark, ESTIMATE_NOTE, itemMark, SCORE_NOTE, type AssessmentItem } from "@/lib/assessment/view";
+import { BAND_BY_HAND, criterionMark, ESTIMATE_NOTE, itemMark, LEVEL_NOTE, SCORE_NOTE, type AssessmentItem } from "@/lib/assessment/view";
 
 /** What my_homework_result returns about the score and the automatic assessment. */
 export type ResultView = {
@@ -41,6 +41,7 @@ export function HomeworkResult({ res, questions, t }: { res: ResultView; questio
       {Object.entries(res.assessment?.items ?? {}).map(([qid, it]) => (
         <details key={qid} open={res.assessment?.by_hand} className="mt-3 rounded-[11px] border border-border/60 px-3 py-2 text-[13px]">
           <summary className="cursor-pointer font-medium">{[qid === ALL_SPEAKING ? t("Speaking") : (questions.find((q) => q.id === qid)?.prompt ?? "").slice(0, 70), itemMark(it, t)].filter(Boolean).join(" · ")}</summary>
+          {it.scale === "level" && <p className="mt-1.5 text-[11.5px] text-muted-foreground">{t(LEVEL_NOTE, { level: it.level ?? "" })}</p>}
           <ul className="mt-1.5 space-y-0.5">
             {(it.criteria ?? []).map((c) => <li key={c.name}><span className="font-medium">{t(c.name)} {criterionMark(c)}</span>{c.comment ? ` · ${c.comment}` : ""}</li>)}
           </ul>

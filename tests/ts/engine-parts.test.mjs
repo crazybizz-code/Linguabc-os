@@ -98,14 +98,14 @@ test("fails closed: no strict host, an unreadable list or an unknown model means
 });
 
 test("drafting: writing homework and reading files are set up apart, and a file goes only to a model that reads it", async () => {
-  await homeworkGenerator.homework({ skill: "reading", level: "B1", focus: "", topic: "", count: 1 }).catch(() => {});
+  await homeworkGenerator.homework({ skill: "reading", level: "B1", course: "general", focus: "", topic: "", count: 1 }).catch(() => {});
   assert.equal(sent[0].body.model, "mistralai/mistral-large-4-0"); assert.deepEqual(sent[0].body.provider.only, ["mistral/zdr"]);
   const pdf = { inlineData: { mimeType: "application/pdf", data: "eA==" } }, photo = { inlineData: { mimeType: "image/png", data: "eA==" } };
-  await fileExtractor.extract({ file: pdf, skill: "reading", level: "B1" }).catch(() => {});
+  await fileExtractor.extract({ file: pdf, skill: "reading", level: "B1", course: "general" }).catch(() => {});
   assert.equal(sent[1].body.model, "openai/gpt-6.1-terra"); assert.equal(sent[1].body.provider.zdr, true);
-  assert.equal(homeworkGenerator.homeworkLimit({ skill: "reading", count: 1 }).model, "mistralai/mistral-large-4-0"); assert.equal(fileExtractor.limit(pdf).model, "openai/gpt-6.1-terra");
+  assert.equal(homeworkGenerator.homeworkLimit({ skill: "reading", level: "B1", count: 1 }).model, "mistralai/mistral-large-4-0"); assert.equal(fileExtractor.limit(pdf).model, "openai/gpt-6.1-terra");
   process.env.AI_EXTRACTION_MODEL = "mistralai/mistral-large-4-0";   // changes one of them, and takes photos but no PDF
-  assert.equal(homeworkGenerator.homeworkLimit({ skill: "reading", count: 1 }).model, "mistralai/mistral-large-4-0");
+  assert.equal(homeworkGenerator.homeworkLimit({ skill: "reading", level: "B1", count: 1 }).model, "mistralai/mistral-large-4-0");
   assert.deepEqual([fileExtractor.takes(photo), fileExtractor.takes(pdf), fileExtractor.takes({ text: "x" })], [true, false, true]);
   await assert.rejects(generateJson([pdf], {}, { feature: "extraction", maxOutput: 1 }), { code: "ai_unconfigured" });
   assert.equal(sent.length, 2);
@@ -262,7 +262,7 @@ test("candidates cover the agreed comparison and cannot mark real work", () => {
   for (const bad of ["", "gpt", "terra+terra", "azure", "azure+", "azure+terra+sol", "toString", "mimo+constructor"]) assert.equal(candidate(bad), null, bad);
   for (const c of [...Object.keys(WRITING_MODELS), "voxtral+sol", "mimo+sol"]) for (const m of candidate(c).models) assert.ok(ROUTES[m]);
   // the app runs published releases only, and nothing in it can reach a candidate or Azure
-  assert.deepEqual(ENGINES.map((e) => [e.version, e.model]), [["assess-2026-12.2", GEMINI]]);
+  assert.deepEqual(ENGINES.map((e) => [e.version, e.model]), [["assess-2026-12.2", GEMINI], ["assess-2026-12.3", GEMINI]]);
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : []; });
   const using = (re) => walk(join(ROOT, "src")).filter((p) => re.test(readFileSync(p, "utf8"))).map((p) => relative(ROOT, p));
   assert.deepEqual(using(/from "[^"]*\/candidates(\.ts)?"/), []); assert.deepEqual(using(/from "[^"]*\/azure-speech(\.ts)?"/), []);

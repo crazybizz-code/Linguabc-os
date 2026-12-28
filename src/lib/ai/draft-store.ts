@@ -6,7 +6,7 @@
 import type { AnswerKey, Question, QuestionGroup } from "../questions.ts";
 import { authoredTask, taskOf, tasksFor } from "../assessment/tasks.ts";
 import { figureDraftOf, figureOf } from "../exams.ts";
-import { emptyQuestion, type Course, type DraftGroup, type DraftQuestion } from "./draft.ts";
+import { emptyQuestion, type Course, type Draft, type DraftGroup, type DraftQuestion, type Focus } from "./draft.ts";
 
 /**
  * The options that have words, and where each one was. Empty lines in the
@@ -47,7 +47,7 @@ export function storedAnswers(qs: DraftQuestion[], from = 1, groups: DraftGroup[
     const explanation = q.explanation.trim() || null;
     if (q.type === "multi") return [id, { answer: q.answers.map(filled(q.options).move).filter((i) => i != null), explanation }];
     if (q.type === "tfng" || q.type === "ynng") return [id, { answer: q.choice, explanation }];
-    if (q.type === "gap") return [id, { accepted: q.accepted.map((a) => a.trim()).filter(Boolean), explanation }];
+    if (q.type === "gap" || q.type === "sentence") return [id, { accepted: q.accepted.map((a) => a.trim()).filter(Boolean), explanation }];
     if (q.type === "open" || q.type === "speak") return [id, { explanation }];
     const list = q.type === "mc" ? q.options : groups.find((g) => g.id === q.group)?.options ?? [];
     return [id, { answer: filled(list).move(q.answer), explanation }] as [string, AnswerKey[string]];
@@ -75,6 +75,14 @@ export function withoutGroupOption<D extends { groups: DraftGroup[]; questions: 
 export const withCourse = <D extends { questions: DraftQuestion[] }>(d: D, course: Course): D & { course: Course } =>
   ({ ...d, course, questions: d.questions.map((q) => (q.task && !(tasksFor(q.type, course) as string[]).includes(q.task) ? { ...q, task: undefined } : q)) });
 
+/** One skill, or several. The listening script moves to where that kind of homework keeps it, so nothing typed is lost. */
+export function withFocus(d: Draft, focus: Focus): Draft {
+  if (focus === "mixed") return d.mixed ? d : d.skill === "listening" ? { ...d, mixed: true, script: d.passage, passage: "" } : { ...d, mixed: true };
+  const { mixed, script, ...rest } = d;
+  if (!mixed) return { ...rest, skill: focus };
+  return { ...rest, skill: focus, passage: focus === "listening" ? script?.trim() ? script : d.passage : d.passage };
+}
+
 /** Back from stored question + key to the editor shape. */
 export function toDraftQuestion(q: Question, key: AnswerKey[string] | undefined): DraftQuestion {
   const type = q.type as DraftQuestion["type"];
@@ -85,6 +93,7 @@ export function toDraftQuestion(q: Question, key: AnswerKey[string] | undefined)
   if (type === "multi") d.answers = Array.isArray(a) ? a : [];
   else if (type === "tfng" || type === "ynng") d.choice = typeof a === "string" ? a : "";
   else if (type === "gap") { d.accepted = key?.accepted?.length ? key.accepted : [""]; d.max_words = q.max_words ?? 3; }
+  else if (type === "sentence") d.accepted = key?.accepted?.length ? key.accepted : [""];
   else if (type === "speak") d.max_seconds = q.max_seconds ?? 120;
   if (type === "open" || type === "speak") {
     d.options = [];   // older homework may carry a task tag here, never real options

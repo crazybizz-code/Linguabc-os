@@ -19,6 +19,7 @@
  */
 import { CURRENT_RUBRIC_SET, RUBRIC_SETS, rubricFor, rubricRef, type TaskKind } from "./rubrics.ts";
 import { SCORING_POLICY } from "./policy.ts";
+import { LEVEL_POLICY, LEVEL_SET, type LevelTask } from "./levels.ts";
 import type { ResolvedTask } from "./tasks.ts";
 
 export type Release = { prompt: string; rubrics: string | null; scoring: string; calibration: "uncalibrated" | "pilot" | "calibrated" };
@@ -29,7 +30,11 @@ export const PROMPT_VERSION = "assess-2026-12.2";
 export const RELEASES: readonly Release[] = Object.freeze([
   Object.freeze({ prompt: "assess-2026-12.1", rubrics: null, scoring: "jamy-scoring-1.0.0", calibration: "uncalibrated" }),
   Object.freeze({ prompt: "assess-2026-12.2", rubrics: "1.1.0", scoring: "jamy-scoring-1.0.0", calibration: "uncalibrated" }),
+  // General English by the level (levels.ts, level-marker.ts); beside the one above, for its own kind of homework
+  Object.freeze({ prompt: "assess-2026-12.3", rubrics: LEVEL_SET, scoring: LEVEL_POLICY, calibration: "uncalibrated" }),
 ] as Release[]);
+/** The release for work marked by the level. The database makes it current apart from PROMPT_VERSION's (assessment_engines.scale, 0102). */
+export const LEVEL_VERSION = "assess-2026-12.3";
 
 /**
  * The model that marks with each release. Part of the release: it is never
@@ -38,15 +43,17 @@ export const RELEASES: readonly Release[] = Object.freeze([
  */
 export const RELEASE_MODEL: Readonly<Record<string, string>> = Object.freeze({
   "assess-2026-12.2": "google/gemini-3.7-flash",
+  "assess-2026-12.3": "google/gemini-3.7-flash",
 });
 
 export const STAMP_MAX = 40;   // submission_assessments.prompt_version
 
-const CODE: Readonly<Record<TaskKind, string>> = {
+const CODE: Readonly<Record<TaskKind | LevelTask, string>> = {
   writing_academic_t1: "A", writing_general_t1: "G", writing_t2: "T", writing_practice: "W",
   speaking_p1: "I", speaking_p2: "L", speaking_p3: "D",
+  writing_level: "E", speaking_level: "S",
 };
-const TASK_BY_CODE = new Map(Object.entries(CODE).map(([t, c]) => [c, t as TaskKind]));
+const TASK_BY_CODE = new Map(Object.entries(CODE).map(([t, c]) => [c, t as TaskKind | LevelTask]));
 
 export function stamp(tasks: ResolvedTask[], of: Pick<Release, "prompt" | "rubrics"> = { prompt: PROMPT_VERSION, rubrics: CURRENT_RUBRIC_SET }): string {
   const head = `${of.prompt}+r${of.rubrics}:`;
@@ -67,14 +74,15 @@ export type StampInfo = {
 export function readStamp(value: string | null | undefined): StampInfo {
   const m = /^([a-z0-9.-]+?)(?:\+r(\d+\.\d+\.\d+):(\*?)([A-Za-z]*))?$/.exec(value ?? "");
   const release = m ? RELEASES.find((r) => r.prompt === m[1] && r.rubrics === (m[2] ?? null)) ?? null : null;
-  if (!m || !release || !m[2] || !RUBRIC_SETS[m[2]]) return { release, tasks: null, rubrics: [] };
+  if (!m || !release || !m[2] || (m[2] !== LEVEL_SET && !RUBRIC_SETS[m[2]])) return { release, tasks: null, rubrics: [] };
   const tasks: ResolvedTask[] = [];
   for (const c of m[4]) {
     const task = TASK_BY_CODE.get(c.toUpperCase());
     if (!task) return { release, tasks: null, rubrics: [] };
+    if ((task === "writing_level" || task === "speaking_level") !== (m[2] === LEVEL_SET)) return { release, tasks: null, rubrics: [] };
     tasks.push({ task, guessed: c !== c.toUpperCase() });
   }
-  return { release, tasks: m[3] ? null : tasks, rubrics: [...new Set(tasks.map((t) => rubricRef(rubricFor(t.task, m[2]))))] };
+  return { release, tasks: m[3] ? null : tasks, rubrics: [...new Set(tasks.map((t) => (m[2] === LEVEL_SET ? `jamy.${t.task.replace("_", "-")}@${LEVEL_SET}` : rubricRef(rubricFor(t.task as TaskKind, m[2])))))] };
 }
 
 /** Each answered question's task, or an empty map when the stamp does not say (or does not fit). */

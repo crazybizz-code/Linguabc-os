@@ -5,19 +5,21 @@ import { FieldLabel } from "@/components/ui/dialog";
 import { inputClass } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 import { ALL_SPEAKING, handState, markByHand, type HandPart, type HandResult } from "@/lib/assessment/by-hand";
-import type { AssessmentItem } from "@/lib/assessment/view";
+import { asLevel, LEVEL_EXPECTS, MARK_LABEL } from "@/lib/assessment/levels";
+import { LEVEL_NOTE, type AssessmentItem } from "@/lib/assessment/view";
 import type { Question } from "@/lib/questions";
 
 /**
- * Marking IELTS work without the AI: a band for each criterion and feedback
- * for each task, from which Jamy works out the band and the score. "Use these
+ * Marking by criteria without the AI: a band for each criterion of an IELTS
+ * task, or a mark out of 5 for the level of anything else, and feedback for
+ * each task; from these Jamy works out the band and the score. "Use these
  * marks" puts them into the fields below; after that every change here goes
  * there too, and the student gets the criteria with the result.
  */
-export function CriteriaByHand({ parts, questions, auto, before, whole, onUse }: {
+export function CriteriaByHand({ parts, questions, auto, before, whole, level, onUse }: {
   parts: HandPart[]; questions: Question[]; auto?: { earned: number; total: number; weight?: number | null }; before?: Record<string, AssessmentItem> | null;
   /** The homework can have an overall band. */
-  whole: boolean; onUse: (r: HandResult | null) => void;
+  whole: boolean; level?: string | null; onUse: (r: HandResult | null) => void;
 }) {
   const t = useT();
   const [{ bands, feedback }, setMarks] = useState(() => handState(before));
@@ -32,13 +34,15 @@ export function CriteriaByHand({ parts, questions, auto, before, whole, onUse }:
       {parts.map((p) => (
         <fieldset key={p.key} className="mt-2 space-y-2">
           <legend className="font-medium">{label(p)}</legend>
+          {p.level && <p className="text-muted-foreground">{t(LEVEL_NOTE, { level: asLevel(level) })} {t(LEVEL_EXPECTS[asLevel(level)][p.key === ALL_SPEAKING ? "speak" : "open"])}</p>}
           <div className="grid gap-2 sm:grid-cols-2">
             {p.criteria.map((c) => (
               <FieldLabel key={c} label={t(c)}>
                 <select value={bands[`${p.key}:${c}`] ?? ""} className={inputClass} aria-label={`${label(p)}: ${t(c)}`}
                   onChange={(e) => change({ feedback, bands: { ...bands, [`${p.key}:${c}`]: e.target.value === "" ? undefined : Number(e.target.value) } })}>
                   <option value="">—</option>
-                  {Array.from({ length: 19 }, (_, n) => 9 - n / 2).map((n) => <option key={n} value={n}>{n.toFixed(1)}</option>)}
+                  {p.level ? Array.from({ length: 11 }, (_, n) => 5 - n / 2).map((n) => <option key={n} value={n}>{MARK_LABEL[n] ? `${n} · ${t(MARK_LABEL[n])}` : n}</option>)
+                    : Array.from({ length: 19 }, (_, n) => 9 - n / 2).map((n) => <option key={n} value={n}>{n.toFixed(1)}</option>)}
                 </select>
               </FieldLabel>
             ))}
@@ -49,9 +53,9 @@ export function CriteriaByHand({ parts, questions, auto, before, whole, onUse }:
           </FieldLabel>
         </fieldset>
       ))}
-      {!whole && parts.some((p) => p.key === ALL_SPEAKING) && <p className="mt-2 text-[#9A5B1E]">{t("This is practice of a part of Speaking: the student sees the criteria, not a Speaking band. IELTS gives one only for all three parts.")}</p>}
+      {!whole && parts.some((p) => p.key === ALL_SPEAKING && !p.level) && <p className="mt-2 text-[#9A5B1E]">{t("This is practice of a part of Speaking: the student sees the criteria, not a Speaking band. IELTS gives one only for all three parts.")}</p>}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <span role="status" className="text-muted-foreground">{!r ? t("Fill in every criterion to get the band and the score.")
+        <span role="status" className="text-muted-foreground">{!r ? t(parts.some((p) => p.level) ? "Fill in every criterion to get the score." : "Fill in every criterion to get the band and the score.")
           : r.band != null ? t("Band {band}, score {score}%", { band: r.band.toFixed(1), score: r.score }) : t("Score {score}%", { score: r.score })}</span>
         <button type="button" disabled={!r || used} onClick={() => { setUsed(true); onUse(r); }}
           className="h-8 rounded-[9px] border border-border/80 bg-white px-3 text-[12px] font-medium disabled:opacity-50">{t("Use these marks")}</button>

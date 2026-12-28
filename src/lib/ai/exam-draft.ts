@@ -3,6 +3,7 @@ import { draftModel } from "./features";
 import { generateJson, type Usage } from "./gemini";
 import type { AiLimit } from "./assignment-draft";
 import type { Level } from "./draft";
+import { LEVEL_GUIDE } from "./level-guide";
 import { blankExam, tableText, type ExamDraft, type ExamKind, type SpeakingDraft, type WritingDraft } from "@/lib/exams";
 
 /** A speaking or writing test drafted by the AI, for the author to check and edit. */
@@ -68,7 +69,7 @@ export function writingDraft(raw: RawWriting, level: string, kind: WritingDraft[
 
 export async function generateExam(input: { exam: ExamKind; kind: WritingDraft["kind"]; level: Level; topic: string }): Promise<{ draft: ExamDraft; usage: Usage }> {
   const opts = { feature: "homework_generation" as const, system: RULES, temperature: 0.8, maxOutput: OUTPUT, reasoningBudget: REASONING };
-  const about = [`Level: ${input.level}.`, input.topic && `Topic: ${input.topic}.`].filter(Boolean).join(" ");
+  const about = [`CEFR level ${input.level}: vocabulary ${LEVEL_GUIDE[input.level].vocabulary}; grammar ${LEVEL_GUIDE[input.level].grammar}. The shape and the lengths of the exam stay as they are.`, input.topic && `Topic: ${input.topic}.`].filter(Boolean).join(" ");
   if (input.exam === "speaking") {
     const { data, usage } = await generateJson<RawSpeaking>([{ text: `${about}
 Write one IELTS-style Speaking test.

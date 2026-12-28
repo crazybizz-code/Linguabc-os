@@ -7,8 +7,9 @@ import { buttonPrimary, buttonSecondary, Card, inputClass } from "@/components/u
 import { FormError } from "@/components/workspace/form-dialog";
 import { useT } from "@/i18n/client";
 import { draftFromUpload, draftWithAI, generateAudio, saveDraft, type DraftResult } from "./actions";
-import { COURSES, COURSE_LABEL, emptyQuestion, type Course, type Draft, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
-import { withCourse, withoutGroupOption } from "@/lib/ai/draft-store";
+import { COURSES, COURSE_LABEL, emptyQuestion, FOCUSES, type Course, type Draft, type DraftGroup, type DraftQuestion, type Focus } from "@/lib/ai/draft";
+import { fromStarter, STARTERS } from "@/lib/ai/starters";
+import { withCourse, withFocus, withoutGroupOption } from "@/lib/ai/draft-store";
 import { QuestionEditor, questionProblem, TYPE_ORDER, typeLabel } from "./question-editor";
 import type { QuestionType } from "@/lib/questions";
 import { MAX_SCRIPT_CHARS, type Voice } from "@/lib/ai/script";
@@ -19,7 +20,6 @@ import { SaveBar } from "./save-bar";
 import { FilesField, Materials, OwnAudio, type Studio } from "./materials";
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
-const SKILLS = ["reading", "listening", "writing", "speaking", "vocabulary", "grammar"];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const area = `${inputClass} h-auto py-2 leading-relaxed`;
 
@@ -31,7 +31,7 @@ function SkillLevel({ skill = "reading", level = "B1" }: { skill?: string; level
         <select name="course" defaultValue="general" className={inputClass}>{COURSES.map((c) => <option key={c} value={c}>{t(COURSE_LABEL[c])}</option>)}</select>
       </FieldLabel>
       <FieldLabel label={t("Skill")}>
-        <select name="skill" defaultValue={skill} className={inputClass}>{SKILLS.map((s) => <option key={s} value={s}>{t(cap(s))}</option>)}</select>
+        <select name="skill" defaultValue={skill} className={inputClass}>{FOCUSES.map((s) => <option key={s} value={s}>{t(cap(s))}</option>)}</select>
       </FieldLabel>
       <FieldLabel label={t("Level")}>
         <select name="level" defaultValue={level} className={inputClass}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select>
@@ -160,6 +160,14 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
       return { ...x, groups: last ? x.groups : [...x.groups, group], questions: [...x.questions, { ...q, group: group.id }] };
     });
 
+  const addStarter = (s: (typeof STARTERS)[number]) => setD((x) => ({ ...x, questions: [...x.questions, fromStarter(s, `q${x.questions.length + 1}`, x.level)] }));
+  const setAudio = (audio_path?: string) => setD((x) => ({ ...x, audio_path }));
+  /** The script and its recording: the whole text of listening homework, or a part of mixed homework. */
+  const audio = (script: string) => <>
+    <OwnAudio path={d.audio_path} onChange={setAudio} />
+    {studio.noVoice ? <p className="text-[12px] text-muted-foreground">{t(studio.noVoice)}</p> : <AudioPanel script={script} audioPath={d.audio_path} voices={voices} record={generateAudio} onChange={setAudio} />}
+  </>;
+
   const problems = d.questions.map((q) => questionProblem(q, d.groups));
   const firstProblem = problems.findIndex(Boolean);
 
@@ -180,8 +188,8 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
             </select>
           </FieldLabel>
           <FieldLabel label={t("Skill")}>
-            <select value={d.skill} onChange={(e) => setD({ ...d, skill: e.target.value as Draft["skill"] })} className={inputClass}>
-              {SKILLS.map((x) => <option key={x} value={x}>{t(cap(x))}</option>)}
+            <select value={d.mixed ? "mixed" : d.skill} onChange={(e) => setD(withFocus(d, e.target.value as Focus))} className={inputClass}>
+              {FOCUSES.map((x) => <option key={x} value={x}>{t(cap(x))}</option>)}
             </select>
           </FieldLabel>
           <FieldLabel label={t("Level")}>
@@ -190,7 +198,7 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
             </select>
           </FieldLabel>
         </div>
-        {d.skill === "listening" ? (
+        {d.skill === "listening" && !d.mixed ? (
           <FieldLabel label={t("Listening script")} hint={t("Write one line per turn as \"Name: words\". Students hear the recording and see this script only after they submit.")}>
             <textarea value={d.passage} rows={10} maxLength={MAX_SCRIPT_CHARS} onChange={(e) => setD({ ...d, passage: e.target.value })} className={area} />
           </FieldLabel>
@@ -199,13 +207,23 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
             <textarea value={d.passage} rows={8} maxLength={30000} onChange={(e) => setD({ ...d, passage: e.target.value })} className={area} />
           </FieldLabel>
         )}
-        {d.skill === "listening" && <OwnAudio path={d.audio_path} onChange={(audio_path) => setD((x) => ({ ...x, audio_path }))} />}
-        {d.skill === "listening" && (studio.noVoice ? <p className="text-[12px] text-muted-foreground">{t(studio.noVoice)}</p> : <AudioPanel script={d.passage} audioPath={d.audio_path} voices={voices} record={generateAudio} onChange={(audio_path) => setD((x) => ({ ...x, audio_path }))} />)}
+        {d.skill === "listening" && !d.mixed && audio(d.passage)}
+        {d.mixed && (
+          <details open={!!(d.script || d.audio_path)} className="rounded-[14px] border border-border/70 bg-white/40 px-4 py-3">
+            <summary className="cursor-pointer text-[13px] font-medium">{t("Listening part (optional)")}</summary>
+            <div className="mt-3 space-y-4">
+              <FieldLabel label={t("Listening script")} hint={t("Write one line per turn as \"Name: words\". Students hear the recording and see this script only after they submit.")}>
+                <textarea value={d.script ?? ""} rows={6} maxLength={MAX_SCRIPT_CHARS} onChange={(e) => setD({ ...d, script: e.target.value })} className={area} />
+              </FieldLabel>
+              {audio(d.script ?? "")}
+            </div>
+          </details>
+        )}
         <FilesField files={d.files ?? []} onChange={(update) => setD((x) => ({ ...x, files: update(x.files ?? []) }))} />
       </Card>
 
       {d.questions.map((q, i) => (
-        <QuestionEditor key={i} q={q} n={i + 1} groups={d.groups} course={d.course ?? "general"}
+        <QuestionEditor key={i} q={q} n={i + 1} groups={d.groups} course={d.course ?? "general"} level={d.level}
           onGroupOptionRemove={(g, k) => setD((x) => withoutGroupOption(x, g, k))}
           onChange={(patch) => setQ(i, patch)}
           onRemove={() => setD({ ...d, questions: d.questions.filter((_, j) => j !== i) })}
@@ -223,6 +241,17 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
               {t(typeLabel(type))}
             </button>
           ))}
+        </div>
+        <div className="border-t border-border/60 px-4 py-3">
+          <p className="mb-2 text-[12px] text-muted-foreground">{t("Ready-made exercises: the instruction is written for you, at the level chosen above.")}</p>
+          <div className="flex flex-wrap gap-2">
+            {STARTERS.map((s) => (
+              <button key={s.label} type="button" onClick={() => addStarter(s)} data-starter={s.label}
+                className="h-9 rounded-[9px] border border-border/80 bg-white/60 px-3 text-[12.5px] hover:bg-white">
+                {t(s.label)}
+              </button>
+            ))}
+          </div>
         </div>
       </details>
 

@@ -24,7 +24,7 @@ export async function openInEditor(supabase: Awaited<ReturnType<typeof createCli
   }
   if (!from) return undefined;
   const [{ data: a }, { data: key }] = await Promise.all([
-    supabase.from("assignments").select("title, skill, level, course, source, content, revision").eq("id", from).eq("center_id", center).in("source", ["upload", "ai"]).maybeSingle(),
+    supabase.from("assignments").select("title, skill, level, course, mixed, source, content, revision").eq("id", from).eq("center_id", center).in("source", ["upload", "ai"]).maybeSingle(),
     supabase.from("assignment_keys").select("answers, transcript").eq("assignment_id", from).maybeSingle(),
   ]);
   if (!a || !key) return null;
@@ -33,7 +33,7 @@ export async function openInEditor(supabase: Awaited<ReturnType<typeof createCli
   const exam = examOf(body.exam);
   const draft: Draft | ExamDraft = exam ? examDraftOf(exam, a.title, level, questions, a.course) : {
     title: a.title, skill: SKILLS.find((s) => s === a.skill) ?? "reading", level, course: COURSES.find((c) => c === a.course) ?? "general",
-    passage: body.passage ?? key.transcript ?? "", groups: (body.groups ?? []).map((g) => ({ id: g.id, instructions: g.instructions ?? "", options: g.options ?? [], ...(g.image ? { image: g.image } : {}), ...(g.data ? { figure: figureDraftOf(g.data) } : {}) })),
+    passage: body.passage ?? (a.mixed ? "" : key.transcript) ?? "", ...(a.mixed ? { mixed: true, script: key.transcript ?? "" } : {}), groups: (body.groups ?? []).map((g) => ({ id: g.id, instructions: g.instructions ?? "", options: g.options ?? [], ...(g.image ? { image: g.image } : {}), ...(g.data ? { figure: figureDraftOf(g.data) } : {}) })),
     questions: questions.map((q) => toDraftQuestion(q, answers[q.id])), ...(body.audio_path ? { audio_path: body.audio_path } : {}), ...(body.files ? { files: body.files } : {}),
   };
   return { draft, source: a.source === "ai" ? "ai" : "upload", ...(edit ? { edit: { id: edit, revision: a.revision } } : {}) };

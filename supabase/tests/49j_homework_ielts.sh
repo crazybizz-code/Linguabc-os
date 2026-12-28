@@ -238,7 +238,7 @@ grant execute on function tests.crit(text, text, numeric, numeric, numeric, nume
 :as_mentor
 select tests.expect_fail(format('select review_submission(%L, 60, null, null, %L)', :'sw12', jsonb_build_object('q1', tests.crit('Task Response', null, 6, 6, 6, 6))), 'every criterion');   -- Task 2's criterion on Task 1
 select tests.expect_fail(format('select review_submission(%L, 60, null, null, %L)', :'sw12', jsonb_build_object('q1', tests.crit('Task Achievement', null, 6, 6, 6.2, 6))), 'steps of 0.5');
-select tests.expect_fail(format('select review_submission(%L, 60, null, null, %L)', :'sw12', jsonb_build_object('q9', tests.crit('Task Achievement', null, 6, 6, 6, 6))), 'not an IELTS task');
+select tests.expect_fail(format('select review_submission(%L, 60, null, null, %L)', :'sw12', jsonb_build_object('q9', tests.crit('Task Achievement', null, 6, 6, 6, 6))), 'could not be read|not an IELTS task');
 :as_other select tests.expect_fail(format('select review_submission(%L, 60, null, null, %L)', :'sw12', jsonb_build_object('q1', tests.crit('Task Achievement', null, 6, 6, 6, 6))), 'forbidden');
 :as_ali   select tests.expect_fail(format('select review_submission(%L, 60, null, null, ''{}'')', :'sw12'), 'forbidden');
 :as_mentor

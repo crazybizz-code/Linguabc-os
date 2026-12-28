@@ -115,10 +115,11 @@ export function NotificationBell({ initial, audience, load, markAll, compact = f
           )}
         </div>
       )}
+      {/* on a phone the pop-up is at the top: at the bottom it covered Submit in homework */}
       {toast && (() => {
         const { x, inner } = item(toast, () => setToast(undefined));
         return (
-          <div role="alert" className="fixed bottom-20 right-4 z-50 w-[340px] max-w-[calc(100vw-2rem)] rounded-[14px] border border-[#12392B]/25 bg-[#FCF8F4] p-4 shadow-[0_8px_30px_rgba(23,33,29,0.18)] lg:bottom-4">
+          <div role="alert" className="fixed right-4 top-20 z-50 w-[340px] max-w-[calc(100vw-2rem)] rounded-[14px] border border-[#12392B]/25 bg-[#FCF8F4] p-4 shadow-[0_8px_30px_rgba(23,33,29,0.18)] lg:bottom-4 lg:top-auto">
             <div className="flex items-start gap-3">
               <Bell className="mt-0.5 h-4 w-4 shrink-0 text-[#12392B]" />
               <div className="min-w-0 flex-1">

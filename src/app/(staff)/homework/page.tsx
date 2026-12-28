@@ -22,11 +22,11 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
     ? await supabase.from("assignment_drafts").select("id, title, updated_at, exam:body->>exam").eq("center_id", workspace.centerId).order("updated_at", { ascending: false })
     : { data: null };
   const { data: own } = mine
-    ? await supabase.from("assignments").select("id, title, skill, level, source, status, created_at").eq("center_id", workspace.centerId)
+    ? await supabase.from("assignments").select("id, title, skill, mixed, level, source, status, created_at").eq("center_id", workspace.centerId)
         .in("source", ["upload", "ai"]).order("created_at", { ascending: false }).limit(100)
     : { data: null };
   // RLS limits mentors to the groups they teach.
-  let q = supabase.from("homework").select("id, due_at, note, assigned_at, audience, withdrawn_at, groups(name), assignments(title, skill, content)")
+  let q = supabase.from("homework").select("id, due_at, note, assigned_at, audience, withdrawn_at, groups(name), assignments(title, skill, mixed, content)")
     .eq("center_id", workspace.centerId);
   q = past ? q.lt("due_at", nowIso).order("due_at", { ascending: false }) : q.gte("due_at", nowIso).order("due_at");
   const { data: list } = await q.limit(100);
@@ -89,7 +89,7 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
                   <Link href={`/homework/assignments/${a.id}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-white/60">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13.5px] font-medium">{a.title}</p>
-                      <p className="text-[11.5px] text-muted-foreground">{[t(a.source === "ai" ? "Created with AI" : "Uploaded worksheet"), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}</p>
+                      <p className="text-[11.5px] text-muted-foreground">{[t(a.source === "ai" ? "Created with AI" : "Uploaded worksheet"), t(cap(a.mixed ? "mixed" : a.skill)), a.level].filter(Boolean).join(" · ")}</p>
                     </div>
                     <Badge tone={a.status === "approved" ? "green" : a.status === "pending_approval" ? "amber" : "neutral"}>
                       {t(a.status === "approved" ? "Approved" : a.status === "pending_approval" ? "Waiting for approval" : a.status === "archived" ? "Archived" : "Draft")}
@@ -120,7 +120,7 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
                     <div className="min-w-[220px] flex-1">
                       <p className="text-[13.5px] font-medium">{h.assignments?.title}</p>
                       <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                        {[h.groups?.name, h.audience === "students" && t("for {n} chosen students", { n: x.total }), h.assignments?.skill && t(cap(h.assignments.skill)),
+                        {[h.groups?.name, h.audience === "students" && t("for {n} chosen students", { n: x.total }), h.assignments?.skill && t(cap(h.assignments.mixed ? "mixed" : h.assignments.skill)),
                           t("{n} questions", { n: content?.questions?.length ?? 0 }),
                           t("due {date}", { date: new Date(h.due_at).toLocaleString(L, { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })]
                           .filter(Boolean).join(" · ")}

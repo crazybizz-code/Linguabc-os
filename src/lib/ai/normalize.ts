@@ -6,7 +6,7 @@
 import type { QuestionType } from "../questions.ts";
 import { emptyQuestion, LEVELS, type Draft, type DraftGroup, type DraftQuestion, type Level, type Skill } from "./draft.ts";
 
-export const TYPES: QuestionType[] = ["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open"];
+export const TYPES: QuestionType[] = ["mc", "multi", "tfng", "ynng", "gap", "sentence", "matching", "headings", "open", "speak"];
 
 type RawQuestion = {
   type?: string; prompt?: string; group?: string; options?: string[]; answer?: number;
@@ -90,6 +90,11 @@ export function normalize(raw: Raw, skill: Skill, level: Level): Draft {
       const longest = Math.max(0, ...base.accepted.map(words));
       base.max_words = Math.min(5, Math.max(1, q.max_words ?? 2, longest));
       base.accepted = base.accepted.filter((a) => words(a) <= base.max_words);
+      if (base.accepted.length === 0) base.accepted = [""];
+    }
+    else if (type === "sentence") {
+      // the sentences keep their punctuation: students see them as the right answer
+      base.accepted = clean([...(q.accepted ?? []), ...(q.accepted?.length ? [] : key.split("|"))], 10).map((a) => a.slice(0, 500));
       if (base.accepted.length === 0) base.accepted = [""];
     }
     questions.push(base);

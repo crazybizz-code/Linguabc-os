@@ -70,6 +70,7 @@ Marking uses **Jamy-authored rubrics** in the prompt. This is prompt and rubric 
 - **Academic Task 1:** the model gets the passage text only, not pictures. With no passage the result is flagged, because the figures could not be checked.
 - **Rounding** is one named policy, `jamy-scoring-1.0.0` (`policy.ts`): the criteria mean, rounded down to a half band. Postgres enforces the same rule, so changing it needs a migration too.
 - **Version stamp** (`release.ts`): `submission_assessments.prompt_version` stores, for example, `assess-2026-12.2+r1.1.0:Gw`: prompt version, rubric set, and one letter per answered question (small letter = guessed). The table is immutable. Results made before this keep `assess-2026-12.1` and show "no rubric recorded".
+- **Two kinds of release** (0102, `assessment_engines.scale`): `band` for IELTS, `level` for General English (`assess-2026-12.3`, `level-marker.ts`, criteria set 2.0.0, letters `E` and `S`). One of each can be current. New General English jobs go to the level release once it is current (it is not yet); IELTS jobs never do. Its set in `levels.ts` is immutable like the rubrics.
 - **Published versions are never edited.** A change to a rubric, prompt, schema or policy needs a new version and a new line in `RELEASES`. `tests/ts/rubrics.test.mjs` pins a fingerprint of each.
 
 ### One engine, pinned releases (Sprint A2, step 2, migration 0080)

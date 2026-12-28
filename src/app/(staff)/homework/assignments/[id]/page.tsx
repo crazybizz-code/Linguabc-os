@@ -32,7 +32,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   const { id } = await params;
   const { supabase, workspace, can, t } = await requireAccess("/homework/assignments/[id]");
   const [{ data: a }, { data: key }, groups, { data: weightRow }] = await Promise.all([
-    supabase.from("assignments").select("id, title, skill, level, course, source, status, created_by, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
+    supabase.from("assignments").select("id, title, skill, mixed, level, course, source, status, created_by, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
     supabase.from("assignment_keys").select("answers, transcript").eq("assignment_id", id).maybeSingle(),
     can("author") ? groupsToAssign(supabase, workspace.centerId) : [],
     supabase.from("assignment_weights").select("objective_weight").eq("assignment_id", id).maybeSingle(),
@@ -40,7 +40,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   if (!a) notFound();
   const body = parseContent(a.content);
   const answers = (key?.answers ?? {}) as AnswerKey;
-  const text = body.passage ?? key?.transcript;
+  const text = body.passage ?? key?.transcript, script = body.passage && a.mixed ? key?.transcript : null;   // mixed homework has both
   const qs = body.questions ?? [];
   const subjective = qs.filter((q) => q.type === "open" || q.type === "speak").reduce((n, q) => n + subjectiveMarks(q.marks), 0);
   // auto-marked questions usually count 1 each (multi: one per correct option); an estimate for the label only
@@ -61,7 +61,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
         <div>
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
             <Badge tone={TONE[a.status]}>{t(LABEL[a.status])}</Badge>
-            {[exam && testName(exam, examParts(body.questions ?? []), t), t(SOURCE[a.source]), t(COURSE_LABEL[a.course as Course]), t(cap(a.skill)), a.level].filter(Boolean).join(" · ")}
+            {[exam && testName(exam, examParts(body.questions ?? []), t), t(SOURCE[a.source]), t(COURSE_LABEL[a.course as Course]), t(cap(a.mixed ? "mixed" : a.skill)), a.level].filter(Boolean).join(" · ")}
           </div>
           <h1 className="mt-2 text-[26px] font-semibold tracking-[-0.03em]">{a.title}</h1>
         </div>
@@ -80,7 +80,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
         <Card className="p-6">
           {body.library_audio ? <div className="mb-4"><SignedAudio bucket="library-audio" path={body.library_audio} /></div> : body.audio_path ? <div className="mb-4"><SignedAudio bucket={AUDIO_BUCKET} path={body.audio_path} /></div> : body.audio_url && <audio controls preload="none" src={body.audio_url} className="mb-4 w-full" />}
           {body.files && <div className="mb-4"><HomeworkFiles files={body.files} /></div>}
-          {key?.transcript && <p className="mb-2 text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</p>}
+          {key?.transcript && !script && <p className="mb-2 text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</p>}
           {body.sections && exam && <p className="mb-4 text-[13px] text-muted-foreground">{t(exam === "listening" ? "The students take it in the test screen, {n} minutes on the clock. Each part is played once." : "The students take it in the test screen, {n} minutes on the clock.", { n: testMinutes(exam, null) })}</p>}
           {body.sections?.map((s) => (
             <section key={s.id} className="mb-5 space-y-3">
@@ -89,6 +89,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
               {s.passage && <div className="library-prose max-h-[480px] overflow-y-auto whitespace-pre-line rounded-[12px] bg-white/60 p-4">{s.passage}</div>}
             </section>
           ))}
+          {script && <details className="mb-4"><summary className="cursor-pointer text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</summary><div className="library-prose mt-2 whitespace-pre-line">{script}</div></details>}
           {text ? <div className="library-prose whitespace-pre-line">{text}</div>
             : body.sections ? null : exam ? <p className="text-[13px] text-muted-foreground">{t(exam === "speaking" ? "The student takes this in the test screen: each question is read aloud, the answers are recorded and cannot be repeated."
               : "The student takes this in the test screen, with {n} minutes on the clock.", { n: testMinutes(exam, examParts(qs)) })}</p>

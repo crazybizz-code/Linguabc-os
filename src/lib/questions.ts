@@ -8,7 +8,7 @@
 import type { Figure } from "./exams.ts";
 import type { HomeworkFile, Picture } from "./homework/files.ts";
 
-export const QUESTION_TYPES = ["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open", "speak"] as const;
+export const QUESTION_TYPES = ["mc", "multi", "tfng", "ynng", "gap", "sentence", "matching", "headings", "open", "speak"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export type Question = {
@@ -160,7 +160,7 @@ export function isAnswered(q: Question, answer: AnswerValue | undefined) {
 /** How the key reads in plain words, for the staff view. */
 export function correctText(q: Question, key: KeyEntry | undefined, groups?: QuestionGroup[]): string {
   if (!key) return "—";
-  if (q.type === "gap") return (key.accepted ?? []).join(" / ") || "—";
+  if (q.type === "gap" || q.type === "sentence") return (key.accepted ?? []).join(" / ") || "—";
   if (q.type === "open") return "—";
   const opts = choicesFor(q, groups);
   if (q.type === "multi" && Array.isArray(key.answer)) {

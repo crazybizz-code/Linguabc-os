@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { ROLE_CANNOT, staffWith } from "@/lib/auth/current";
 import { aiConfigured } from "@/lib/ai/features";
 import { AiFailed, type Part, type Usage } from "@/lib/ai/gemini";
-import { COURSES, LEVELS, SKILLS, type Course, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
+import { COURSES, FOCUSES, LEVELS, SKILLS, type Course, type Focus, type Draft, type Level, type Skill, type AiLimit } from "@/lib/ai/assignment-draft";
 import { fileExtractor, homeworkGenerator } from "@/lib/ai/drafters";
 import { examOf, examProblem, examQuestions, type ExamDraft } from "@/lib/exams";
 import { MAX_SCRIPT_CHARS } from "@/lib/ai/fish";
@@ -44,20 +44,20 @@ async function withAi<D = Draft>(kind: "generate" | "extract", what: unknown[], 
 const askOf = (form: FormData) => ({ attempt: form.get("attempt"), fresh: form.get("fresh") === "1" });
 
 export async function draftWithAI(form: FormData): Promise<DraftResult> {
-  const skill = pick<Skill>(str(form.get("skill")), SKILLS, "reading");
+  const skill = pick<Focus>(str(form.get("skill")), FOCUSES, "reading");
   const level = pick<Level>(str(form.get("level")), LEVELS, "B1");
   const course = pick<Course>(str(form.get("course")), COURSES, "general");
   const count = Math.min(15, Math.max(1, Number(str(form.get("count"))) || 6));
   const focus = str(form.get("focus")).slice(0, 300);
   const topic = str(form.get("topic")).slice(0, 200);
-  return withAi("generate", ["homework", course, skill, level, focus, topic, count], askOf(form), homeworkGenerator.homeworkLimit({ skill, count }), async () => { const r = await homeworkGenerator.homework({ skill, level, focus, topic, count }); return { ...r, draft: { ...r.draft, course } }; });
+  return withAi("generate", ["homework", course, skill, level, focus, topic, count], askOf(form), homeworkGenerator.homeworkLimit({ skill, level, count }), async () => { const r = await homeworkGenerator.homework({ skill, level, course, focus, topic, count }); return { ...r, draft: { ...r.draft, course } }; });
 }
 
 export async function draftFromUpload(form: FormData): Promise<DraftResult> {
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a file to upload." };
   if (file.size > MAX_FILE) return { error: "The file is larger than 4 MB. Split it or save a smaller PDF." };
-  const skill = pick<Skill>(str(form.get("skill")), SKILLS, "reading");
+  const skill = pick<Focus>(str(form.get("skill")), FOCUSES, "reading");
   const level = pick<Level>(str(form.get("level")), LEVELS, "B1");
   const course = pick<Course>(str(form.get("course")), COURSES, "general");
   const name = file.name.toLowerCase();
@@ -91,7 +91,7 @@ export async function draftFromUpload(form: FormData): Promise<DraftResult> {
   }
 
   if (!fileExtractor.takes(part)) return { error: "The AI in use cannot read this kind of file. Upload a photo or a text file." };
-  return withAi("extract", [course, skill, level, bytes], askOf(form), fileExtractor.limit(part), async () => { const r = await fileExtractor.extract({ file: part, skill, level }); return { ...r, draft: { ...r.draft, course } }; });
+  return withAi("extract", [course, skill, level, bytes], askOf(form), fileExtractor.limit(part), async () => { const r = await fileExtractor.extract({ file: part, skill, level, course }); return { ...r, draft: { ...r.draft, course } }; });
 }
 
 export type AudioResult = { path?: string; url?: string; error?: string };
@@ -151,7 +151,7 @@ export type Saving = { edit?: { id: string; revision: number }; draftId?: string
 type Saved = { id?: string; error?: string };
 
 async function store(content: { title: string; skill: Skill; level: Level; passage: string; questions: ReturnType<typeof examQuestions> | ReturnType<typeof storedQuestions>; answers: Json; groups: ReturnType<typeof storedGroups>;
-  audio?: string; exam?: string; course?: Course; files?: HomeworkFile[] }, source: "upload" | "ai", to: Saving): Promise<Saved> {
+  audio?: string; mixed?: { script: string }; exam?: string; course?: Course; files?: HomeworkFile[] }, source: "upload" | "ai", to: Saving): Promise<Saved> {
   const ctx = await staffWith("author");
   if (!ctx) return { error: ROLE_CANNOT };
   if (!["upload", "ai"].includes(source)) return { error: "Unsupported source." };
@@ -160,6 +160,7 @@ async function store(content: { title: string; skill: Skill; level: Level; passa
     ...(content.course ? { p_course: content.course } : {}),
     // With generated audio, the passage is the transcript; the database keeps it with the key.
     ...(content.audio ? { p_audio_path: content.audio } : {}),
+    ...(content.mixed ? { p_mixed: true, p_transcript: content.mixed.script } : {}),
     p_files: (content.files ?? []) as Json,
   };
   const { data, error } = to?.edit
@@ -186,7 +187,7 @@ export async function saveDraft(draft: Draft, source: "upload" | "ai", to: Savin
   return store({
     title: draft.title, skill: pick<Skill>(draft.skill, SKILLS, "reading"), level: pick<Level>(draft.level, LEVELS, "B1"), passage: draft.passage ?? "",
     questions: storedQuestions(draft.questions), answers: storedAnswers(draft.questions, 1, draft.groups) as Json, groups: storedGroups(draft.groups, draft.questions),
-    course: pick<Course>(draft.course ?? "", COURSES, "general"), audio: draft.skill === "listening" ? draft.audio_path : undefined, files: Array.isArray(draft.files) ? draft.files : [],
+    course: pick<Course>(draft.course ?? "", COURSES, "general"), audio: draft.skill === "listening" || draft.mixed ? draft.audio_path : undefined, ...(draft.mixed ? { mixed: { script: String(draft.script ?? "") } } : {}), files: Array.isArray(draft.files) ? draft.files : [],
   }, source, to);
 }
 

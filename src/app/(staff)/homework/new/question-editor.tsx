@@ -3,7 +3,9 @@
 import { Plus, Trash2 } from "lucide-react";
 import { cn, inputClass } from "@/components/ui/primitives";
 import { optionLabel, TFNG, YNNG, CHOICE_LABEL, type QuestionType } from "@/lib/questions";
-import { emptyQuestion, type Course, type DraftGroup, type DraftQuestion } from "@/lib/ai/draft";
+import { emptyQuestion, type Course, type DraftGroup, type DraftQuestion, type Level } from "@/lib/ai/draft";
+import { LEVEL_EXPECTS, WRITE_WORDS } from "@/lib/assessment/levels";
+import { onlyStarter } from "@/lib/ai/starters";
 import { TASK_LABEL, tasksFor } from "@/lib/assessment/tasks";
 import { useT } from "@/i18n/client";
 import { MediaEditor, mediaProblem } from "./materials";
@@ -14,12 +16,13 @@ const TYPE_LABEL: Record<QuestionType, string> = {
   tfng: "True / False / Not Given",
   ynng: "Yes / No / Not Given",
   gap: "Gap fill",
+  sentence: "Whole sentence",
   matching: "Matching",
   headings: "Matching headings",
   open: "Open answer",
   speak: "Spoken answer (recording)",
 };
-export const TYPE_ORDER: QuestionType[] = ["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open", "speak"];
+export const TYPE_ORDER: QuestionType[] = ["mc", "multi", "tfng", "ynng", "gap", "sentence", "matching", "headings", "open", "speak"];
 export const typeLabel = (t: QuestionType) => TYPE_LABEL[t];
 
 const area = `${inputClass} h-auto py-2 leading-relaxed`;
@@ -27,7 +30,7 @@ const small = cn(inputClass, "h-9 text-[13px]");
 
 /** What is still missing before this question can be saved, if anything. */
 export function questionProblem(q: DraftQuestion, groups: DraftGroup[]): string | null {
-  if (!q.prompt.trim()) return "needs a question";
+  if (!q.prompt.trim() || onlyStarter(q.prompt)) return "needs a question";
   const media = mediaProblem(q) ?? mediaProblem(groups.find((g) => g.id === q.group));
   if (media) return media;
   const opts = q.options.filter((o) => o.trim()).length;
@@ -48,6 +51,7 @@ export function questionProblem(q: DraftQuestion, groups: DraftGroup[]): string 
     case "headings":
       return pool < 2 ? "needs a list of options" : !list[q.answer ?? -1]?.trim() ? "needs a correct option" : twice(list) ? "has the same option twice" : null;
     case "gap":
+    case "sentence":
       return q.accepted.some((a) => a.trim()) ? null : "needs an accepted answer";
     default:
       return null;
@@ -55,13 +59,14 @@ export function questionProblem(q: DraftQuestion, groups: DraftGroup[]): string 
 }
 
 export function QuestionEditor({
-  q, n, groups, course, onChange, onRemove, onGroupChange, onGroupOptionRemove,
+  q, n, groups, course, level, onChange, onRemove, onGroupChange, onGroupOptionRemove,
 }: {
   q: DraftQuestion;
   n: number;
   groups: DraftGroup[];
   /** Decides which task types there are. */
   course?: Course;
+  level?: Level;
   onChange: (patch: Partial<DraftQuestion>) => void;
   onRemove: () => void;
   onGroupChange: (groupId: string, patch: Partial<DraftGroup>) => void;
@@ -199,9 +204,30 @@ export function QuestionEditor({
         </div>
       )}
 
+      {q.type === "sentence" && (
+        <div className="space-y-2">
+          {q.accepted.map((a, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <input value={a} maxLength={500} onChange={(e) => onChange({ accepted: q.accepted.map((x, k) => (k === i ? e.target.value : x)) })}
+                placeholder={t("Accepted sentence")} className={small} />
+              {q.accepted.length > 1 && (
+                <button type="button" aria-label={t("Remove option")} onClick={() => onChange({ accepted: q.accepted.filter((_, k) => k !== i) })}
+                  className="rounded-[8px] p-1 text-muted-foreground hover:text-[#B4483D]">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+          {q.accepted.length < 20 && <button type="button" onClick={() => onChange({ accepted: [...q.accepted, ""] })} className="text-[12px] font-medium text-[#12392B]">
+            + {t("Add accepted sentence")}
+          </button>}
+          <p className="text-[11px] text-muted-foreground">{t("Add every correct sentence: anything else is marked wrong. Capitals, punctuation and short forms (don't, do not) do not matter. If many answers are possible, choose Open answer and mark it yourself.")}</p>
+        </div>
+      )}
+
       {(q.type === "open" || q.type === "speak") && (
         <div className="flex flex-wrap items-center gap-2">
-          {course === "general" ? <p className="w-full text-[11px] text-muted-foreground">{t("General English: marked with a score and comments, never with an IELTS band.")}</p> : <>
+          {course === "general" ? <p className="w-full text-[11px] text-muted-foreground">{t("General English: marked by four criteria for the level, never with an IELTS band.")}{level && q.type === "open" && ` ${t("Usual length at {level}: {a} to {b} words.", { level, a: WRITE_WORDS[level][0], b: WRITE_WORDS[level][1] })}`}{level && ` ${t(LEVEL_EXPECTS[level][q.type])}`}</p> : <>
           <label className="text-[12px] text-muted-foreground" htmlFor={`task-${q.id}`}>{t("Task type")}</label>
           <select id={`task-${q.id}`} value={q.task ?? ""} onChange={(e) => onChange({ task: e.target.value || undefined })}
             className="h-8 rounded-[8px] border border-border/80 bg-[#FCF8F4] px-2 text-[12px]">

@@ -129,8 +129,8 @@ const HW_STATUS = {
   ru: { not_started: "не начато", in_progress: "выполняется", submitted: "сдано", reviewed: "проверено" },
 };
 const SKILLS = {
-  uz: { reading: "Reading", listening: "Listening", writing: "Writing", speaking: "Speaking", vocabulary: "Lug‘at", grammar: "Grammatika" },
-  ru: { reading: "Reading", listening: "Listening", writing: "Writing", speaking: "Speaking", vocabulary: "Лексика", grammar: "Грамматика" },
+  uz: { reading: "Reading", listening: "Listening", writing: "Writing", speaking: "Speaking", vocabulary: "Lug‘at", grammar: "Grammatika", mixed: "Aralash" },
+  ru: { reading: "Reading", listening: "Listening", writing: "Writing", speaking: "Speaking", vocabulary: "Лексика", grammar: "Грамматика", mixed: "Смешанное" },
 };
 const METHODS = {
   uz: { cash: "naqd", card: "karta", bank_transfer: "bank o‘tkazmasi", click: "Click", payme: "Payme", uzum: "Uzum" },

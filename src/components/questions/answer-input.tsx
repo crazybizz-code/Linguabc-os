@@ -39,6 +39,17 @@ export function AnswerInput({
     );
   }
 
+  if (q.type === "sentence") {
+    return (
+      <>
+        <textarea value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))} disabled={disabled} rows={2} maxLength={500}
+          aria-label={`Answer for question: ${q.prompt}`} autoCapitalize="sentences" spellCheck={false}
+          className="mt-3 w-full rounded-[11px] border border-border/80 bg-white/60 p-3 text-[14px] leading-relaxed focus:border-[#12392B]/35 focus:outline-none disabled:opacity-60" />
+        <p className="mt-1 text-[11px] text-muted-foreground">Write the whole sentence.</p>
+      </>
+    );
+  }
+
   if (q.type === "gap") {
     const parts = splitGap(q.prompt);
     const box = (
@@ -57,7 +68,7 @@ export function AnswerInput({
     return (
       <>
         {parts ? (
-          <p className="mt-2 text-[14px] leading-[2.2]">{text(parts[0], `${q.id}-a`)}{box}{text(parts[1], `${q.id}-b`)}</p>
+          <p className="mt-2 whitespace-pre-line text-[14px] leading-[2.2]">{text(parts[0], `${q.id}-a`)}{box}{text(parts[1], `${q.id}-b`)}</p>
         ) : (
           <>
             <p className="mt-2 whitespace-pre-line text-[14px]">{text(q.prompt, `${q.id}-a`)}</p>

@@ -69,17 +69,17 @@ export function QuestionList({
                           : <p className="text-muted-foreground">{t("No recording")}</p>)}
                         <p className="text-[12px] text-muted-foreground">{t("Spoken answer, scored by the mentor.")}</p>
                       </div>
-                    ) : q.type === "gap" || q.type === "open" ? (
+                    ) : q.type === "gap" || q.type === "sentence" || q.type === "open" ? (
                       <div className="mt-1.5 space-y-1 pl-6">
                         {showMine && (
                           <p className={cn("whitespace-pre-line rounded-[9px] px-2.5 py-1.5", right === false ? "bg-[#F8E1DE] text-[#B4483D]" : "bg-white/70")}>
                             {answerText(q, mine, groups) ?? <span className="text-muted-foreground">{t("No answer")}</span>}
                           </p>
                         )}
-                        {q.type === "gap" && key && (
+                        {(q.type === "gap" || q.type === "sentence") && key && (
                           <p className="text-[12px] text-[#2F5A3B]">
                             {t("Accepted:")} {correctText(q, key, groups)}
-                            <span className="ml-1.5 text-muted-foreground">({wordLimit(q)})</span>
+                            {q.type === "gap" && <span className="ml-1.5 text-muted-foreground">({wordLimit(q)})</span>}
                           </p>
                         )}
                         {q.type === "open" && <p className="text-[12px] text-muted-foreground">{t("Open answer — graded by the mentor.")}</p>}

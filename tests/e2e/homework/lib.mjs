@@ -44,12 +44,13 @@ export async function write(page, { title, skill, level, course, passage, qs, be
   if (passage) await page.locator('textarea[maxlength="30000"], textarea[maxlength="12000"]').first().fill(passage);
   for (let i = 0; i < qs.length; i++) {
     const q = qs[i];
-    if (i > 0) { if (i === 1) await page.locator("details summary").filter({ hasText: T("Add question") }).click(); await page.locator("details button").nth(["mc", "multi", "tfng", "ynng", "gap", "matching", "headings", "open", "speak"].indexOf(q.type)).click(); }
+    if (i > 0) { if (i === 1) await page.locator("details summary").filter({ hasText: T("Add question") }).click(); const add = page.locator("details").filter({ has: page.locator("[data-starter]") }); await (q.starter ? add.locator(`[data-starter="${q.starter}"]`) : add.locator("button").nth(["mc", "multi", "tfng", "ynng", "gap", "sentence", "matching", "headings", "open", "speak"].indexOf(q.type))).click(); }
     const card = page.locator("div.rounded-\\[18px\\].p-5").filter({ has: page.locator('option[value="tfng"]') }).nth(i);
     if (i === 0 && q.type !== "mc") {
       if (q.type === "matching" || q.type === "headings") throw new Error("put a list question second");
       await card.locator("select").first().selectOption(q.type);
     }
+    if (q.starter) q.prompt = (await card.locator("textarea").first().inputValue()) + q.prompt;   // the ready-made instruction stays
     await card.locator("textarea").first().fill(q.prompt);
     if (q.type === "mc" || q.type === "multi") {
       const o = card.locator('input[maxlength="500"]:not([placeholder])');
@@ -62,6 +63,7 @@ export async function write(page, { title, skill, level, course, passage, qs, be
       await card.locator("select").nth(1).selectOption(String(q.words ?? 3));
       for (const [k, v] of q.accepted.entries()) { if (k) await card.getByText(/^\+ /).click(); await card.locator('input[maxlength="120"]').nth(k).fill(v); }
     }
+    if (q.type === "sentence") for (const [k, v] of q.accepted.entries()) { if (k) await card.getByText(/^\+ /).click(); await card.locator('input[maxlength="500"]').nth(k).fill(v); }
     if (q.type === "matching" || q.type === "headings") {
       const o = card.locator('input[maxlength="300"]');
       if (q.pool) { while (await o.count() < q.pool.length) await card.getByRole("button", { name: T("Add to the list") }).click(); for (const [k, v] of q.pool.entries()) await o.nth(k).fill(v); }

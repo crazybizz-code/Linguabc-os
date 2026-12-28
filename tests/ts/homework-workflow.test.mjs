@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { counts, handedIn, isReturned } from "../../src/lib/homework/status.ts";
-import { BAND_BY_MARKS, buildViews } from "../../src/lib/assessment/view.ts";
+import { BAND_BY_MARKS, buildViews, LEVEL_NOTE } from "../../src/lib/assessment/view.ts";
 import { blankExam, examDraftOf, examQuestions, TEST_LABEL } from "../../src/lib/exams.ts";
 import { storedAnswers, storedQuestions, toDraftQuestion } from "../../src/lib/ai/draft-store.ts";
 import { emptyQuestion } from "../../src/lib/ai/draft.ts";
+import { STARTERS } from "../../src/lib/ai/starters.ts";
+import { LEVEL_CRITERIA, LEVEL_EXPECTS, MARK_LABEL } from "../../src/lib/assessment/levels.ts";
 import { homeworkError } from "../../src/lib/homework/due.ts";
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
@@ -39,7 +41,7 @@ test("an AI result about the earlier answers is history once the work was return
 test("editing or copying gives back exactly what was saved", () => {
   const q = (type, x) => ({ ...emptyQuestion("q", type), prompt: `A ${type}`, ...x });
   const qs = [q("mc", { options: ["a", "b", "c"], answer: 2, explanation: "why" }), q("multi", { options: ["a", "b", "c"], answers: [0, 2] }), q("tfng", { choice: "false" }), q("ynng", { choice: "yes" }),
-    q("gap", { accepted: ["one", "two"], max_words: 4 }), q("open", { marks: 7, task: "writing_t2" }), q("speak", { max_seconds: 45, marks: 20 }), q("matching", { group: "g1", answer: 1 })];
+    q("gap", { accepted: ["one", "two"], max_words: 4 }), q("sentence", { accepted: ["She doesn't know.", "She does not know."] }), q("open", { marks: 7, task: "writing_t2" }), q("speak", { max_seconds: 45, marks: 20 }), q("matching", { group: "g1", answer: 1 })];
   const groups = [{ id: "g1", instructions: "Match", options: ["x", "y"] }];
   const saved = [storedQuestions(qs), storedAnswers(qs, 1, groups)];
   const again = saved[0].map((x) => toDraftQuestion(x, saved[1][x.id]));
@@ -67,9 +69,9 @@ test("every homework text has Uzbek and Russian", () => {
     "src/app/(staff)/homework/new/drafting.tsx", "src/app/(staff)/homework/new/write/page.tsx", "src/app/(staff)/homework/new/exam/page.tsx", "src/app/(staff)/homework/new/exam/exam-form.tsx",
     "src/components/homework/action-button.tsx", "src/components/homework/attempts.tsx", "src/app/(portal)/portal-pages.tsx", "src/lib/homework/due.ts",
     "src/app/(staff)/homework/library/page.tsx", "src/app/(staff)/homework/library/tests/[id]/page.tsx", "src/app/(staff)/homework/[id]/criteria.tsx", "src/app/(staff)/homework/new/page.tsx",
-    "src/components/library/test-preview.tsx", "src/components/assessment/test-result.tsx", "src/components/assessment/exam-estimate.tsx", "src/components/assessment/homework-result.tsx"];
+    "src/components/library/test-preview.tsx", "src/components/assessment/test-result.tsx", "src/components/assessment/exam-estimate.tsx", "src/components/assessment/homework-result.tsx", "src/app/(staff)/homework/new/question-editor.tsx"];
   const keys = new Set(["Returned for correction", "To correct", "Set the whole test", "Set this part", "The students take it in the test screen, {n} minutes on the clock. Each part is played once.", "The students take it in the test screen, {n} minutes on the clock.",
-    ...Object.values(TEST_LABEL), "practice estimate {band}", BAND_BY_MARKS]);
+    ...Object.values(TEST_LABEL), ...Object.values(MARK_LABEL), ...Object.values(LEVEL_CRITERIA).flat(), ...Object.values(LEVEL_EXPECTS).flatMap((x) => Object.values(x)), ...STARTERS.map((x) => x.label), LEVEL_NOTE, "Mixed", "Written answer", "practice estimate {band}", BAND_BY_MARKS]);
   for (const f of files) {
     const s = read(f);
     for (const m of s.matchAll(/\bt\((?:[^"()]*\?\s*)?("(?:[^"\\]|\\.)+")(?:\s*:\s*("(?:[^"\\]|\\.)+"))?/g)) for (const k of m.slice(1)) if (k) keys.add(JSON.parse(k));
@@ -77,6 +79,7 @@ test("every homework text has Uzbek and Russian", () => {
   }
   for (const m of read("supabase/migrations/0099_homework_workflow.sql").matchAll(/raise exception '([A-Z](?:[^']|'')+)'/g)) keys.add(m[1].replaceAll("''", "'"));
   for (const m of read("supabase/migrations/0101_homework_ielts.sql").matchAll(/raise exception '([A-Z](?:[^'%]|'')+)'/g)) keys.add(m[1].replaceAll("''", "'"));
+  for (const m of read("supabase/migrations/0102_homework_levels.sql").matchAll(/raise exception '([A-Z](?:[^'%]|'')+)'/g)) keys.add(m[1].replaceAll("''", "'"));
   for (const old of ["A writing test is Task 1 and then Task 2.", "A speaking test is Part 1 questions, one Part 2 card, then Part 3 questions."]) keys.delete(old);   // patched away
   keys.delete("That audio is already used by another assignment. Generate the audio again.");   // taken out by the migration
   assert.deepEqual([...keys].filter((k) => !uz[k] || !ru[k]), []);

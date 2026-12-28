@@ -4,13 +4,14 @@
  * made from the wording, and the result records that it was a guess. Pure.
  */
 import type { TaskKind, WritingTask, SpeakingPart } from "./rubrics.ts";
+import type { LevelTask } from "./levels.ts";
 import { minimumWords } from "./text.ts";
 
 export const WRITING_TASKS: readonly WritingTask[] = ["writing_academic_t1", "writing_general_t1", "writing_t2", "writing_practice"];
 export const SPEAKING_PARTS: readonly SpeakingPart[] = ["speaking_p1", "speaking_p2", "speaking_p3"];
 
 /** Labels, translated in the UI. */
-export const TASK_LABEL: Readonly<Record<TaskKind, string>> = {
+export const TASK_LABEL: Readonly<Record<TaskKind | LevelTask, string>> = {
   writing_academic_t1: "Writing Task 1 (Academic)",
   writing_general_t1: "Writing Task 1 (General Training)",
   writing_t2: "Writing Task 2",
@@ -18,9 +19,11 @@ export const TASK_LABEL: Readonly<Record<TaskKind, string>> = {
   speaking_p1: "Speaking Part 1",
   speaking_p2: "Speaking Part 2",
   speaking_p3: "Speaking Part 3",
+  writing_level: "Writing at the student's level",
+  speaking_level: "Speaking at the student's level",
 };
 
-export type ResolvedTask = { task: TaskKind; guessed: boolean };
+export type ResolvedTask = { task: TaskKind | LevelTask; guessed: boolean };
 
 /** The tasks a question of this type may be. */
 export const tasksFor = (type: string, course?: string): readonly TaskKind[] => type === "speak" ? (course === "general" ? [] : SPEAKING_PARTS)

@@ -12,7 +12,7 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 | 2. Mentors' daily work | **PASS** | 0099 | `49h_homework_workflow.sh`, `homework-workflow.test.mjs`, `e2e/homework/batch2.mjs` |
 | 3. Pictures, files, own audio | **PASS** (real phones: BLOCKED) | 0100 | `49i_homework_materials.sh`, `homework-materials.test.mjs`, `e2e/homework/batch3.mjs` |
 | 4. All of IELTS as homework | **PASS** | 0101 | `49j_homework_ielts.sh`, `homework-ielts.test.mjs`, `e2e/homework/batch4.mjs` |
-| 5. General English, A1–C2 | FAIL (next) | | |
+| 5. General English, A1–C2 | **PASS** (AI marks: BLOCKED) | 0102 | `49k_homework_levels.sh`, `homework-levels.test.mjs`, `e2e/homework/batch5.mjs` |
 
 ## Batch 1
 
@@ -85,17 +85,25 @@ Good to know:
 
 ## Batch 5
 
-| Requirement | Status |
-|---|---|
-| Level (A1–C2), course and skill are three separate things | PASS (0098) |
-| General English, IELTS Academic, IELTS General Training | PASS for the choice; the exercises are below |
-| Multiple choice, gaps, matching, word formation, sentence correction | PASS by hand |
-| Sentence transformation, translation of whole sentences | FAIL (5 words at most) |
-| General speaking, paragraphs, emails with a scale for the level | FAIL (one percentage) |
-| Mixed skills | FAIL |
-| AI drafts follow the level: words, grammar, instructions, difficulty, answer length | FAIL |
-| Marking and feedback by the level | FAIL |
-| The whole path at each level, A1 to C2 | FAIL |
+| Requirement | Status | Note |
+|---|---|---|
+| Level (A1–C2), course and skill are three separate things | PASS | Any level with any course and any skill |
+| General English, IELTS Academic, IELTS General Training | PASS | |
+| Multiple choice, gaps, matching, reading and listening comprehension | PASS | Marked in Postgres |
+| Word formation, verb forms, sentence correction and transformation, translation into English | PASS | A new question type, *Whole sentence*, marked against every sentence the teacher accepts. Ready-made exercises in "Add question" |
+| Translation with many right answers, translation from English | PASS by hand | As an open answer; the teacher marks it |
+| Paragraphs, emails, other writing; general speaking | PASS | The ready-made task asks for the length of the level |
+| Mixed skills | PASS | A text to read and a recording with its own hidden script in one homework; counts as "Mixed" in progress |
+| Marks and feedback by the level, by a mentor | PASS | Four criteria, 0 to 5; 3 is what the level asks for. No IELTS band is stored or shown |
+| The whole path at each level, A1 to C2, without AI | PASS | `batch5.mjs`: written, approved, set, done on a phone, marked, result, progress |
+| AI drafts follow the level: words, grammar, instructions, difficulty, answer length | PASS for the request | Each level sends its own rules (`level-guide.ts`). Tested with a stand-in: no paid call was made, so a teacher still has to judge real drafts at each level |
+| AI marks by the level | BLOCKED | Built and tested with a stand-in. Off until real answers were compared with teachers' marks (`docs/CALIBRATION.md`) and the switch below is run. Spoken answers also wait for `speaking_ai_on` |
+
+Good to know:
+- In a *Whole sentence* question everything that is not on the list is wrong. Capitals, punctuation and short forms (don't / do not) do not matter; *'s* and *'d* are compared as written.
+- The marks use Jamy's own wording for each level, not the text of the CEFR.
+- With a spoken answer in it, a homework is not marked by the AI at all while speech is switched off: the mentor marks all of it.
+- General English marked before 0102 keeps its percentages.
 
 ## Costs and results (all batches)
 
@@ -106,7 +114,7 @@ Good to know:
 | The same recording is not generated twice; the same answer is not assessed twice | PASS (0082, 0090) |
 | Spending limits, a key per feature, limits per centre | PASS (0089–0092) |
 | A mentor approves an AI result before the student sees it | PASS |
-| A centre without AI has a full LMS | FAIL until batch 5 is done |
+| A centre without AI has a full LMS | PASS: every homework type can be written, set, done and marked without it |
 
 ## Bringing it in
 
@@ -118,4 +126,10 @@ Good to know:
 
 `scripts/staging-release.sh apply ielts` runs 0101 after 0100, on its own go-ahead. The older app works with 0101; the new app needs it. The way back, `supabase/rollback/0101_homework_ielts.down.sql`, stops while homework from a Library test, a single task or part, or a General Training test exists.
 
-Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`, `batch2.mjs`, `batch3.mjs` and `batch4.mjs`.
+`scripts/staging-release.sh apply levels` runs 0102 after 0101, on its own go-ahead. The older app works with 0102; the new app needs it. The way back, `supabase/rollback/0102_homework_levels.down.sql`, stops while whole-sentence questions, mixed homework, marks for the level or jobs of the level release exist. The AI marks General English as before until this is run, after the new app is live and the marks were checked:
+
+```sql
+update public.assessment_engines set is_current = true where version = 'assess-2026-12.3';
+```
+
+Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`, `batch2.mjs`, `batch3.mjs`, `batch4.mjs` and `batch5.mjs`.

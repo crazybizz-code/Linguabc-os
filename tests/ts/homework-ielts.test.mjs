@@ -62,7 +62,7 @@ test("marks by criterion give the band and score the database gives", () => {
   assert.equal(mark(one, [6], "ielts_academic", { earned: 0, total: 10 }).score, 33.34);
   assert.equal(mark(one, [6], "ielts_academic", { earned: 10, total: 10, weight: 40 }).score, 80);
   assert.equal(markByHand(w, handParts("ielts_academic", w), { ...fill(handParts("ielts_academic", w), [6, 6]), [`${w[0].id}:Lexical Resource`]: undefined }), null, "nothing until every criterion is there");
-  assert.deepEqual(handParts("general", w), []); assert.deepEqual(handParts("ielts_academic", [{ id: "a", type: "open", task: "writing_practice", prompt: "x" }]), []);
+  for (const [c, qs] of [["general", w], ["ielts_academic", [{ id: "a", type: "open", task: "writing_practice", prompt: "x" }]]]) assert.ok(handParts(c, qs).every((p) => p.level), "no IELTS task: marks for the level");
   const r = markByHand(w, handParts("ielts_academic", w), fill(handParts("ielts_academic", w), [6, 7]), { [w[1].id]: " Clear. " });
   const back = handState(r.items); assert.deepEqual([back.bands, back.feedback], [fill(handParts("ielts_academic", w), [6, 7]), { [w[1].id]: "Clear." }], "opens again as it was");
 });

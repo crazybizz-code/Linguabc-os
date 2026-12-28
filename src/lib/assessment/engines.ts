@@ -15,8 +15,10 @@
  * 0080). Remove an old release from this list only when no waiting or
  * running job is pinned to it. Pure.
  */
+import { levelSpeaking, levelWriting } from "./level-marker.ts";
+import { levelTask } from "./levels.ts";
 import { homeworkMarker, oneStepSpeaking, writingAssessor, type HomeworkMarker, type SpeakingAssessor, type WritingAssessor } from "./providers.ts";
-import { PROMPT_VERSION, RELEASE_MODEL, RELEASES, stamp, type Release } from "./release.ts";
+import { LEVEL_VERSION, PROMPT_VERSION, RELEASE_MODEL, RELEASES, stamp, type Release } from "./release.ts";
 import { resolveTask, type ResolvedTask } from "./tasks.ts";
 
 export type Parts = { writing: WritingAssessor | null; homework: HomeworkMarker | null; speaking: SpeakingAssessor | null };
@@ -36,6 +38,12 @@ export const engine = (version: string, model: string, parts: Parts, r: Pick<Rel
 export const oneModel = (model: string, set: string): Parts =>
   ({ writing: writingAssessor(model, set), homework: homeworkMarker(model, set), speaking: oneStepSpeaking(model, set) });
 
+/** General English by the level. It has no part for a timed test: those are IELTS only. */
+function levels(version: string): Engine {
+  const r = RELEASES.find((x) => x.prompt === version)!, model = RELEASE_MODEL[version];
+  return Object.freeze({ ...engine(version, model, { writing: null, homework: levelWriting(model), speaking: levelSpeaking(model) }, r), resolveTask: (type: "open" | "speak") => ({ task: levelTask(type), guessed: false }) });
+}
+
 function published(version: string): Engine {
   const r = RELEASES.find((x) => x.prompt === version), model = RELEASE_MODEL[version];
   if (!r?.rubrics) throw new Error(`engines.ts: ${version} is not a release with rubrics`);
@@ -43,4 +51,4 @@ function published(version: string): Engine {
   return engine(version, model, oneModel(model, r.rubrics), r);
 }
 
-export const ENGINES: readonly Engine[] = Object.freeze([published(PROMPT_VERSION)]);
+export const ENGINES: readonly Engine[] = Object.freeze([published(PROMPT_VERSION), levels(LEVEL_VERSION)]);

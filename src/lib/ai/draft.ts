@@ -14,6 +14,9 @@ export type Course = (typeof COURSES)[number];
 export const COURSE_LABEL: Record<Course, string> = { general: "General English", ielts_academic: "IELTS Academic", ielts_general: "IELTS General Training" };
 export type Level = (typeof LEVELS)[number];
 export type Skill = (typeof SKILLS)[number];
+/** What the editor offers: a skill, or several in one homework (assignments.mixed, 0102). */
+export const FOCUSES = [...SKILLS, "mixed"] as const;
+export type Focus = (typeof FOCUSES)[number];
 
 /** One question as the mentor edits it, before it is saved and the key split off. */
 export type DraftQuestion = {
@@ -28,7 +31,7 @@ export type DraftQuestion = {
   answers: number[];
   /** tfng, ynng: the correct choice. */
   choice: string;
-  /** gap: answers a marker would accept. */
+  /** gap and sentence: answers a marker would accept. */
   accepted: string[];
   max_words: number;
   /** speak: recording limit in seconds. */
@@ -51,7 +54,10 @@ export type Draft = {
   /** Missing in drafts kept from before 0098: General English. */
   course?: Course;
   passage: string;
-  /** Listening: the recording in storage, generated or the teacher's own. The passage is then its transcript. */
+  /** Several skills in one homework: students see the text above, and hear a recording with a script of its own. */
+  mixed?: boolean;
+  script?: string;
+  /** Listening: the recording in storage, generated or the teacher's own. The passage is then its transcript (mixed homework: `script`). */
   audio_path?: string;
   groups: DraftGroup[];
   questions: DraftQuestion[];
