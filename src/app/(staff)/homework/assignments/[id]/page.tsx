@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, type Tone } from "@/components/ui/primitives";
+import { TeacherNotes, type StaffNotes } from "@/components/library/set-view";
 import { QuestionList } from "@/components/questions/question-list";
 import { content as parseContent, type AnswerKey } from "@/lib/questions";
 import { todayISO } from "@/lib/dates";
@@ -33,7 +34,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
   const { supabase, workspace, can, t } = await requireAccess("/homework/assignments/[id]");
   const [{ data: a }, { data: key }, groups, { data: weightRow }] = await Promise.all([
     supabase.from("assignments").select("id, title, skill, mixed, level, course, source, status, created_by, content, library_item_id").eq("id", id).eq("center_id", workspace.centerId).maybeSingle(),
-    supabase.from("assignment_keys").select("answers, transcript").eq("assignment_id", id).maybeSingle(),
+    supabase.from("assignment_keys").select("answers, transcript, staff_notes").eq("assignment_id", id).maybeSingle(),
     can("author") ? groupsToAssign(supabase, workspace.centerId) : [],
     supabase.from("assignment_weights").select("objective_weight").eq("assignment_id", id).maybeSingle(),
   ]);
@@ -95,6 +96,8 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
               : "The student takes this in the test screen, with {n} minutes on the clock.", { n: testMinutes(exam, examParts(qs)) })}</p>
             : !body.audio_url && !body.audio_path && !body.library_audio && !body.files && <p className="text-[13px] text-muted-foreground">{t("No text — questions only.")}</p>}
         </Card>
+        <div className="space-y-5">
+        <TeacherNotes notes={key?.staff_notes as StaffNotes | undefined} content={a.content} t={t} />
         <Card className="p-5">
           <h2 className="text-[15px] font-semibold">{t("Questions")}</h2>
           <p className="mb-3 text-[12px] text-muted-foreground">{t("Correct answers are shown to staff only.")}</p>
@@ -108,6 +111,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
             </div>
           )}
         </Card>
+        </div>
       </div>
     </div>
   );

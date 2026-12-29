@@ -3,9 +3,9 @@ export const library: Record<string, { uz: string; ru: string }> = {
   "Library import": { uz: "Kutubxonaga import", ru: "Импорт в библиотеку" },
   "Bring in articles, podcasts and tests from files, review them, publish them.": { uz: "Maqola, podkast va testlarni fayldan yuklang, tekshiring va nashr qiling.", ru: "Загружайте статьи, подкасты и тесты из файлов, проверяйте и публикуйте." },
   "Import files": { uz: "Fayllarni import qilish", ru: "Импорт файлов" },
-  "JSON files in the Jamy Library format, up to 25 at once. All of them are imported or none. They arrive as drafts, and no centre sees a draft.": {
-    uz: "Jamy Library formatidagi JSON fayllar, bir martada 25 tagacha. Yo hammasi import qilinadi, yo hech biri. Ular qoralama bo'lib tushadi, qoralamani hech bir markaz ko'rmaydi.",
-    ru: "Файлы JSON в формате Jamy Library, до 25 за раз. Импортируются либо все, либо ни один. Они появляются как черновики, а черновики не видит ни один центр.",
+  "JSON files in the Jamy Library format, up to 25 at once, together with the pictures, documents and recordings they name. All of them are imported or none. They arrive as drafts, and no centre sees a draft.": {
+    uz: "Jamy Library formatidagi JSON fayllar, bir martada 25 tagacha, ularda nomi yozilgan rasm, hujjat va audio yozuvlar bilan birga. Yo hammasi import qilinadi, yo hech biri. Ular qoralama bo'lib tushadi, qoralamani hech bir markaz ko'rmaydi.",
+    ru: "Файлы JSON в формате Jamy Library, до 25 за раз, вместе с изображениями, документами и записями, которые в них названы. Импортируются либо все, либо ни один. Они появляются как черновики, и ни один центр черновик не видит.",
   },
   "Library files": { uz: "Kutubxona fayllari", ru: "Файлы библиотеки" },
   "Check the files": { uz: "Fayllarni tekshirish", ru: "Проверить файлы" },
@@ -69,4 +69,25 @@ export const library: Record<string, { uz: string; ru: string }> = {
   "Article not found.": { uz: "Maqola topilmadi.", ru: "Статья не найдена." },
   "This article was used by students; hide it instead.": { uz: "Bu maqoladan o'quvchilar foydalangan; o'chirish o'rniga yashiring.", ru: "Эту статью использовали ученики; лучше скройте её." },
   "Only draft articles can be deleted.": { uz: "Faqat qoralama maqolani o'chirish mumkin.", ru: "Удалить можно только черновик статьи." },
+  // sets (0109)
+  "Bring in articles, podcasts, tests and sets from files, review them, publish them.": { uz: "Maqola, podkast, test va mashq to'plamlarini fayldan yuklang, tekshiring va nashr qiling.", ru: "Загружайте статьи, подкасты, тесты и наборы заданий из файлов, проверяйте и публикуйте их." },
+  "Mixed skills": { uz: "Aralash ko'nikmalar", ru: "Смешанные навыки" },
+  "Notes for teachers": { uz: "O'qituvchilar uchun izohlar", ru: "Заметки для учителей" },
+  "Only teachers see these. You can show them to the students after the homework closes.": { uz: "Buni faqat o'qituvchilar ko'radi. Uy vazifasi yopilgach, o'quvchilarga ko'rsatishingiz mumkin.", ru: "Это видят только учителя. Показать ученикам можно после закрытия задания." },
+  "The students take it in the test screen: each question is read aloud and the answers are recorded.": { uz: "O'quvchilar uni test ekranida topshiradi: har bir savol ovoz chiqarib o'qiladi, javoblar yozib olinadi.", ru: "Ученики проходят его на экране теста: каждый вопрос читается вслух, ответы записываются." },
+  "Grammar, vocabulary, reading, listening, writing and speaking work from A1 to C2, articles, podcasts and whole IELTS tests. Open one to preview it and set it for a group.": { uz: "A1 dan C2 gacha grammatika, lug'at, o'qish, tinglash, yozish va gapirish mashqlari, maqolalar, podkastlar va to'liq IELTS testlari. Birini ochib ko'ring va guruhga bering.", ru: "Грамматика, лексика, чтение, аудирование, письмо и говорение от A1 до C2, статьи, подкасты и полные тесты IELTS. Откройте материал, просмотрите и задайте группе." },
+  "All practice sets": { uz: "Barcha mashq to'plamlari", ru: "Все наборы заданий" },
+  "Practice sets": { uz: "Mashq to'plamlari", ru: "Наборы заданий" },
+  "All {n} sets": { uz: "Barcha {n} ta to'plam", ru: "Все наборы: {n}" },
+  "All courses": { uz: "Barcha kurslar", ru: "Все курсы" },
+  "Add the recording before publishing.": { uz: "Nashr qilishdan oldin audio yozuvni qo'shing.", ru: "Добавьте запись перед публикацией." },
+  "This item is not in the Library any more.": { uz: "Bu material endi kutubxonada yo'q.", ru: "Этого материала больше нет в библиотеке." },
+  "This item was set as homework; hide it instead.": { uz: "Bu material uy vazifasi qilib berilgan; o'chirish o'rniga yashiring.", ru: "Этот материал уже задан на дом; скройте его вместо удаления." },
+  "Only drafts can be deleted.": { uz: "Faqat qoralamani o'chirish mumkin.", ru: "Удалить можно только черновик." },
+  // files of sets (0110)
+  "At most 100 pictures, documents and recordings at once.": { uz: "Bir martada ko'pi bilan 100 ta rasm, hujjat va audio yozuv.", ru: "Не больше 100 изображений, документов и записей за раз." },
+  "Correct these files and choose everything again:": { uz: "Bu fayllarni tuzating va hammasini qayta tanlang:", ru: "Исправьте эти файлы и выберите всё заново:" },
+  "This file could not be stored. Check the connection and press the button again:": { uz: "Bu faylni saqlab bo'lmadi. Internetni tekshirib, tugmani yana bosing:", ru: "Этот файл не удалось сохранить. Проверьте соединение и нажмите кнопку ещё раз:" },
+  "Not used by any of these files:": { uz: "Bu fayllarning hech birida ishlatilmagan:", ru: "Не используются ни в одном из этих файлов:" },
+  "A file was not found. Import the item again with its files.": { uz: "Fayl topilmadi. Materialni fayllari bilan birga qayta import qiling.", ru: "Файл не найден. Импортируйте материал ещё раз вместе с его файлами." },
 };

@@ -240,6 +240,7 @@ for i in 1 2 3; do { printf '\\set e `cat "%s"`\n' "$OUT/fresh.json"; echo "sele
 [ "$(sort "$OUT"/r1 "$OUT"/r2 "$OUT"/r3 | tr '\n' ' ')" = "create unchanged unchanged " ] || { cat "$OUT"/r?; fail "imports at once"; }
 
 echo '94n. the way back: refused while homework needs it, then exactly the schema before; old homework gets its copy'
+psql -q -1 -v ON_ERROR_STOP=1 -d "$DB" -f rollback/0109_library_sets.down.sql >/dev/null   # the later one goes back first: its tables use this one's history
 if psql -q -1 -v ON_ERROR_STOP=1 -d "$DB" -f $R >"$OUT/log" 2>&1; then fail "rolled back although homework would lose its text"; fi
 grep -q "Publish them again first" "$OUT/log" || { cat "$OUT/log"; fail "refused for another reason"; }
 psql -q -d "$DB" -c "update library_items set status = 'published' where id in (select library_item_id from assignment_materials)"

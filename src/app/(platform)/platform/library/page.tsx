@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getPlatformContext } from "@/lib/auth/platform";
 import { Badge, Card, PageHeader, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
-import { EVENT_LABEL, materialLabels, STATUS_LABEL } from "@/lib/library/labels";
+import { EVENT_LABEL, MATERIAL_LABEL, materialLabels, SET_KINDS, STATUS_LABEL } from "@/lib/library/labels";
 import { ImportForm } from "./import-form";
 import { ReportList } from "./report";
 import type { ReportLine } from "./actions";
@@ -10,25 +10,25 @@ import type { ReportLine } from "./actions";
 export const metadata = { title: "Library import" };
 export const maxDuration = 60;
 const TONE: Record<string, Tone> = { draft: "amber", published: "green", hidden: "neutral" };
-const FILTERS = [["", "All"], ["article", "Articles"], ["podcast", "Podcasts"], ["reading_test", "Reading tests"], ["listening_test", "Listening tests"]] as const;
+const FILTERS = [["", "All"], ["article", "Articles"], ["podcast", "Podcasts"], ["reading_test", "Reading tests"], ["listening_test", "Listening tests"], ...SET_KINDS.map((k) => [k, MATERIAL_LABEL[k]] as const)] as const;
 
 /** Bulk import of Jamy's own content (0094). Jamy admins only; everything arrives as a draft. */
 export default async function LibraryImportPage({ searchParams }: PageProps<"/platform/library">) {
   const { kind } = await searchParams;
   const { supabase, locale, t } = await getPlatformContext();
   const [{ data: imports }, { data: batches }, { data: events }] = await Promise.all([
-    supabase.from("library_imports").select("external_id, material, revision, imported_at, reviewed_at, library_items(title, status), library_tests(title, status, course)").order("external_id").limit(1000),
+    supabase.from("library_imports").select("external_id, material, revision, imported_at, reviewed_at, library_items(title, status), library_tests(title, status, course), library_sets(title, status, course, level)").order("external_id").limit(1000),
     supabase.from("library_import_batches").select("*").order("created_at", { ascending: false }).limit(15),
     supabase.from("library_events").select("id, at, action, title, external_id, note").order("at", { ascending: false }).limit(30),
   ]);
   const when = (d: string) => new Date(d).toLocaleString(intlLocale(locale), { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const all = (imports ?? []).map((x) => ({ ...x, about: x.library_items ?? x.library_tests }));
+  const all = (imports ?? []).map((x) => ({ ...x, about: x.library_items ?? x.library_tests ?? x.library_sets }));
   const shown = FILTERS.some(([k]) => k && k === kind) ? all.filter((x) => x.material === kind) : all;
 
   return (
     <div className="space-y-6">
       <PageHeader eyebrow={t("Jamy platform")} title={t("Library import")}
-        description={t("Bring in articles, podcasts and tests from files, review them, publish them.")} />
+        description={t("Bring in articles, podcasts, tests and sets from files, review them, publish them.")} />
       <ImportForm />
 
       <Card>
@@ -49,7 +49,7 @@ export default async function LibraryImportPage({ searchParams }: PageProps<"/pl
             <Link key={x.external_id} href={`/platform/library/${x.external_id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-white/60">
               <div>
                 <p className="text-[14px] font-medium">{x.about?.title}</p>
-                <p className="text-[12px] text-muted-foreground">{x.external_id} · {materialLabels(x.material, x.library_tests?.course).map((l) => t(l)).join(" · ")} · {t("revision {n}", { n: x.revision })} · {when(x.imported_at)}</p>
+                <p className="text-[12px] text-muted-foreground">{x.external_id} · {materialLabels(x.material, (x.library_tests ?? x.library_sets)?.course).map((l) => t(l)).join(" · ")} · {t("revision {n}", { n: x.revision })} · {when(x.imported_at)}</p>
               </div>
               <span className="flex gap-2">
                 {x.about?.status !== "published" && <Badge tone={x.reviewed_at ? "blue" : "amber"}>{t(x.reviewed_at ? "Reviewed" : "To review")}</Badge>}

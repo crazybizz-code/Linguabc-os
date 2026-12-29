@@ -60,7 +60,15 @@ The review page shows the kind and the band 30 right answers give, and asks the 
 
 **Bringing it in: after the approved release (0083–0105), as a step of its own** with a backup and a go-ahead. `scripts/staging-release.sh` doesn't have this step on purpose; add it then. Apply 0106, then deploy the app right after it: until both are there, importing a Reading test is refused; everything else works. Way back: the older app, then `supabase/rollback/0106_library_general_training.down.sql`.
 
-What comes next in the Library: `docs/LIBRARY-CONTENT-DESIGN.md` (a proposal).
+## Sets: grammar, vocabulary, mixed, reading, listening, writing, speaking (0109, 0110)
+_Branch `claude/library-general-training`. Built and tested locally; not applied or deployed._
+
+The same page imports them, with the same steps and rules as above, and with their pictures, documents and recordings chosen together with the `.json`. For authors: `docs/LIBRARY-AUTHORS.md`. How it is brought in, and which existing files need a change: `docs/LIBRARY-RELEASE.md`.
+
+- The files go straight from the browser to private storage when **Import** is pressed; a check stores nothing. Their names there come from their content, so nothing is ever overwritten.
+- Also a possible copy: three or more questions with the same words and options as in another set. The sentences every IELTS task has are not counted. The same title is refused only within one kind and level.
+- A published set is corrected by putting it back to draft and importing a higher `revision`. Homework already set keeps its version, its files too.
+- Code: `src/lib/library/sets.ts` (format), `files.ts` (files), `app.check_library_set` and `app.check_library_files` (the database checks again). Tests: `49r_library_sets.sh`, `49s_library_files.sh`, `tests/ts/library-sets.test.mjs`, `library-files.test.mjs`, `tests/e2e/library-sets-qa.mjs`.
 
 ## How it is built
 - `src/lib/library/import.ts`: the format and its rules (zod plus checks), and the conversion to what is stored. The database checks everything again (`app.check_library_import`), so a mistake or a forged request cannot get past the app.

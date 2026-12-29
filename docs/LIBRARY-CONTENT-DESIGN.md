@@ -1,6 +1,14 @@
 # Library content: design for grammar, vocabulary, mixed, single parts, writing and speaking
 
-_29 December 2026. **A proposal. Nothing in it is built, except where it says so.** Branch `claude/library-general-training`, apart from the approved staging release (0083–0105 without 0093, app `073f224`), which it does not change._
+_29 December 2026. **Built** on branch `claude/library-general-training`; not applied, deployed or merged._
+
+> **This was the proposal. What was built differs in these points; `docs/LIBRARY-RELEASE.md` and `docs/LIBRARY-AUTHORS.md` are the current documents.**
+> - The founder decided that right answers wait for the deadline or for everybody, and for the mentor, in **all** graded homework. That became a migration of its own, so the numbers moved: **0107** one check, **0108** answers, **0109** sets, **0110** files. Below, "0108" means today's 0109 and "0109" means today's 0110.
+> - Model answers can be shown by the mentor after the homework closes, as a separate step.
+> - A set never becomes free practice. Later practice gets its own pool.
+> - 0108 does write to existing rows: homework that was closed already counts as shown.
+> - `listening_section` has no `part` field: nothing would have used it.
+> - Phases A to E are all built, files included.
 
 ## In short
 - A Library set is **a homework assignment that Jamy wrote**. It is stored in the same shape, checked by the same database functions, marked by the same marking and set for a group in the same way. There is no second assessment system.

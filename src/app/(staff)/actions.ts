@@ -622,6 +622,20 @@ export async function assignLibraryTest(_: ActionState, form: FormData): Promise
   return { ok: true, id: data ?? undefined };
 }
 
+/** A Library set (0109): one RPC copies it for the centre and sets it. */
+export async function assignLibrarySet(_: ActionState, form: FormData): Promise<ActionState> {
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const f = assignFields(form);
+  if ("error" in f) return f;
+  if (!UUID.test(str(form.get("set_id")))) return { error: "Something went wrong. Reload the page." };
+  const { data, error } = await ctx.supabase.rpc("assign_library_set", { p_center: ctx.workspace.centerId, p_set: str(form.get("set_id")), p_group: str(form.get("group_id")),
+    p_due_at: f.due, p_instructions: f.note, p_students: f.students });
+  if (error) return { error: homeworkError(error.message) };
+  revalidatePath("/homework", "layout");
+  return { ok: true, id: data ?? undefined };
+}
+
 export async function reviewSubmission(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await staffWith("grade");
   if (!ctx) return { error: ROLE_CANNOT };

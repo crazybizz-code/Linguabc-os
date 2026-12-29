@@ -6,7 +6,9 @@ _Last updated: 2026-12-29. Update this file at the end of every working session.
 - **Apart from the approved release** (0083–0105, app `073f224`), which stays as it is on `claude/lucid-dirac-r9vn8j`.
 - Migration **0106_library_general_training**, with its rollback. **Not applied, deployed or merged.** A Reading test says whether it is Academic or General Training; the reviewer confirms it; the band follows. `docs/LIBRARY-IMPORT.md`.
 - Two tests failed now and then on a busy machine without anything being wrong (49e: a fixed pause; 49f: a random id with "500" in it). Both are fixed here; the release branch still has the old ones.
-- **Next:** the founder decides on `docs/LIBRARY-CONTENT-DESIGN.md` (grammar, vocabulary, mixed, single parts, writing, speaking). Nothing of it is built. Next free migration: 0107.
+- **29 December, later: all five phases are built, 0107–0110.** **Not applied, deployed or merged; no paid call.** What they change, order, conditions, way back, limits: **`docs/LIBRARY-RELEASE.md`**. Authors: `docs/LIBRARY-AUTHORS.md` (schemas and examples: `scripts/library-kit.mjs write`).
+- **0108 changes all graded homework:** right answers only after the deadline or when everyone has handed in, and only when the mentor shows them. The approved release does not have this.
+- **Next:** the approved release first. The 120 General English materials can be written now: authors use the kit and its check. Next free migration: 0111; next test file: 49t.
 
 ## 2026-12-29: getting ready for the pilot on 4 January (branch `claude/lucid-dirac-r9vn8j`)
 - **The pilot at MyFamily Edu moved to Monday, 4 January 2027.** Order, Telegram settings, AI beta, phones and the go/no-go list: **`docs/RELEASE-JANUARY-4.md`. Read it first.**

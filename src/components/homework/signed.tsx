@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useT } from "@/i18n/client";
-import { FILES_BUCKET, SIGNED_FOR, type HomeworkFile, type Picture } from "@/lib/homework/files";
+import { bucketOf, SIGNED_FOR, type HomeworkFile, type Picture } from "@/lib/homework/files";
 
 /**
  * A link signed for this person by the storage rules. It runs out, and a phone
@@ -56,7 +56,7 @@ export function SignedAudio({ bucket, path, className }: { bucket: string; path:
 /** Opens larger in its own tab, where two fingers zoom. */
 export function SignedImage({ picture: p }: { picture: Picture }) {
   const t = useT();
-  const { url, failed, again, worked } = useSigned(FILES_BUCKET, p.path);
+  const { url, failed, again, worked } = useSigned(bucketOf(p.path), p.path);
   if (failed) return <Failed what="The picture could not be loaded. Check your connection." onRetry={() => void again(true)} />;
   return (
     <figure className="my-3">
@@ -72,7 +72,7 @@ export function SignedImage({ picture: p }: { picture: Picture }) {
 function FileLink({ file: f }: { file: HomeworkFile }) {
   const t = useT();
   const pdf = f.path.endsWith(".pdf");   // phones show a PDF; a Word file is saved under its name
-  const { url, failed, again } = useSigned(FILES_BUCKET, f.path, pdf ? undefined : f.name);
+  const { url, failed, again } = useSigned(bucketOf(f.path), f.path, pdf ? undefined : f.name);
   // the page may stay open longer than the link lives
   useEffect(() => { const id = setInterval(() => void again(true), (SIGNED_FOR - 600) * 1000); return () => clearInterval(id); }, [again]);
   if (failed) return <Failed what="The file could not be loaded. Check your connection." onRetry={() => void again(true)} />;
