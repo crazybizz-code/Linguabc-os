@@ -41,11 +41,11 @@ App B, the step in between of the older plan, is dropped: it was not part of thi
 ### Gates before the first migration
 | | Gate | Closed when | State, 29 December, evening |
 |---|---|---|---|
-| G1 | Credentials rotated | The app works with the new key; the old key **and** the old database password are refused | Rotated. **Open: the proof that the old ones are refused**, commands below |
+| G1 | Credentials rotated | The app works with the new key; the old key **and** the old database password are refused | **Old secret key: closed** on 29 December, 22:31 Tashkent, without anyone typing it. The deployment of 26 December still carries it (the key was changed on 28 December, 13:39): same commit, same address, its `/api/health` answers 503 twice, while the deployments built after the change answer 200. **Old database password: the CTO's second command below, at C0** |
 | G2 | Vercel and Vault hold the same dispatch secret | The database's own call is answered 200 by the current deployment | **Closed** |
-| G3 | Fresh complete backup | `== VERIFIED` on the CTO's Mac **and** on the founder's Windows computer, for the same archive (same SHA-256), made with the new password | **Open** |
+| G3 | Fresh complete backup | `== VERIFIED` on the CTO's Mac **and** on the founder's Windows computer, for the same archive (same SHA-256), made with the new password | **Closed** on 29 December, reported by the founder: 112 tables, 1 file, 13 scheduled jobs, 3 Vault values; SHA-256 `34beebc9…2a5430`. Good for a start before the jobs of 03:20 Tashkent; after that, a new one |
 | G4 | Exact target and history | Project `lgpxwpbaygwlaakajofb`, 79 migrations, the last 0082, all with our text | **Closed**, looked at again right before the start |
-| G5 | The new address | N1–N3 below are done | **Open**. The domain itself is right: verified at Vercel, DNS correct |
+| G5 | The new address | N1–N3 below are done | **Closed** on 29 December: the variable, Supabase's Site URL and Redirect URLs (a foreign address is not followed) and the old address without a redirect, all looked at from outside |
 | G6 | No AI call by itself | The parked job of the test centre `qa-p2` is cancelled | **Closed** on 29 December, 20:18 Tashkent, approved by the founder: job `03e67598-5797-409a-99ca-4ae889d3296d`, never started, no AI request. No job is waiting on staging |
 | G7 | The founder's final "go" | Written, after G1–G6 | **Open** |
 
