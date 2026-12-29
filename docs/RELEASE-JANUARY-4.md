@@ -46,7 +46,7 @@ App B, the step in between of the older plan, is dropped: it was not part of thi
 | G3 | Fresh complete backup | `== VERIFIED` on the CTO's Mac **and** on the founder's Windows computer, for the same archive (same SHA-256), made with the new password | **Open** |
 | G4 | Exact target and history | Project `lgpxwpbaygwlaakajofb`, 79 migrations, the last 0082, all with our text | **Closed**, looked at again right before the start |
 | G5 | The new address | N1–N3 below are done | **Open**. The domain itself is right: verified at Vercel, DNS correct |
-| G6 | No AI call by itself | The parked job of the test centre `qa-p2` is cancelled | **Open**, needs a go-ahead: it changes one row. It waits for 1 January, 00:00 Tashkent, when its monthly limit starts again, and could then be paid for |
+| G6 | No AI call by itself | The parked job of the test centre `qa-p2` is cancelled | **Closed** on 29 December, 20:18 Tashkent, approved by the founder: job `03e67598-5797-409a-99ca-4ae889d3296d`, never started, no AI request. No job is waiting on staging |
 | G7 | The founder's final "go" | Written, after G1–G6 | **Open** |
 
 **The backup's time.** Jobs change rows at 03:20, 05:00, 06:00 and 09:00 Tashkent. Make the backup after 09:05 and start the same day; everything has to be over before 03:20. After the backup nobody signs in or works on staging.
@@ -71,12 +71,6 @@ Then the same two with the **new** values: `200` and `1`. Without that, a typing
 | N3 | Vercel, Domains | `linguabc-os-staging.vercel.app` stays, **without a redirect** to the new address: the database calls the marking queue there and does not follow redirects |
 
 Everybody signs in again on the new address, and the phone asks for the microphone again. The Library release changes nothing about this.
-
-**G6**, after the founder's yes, in the SQL editor of staging. It has to say `UPDATE 1`:
-```sql
-update public.assessment_jobs set status = 'cancelled', last_error = 'cancelled_by_jamy', finished_at = now(), hold_reason = null
- where id = '03e67598-5797-409a-99ca-4ae889d3296d' and status = 'pending';
-```
 
 ### The run
 CTO's Mac: `psql` 17, `python3`, Node 22, this branch. The release script was rehearsed with the Mac's bash 3.2 too. The first command must print nothing: app and migrations are those of `073f224`.
