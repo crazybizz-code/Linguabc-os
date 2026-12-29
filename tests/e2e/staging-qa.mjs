@@ -166,7 +166,7 @@ async function mark(hw, criteria, band, words) {
 }
 let spoken;
 await step(student.page, "phone", "a writing test on a phone, marked by the mentor, seen by the student", async () => {
-  const hw = await exam("writing", "QA writing", async (label, p) => { await p.getByLabel(Exactly("Task 1")).first().fill("The table shows visitors to two cities. Write at least 150 words."); await p.getByLabel(Exactly("Task 2")).first().fill("Is tourism good for a city? Write at least 250 words."); });
+  const hw = await exam("writing", "QA writing", async (label, p) => { await p.getByRole("textbox", { name: Exactly("Task 1") }).first().fill("The table shows visitors to two cities. Write at least 150 words."); await p.getByRole("textbox", { name: Exactly("Task 2") }).first().fill("Is tourism good for a city? Write at least 250 words."); });
   const s = student.page; await s.goto(`${BASE}/exam/homework/${hw}`); await s.getByRole("button", { name: T("Start the test") }).click();
   for (const n of [0, 1]) { await s.getByRole("tab").nth(n).click(); await s.locator("textarea").first().fill(`Tourism brings money and work to a city. Task ${n + 1}. `.repeat(30)); await s.waitForTimeout(300); }
   await s.getByRole("button", { name: Exactly("Hand in") }).click(); await s.getByRole("button", { name: Exactly("Hand in") }).last().click(); await until(async () => (await submission(hw))?.status === "submitted", "handing in");
