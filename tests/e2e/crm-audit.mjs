@@ -157,7 +157,7 @@ await need("payments", "full, partial, too much, void; two desks at once cannot 
   await pay("full", M[2], 800000, "cash", plus(M[2], 3)); await pay("full", M[1], 500000, "card", inLast); await pay("disc", M[2], inv("disc", M[2]).amount, "bank_transfer", plus(M[2], 4)); await pay("disc", M[1], inv("disc", M[1]).amount, "cash", inLast); await pay("move", M[1], 650000, "cash", inLast);
   const i = inv("full", M[1]).id; await refused(P.admin.rpc("record_payment", { p_invoice: i, p_amount: 300001, p_method: "cash" }), /exceeds the remaining balance 300000/, "one sum too much");
   for (const x of [0, -5]) await refused(P.admin.rpc("record_payment", { p_invoice: i, p_amount: x, p_method: "cash" }), /positive/, `an amount of ${x}`);
-  const race = await Promise.all([1, 2, 3, 4, 5].map(() => P.admin.rpc("record_payment", { p_invoice: inv("move", M[0]).id, p_amount: 650000, p_method: "cash", p_paid_at: noon(TODAY) }))), won = race.filter((r) => !r.error); same(won.length, 1, "payments out of five");
+  const race = await Promise.all([1, 2, 3, 4, 5].map(() => P.admin.rpc("record_payment", { p_invoice: inv("move", M[0]).id, p_amount: 650000, p_method: "cash" }))), won = race.filter((r) => !r.error); same(won.length, 1, "payments out of five");
   led.payments.push({ inv: inv("move", M[0]), amount: 650000, method: "cash", day: TODAY, id: won[0].data[0].payment_id, receipt: won[0].data[0].receipt_no });
 });
 await step("payments", "a refund by the owner only, never more than was paid; a credit; a void with a reason; nothing can be edited or deleted", async () => {
