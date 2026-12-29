@@ -10,6 +10,7 @@ _Last updated: 2026-12-29. Update this file at the end of every working session.
 - **0108 changes all graded homework:** right answers only after the deadline or when everyone has handed in, and only when the mentor shows them. The approved release does not have this.
 - **Accepted by the founder on 29 December; the target is all of 0106–0110 in the 4 January pilot, after the approved release, with its own backup and go-ahead.** If time runs out: the smaller pair, database 0108 with app `7769294`. New features are frozen.
 - Students' own practice is closed in 0108 (`src/lib/portal/practice.ts` takes it off the screen). In the approved release it is still open, so publish no article or podcast before 0108.
+- **Staging's address is `https://staging.jamy.space` since 29 December.** What has to be set for it, and the open gates: `docs/RELEASE-JANUARY-4.md`, G1–G7. Links are checked by `tests/e2e/domain-qa.mjs`.
 - The release script has the steps `answers` (0106–0108) and `sets` (0109–0110); `library-qa.mjs` and `library-sets-qa.mjs` run on staging too.
 - **Next:** the approved release first. The 120 General English materials can be written now: authors use the kit and its check. Next free migration: 0111; next test file: 49t.
 

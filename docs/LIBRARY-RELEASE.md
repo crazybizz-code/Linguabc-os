@@ -38,7 +38,7 @@ _29 December 2026. **Accepted by the founder as locally tested; the target is th
 
 Both pairs are tested, see Evidence. **The whole Library's app never goes onto 0108.** The smaller app also works on 0110, so if the bigger app fails after step `sets`, the smaller one can stand in without touching the database.
 
-**When to decide:** if L4 has not passed by the evening of **2 January**, the pilot gets "answers only". 3 January is for onboarding, not for migrations.
+**When to decide (approved by the founder on 29 December):** if the whole Library has not passed staging by the evening of **2 January**, the pilot gets "answers only". Its migrations still wait for the written go-ahead. 3 January is for onboarding, not for migrations.
 
 ## The run on staging
 Staging is closed for about half an hour. The CTO's Mac, as in the first release, on this branch.
@@ -53,16 +53,19 @@ Staging is closed for about half an hour. The CTO's Mac, as in the first release
 | **L5** | The phones below | Every box ticked |
 
 ```bash
-QA_BASE=https://linguabc-os-staging.vercel.app node --no-warnings tests/e2e/crm-audit.mjs
+QA_BASE=https://staging.jamy.space node --no-warnings tests/e2e/domain-qa.mjs
 ```
 ```bash
-QA_BASE=https://linguabc-os-staging.vercel.app QA_APP=C node --no-warnings tests/e2e/staging-qa.mjs
+QA_BASE=https://staging.jamy.space node --no-warnings tests/e2e/crm-audit.mjs
 ```
 ```bash
-QA_BASE=https://linguabc-os-staging.vercel.app QA_DB_URL="$STAGING_DB_URL" node --no-warnings tests/e2e/library-qa.mjs
+QA_BASE=https://staging.jamy.space QA_APP=C node --no-warnings tests/e2e/staging-qa.mjs
 ```
 ```bash
-QA_BASE=https://linguabc-os-staging.vercel.app QA_DB_URL="$STAGING_DB_URL" node --no-warnings tests/e2e/library-sets-qa.mjs
+QA_BASE=https://staging.jamy.space QA_DB_URL="$STAGING_DB_URL" node --no-warnings tests/e2e/library-qa.mjs
+```
+```bash
+QA_BASE=https://staging.jamy.space QA_DB_URL="$STAGING_DB_URL" node --no-warnings tests/e2e/library-sets-qa.mjs
 ```
 The last one only for the whole Library. They refuse production and any mix of addresses. They import made-up material under numbers of their own (60–99 and 900–999), hide it at the end and take their "Jamy" person's rights away, so real content keeps its numbers. The five homework walks (`tests/e2e/homework/`) use a pretended AI and stay local; on staging `staging-qa.mjs` and `library-sets-qa.mjs` cover homework, marking and permissions without AI.
 
@@ -77,6 +80,7 @@ A mentor sets one homework with a picture, a PDF, a Word file and a recording (t
 - [ ] Speaking: the microphone is asked for once, the recording is sent, the mentor hears it
 - [ ] After handing in: the score, no right answers. After "Show the right answers": they are there
 - [ ] There is no "Practice" in the menu
+- [ ] An invitation, a recovery link from Telegram and one from an email each open `https://staging.jamy.space`
 - [ ] The same once on mobile internet instead of Wi-Fi
 
 ## If something fails

@@ -1,5 +1,5 @@
 // Where the Library walks may run: the LOCAL stack, or STAGING with all three of app, API and database staging's own. Nowhere else.
-//   staging: QA_BASE=https://linguabc-os-staging.vercel.app QA_DB_URL="$STAGING_DB_URL" and staging's three Supabase variables
+//   staging: QA_BASE=https://staging.jamy.space QA_DB_URL="$STAGING_DB_URL" and staging's three Supabase variables
 import { execFileSync } from "node:child_process";
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/, STAGING = "lgpxwpbaygwlaakajofb", PRODUCTION = "qycffcuuavtlojkxrkiz";
 export const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -7,7 +7,7 @@ const DB = process.env.QA_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54
 export function targetOf(base, api, db) {
   if ([base, api, db].some((x) => x.includes(PRODUCTION))) return null;
   if (LOCAL.test(base) && LOCAL.test(api) && /@127\.0\.0\.1:/.test(db)) return "local";
-  return base === "https://linguabc-os-staging.vercel.app" && api === `https://${STAGING}.supabase.co` && db.includes(STAGING) ? "staging" : null;
+  return base === "https://staging.jamy.space" && api === `https://${STAGING}.supabase.co` && db.includes(STAGING) ? "staging" : null;
 }
 const target = targetOf(BASE, API, DB);
 if (!target) throw new Error("the local stack or staging only: app, API and database of the same one");
