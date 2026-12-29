@@ -101,7 +101,7 @@ const before = sql(`select assessment_enabled from centers where id='${center}'`
 const AI = process.env.OPENROUTER_BASE_URL.replace(/\/api\/v1\/?$/, ""), ask = async (path) => (await fetch(`${AI}${path}`)).json();
 sql(`insert into center_ai_limits (center_id, monthly_budget_usd, assessments_per_day, assessments_per_month, features) values ('${center}', 5, 100, 1000, '{assessment,generate,extract,audio}')
      on conflict (center_id) do update set monthly_budget_usd=5, assessments_per_day=100, assessments_per_month=1000, features=excluded.features, valid_until=null; update centers set assessment_enabled=true where id='${center}'`);
-sql("update assessment_engines set is_current=true where scale='level'");
+sql("update assessment_engines set is_current=true where version='assess-2026-12.3'");
 const drafts = {};
 for (const level of ["A1", "A2", "B1", "B2", "C1", "C2"]) await step(mentor, `AI draft for ${level}: the request carries this level's rules, once`, async () => {
   const n = (await ask("/calls")).calls;
@@ -125,7 +125,7 @@ await step(st, "AI marks for A1: set, handed in; the student sees nothing before
   for (const path of [`/student/homework/${hw}`, "/student/homework", "/student/progress"]) { await st.goto(`${BASE}${path}`); ok(!(await st.content()).includes(secret), `shown before approval on ${path}`); } ok(mine(hw).status === "submitted", "released by itself");
 });
 await step(mentor, "the mentor reads and approves them; the student then sees them, once paid", async () => {
-  await mentor.goto(`${BASE}/homework/${hw}`); await mentor.getByRole("button", { name: /review|tekshir|baho|провер|оцен/i }).first().click(); const d = mentor.locator("dialog[open]").last(); await d.getByText(/Fake level feedback/).first().waitFor(); await d.getByText("4/5").first().waitFor();
+  await mentor.goto(`${BASE}/homework/${hw}`); await mentor.getByRole("button", { name: /review|tekshir|baho|провер|оцен/i }).first().click(); const d = mentor.locator("dialog[open]").last(); await d.getByText(/Fake level feedback/).filter({ visible: true }).first().waitFor(); await d.getByText("4/5").first().waitFor();
   await mentor.screenshot({ path: `${process.env.QA_OUT}/ai-review.png`, fullPage: true });
   await d.locator('button[type="submit"]').last().click(); await d.waitFor({ state: "detached", timeout: 15000 }); await until("the release", () => mine(hw).status === "reviewed");
   await st.goto(`${BASE}/student/homework/${hw}`); await st.getByText(secret).first().waitFor(); if (!(await st.getByText("4/5").first().isVisible())) await st.locator("details").filter({ hasText: "4/5" }).locator("summary").first().click(); await st.getByText("4/5").first().waitFor(); ok(!/\bband\b/i.test(await st.locator("main").innerText()), "a band is shown");

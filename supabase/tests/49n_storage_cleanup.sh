@@ -103,7 +103,7 @@ select tests.assert((select r->>'delete_on' = 'true' and jsonb_array_length(r->'
 select tests.assert(not exists (
   select 1 from information_schema.columns k join pg_class t on t.relname = k.table_name and t.relnamespace = 'public'::regnamespace and t.relkind = 'r'
    where k.table_schema = 'public' and (k.data_type in ('jsonb', 'json') or k.column_name ~ '(path|url)s?$' or k.column_name ~ '(file|audio|image)$')
-     and strpos(pg_get_functiondef('app.file_in_use(text,text)'::regprocedure), 'public.' || k.table_name || ' ') = 0
+     and strpos(pg_get_functiondef('app.file_in_use(text,text)'::regprocedure) || pg_get_functiondef('app.audio_run_file(text)'::regprocedure), 'public.' || k.table_name || ' ') = 0
      and k.table_name || '.' || k.column_name not in (  -- never a path of an upload (looked at one by one)
        'audit_log.new_data', 'audit_log.old_data', 'centers.coin_rules', 'enrollment_fee_changes.repriced', 'library_answer_keys.answers', 'library_import_batches.report',
        'library_test_keys.answers', 'library_test_keys.transcripts', 'live_links.url', 'notifications.data', 'payslips.groups', 'payslips.rule', 'speaking_audio_purges.paths', 'storage_cleanup.name')),

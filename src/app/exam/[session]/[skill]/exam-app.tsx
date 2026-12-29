@@ -171,7 +171,7 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
       const n = r.exam.sections.length;
       const p = createPlayer(r.exam.sections, {
         track: (i) => { setTrack(i); setPart(i); },
-        finished: () => { setTrack(n); setReviewEnds(Date.now() + REVIEW_MS); },
+        finished: () => { const t = Date.now(); setTrack(n); setNow(t); setReviewEnds(t + REVIEW_MS); },
         blocked: setNeedsTap,
       });
       p.setVolume(volume);

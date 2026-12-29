@@ -210,13 +210,13 @@ export async function PortalChildHomework({ searchParams }: { searchParams: SP }
   const { data: enr } = await supabase.from("enrollments").select("group_id").eq("student_id", child.id);
   const groups = (enr ?? []).map((e) => e.group_id);
   const [{ data: hw }, { data: subs }, { data: tests }] = await Promise.all([
-    groups.length ? supabase.from("homework").select("id, due_at, audience, withdrawn_at, exam_title, assignments(title)").in("group_id", groups).order("due_at", { ascending: false }).limit(40) : Promise.resolve({ data: [] }),
+    groups.length ? supabase.from("homework").select("id, due_at, audience, withdrawn_at, exam_title, assignments(title)").in("group_id", groups).order("due_at", { ascending: false }).order("id").limit(400) : Promise.resolve({ data: [] }),
     supabase.from("submissions").select("homework_id, status, score, attempt").eq("student_id", child.id),
     supabase.rpc("child_exam_results", { p_student: child.id }),   // released results only
   ]);
   const results = (tests ?? {}) as unknown as Record<string, Partial<TestResultView> & { estimate?: ExamEstimate | null }>;
   const sub = new Map((subs ?? []).map((s) => [s.homework_id, s]));
-  const list = (hw ?? []).filter((h) => counts(h, sub.get(h.id)));   // another child may be in the same group
+  const list = (hw ?? []).filter((h) => counts(h, sub.get(h.id))).slice(0, 100);   // another child may be in the same group
   const now = new Date();
   const LABEL: Record<string, [string, "green" | "amber" | "red" | "neutral"]> = {
     reviewed: ["Marked", "green"], submitted: ["Submitted", "green"], in_progress: ["Started", "amber"], not_started: ["Not started", "neutral"],

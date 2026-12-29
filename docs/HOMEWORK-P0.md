@@ -32,6 +32,22 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 | No claim of official accuracy | PASS | |
 | All branches together; the whole database release rehearsed there and back | PASS locally | `e2e/rehearse-database.sh`, `rehearse_production.sh`. Found and fixed: 0105 did not apply on staging's or production's shape |
 
+### Evidence, 29 December (local stack, stand-in AI and Telegram, no paid call)
+
+| Check | Result |
+|---|---|
+| SQL suite, all migrations; and in production's shape (`PROD_SHAPE=1`) | exit 0; exit 0 |
+| Unit tests, types, lint, build | 409 of 409; 0 errors; 0 errors (9 warnings); passes |
+| `assessment-qa` | 46 of 46 |
+| `homework/batch1` to `batch5` | 7, 9, 12, 17 and 36 steps, all pass |
+| `mock-qa`, `audio-qa`, `beta-qa` | 11, 9 and 10 steps, all pass |
+| `speaking-qa`, `library-qa` | 10 and 22, all pass |
+| `portals-qa`, `recovery-qa`, `roles-qa` | 23, 17 and 20, all pass |
+| `crm-audit` | 27 of 27 |
+| Rehearsals: staging's shape, production's shape, refusals | pass |
+
+This run also found: the parent's homework page could leave out a child's work when a group had many homeworks for other children (fixed); the mock clock showed 2:01 for a moment (fixed); the CRM audit failed before midday because it dated a payment at noon (the script, not the product).
+
 ## Batch 1
 
 | Requirement | Status | Note |
