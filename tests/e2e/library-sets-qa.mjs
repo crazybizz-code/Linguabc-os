@@ -1,21 +1,17 @@
-// Library sets in a real browser, against the LOCAL stack only (tests/e2e/local-stack.sh, the app on :3100): import, review with
+// Library sets in a real browser, on the local stack (tests/e2e/local-stack.sh, the app on :3100) or on staging (target.mjs): import, review with
 // notes, filters, homework, marking without any AI, answers and model answers shown by the mentor.
 //   set -a; . /tmp/jamy-e2e/env.e2e; set +a; node --no-warnings tests/e2e/library-sets-qa.mjs
 // The files are made up (tests/ts/fixtures/library.mjs).
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
+import { API, BASE, sql, tidy } from "./target.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { LEVELS, SET_KINDS, setFile } from "../ts/fixtures/library.mjs";
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
 const { chromium } = createRequire(import.meta.url)("playwright");
-const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", DB = process.env.QA_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-for (const x of [BASE, API]) if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(x)) throw new Error("local stack only");
-if (!/@127\.0\.0\.1:/.test(DB)) throw new Error("local database only");
 const OUT = process.env.QA_OUT ?? "/tmp/library-sets-qa"; mkdirSync(OUT, { recursive: true });
 const RUN = String(Date.now()).slice(-6), PASS = `Qa-${crypto.randomUUID()}`;
-const sql = (q) => execFileSync("psql", [DB, "-qtA", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();
 const service = createClient(API, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 const T = (en) => new RegExp([en, uz[en], ru[en]].filter(Boolean).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{\w+\\\}/g, ".+")).join("|"));
 let bad = 0, n = 0, shot = 0; const errors = [];
@@ -41,6 +37,7 @@ with c as (insert into centers (name, slug, assessment_enabled) values ('QA sets
  g as (insert into groups (center_id, branch_id, course_id, mentor_id, name) select m.center_id, b.id, k.id, m.id, 'QA group' from m, b, k returning id, center_id),
  st as (insert into students (center_id, membership_id, full_name) select center_id, id, full_name from s returning id, center_id)
 insert into enrollments (center_id, student_id, group_id, monthly_fee) select st.center_id, st.id, g.id, 0 from st, g`);
+process.on("exit", () => tidy(id.jamy));   // also when the walk breaks off
 const spent = sql("select count(*) from ai_requests");
 
 const browser = await chromium.launch();
@@ -55,7 +52,9 @@ const [jamy, mentor, ali, bek] = await Promise.all([signIn("jamy"), signIn("ment
 const api = createClient(API, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } }); await api.auth.signInWithPassword({ email: `qa.set.${RUN}.jamy@linguabc.test`, password: PASS });
 
 // ---------------------------------------------------------------- import and review: all kinds, all levels
-const nn = String(Number(RUN.slice(-2)) || 10).padStart(2, "0"), files = SET_KINDS.flatMap((k) => LEVELS.map((l) => setFile(k, l, nn)));
+// numbers from 900 on: real content on staging keeps its own
+let free = Number(RUN.slice(-2)); while (sql(`select exists (select 1 from library_imports where external_id like '%-9${String(free).padStart(2, "0")}')`) === "t") free = (free + 1) % 100;
+const nn = String(free).padStart(2, "0"), files = SET_KINDS.flatMap((k) => LEVELS.map((l) => { const f = setFile(k, l, nn); f.external_id = f.external_id.replace(/-0(\d\d)$/, "-9$1"); return f; }));
 const F = (kind, level) => files.find((f) => f.material === kind && f.level === level), ref = (f) => sql(`select set_id from library_imports where external_id = '${f.external_id}'`);
 const file = (f) => ({ name: `${f.external_id}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(f)) });
 const choose = async (list) => { await jamy.goto(`${BASE}/platform/library`); await jamy.setInputFiles('input[name="files"]', list); await jamy.getByRole("button", { name: T("Check the files") }).click(); };
@@ -67,7 +66,7 @@ await step(jamy, "42 sets, seven kinds at six levels, imported as drafts", async
   for (const part of [files.slice(0, 21), files.slice(21)]) {
     await choose(part.map(file)); await see(jamy, "The files are correct. Nothing is saved yet.", 30000); await jamy.getByRole("button", { name: T("Import {n} as drafts") }).click(); await see(jamy, "Imported as drafts. Review each one before publishing it.", 30000);
   }
-  must(sql(`select count(*) from library_imports i join library_sets s on s.id = i.set_id where s.status = 'draft' and i.external_id like '%-0${nn}'`) === "42", "42 drafts");
+  must(sql(`select count(*) from library_imports i join library_sets s on s.id = i.set_id where s.status = 'draft' and i.external_id like '%-9${nn}'`) === "42", "42 drafts");
 });
 if (bad) { await browser.close(); console.log("the import does not work: the rest needs it"); process.exit(1); }
 const mixed = F("mixed_set", "B1"), essay = F("writing_task", "B1"), email = F("writing_task", "A2"), grammar = F("grammar_set", "C2");

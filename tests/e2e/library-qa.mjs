@@ -1,21 +1,17 @@
-// The library import in a real browser, against the LOCAL stack only
-// (tests/e2e/local-stack.sh, the app on :3100): who gets in, check, import,
+// The library import in a real browser, on the local stack
+// (tests/e2e/local-stack.sh, the app on :3100) or on staging (target.mjs): who gets in, check, import,
 // review, publish, homework that outlives its library item, no key in a page.
 //   set -a; . /tmp/jamy-e2e/env.e2e; set +a; node --no-warnings tests/e2e/library-qa.mjs
 // The files are made up (tests/ts/fixtures/library.mjs) and no AI is called.
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
+import { API, BASE, sql, tidy } from "./target.mjs";
 import { mkdirSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { article, general, listening, podcast, reading } from "../ts/fixtures/library.mjs";
 import { uz } from "../../src/i18n/uz.ts";
 const { chromium } = createRequire(import.meta.url)("playwright");
-const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", DB = process.env.QA_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-for (const x of [BASE, API]) if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(x)) throw new Error("local stack only");
-if (!/@127\.0\.0\.1:/.test(DB)) throw new Error("local database only");
 const OUT = process.env.QA_OUT ?? "/tmp/library-qa"; mkdirSync(OUT, { recursive: true });
 const RUN = String(Date.now()).slice(-6), PASS = `Qa-${crypto.randomUUID()}`;
-const sql = (q) => execFileSync("psql", [DB, "-qtA", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();
 const service = createClient(API, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 const T = (en) => new RegExp([en, uz[en]].filter(Boolean).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{\w+\\\}/g, ".+")).join("|"));
 let bad = 0, n = 0, shot = 0; const errors = [];
@@ -42,6 +38,7 @@ with c as (insert into centers (name, slug) values ('QA library ${RUN}', 'qa-lib
  st as (insert into students (center_id, membership_id, full_name) select center_id, id, 'QA student' from s returning id, center_id)
 insert into enrollments (center_id, student_id, group_id, monthly_fee) select st.center_id, st.id, g.id, 0 from st, g`);
 
+process.on("exit", () => tidy(id.jamy));   // also when the walk breaks off
 const browser = await chromium.launch();
 async function signIn(who, mobile) {
   const c = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1360, height: 900 } }), p = await c.newPage(); p.setDefaultTimeout(15000);
@@ -53,7 +50,10 @@ async function signIn(who, mobile) {
 const [jamy, owner, mentor, student] = await Promise.all([signIn("jamy"), signIn("owner"), signIn("mentor"), signIn("student", true)]);
 
 // ---------------------------------------------------------------- the files
-const d = String(Number(RUN.slice(-2)) || 10).padStart(2, "0"), A = article(d, "B1", `a${RUN}`), G = general(String((Number(d) + 1) % 100 || 1).padStart(2, "0"), `g${RUN}`), P = podcast(d, "A2", `p${RUN}`), R = reading(d, `r${RUN}`), L = listening(d, `l${RUN.slice(-3)}`);
+// numbers from 60 on: real content on staging keeps its own
+let free = 60 + Number(RUN.slice(-2)) % 39; const taken = (x) => sql(`select exists (select 1 from library_imports where external_id ~ '-(${x}|${x + 1})$')`) === "t";
+for (let i = 0; i < 39 && taken(free); i++) free = free >= 98 ? 60 : free + 1;
+const d = String(free), A = article(d, "B1", `a${RUN}`), G = general(String(free + 1), `g${RUN}`), P = podcast(d, "A2", `p${RUN}`), R = reading(d, `r${RUN}`), L = listening(d, `l${RUN.slice(-3)}`);
 const file = (f, name = `${f.external_id}.json`) => ({ name, mimeType: "application/json", buffer: Buffer.from(typeof f === "string" ? f : JSON.stringify(f)) });
 const choose = async (...files) => { await jamy.goto(`${BASE}/platform/library`); await jamy.setInputFiles('input[name="files"]', files); await jamy.getByRole("button", { name: T("Check the files") }).click(); };
 const rows = () => Number(sql("select (select count(*) from library_items) + (select count(*) from library_tests)"));
@@ -178,5 +178,10 @@ await step(mentor, "mentor: opens the kept copy, and cannot set it again", async
   must(await mentor.getByRole("button", { name: T("Set as homework") }).count() === 0, "an assign button");
 });
 await step(jamy, "the history shows who did what", async () => { await jamy.goto(`${BASE}/platform/library`); await see(jamy, "What happened in the library"); await see(jamy, "Reviewed"); must(sql(`select string_agg(action, ',' order by id) from library_events where external_id = '${A.external_id}'`) === "imported,reviewed,published,hidden", "events"); });
+await step(student, "student: own practice is closed: no menu entry, no page, and the database refuses it", async () => {
+  await student.goto(`${BASE}/student`); must(await student.locator('a[href^="/student/practice"]').count() === 0, "a link to practice"); must((await student.goto(`${BASE}/student/practice`)).status() === 404, "the page opens");
+  const c = createClient(API, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } }); await c.auth.signInWithPassword({ email: `qa.lib.${RUN}.student@linguabc.test`, password: PASS });
+  must(/permission denied/.test((await c.rpc("practice_library_item", { p_item: `jamy-${A.external_id}`, p_answers: {} })).error?.message ?? ""), "practice is answered"); must((await c.from("library_items").select("id")).data?.length === 0, "the student reads the Library");
+});
 await step(jamy, "no errors in any browser", async () => must(!errors.length, [...new Set(errors)].join(" | ")));
 await browser.close(); console.log(bad ? `${bad} of ${n} FAILED (${OUT})` : `ALL ${n} PASSED (${OUT})`); process.exit(bad ? 1 : 0);

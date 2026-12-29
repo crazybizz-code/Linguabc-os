@@ -183,5 +183,5 @@ Separate from the approved release: `docs/LIBRARY-RELEASE.md`. PASS means tested
 | Maps or pictures inside a *whole* Reading or Listening test | FAIL | Not built; a single section with a map is a set |
 | A set's recording made inside Jamy from its script | FAIL | Not built; it comes as a file |
 | Everything assigned and marked without AI | PASS | Walked through in a centre with AI off: no request was made |
-| Practice from sets | off | By decision; later from a pool of its own |
+| Students' own practice, of anything | off | By decision. Closed in 0108 (it was open for articles and podcasts until then); later from a pool of its own |
 | Pictures and sound on a real iPhone and a real Android phone | BLOCKED | Needs staging and two phones |
