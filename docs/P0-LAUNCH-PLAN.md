@@ -1,5 +1,7 @@
 # P0 launch plan: 27 December 2026 – 15 January 2027
 
+**29 December: the first pilot moved from 2 to 4 January (Monday), and AI marks start as a supervised beta. Current plan: `docs/RELEASE-JANUARY-4.md`.**
+
 _Written 27 December 2026 (Tashkent). Nothing in it has been applied, deployed or paid. Costs are estimates from list prices: `node --no-warnings scripts/ai-budget.mjs` prints them, and its assumptions can be changed there._
 
 **Changed on 27 December, and valid instead of sections 6 and 9 and the costs in section 4:** `docs/STAGING-RELEASE-PLAN.md` (the founder's decisions, staged calibration at $8, no paid library texts, 20 podcasts first). Token counts were measured there; the costs below were guesses and are too high. The thresholds are the same.

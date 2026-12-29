@@ -2,6 +2,8 @@
 
 Automatic release stays off for every centre until this gate passes. Unit tests and fake-AI tests show that the system works as designed. They say nothing about whether its bands are right. Only real, anonymised work marked by mentors can show that.
 
+**Changed on 29 December 2026 by the founder:** the 80 answers and 50 recordings are collected in the supervised pilot, not before the launch. Until the gate passes, the AI runs only as a beta whose every result a mentor approves (`docs/RELEASE-JANUARY-4.md`). For the gate, two mentors must mark the chosen work **without seeing the AI's marks**: corrections made in the app come from mentors who saw them. The thresholds below have not changed.
+
 **No calibration has been run: there is no dataset and no result.** Section 7 lists what is needed. Tests use invented answers and a stand-in AI; the report refuses such results by name.
 
 ## 1. What is measured

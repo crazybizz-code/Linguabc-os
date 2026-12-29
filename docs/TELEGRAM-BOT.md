@@ -18,6 +18,8 @@ Staff action (davomat, to‘lov, mock release, eslatma)
         └─ pg_cron har daqiqa → app.tg_dispatch_tick → pg_net → /api/telegram/dispatch (Bearer)
 ```
 
+**Staging (alohida bot):** o‘zgaruvchilar va webhook buyruqlari `docs/RELEASE-JANUARY-4.md`, “Telegram on staging”.
+
 ## Maxfiy kalitlar (faqat Vercel env, Production)
 | O‘zgaruvchi | Qayerdan | Izoh |
 |---|---|---|

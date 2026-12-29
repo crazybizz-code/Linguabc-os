@@ -1,4 +1,4 @@
-# MyFamily Edu: opening on 2 January
+# MyFamily Edu: opening on Monday, 4 January
 
 Tick from top to bottom. Every fact about importing and billing below was tried on a local copy on 28 December. Dates and stop points: `docs/P0-LAUNCH-PLAN.md`. **No names, phone numbers or student files in this repository: it is public.**
 
@@ -6,7 +6,7 @@ Tick from top to bottom. Every fact about importing and billing below was tried 
 - [ ] Contact person at MyFamily, and who will be its owner and administrator in Jamy
 - [ ] How many students, groups, teachers, rooms
 - [ ] **Has January been paid already, by whom?** (decides one choice in the import)
-- [ ] First lesson on 2 January: time, group, teacher. Is the centre open on 1 January?
+- [ ] First lesson on 4 January: time, group, teacher. Is the centre open on 1 January?
 - [ ] Agreement signed; consent forms (`docs/P0-LAUNCH-PLAN.md`, section 8)
 
 ## 28–30 December: prepare, nothing is entered yet
@@ -51,9 +51,9 @@ If it is a no, tell MyFamily the same hour.
 
 - **Payments: three totals agree** with MyFamily's own list: number of students, January's fees, what is still owed.
 - **If the import has to be on 31 December:** choose **already paid**. Otherwise every student gets an invoice for December. January's invoices then come by themselves on the 1st at 05:00. Per-student pay still counts them.
-- **If it slips to the 2nd:** invoices are right, but a teacher paid per student *on the 1st* gets 0 students for January. Use another rule for January, or add it as an adjustment.
+- **If it slips to the 2nd or 3rd:** invoices are right, but a teacher paid per student *on the 1st* gets 0 students for January. Use another rule for January, or add it as an adjustment.
 
-**Rehearsal, on real phones: 3 staff, 3 students, one parent**
+**Rehearsal on 2 January, on real phones: 3 staff, 3 students, one parent**
 - [ ] Student opens the invitation, joins **with phone number and password**, without email
 - [ ] Student connects their own Telegram (*Profile → If you forget your password*). Without it a forgotten password can't be reset
 - [ ] Teacher marks attendance, gives homework; student hands it in; teacher marks it; student sees it
@@ -61,7 +61,7 @@ If it is a no, tell MyFamily the same hour.
 - [ ] Student records a speaking answer on their own phone
 - [ ] Remove what the rehearsal left: payments are never deleted, so refund it (owner), and note it
 
-## 2 January
+## 4 January
 **Before the first lesson**
 - [ ] Readiness query again: no STOP
 - [ ] Student logins: *Invite student* on each student's page. **One at a time, about a minute each**: start with the first group of the day, not with everybody

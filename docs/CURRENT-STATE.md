@@ -1,6 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-28. Update this file at the end of every working session._
+_Last updated: 2026-12-29. Update this file at the end of every working session._
+
+## 2026-12-29: getting ready for the pilot on 4 January (branch `claude/lucid-dirac-r9vn8j`)
+- **The pilot at MyFamily Edu moved to Monday, 4 January 2027.** Order, Telegram settings, AI beta, phones and the go/no-go list: **`docs/RELEASE-JANUARY-4.md`. Read it first.**
+- Migrations **0103_visual_and_beta**, **0104_practice_bands**, **0105_storage_cleanup**, with their rollbacks. **Not applied, deployed or merged; no paid call.** Matrix: `docs/HOMEWORK-P0.md`, "Before the release".
+- The whole release was rehearsed on staging's and production's shape, there and back. **After every new migration run both rehearsals** (`tests/e2e/rehearse-database.sh`, `supabase/tests/rehearse_production.sh`): the ordinary test database has 0029, 0030 and 0033, staging and production don't.
+- **Next:** the CTO's backup and the founder's go-ahead for staging; then steps S1–S8.
 
 ## 2026-12-28 (homework, batch 5 of 5): General English, A1 to C2 (branch `claude/lucid-dirac-r9vn8j`)
 - Migration **0102_homework_levels**, with its rollback. **Not applied, deployed or merged.** On staging: after 0101, with its own go-ahead, `scripts/staging-release.sh apply levels`.

@@ -10,6 +10,8 @@ _26 December 2026. **Nothing here has been applied or deployed.** Every step nee
 
 **How to do it, step by step: `docs/STAGING-RELEASE-PLAN.md`** and `scripts/staging-release.sh`.
 
+_The pilot is now on 4 January 2027: `docs/RELEASE-JANUARY-4.md`._
+
 ## The fallback scope for 2 January 2027
 _**Not the goal.** The founder decided on 27 December that every AI feature stays P0: `docs/P0-LAUNCH-PLAN.md` has the plan and the dates. This table is what still works for each item whose check has not passed by then._
 

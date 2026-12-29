@@ -4,6 +4,8 @@ The living matrix. **PASS** = the whole path was walked in a browser on the loca
 
 Approved by the founder on 28 December 2026. All five batches are mandatory. Branch `claude/lucid-dirac-r9vn8j`, on top of `19f8268` (0083–0092, 0094–0097). Nothing here is merged, deployed or applied to staging or production.
 
+**29 December:** the seven P0 points before the release are in "Before the release" below; the order and the go/no-go list are in `docs/RELEASE-JANUARY-4.md`.
+
 ## Batches
 
 | Batch | State | Migration | Tests |
@@ -13,6 +15,22 @@ Approved by the founder on 28 December 2026. All five batches are mandatory. Bra
 | 3. Pictures, files, own audio | **PASS** (real phones: BLOCKED) | 0100 | `49i_homework_materials.sh`, `homework-materials.test.mjs`, `e2e/homework/batch3.mjs` |
 | 4. All of IELTS as homework | **PASS** | 0101 | `49j_homework_ielts.sh`, `homework-ielts.test.mjs`, `e2e/homework/batch4.mjs` |
 | 5. General English, A1–C2 | **PASS** (AI marks: BLOCKED) | 0102 | `49k_homework_levels.sh`, `homework-levels.test.mjs`, `e2e/homework/batch5.mjs` |
+
+## Before the release (founder, 29 December)
+
+| Requirement | Status | Note |
+|---|---|---|
+| Writing Task 1: the AI gets the real chart, table, map or diagram | PASS with a stand-in; **BLOCKED** with the real provider | 0103. The picture goes with the task to a zero-retention model that takes pictures. It first writes down what it reads; the mentor sees that. The first real call needs a go-ahead |
+| Chart missing or unreadable: no invented mark | PASS | The whole Task 1 goes to the mentor, with the reason. Enforced in the database too. Charts inside a PDF or DOCX always go to the mentor |
+| Reading and Listening: right answers first, band as an estimate | PASS | 0104. "31/40 · ≈7.0", with "Estimated practice band, not an official IELTS result", for students, parents, staff, reports, notifications and Telegram. General Training also says that its conversion is an approximation |
+| Mock player: whole Reading and Listening tests in the browser | PASS | `e2e/mock-qa.mjs`, 11 steps: 40 questions each, the clock, four recordings once each and in order, handing in, running out of time, going on after a reload, leaving, marks, what staff, student and parent see |
+| MP3, M4A and WAV: playing and handing in | PASS in Chromium, desktop and phone size | `e2e/audio-qa.mjs`, 9 steps. Found and fixed: M4A uploads were refused in Chrome. Rare codecs that phones can't play are refused with a reason |
+| The same on a real iPhone and a real Android phone | **BLOCKED** | A staging gate: `RELEASE-JANUARY-4.md`, "Real phones" |
+| Abandoned uploads are cleaned safely | PASS; deleting is **off** | 0105. A file unused for 30 days is listed, waits 7 more, and is looked at once more before it goes. Anything that homework, drafts, answers, earlier attempts, results, materials or the Library name is kept. Jamy switches deleting on at `/platform` |
+| Supervised AI beta for IELTS and CEFR marks | PASS with a stand-in; **BLOCKED** for use | 0103, off. Needs the privacy record, a passed and accepted check with the real provider, and Jamy's switch, for each centre and kind of work. A beta result can't be released automatically |
+| AI marks and the mentor's corrections kept apart | PASS | Also by criterion, for calibration later. `supabase/queries` and `docs/CALIBRATION.md` |
+| No claim of official accuracy | PASS | |
+| All branches together; the whole database release rehearsed there and back | PASS locally | `e2e/rehearse-database.sh`, `rehearse_production.sh`. Found and fixed: 0105 did not apply on staging's or production's shape |
 
 ## Batch 1
 
@@ -58,8 +76,8 @@ Good to know:
 | Homework saves itself | PASS | Found in the audit: text was lost on reload. Saved 3 seconds after a change, when the page is left, and again after a lost connection |
 
 Good to know:
-- The AI marker cannot see pictures. It gets the teacher's description of the picture, and the table's numbers. Without either, it says that the figures could not be checked.
-- A file taken out of the editor is deleted if nothing else uses it. A file uploaded into an editor that was then closed without saving stays in storage (not reachable by students).
+- Since 0103 the AI marker sees the picture of a Writing Task 1, or the mentor marks it ("Before the release").
+- A file taken out of the editor is deleted if nothing else uses it. A file uploaded into an editor that was then closed without saving is found by the storage cleanup (0105).
 
 ## Batch 4
 
@@ -73,7 +91,7 @@ Good to know:
 | Reading: one passage | PASS | Ordinary homework with a score, no band |
 | Listening: full 40 questions, one part | PASS | A whole test plays each part once and goes on where it would be after a reload. The teacher's own recording and questions: Batch 3 |
 | Whole tests and parts straight from the Library, without a mock | PASS | The centre keeps its own copy. A test chosen for an unfinished mock is refused, because homework shows the answers |
-| AI marking of writing and speaking | BLOCKED | 80 consented answers, 50 consented recordings and the gate (`docs/CALIBRATION.md`). Mentors mark by the criteria |
+| AI marking of writing and speaking | BLOCKED | The supervised beta: privacy, the paid check and Jamy's switch (`RELEASE-JANUARY-4.md`). The 80 answers and 50 recordings are now collected in the pilot. Until then mentors mark by the criteria |
 
 Good to know:
 - A whole 40-question test comes from the Library. A teacher's own material is one passage or one recording for each homework.
@@ -81,7 +99,7 @@ Good to know:
 - ielts.org publishes General Training averages for 15, 23, 30 and 35 right answers; the steps between them are Jamy's estimate.
 - Pictures (maps, diagrams) are not in Library tests yet.
 - A timed test can be left on a phone: the clock and the recording go on. It is homework, so nothing is locked as in a mock.
-- On an AI result the mentor changes the band and the score, not single criteria.
+- Since 0103 the mentor can also correct single criteria of an AI result; the AI's own marks stay stored beside them.
 
 ## Batch 5
 
@@ -97,7 +115,7 @@ Good to know:
 | Marks and feedback by the level, by a mentor | PASS | Four criteria, 0 to 5; 3 is what the level asks for. No IELTS band is stored or shown |
 | The whole path at each level, A1 to C2, without AI | PASS | `batch5.mjs`: written, approved, set, done on a phone, marked, result, progress |
 | AI drafts follow the level: words, grammar, instructions, difficulty, answer length | PASS for the request | Each level sends its own rules (`level-guide.ts`). Tested with a stand-in: no paid call was made, so a teacher still has to judge real drafts at each level |
-| AI marks by the level | BLOCKED | Built and tested with a stand-in. Off until real answers were compared with teachers' marks (`docs/CALIBRATION.md`) and the switch below is run. Spoken answers also wait for `speaking_ai_on` |
+| AI marks by the level | BLOCKED | Built and tested with a stand-in. The level release of the supervised beta (0103), off, like the IELTS one. Spoken answers also wait for `speaking_ai_on` |
 
 Good to know:
 - In a *Whole sentence* question everything that is not on the list is wrong. Capitals, punctuation and short forms (don't / do not) do not matter; *'s* and *'d* are compared as written.
@@ -126,10 +144,8 @@ Good to know:
 
 `scripts/staging-release.sh apply ielts` runs 0101 after 0100, on its own go-ahead. The older app works with 0101; the new app needs it. The way back, `supabase/rollback/0101_homework_ielts.down.sql`, stops while homework from a Library test, a single task or part, or a General Training test exists.
 
-`scripts/staging-release.sh apply levels` runs 0102 after 0101, on its own go-ahead. The older app works with 0102; the new app needs it. The way back, `supabase/rollback/0102_homework_levels.down.sql`, stops while whole-sentence questions, mixed homework, marks for the level or jobs of the level release exist. The AI marks General English as before until this is run, after the new app is live and the marks were checked:
+`scripts/staging-release.sh apply levels` runs 0102 after 0101, on its own go-ahead. The older app works with 0102; the new app needs it. The way back, `supabase/rollback/0102_homework_levels.down.sql`, stops while whole-sentence questions, mixed homework, marks for the level or jobs of the level release exist. Since 0103 the AI marks for the level come only from the supervised beta (`RELEASE-JANUARY-4.md`); don't switch `assess-2026-12.3` on.
 
-```sql
-update public.assessment_engines set is_current = true where version = 'assess-2026-12.3';
-```
+`apply beta`, `apply bands` and `apply storage` run 0103, 0104 and 0105, each on its own go-ahead. The new app needs all three. The way back of 0103 stops while a beta release is in use or has marked anything, or while privacy records exist.
 
 Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`, `batch2.mjs`, `batch3.mjs`, `batch4.mjs` and `batch5.mjs`.

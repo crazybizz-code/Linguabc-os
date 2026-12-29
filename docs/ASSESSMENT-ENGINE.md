@@ -246,6 +246,15 @@ A test is an ordinary assignment with `content.exam` = `speaking` or `writing`. 
 ## Assessment quality: not yet verified
 The unit tests, the SQL suite, the DB end-to-end test and the signed-in E2E use a **fake AI**. They prove the plumbing, not the bands. The calibration protocol, dataset format, adversarial probes, gate and runner are in `docs/CALIBRATION.md`; it needs real anonymised answers and two mentors' blind marks, which have been requested from the founder. No centre gets `auto_release_allowed` before that gate passes. Repeat after any model or prompt change (`PROMPT_VERSION`).
 
+## Beta (migration 0103)
+Two releases, `assess-2027-01.1` (IELTS bands) and `assess-2027-01.2` (marks for a CEFR level), both off. Published releases are never changed; the older ones point to a model without a strict host and can mark nothing.
+
+- **The picture.** A Writing Task 1 goes to the AI with its picture or its figure's numbers. The model first says what it reads. If the picture is missing, too small, inside a PDF or DOCX, or the reading fails, there is no mark for that task: the flag `visual_missing` or `visual_unreadable` sends it to the mentor. The database refuses a mark without a read picture.
+- **Who may use it.** Only a centre listed in `ai_beta_centers`, for the kinds of work written there (`ielts_writing`, `ielts_speaking`, `level_writing`, `level_speaking`), with the date and words of its privacy agreement. The release can be switched on only after a quality check (`ai_quality_checks`) passed with the real provider and a Jamy admin accepted it. Every switch asks for a reason and is in the audit log. Page: `/platform/ai`.
+- **A mentor releases every result.** The database refuses the automatic release of a beta result.
+- **For calibration.** `submission_assessments` keeps the AI's marks unchanged; the mentor's band, criteria and words are stored apart. `/platform/ai` shows how far they lie from each other. That is a comparison with mentors who saw the AI's marks first, so it is kinder than a blind one. The gate stays `docs/CALIBRATION.md`.
+- **The check before launch:** `scripts/ai-prelaunch.mjs`. It proves that the provider, the pictures and the defences work. It does not measure accuracy.
+
 ## Estimated AI cost
 The formula is per call, as `app.ai_cost` computes it: tokens × the price per million. Rough sizes per call:
 - **Essay** (250–350 words): about 2–3k input tokens, and up to about 2k output tokens (reasoning capped at 1,024).

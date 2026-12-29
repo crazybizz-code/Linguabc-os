@@ -1,5 +1,7 @@
 # Staging release and calibration: execution plan
 
+**29 December: the pilot is on 4 January, and the order after 0092 is in `docs/RELEASE-JANUARY-4.md`. App C and the calibration before the launch (part C, "Day by day") are replaced by it.**
+
 _27 December 2026 (Tashkent). Nothing here has been applied, deployed or paid. This page says who does what, when, with which command. Background: `docs/RELEASE-0090.md` (why this order, all settings, the way back), `docs/CALIBRATION.md` (method and thresholds), `docs/P0-LAUNCH-PLAN.md` (dates, recovery, privacy)._
 
 ## The founder's decisions, 27 December

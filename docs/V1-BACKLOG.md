@@ -1,6 +1,6 @@
 # V1 execution backlog
 
-_Launch target: 2 January 2027. Feature freeze: 30 December. Updated 2026-12-25._
+_Launch target: 4 January 2027 (moved from 2 January). Feature freeze: 30 December. Updated 2026-12-25._
 States: DONE (on the integration branch, tests pass) · PART · MISSING · BLOCKED (needs a person).
 Nothing here is on production unless it says so.
 

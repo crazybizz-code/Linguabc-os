@@ -1,4 +1,6 @@
-# Release gates for 2 January 2027
+# Release gates (written for 2 January 2027)
+
+**The pilot moved to 4 January. Order and go/no-go list: `docs/RELEASE-JANUARY-4.md`.** The table of settings and accounts below (17–28) is still used.
 
 Go only when every gate marked **must** says PASS, on the exact commit that will be released, and the founder says yes.
 
