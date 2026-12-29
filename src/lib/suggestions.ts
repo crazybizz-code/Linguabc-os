@@ -1,3 +1,4 @@
+import { PRACTICE_OPEN } from "./portal/practice.ts";
 // Rule-based study suggestions for a student (V1: no AI, no cost).
 // Pure: takes the student's own progress (loaded under their own session,
 // src/lib/progress.ts) and returns at most three suggestions, most urgent
@@ -24,7 +25,7 @@ export type Suggestion = {
 const SKILLS = ["reading", "listening", "writing", "speaking"] as const;
 const DAY = 86_400_000;
 const practiceHref = (skill: string) =>
-  skill === "reading" ? "/student/practice?kind=article" : skill === "listening" ? "/student/practice?kind=podcast" : "/student/practice";
+  !PRACTICE_OPEN ? null : skill === "reading" ? "/student/practice?kind=article" : skill === "listening" ? "/student/practice?kind=podcast" : "/student/practice";
 
 export function suggest(p: SuggestionInput): Suggestion[] {
   const out: Suggestion[] = [];
@@ -52,7 +53,7 @@ export function suggest(p: SuggestionInput): Suggestion[] {
     .sort((a, b) => (a.avg ?? 0) - (b.avg ?? 0))[0];
   if (weakHw) {
     out.push({ kind: "weak_skill_homework", priority: 3, href: practiceHref(weakHw.skill),
-      text: "Your {skill} homework average is {avg}%. Do one {skill} practice today.",
+      text: "Your {skill} homework average is {avg}%. Ask your teacher what to work on.",
       vars: { skill: weakHw.skill, avg: Math.round(weakHw.avg!) } });
   }
 
@@ -77,8 +78,8 @@ export function suggest(p: SuggestionInput): Suggestion[] {
   }
 
   if (!out.length) {
-    out.push({ kind: "keep_going", priority: 9, href: "/student/practice",
-      text: "You are on track. Keep it up with one short practice a day.", vars: {} });
+    out.push({ kind: "keep_going", priority: 9, href: PRACTICE_OPEN ? "/student/practice" : null,
+      text: "You are on track. Keep it up.", vars: {} });
   }
   return out.sort((a, b) => a.priority - b.priority).slice(0, 3);
 }

@@ -27,3 +27,8 @@ drop function app.p20_patch(regprocedure, text, text);
 drop function public.release_homework_answers(uuid, text, boolean), public.homework_answer_state(uuid), app.has_answers(jsonb, text), app.homework_closed(uuid), app.homework_open_count(uuid);
 alter table public.assignment_keys drop column staff_notes;
 alter table public.homework drop column answers_released_at, drop column answers_released_by, drop column models_released_at, drop column models_released_by;
+
+-- practice opens again, as before
+alter policy library_items_select on public.library_items
+  using ((status = 'published'::text) OR (select app.is_platform_admin()));
+grant execute on function public.practice_library_item(text, jsonb) to authenticated;

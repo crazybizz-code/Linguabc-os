@@ -114,6 +114,13 @@ select app.p20_patch('public.my_homework_result(uuid)', $o$    'key', v_k, 'mark
 select app.p20_patch('public.my_homework_result(uuid)', $o$case when v_t is not null then jsonb_build_object('transcript', v_t)$o$, $n$case when v_t is not null and v_show then jsonb_build_object('transcript', v_t)$n$);
 drop function app.p20_patch(regprocedure, text, text);
 
+-- Students' own practice is closed for now: it says which answers are right, also of an article that a mentor sets as homework tomorrow.
+-- Results of earlier practice stay. An article or podcast, with its transcript, is read only where a mentor put it into the course.
+revoke execute on function public.practice_library_item(text, jsonb) from authenticated;
+alter policy library_items_select on public.library_items
+  using ((select app.is_platform_admin()) or (status = 'published' and ((select app.is_any_staff())
+    or exists (select 1 from public.learning_materials m where m.library_item_id = library_items.id))));
+
 -- closed already: as students saw it
 alter table public.homework disable trigger homework_audit;
 update public.homework set answers_released_at = now() where app.homework_closed(id);

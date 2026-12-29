@@ -1053,6 +1053,12 @@ insert into library_answer_keys (item_id, answers) values ('lib-p', '{"q1":{"ans
 :as_mentor
 select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, 'students only');
 :as_student
+-- closed for now (0108): refused for everyone, and the Library cannot be read either
+select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, 'permission denied');
+select tests.expect_count($$select * from library_items where id = 'lib-p'$$, 0);
+:as_superuser
+grant execute on function practice_library_item(text, jsonb) to authenticated;   -- its rules are kept for the day it opens
+:as_student
 select tests.expect_fail($$select practice_library_item('lib-1', '{}')$$, 'set this as homework');
 select tests.assert('lib-1' in (select my_practice_blocked()), 'homework items are blocked');
 select practice_library_item('lib-p', '{"q1":1,"q2":"Red"}') as pr \gset
@@ -1061,6 +1067,9 @@ select tests.assert(not (:'pr'::jsonb ? 'key') and (:'pr'::jsonb->'correct'->>'q
 select tests.assert((practice_library_item('lib-p', '{"q1":0}')->>'score')::numeric = 0, 'wrong scores 0');
 select practice_library_item('lib-p', '{}');
 select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, '3 times today');
+:as_superuser
+revoke execute on function practice_library_item(text, jsonb) from authenticated;
+:as_student
 select tests.expect_count('select * from practice_attempts', 3);
 :as_parent
 select tests.expect_count('select * from practice_attempts', 3);
