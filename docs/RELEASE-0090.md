@@ -1,5 +1,7 @@
 # Release of 0083–0092 and the AI protection app
 
+**29 December: app B is not deployed any more. The founder approved 0083–0105 without 0093 and then one app, commit `073f224`. The order that counts is C0–C9 in `docs/RELEASE-JANUARY-4.md`; the steps here are history.**
+
 _26 December 2026. **Nothing here has been applied or deployed.** Every step needs the founder's explicit go-ahead, and step 1 also needs the CTO's confirmation that the staging backup was restored and checked._
 
 | | |
