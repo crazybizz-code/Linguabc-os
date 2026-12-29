@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The database half of the release, rehearsed with the release script itself on
 # a throwaway local database in staging's shape: 0082 without 0029, 0030, 0033,
-# with the seed's data. Every step forward; then every rollback, newest first,
+# with the data of that time's test suite. Every step forward; then every rollback, newest first,
 # after each of which the schema must be exactly what it was before that step
 # and no row of before may be missing; then forward again to the same schema.
-#   su postgres -c "bash tests/e2e/rehearse-database.sh"     (about two minutes; supabase/ must be committed)
+#   su postgres -c "bash tests/e2e/rehearse-database.sh"     (several minutes: the script checks every file again at each step; supabase/ must be committed)
 set -euo pipefail
 cd "$(dirname "$0")/../.."; DB=jamy_rehearsal; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export REHEARSAL=local STAGING_DB_URL="postgresql:///$DB" BACKUP_VERIFIED="rehearsal, no real data" RELEASE_OUT="$T/out"
@@ -22,7 +22,10 @@ q -c "create schema if not exists supabase_migrations" -c "create table if not e
 i=0; for f in supabase/migrations/*.sql; do n=$(basename "$f" .sql); [[ "${n%%_*}" > 0082 ]] && break; case "${n%%_*}" in 0029|0030|0033) continue;; esac
   q -1 -f "$f" >/dev/null 2>&1 || no "$n"; i=$((i + 1))
   { printf '\\set body `cat %s`\n' "$f"; echo "insert into supabase_migrations.schema_migrations values ('2026$(printf %010d $i)', '$n', array[:'body']);"; } | q -f - >/dev/null; done
-q -f supabase/local/seed.sql >/dev/null 2>&1 || echo "(the seed did not load whole)"
+# people, money, lessons, homework and AI results: what the test suite of 0082 leaves behind (a4b9e3d is the commit that brought 0083)
+git show a4b9e3d^:supabase/tests/10_access_and_flows.sql | grep -v ON_ERROR_STOP > "$T/data.sql"
+psql -X -q -v with_audio=false -d "$DB" -f "$T/data.sql" > "$T/log" 2>&1 || true   # its checks of 0033, which staging doesn't have, fail
+[ "$(q -c "select (select count(*) from students) > 5 and (select count(*) from submissions) > 5 and (select count(*) from payments) > 2")" = t ] || { grep ERROR "$T/log" | head; no "the data"; }; echo "(errors while loading the data: $(grep -c ERROR "$T/log"))"
 echo "staging's shape: $i migrations, $(q -c "select (select count(*) from students) || ' students, ' || (select count(*) from submissions) || ' answers, ' || (select count(*) from payments) || ' payments'")"
 schema > "$T/s-0082"; rows > "$T/r-0082"; at() { q -c "select left(name, 4) from supabase_migrations.schema_migrations order by name collate \"C\" desc limit 1"; }
 declare -a done_=()

@@ -42,6 +42,16 @@ create policy aal_required on public.storage_cleanup as restrictive to authentic
 
 -- Does anything point to this file? Every place where a path can be is read, as text: a wrong "yes" keeps a file, a wrong
 -- "no" would lose one. supabase/tests/49n checks that a new column that can hold a path is added here.
+-- 0030's table is not in every database: neither staging nor production has it.
+-- plpgsql reads the query only when it gets there.
+create function app.audio_job_file(p_name text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if to_regclass('public.audio_jobs') is null then return false; end if;
+  return exists (select 1 from public.audio_jobs where target_path = p_name);
+end $$;
+revoke all on function app.audio_job_file(text) from public, anon, authenticated;
+
 create function app.file_in_use(p_bucket text, p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.assignment_files where path = p_name)
@@ -49,7 +59,7 @@ language sql stable security definer set search_path = '' as $$
       or exists (select 1 from public.assignment_materials where audio_path = p_name or strpos(concat_ws(' ', audio_url, source_url, transcript::text), p_name) > 0)
       or exists (select 1 from public.library_items where audio_path = p_name or strpos(concat_ws(' ', audio_url, source_url, questions::text, transcript::text), p_name) > 0)
       or exists (select 1 from public.library_tests where strpos(sections::text, p_name) > 0)
-      or exists (select 1 from public.audio_jobs where target_path = p_name)
+      or app.audio_job_file(p_name)
       or exists (select 1 from public.audio_segments where path = p_name)
       or exists (select 1 from public.examiner_clips where path = p_name)
       or exists (select 1 from public.assignments where strpos(content::text, p_name) > 0)

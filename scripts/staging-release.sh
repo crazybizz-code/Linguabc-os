@@ -39,14 +39,15 @@ counts() { local sql; sql=$(q -c "select string_agg(format('select %L, count(*) 
 fewer() { LC_ALL=C join "$1" "$2" | awk '$3 < $2 {print "  " $1 ": " $2 " -> " $3; bad = 1} END {exit bad}'; }
 
 check() {
-  local bad=0 n f want have at; at=$(last)
-  echo "staging stands at $at"
-  for f in "$M"/*.sql; do
-    n=$(basename "$f" .sql); [[ "$NOT_ON_STAGING" == *" ${n%%_*} "* ]] && continue; [[ "${n%%_*}" > "$at" ]] && continue
-    want=$(python3 -c 'import sys,hashlib; print(hashlib.md5(open(sys.argv[1],"rb").read().strip(b" \n\t\r")).hexdigest())' "$f")
-    have=$(q -v n="$n" <<<"select md5(convert_to(btrim(array_to_string(statements, ''), E' \n\t\r'), 'UTF8')) from supabase_migrations.schema_migrations where name = :'n'")
+  local bad=0 n f want have at sums; at=$(last)
+  echo "staging stands at $at"; [ -n "$at" ] || die "no history on staging"
+  sums=$(q -F' ' -c "select name, md5(convert_to(btrim(array_to_string(statements, ''), E' \n\t\r'), 'UTF8')) from supabase_migrations.schema_migrations") || die "the history could not be read"
+  while read -r n want; do
+    [[ "$NOT_ON_STAGING" == *" ${n%%_*} "* ]] && continue; [[ "${n%%_*}" > "$at" ]] && continue
+    have=$(awk -v n="$n" '$1 == n {print $2}' <<<"$sums")
     [ "$want" = "$have" ] || { echo "  $n: ${have:+other text than our file}${have:-is not on staging}"; bad=1; }
-  done
+  done < <(python3 -c 'import sys,hashlib,os
+for f in sys.argv[1:]: print(os.path.basename(f)[:-4], hashlib.md5(open(f,"rb").read().strip(b" \n\t\r")).hexdigest())' "$M"/*.sql)
   [ $bad = 0 ] && echo "every migration up to $at is there, with exactly our text" || die "staging is not what was rehearsed"
 }
 sure() {
