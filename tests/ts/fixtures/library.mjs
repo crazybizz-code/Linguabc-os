@@ -42,7 +42,16 @@ export function reading(n = "01", name) {
     const c = collect(pairs); Object.assign(answers, c.answers);
     return { id: `s${s + 1}`, title: `QA passage ${s + 1}`, passage: text, groups: [{ id: g, instructions: "QA match each one.", options: LETTERS }], questions: c.questions };
   });
-  return { format: "jamy-library/1", material: "reading_test", external_id: `reading-mock-${n}`, revision: 1, title: `QA reading ${name ?? n}`, level: "B2", sections, answers };
+  return { format: "jamy-library/1", material: "reading_test", external_id: `reading-mock-${n}`, revision: 1, title: `QA reading ${name ?? n}`, course: "ielts_academic", level: "B2", sections, answers };
+}
+/** The same questions on General Training's texts: three short ones, two, one long. */
+export function general(n = "02", name = "gene") {
+  const f = reading(n, name); f.course = "ielts_general"; f.title = `QA general ${name ?? n}`;
+  f.sections = f.sections.map(({ passage, ...s }, i) => {
+    const w = passage.split(" ").slice(0, 750), k = [3, 2, 1][i], size = Math.ceil(w.length / k);
+    return { ...s, texts: Array.from({ length: k }, (_, j) => ({ title: `QA text ${j + 1}`, text: w.slice(j * size, (j + 1) * size).join(" ") })) };
+  });
+  return f;
 }
 export function listening(n = "01", name) {
   let id = 0; const answers = {}, sections = [0, 1, 2, 3].map((s) => {

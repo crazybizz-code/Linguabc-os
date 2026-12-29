@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
-import { article, listening, podcast, reading } from "../ts/fixtures/library.mjs";
+import { article, general, listening, podcast, reading } from "../ts/fixtures/library.mjs";
 import { uz } from "../../src/i18n/uz.ts";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", DB = process.env.QA_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -53,7 +53,7 @@ async function signIn(who, mobile) {
 const [jamy, owner, mentor, student] = await Promise.all([signIn("jamy"), signIn("owner"), signIn("mentor"), signIn("student", true)]);
 
 // ---------------------------------------------------------------- the files
-const d = String(Number(RUN.slice(-2)) || 10).padStart(2, "0"), A = article(d, "B1", `a${RUN}`), P = podcast(d, "A2", `p${RUN}`), R = reading(d, `r${RUN}`), L = listening(d, `l${RUN.slice(-3)}`);
+const d = String(Number(RUN.slice(-2)) || 10).padStart(2, "0"), A = article(d, "B1", `a${RUN}`), G = general(String((Number(d) + 1) % 100 || 1).padStart(2, "0"), `g${RUN}`), P = podcast(d, "A2", `p${RUN}`), R = reading(d, `r${RUN}`), L = listening(d, `l${RUN.slice(-3)}`);
 const file = (f, name = `${f.external_id}.json`) => ({ name, mimeType: "application/json", buffer: Buffer.from(typeof f === "string" ? f : JSON.stringify(f)) });
 const choose = async (...files) => { await jamy.goto(`${BASE}/platform/library`); await jamy.setInputFiles('input[name="files"]', files); await jamy.getByRole("button", { name: T("Check the files") }).click(); };
 const rows = () => Number(sql("select (select count(*) from library_items) + (select count(*) from library_tests)"));
@@ -86,7 +86,8 @@ await step(mentor, "mentor: a draft is not in the library", async () => {
 });
 const review = async (f) => {
   await jamy.goto(`${BASE}/platform/library/${f.external_id}`); must(await jamy.getByRole("button", { name: T("Publish"), exact: true }).count() === 0, "publish without a review");
-  await jamy.locator('input[type="checkbox"]').check(); await jamy.getByRole("button", { name: T("Mark as reviewed") }).click();
+  const boxes = jamy.locator('input[type="checkbox"]'), done = jamy.getByRole("button", { name: T("Mark as reviewed") }); await boxes.first().check();
+  must(await done.isDisabled() === !!f.course, "a Reading test needs its kind confirmed, nothing else does"); if (f.course) await boxes.nth(1).check(); await done.click();
   const b = jamy.getByRole("button").filter({ hasText: new RegExp(`^\\s*(Publish|${uz.Publish})\\s*$`) }); await b.waitFor(); await b.click();
   await jamy.getByRole("button").filter({ hasText: T("Hide") }).waitFor();
 };
@@ -95,6 +96,33 @@ await step(jamy, "article: read with its key, reviewed, published", async () => 
   await review(A); must(sql(`select status from library_items where id = 'jamy-${A.external_id}'`) === "published", "status");
 });
 await step(jamy, "reading test: reviewed, published", async () => { await review(R); });
+const rt = () => sql(`select test_id from library_imports where external_id = '${G.external_id}'`);
+await step(jamy, "General Training: a file without its kind is refused, and Academic's shape too", async () => {
+  const { course, ...none } = G; await choose(file(none), file({ ...G, course: "ielts_academic" }, "b.json")); await see(jamy, /course: say ielts_academic or ielts_general/); await see(jamy, /sections\.0\.passage/);
+  must(course === "ielts_general" && !rt(), "something was saved");
+});
+await step(jamy, "General Training: imported, the report and the review say so, published", async () => {
+  await choose(file(G)); await see(jamy, "The files are correct. Nothing is saved yet."); must(await jamy.locator("li").filter({ hasText: G.title }).filter({ hasText: "IELTS General Training" }).count() > 0, "the report does not say it");
+  await jamy.getByRole("button", { name: T("Import {n} as drafts") }).click(); await see(jamy, "Imported as drafts. Review each one before publishing it.");
+  await jamy.goto(`${BASE}/platform/library/${G.external_id}`); await see(jamy, "This is an IELTS General Training Reading test. 30 right answers of 40 are band 6.0."); await see(jamy, "QA text 3");
+  await review(G); must(sql(`select course || status from library_tests where id = '${rt()}'`) === "ielts_generalpublished", "course and status");
+});
+await step(jamy, "General Training: changed to Academic after the review, it has to be reviewed again", async () => {
+  await jamy.goto(`${BASE}/platform/library/${G.external_id}`); await jamy.getByRole("button", { name: T("Back to draft") }).click(); await jamy.getByRole("button", { name: T("Back to draft") }).waitFor({ state: "detached" });
+  const save = async (to) => { await jamy.goto(`${BASE}/platform/tests/${rt()}`); await jamy.locator("select").filter({ has: jamy.locator('option[value="ielts_general"]') }).selectOption(to); await jamy.getByRole("button", { name: T("Save draft") }).last().click();
+    for (let i = 0; i < 30 && sql(`select course from library_tests where id = '${rt()}'`) !== to; i++) await jamy.waitForTimeout(300); must(sql(`select course from library_tests where id = '${rt()}'`) === to, `not saved as ${to}`); };
+  await save("ielts_academic"); await jamy.goto(`${BASE}/platform/library/${G.external_id}`); await see(jamy, "This is an IELTS Academic Reading test. 30 right answers of 40 are band 7.0."); await see(jamy, "To review");
+  must(await jamy.getByRole("button", { name: T("Publish"), exact: true }).count() === 0, "published with the old review");
+  await save("ielts_general"); await jamy.goto(`${BASE}/platform/library/${G.external_id}`); await jamy.getByRole("button").filter({ hasText: new RegExp(`^\\s*(Publish|${uz.Publish})\\s*$`) }).click(); await jamy.getByRole("button").filter({ hasText: T("Hide") }).waitFor();
+});
+await step(mentor, "General Training: set whole, 30 of 40 is 6.0 for the mentor", async () => {
+  await mentor.goto(`${BASE}/homework/library/tests/${rt()}`); await see(mentor, "IELTS General Training"); await mentor.getByRole("button", { name: T("Set the whole test") }).click(); const dlg = mentor.locator("dialog[open]");
+  await dlg.locator('select[name="group_id"]').selectOption({ label: "QA group" }); await dlg.locator('button[type="submit"]').click(); let h = "";
+  for (let i = 0; i < 30 && !h; i++) { h = sql(`select h.id from homework h join assignments a on a.id = h.assignment_id where a.library_test_id = '${rt()}'`); if (!h) await mentor.waitForTimeout(300); }
+  sql(`insert into submissions (center_id, homework_id, student_id, status, submitted_at, answers) select h.center_id, h.id, e.student_id, 'submitted', now(), (select jsonb_object_agg(x.key, coalesce(x.value->'answer', x.value->'accepted'->0)) from jsonb_each(k.answers) x where substr(x.key, 2)::int <= 30)
+    from homework h join assignment_keys k on k.assignment_id = h.assignment_id join enrollments e on e.group_id = h.group_id where h.id = '${h}' on conflict (homework_id, student_id) do update set status = 'submitted', submitted_at = now(), answers = excluded.answers`);
+  await mentor.goto(`${BASE}/homework/${h}`); await see(mentor, "Estimated practice band {band}"); must(/6\.0/.test(await mentor.locator("main").innerText()) && !/7\.0/.test(await mentor.locator("main").innerText()), "the band");
+});
 await step(jamy, "podcast and listening test wait for their recordings", async () => {
   for (const f of [P, L]) { await jamy.goto(`${BASE}/platform/library/${f.external_id}`); await see(jamy, "Before it can be published:"); must(await jamy.locator('input[type="checkbox"]').count() === 0, "a review without a recording"); }
 });

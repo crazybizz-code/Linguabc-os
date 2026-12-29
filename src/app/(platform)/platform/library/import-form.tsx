@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { FileSearch, Loader2, Upload } from "lucide-react";
 import { Card, buttonPrimary, buttonSecondary } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
-import { MATERIAL_LABEL } from "@/lib/library/labels";
 import { ReportList } from "./report";
 import { importFiles, type ImportResult } from "./actions";
 
@@ -82,7 +81,7 @@ export function ImportForm() {
             {t(result.outcome === "refused" ? "Nothing was imported. Correct the files marked below and check again."
               : result.outcome === "checked" ? "The files are correct. Nothing is saved yet." : "Imported as drafts. Review each one before publishing it.")}
           </p>
-          <ReportList lines={lines} t={t} labels={MATERIAL_LABEL} />
+          <ReportList lines={lines} t={t} />
         </div>
       )}
     </Card>

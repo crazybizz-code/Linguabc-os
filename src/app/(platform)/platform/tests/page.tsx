@@ -27,7 +27,7 @@ export default async function LibraryTestsPage() {
             <div>
               <p className="text-[14px] font-medium">{x.title}</p>
               <p className="text-[12px] text-muted-foreground">
-                {t(x.skill === "listening" ? "Listening" : "Reading")}{x.skill === "reading" && x.course === "ielts_general" ? ` · ${t("IELTS General Training")}` : ""}{x.level ? ` · ${x.level}` : ""} · {t("{n} of 40 questions", { n: String(x.question_count) })}
+                {t(x.skill === "listening" ? "Listening" : "Reading")}{x.skill === "reading" ? ` · ${t(x.course === "ielts_general" ? "IELTS General Training" : "IELTS Academic")}` : ""}{x.level ? ` · ${x.level}` : ""} · {t("{n} of 40 questions", { n: String(x.question_count) })}
               </p>
             </div>
             <Badge tone={TONE[x.status]}>{t(x.status === "published" ? "Published" : x.status === "hidden" ? "Hidden" : "Draft")}</Badge>

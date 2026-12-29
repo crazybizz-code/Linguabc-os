@@ -72,7 +72,7 @@ for (const kind of ORDER) {
 for (const b of batches) writeFileSync(join(out, b.name), JSON.stringify(b.items.map((x) => x.raw)));
 const table = (rows) => "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 writeFileSync(join(out, "review.csv"), table([["batch", "external_id", "kind", "level", "title", "questions", "look at", "read by", "every key checked (yes)", "text is our own (yes)", "recording heard (yes)", "published on"],
-  ...batches.flatMap((b) => b.items.map((x) => [b.name, x.external_id, x.material, x.raw.cefr ?? x.raw.level, x.title, Object.keys(x.raw.answers).length, x.warnings.join("; "), "", "", "", x.material === "podcast" || x.material === "listening_test" ? "" : "not needed", ""]))]));
+  ...batches.flatMap((b) => b.items.map((x) => [b.name, x.external_id, [x.material, x.course].filter(Boolean).join(" "), x.raw.cefr ?? x.raw.level, x.title, Object.keys(x.raw.answers).length, x.warnings.join("; "), "", "", "", x.material === "podcast" || x.material === "listening_test" ? "" : "not needed", ""]))]));
 const bad = items.filter((x) => x.errors.length), warned = good().filter((x) => x.warnings.length);
 const lines = [`${items.length} items: ${good().length} ready, ${bad.length} to correct`, "", ...bad.flatMap((x) => [`${x.file}${x.external_id ? ` (${x.external_id})` : ""}`, ...x.errors.map((e) => `  - ${e}`), ...x.warnings.map((w) => `  ? ${w}`), ""]), ...(warned.length ? ["Ready, but look at:", ...warned.flatMap((x) => [`${x.external_id}`, ...x.warnings.map((w) => `  ? ${w}`)]), ""] : [])];
 const want = flag("expect") ? readFileSync(flag("expect"), "utf8").split(/\s+/).filter(Boolean) : null, missing = want?.filter((w) => !good().some((x) => x.external_id === w)) ?? [];
@@ -80,6 +80,6 @@ if (missing.length) lines.push(`Missing from the plan: ${missing.join(", ")}`);
 writeFileSync(join(out, "problems.txt"), lines.join("\n") + "\n");
 
 console.log(lines[0]); for (const b of batches) console.log(`  ${b.name}: ${b.items.length} items, ${(b.bytes / 1e6).toFixed(2)} MB`);
-const by = Object.groupBy(good(), (x) => `${x.material} ${x.raw.cefr ?? x.raw.level}`); console.log(`  ${Object.entries(by).map(([k, v]) => `${k}: ${v.length}`).sort().join(", ")}`);
+const by = Object.groupBy(good(), (x) => `${[x.material, x.course].filter(Boolean).join(" ")} ${x.raw.cefr ?? x.raw.level}`); console.log(`  ${Object.entries(by).map(([k, v]) => `${k}: ${v.length}`).sort().join(", ")}`);
 if (warned.length) console.log(`  ${warned.length} to look at`); if (missing.length) console.log(`  ${missing.length} of ${want.length} planned items are missing or have errors`);
 console.log(`Written to ${out}: the batches, review.csv, problems.txt`); process.exit(bad.length || missing.length ? 1 : 0);

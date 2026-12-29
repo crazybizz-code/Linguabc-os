@@ -8,10 +8,10 @@ import { answerText, choicesFor, correctText, optionTexts } from "../../src/lib/
 import { library } from "../../src/i18n/parts/library.ts";
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
-import { article, listening, podcast, reading } from "./fixtures/library.mjs";
+import { article, general, listening, podcast, reading } from "./fixtures/library.mjs";
 
 const read = (f) => readLibraryFile("qa.json", JSON.stringify(f))[0];
-const KINDS = { article, podcast, reading, listening };
+const KINDS = { article, podcast, reading, general, listening };
 
 test("options lose a marker only when the whole list counts up", () => {
   for (const same of [["15 minutes", "20 minutes", "25 minutes"], ["A new library", "A park", "A school"], ["I agree", "You agree", "We agree"], ["5 km", "x rays", "10 km"],
@@ -77,6 +77,16 @@ const BROKEN = [
   ["article", "revision 0", (f) => { f.revision = 0; }, /^revision/],
   ["podcast", "an unknown note", (f) => { f.script = f.script.replace("[excited]", "[door opens]"); }, /brackets/],
   ["podcast", "a speaker who is not listed", (f) => { f.script += "\nZoe: Hello."; }, /not the listed speakers/],
+  ["reading", "no word about which IELTS", (f) => { delete f.course; }, /^course: say ielts_academic or ielts_general$/],
+  ["reading", "another course", (f) => { f.course = "general"; }, /^course: say/],
+  ["reading", "General Training with one text in every section", (f) => { f.course = "ielts_general"; }, /texts/],
+  ["general", "a General Training test that says Academic", (f) => { f.course = "ielts_academic"; }, /passage/],
+  ["general", "one text in Section 1", (f) => { f.sections[0].texts = f.sections[0].texts.slice(0, 1); }, /^sections\.0\.texts/],
+  ["general", "three texts in Section 2", (f) => { f.sections[1].texts.push(f.sections[0].texts[0]); }, /^sections\.1\.texts/],
+  ["general", "two texts in Section 3", (f) => { f.sections[2].texts.push(f.sections[0].texts[0]); }, /^sections\.2\.texts/],
+  ["general", "four sections", (f) => { f.sections.push(f.sections[0]); }, /^sections/],
+  ["general", "Markdown in a text", (f) => { f.sections[0].texts[0].text += " **x**"; }, /plain text only/],
+  ["listening", "a course", (f) => { f.course = "ielts_general"; }, /unknown field course/],
   ["reading", "39 questions", (f) => { f.sections[2].questions.pop(); delete f.answers.q40; }, /^s3: 13 questions, needs 14/],
   ["reading", "a group of another section", (f) => { f.sections[1].questions[0].group = "s1-g1"; }, /its group is not in s2/],
   ["reading", "too few headings", (f) => { f.sections[1].groups[0].options = f.sections[1].groups[0].options.slice(0, 5); }, /2 headings too many/],
@@ -136,4 +146,16 @@ test("every new text has Uzbek and Russian with the same placeholders", () => {
 test("no library content in the repository", () => {
   const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "*.json", "*.jsonl"], { cwd: new URL("../..", import.meta.url), encoding: "utf8" }).split("\n").filter(Boolean);
   for (const f of files) { let s = ""; try { s = readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"); } catch { continue; } assert.ok(!/"format"\s*:\s*"jamy-library\//.test(s), `${f} is a library file: the repository is public`); }
+});
+
+test("a Reading test keeps which IELTS it is, and its texts become one passage in order", () => {
+  assert.equal(read(reading()).entry.course, "ielts_academic");
+  const f = general(), { entry, warnings } = read(f);
+  assert.equal(entry.course, "ielts_general");
+  assert.ok(!("texts" in entry.sections[0]));
+  const p = entry.sections[0].passage;
+  assert.ok(p.startsWith(`QA text 1\n\n${f.sections[0].texts[0].text}`) && p.indexOf("QA text 2") < p.indexOf("QA text 3"));
+  assert.deepEqual(warnings, [], "2,250 words are the right length, and no Academic lengths are asked");
+  f.sections[2].texts[0].text = f.sections[2].texts[0].text.split(" ").slice(0, 500).join(" ");
+  assert.match(read(f).warnings.join() + read(f).errors.join(), /2150 to 2375|in the text/);
 });

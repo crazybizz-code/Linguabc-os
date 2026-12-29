@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getPlatformContext } from "@/lib/auth/platform";
 import { Badge, Card, PageHeader, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
-import { EVENT_LABEL, MATERIAL_LABEL, STATUS_LABEL } from "@/lib/library/labels";
+import { EVENT_LABEL, materialLabels, STATUS_LABEL } from "@/lib/library/labels";
 import { ImportForm } from "./import-form";
 import { ReportList } from "./report";
 import type { ReportLine } from "./actions";
@@ -17,7 +17,7 @@ export default async function LibraryImportPage({ searchParams }: PageProps<"/pl
   const { kind } = await searchParams;
   const { supabase, locale, t } = await getPlatformContext();
   const [{ data: imports }, { data: batches }, { data: events }] = await Promise.all([
-    supabase.from("library_imports").select("external_id, material, revision, imported_at, reviewed_at, library_items(title, status), library_tests(title, status)").order("external_id").limit(1000),
+    supabase.from("library_imports").select("external_id, material, revision, imported_at, reviewed_at, library_items(title, status), library_tests(title, status, course)").order("external_id").limit(1000),
     supabase.from("library_import_batches").select("*").order("created_at", { ascending: false }).limit(15),
     supabase.from("library_events").select("id, at, action, title, external_id, note").order("at", { ascending: false }).limit(30),
   ]);
@@ -49,7 +49,7 @@ export default async function LibraryImportPage({ searchParams }: PageProps<"/pl
             <Link key={x.external_id} href={`/platform/library/${x.external_id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-white/60">
               <div>
                 <p className="text-[14px] font-medium">{x.about?.title}</p>
-                <p className="text-[12px] text-muted-foreground">{x.external_id} · {t(MATERIAL_LABEL[x.material])} · {t("revision {n}", { n: x.revision })} · {when(x.imported_at)}</p>
+                <p className="text-[12px] text-muted-foreground">{x.external_id} · {materialLabels(x.material, x.library_tests?.course).map((l) => t(l)).join(" · ")} · {t("revision {n}", { n: x.revision })} · {when(x.imported_at)}</p>
               </div>
               <span className="flex gap-2">
                 {x.about?.status !== "published" && <Badge tone={x.reviewed_at ? "blue" : "amber"}>{t(x.reviewed_at ? "Reviewed" : "To review")}</Badge>}
@@ -71,7 +71,7 @@ export default async function LibraryImportPage({ searchParams }: PageProps<"/pl
                   <span className="font-medium">{t(b.outcome === "imported" ? "Imported" : b.outcome === "checked" ? "Checked, nothing saved" : "Refused, nothing saved")}</span>
                   <span className="text-muted-foreground"> · {when(b.created_at)} · {t("{a} new, {b} corrected, {c} already there, {d} refused", { a: b.created, b: b.updated, c: b.unchanged, d: b.refused })}</span>
                 </summary>
-                <div className="mt-3"><ReportList lines={(b.report ?? []) as unknown as ReportLine[]} t={t} labels={MATERIAL_LABEL} /></div>
+                <div className="mt-3"><ReportList lines={(b.report ?? []) as unknown as ReportLine[]} t={t} /></div>
               </details>
             ))}
           </div>

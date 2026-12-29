@@ -35,7 +35,7 @@ for s in $STEPS; do
   a=$(at); schema > "$T/s-$a"; echo "forward: step $s, now at $a. $(grep 'no table lost' "$T/log")"
 done
 rows > "$T/r-top"
-for n in $(ls supabase/migrations | sed 's/_.*//' | awk '$1 > "0082"' | sort -r); do
+for n in $(ls supabase/migrations | sed 's/_.*//' | awk -v top="$(at)" '$1 > "0082" && $1 <= top' | sort -r); do
   echo STAGING | bash scripts/staging-release.sh undo "$n" > "$T/log" 2>&1 || { tail -5 "$T/log"; no "undo $n"; }
   a=$(at); same=""; if [ -e "$T/s-$a" ]; then schema > "$T/now"; diff "$T/s-$a" "$T/now" > "$T/d" || { [[ "$a" = 0095 || "$a" = 0096 ]] && [ "$(sed 1d "$T/d")" = "$LEFT_OFF" ]; } && same=", exactly the schema of $a" || { head -20 "$T/d"; no "after undoing $n the schema is not that of $a"; }; fi
   [[ "$a" != 0095 && "$a" != 0096 ]] || same="$same, except the password links, which stay off on purpose"

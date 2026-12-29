@@ -73,7 +73,7 @@ select tests.assert((select dry_run and outcome = 'checked' and total = 4 and cr
 
 \echo '94c. what the app let through by mistake stops here, with the whole batch'
 select count(*) as n from jsonb_array_elements(:'bad'::jsonb) \gset
-select tests.assert(:n = 27, 'cases');
+select tests.assert(:n = (select count(distinct x->>0) from jsonb_array_elements(:'bad'::jsonb) x) and :n = 30, 'cases');
 create temp table cases as select x->>0 as name, x->1 as e, x->>2 as why from jsonb_array_elements(:'bad'::jsonb) x;
 do $do$ declare v record; r jsonb; begin
   for v in select * from cases loop

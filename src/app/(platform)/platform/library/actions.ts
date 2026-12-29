@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const EXTERNAL = /^[a-z0-9-]{5,40}$/;
 const friendly = (m: string) => (/forbidden|permission/i.test(m) ? "You don't have permission to do that." : publicDbError(m));
 
-export type ReportLine = { external_id?: string; material?: string; title?: string; action: "create" | "update" | "unchanged" | "refused"; errors?: string[]; similar?: { title: string; percent: number }[]; file?: string; warnings?: string[] };
+export type ReportLine = { external_id?: string; material?: string; course?: string; title?: string; action: "create" | "update" | "unchanged" | "refused"; errors?: string[]; similar?: { title: string; percent: number }[]; file?: string; warnings?: string[] };
 export type ImportResult = { outcome?: "checked" | "imported" | "refused"; dryRun?: boolean; report?: ReportLine[]; error?: string };
 
 /** Checks (dry_run) or imports the uploaded files as one batch. The database decides; it checks the person and every entry again. */

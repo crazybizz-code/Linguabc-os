@@ -54,11 +54,15 @@ const article = z.strictObject({ ...item, material: z.literal("article"), extern
   body_format: z.enum(["html", "text"]), body: text(20000, 200), questions: list(z.discriminatedUnion("type", [mc, multi, tfng, ynng, gap]), 5, 10) });
 const podcast = z.strictObject({ ...item, material: z.literal("podcast"), external_id: z.string().regex(/^podcast-(a1|a2|b1|b2|c1|c2)-\d{2}$/),
   speakers, script: text(MAX_SCRIPT_CHARS, 200), questions: list(z.discriminatedUnion("type", [mc, multi, tfng, gap]), 5, 10) });
-const reading = z.strictObject({ ...head, level, answers, material: z.literal("reading_test"), external_id: z.string().regex(/^reading-mock-\d{2}$/),
-  sections: z.array(z.strictObject({ id: sid, title: text(200), passage: text(20000, 500), groups, questions: list(z.discriminatedUnion("type", [mc, tfng, ynng, gap, matching, headings]), 13, 14) })).length(3) });
+const readingTest = { ...head, level, answers, material: z.literal("reading_test"), external_id: z.string().regex(/^reading-mock-\d{2}$/) };
+const readingSection = { id: sid, title: text(200), groups, questions: list(z.discriminatedUnion("type", [mc, tfng, ynng, gap, matching, headings]), 13, 14) };
+const academic = z.strictObject({ ...readingTest, course: z.literal("ielts_academic"), sections: z.array(z.strictObject({ ...readingSection, passage: text(20000, 500) })).length(3) });
+/** ielts.org: Section 1 has two or more short texts, Section 2 two, Section 3 one long one. */
+const texts = (min: number, max: number) => z.strictObject({ ...readingSection, texts: z.array(z.strictObject({ title: text(200), text: text(20000, 40) })).min(min).max(max) });
+const general = z.strictObject({ ...readingTest, course: z.literal("ielts_general"), sections: z.tuple([texts(2, 8), texts(2, 2), texts(1, 1)]) });
 const listening = z.strictObject({ ...head, level, answers, material: z.literal("listening_test"), external_id: z.string().regex(/^listening-mock-\d{2}$/),
   sections: z.array(z.strictObject({ id: sid, title: text(200), speakers, script: text(11000, 200), groups, questions: list(z.discriminatedUnion("type", [mc, gap, matching]), 10, 10) })).length(4) });
-export const libraryFile = z.discriminatedUnion("material", [article, podcast, reading, listening]);
+export const libraryFile = z.discriminatedUnion("material", [article, podcast, z.discriminatedUnion("course", [academic, general]), listening]);
 export type LibraryFile = z.infer<typeof libraryFile>;
 export type Material = LibraryFile["material"];
 
@@ -81,6 +85,12 @@ const ARTICLE: Record<string, [number, number]> = { A1: [120, 180], A2: [180, 28
 const PODCAST: Record<string, [number, number]> = { A1: [180, 260], A2: [280, 400], B1: [420, 600], B2: [620, 850], C1: [850, 1100], C2: [1000, 1300] };
 const COUNT: Record<string, number> = { A1: 5, A2: 6, B1: 7, B2: 8, C1: 8, C2: 8 };
 const PASSAGE: [number, number][] = [[750, 850], [850, 950], [900, 1000]], PART: [number, number][] = [[750, 850], [800, 900], [850, 950], [900, 1000]];
+
+/** ielts.org: 2,150 to 2,375 words in a General Training Reading test. */
+const GENERAL: [number, number] = [2150, 2375];
+/** A section as it is stored and shown: its texts one after the other, each under its title. */
+const passageOf = (s: { passage: string } | { texts: { title: string; text: string }[] }) =>
+  ("passage" in s ? s.passage.trim() : s.texts.map((x) => `${x.title.trim()}\n\n${x.text.trim()}`).join("\n\n\n"));
 
 type Part = { id: string; text: string; script?: string; speakers?: string[]; groups: QuestionGroup[]; questions: Question[] };
 
@@ -135,7 +145,7 @@ export function checkFile(f: LibraryFile): { errors: string[]; warnings: string[
   const err = (m: string) => { errors.push(m); }, long = (m: string) => { warnings.push(m); };
   const parts: Part[] = f.material === "article" ? [{ id: "text", text: f.body_format === "html" ? plainHtml(f.body) : f.body, groups: [], questions: f.questions }]
     : f.material === "podcast" ? [{ id: "script", text: spoken(f.script), script: f.script, speakers: f.speakers, groups: [], questions: f.questions }]
-    : f.material === "reading_test" ? f.sections.map((s) => ({ ...s, text: s.passage }))
+    : f.material === "reading_test" ? f.sections.map((s) => ({ ...s, text: passageOf(s) }))
     : f.sections.map((s) => ({ ...s, text: spoken(s.script) }));
   const test = f.material === "reading_test" || f.material === "listening_test";
 
@@ -169,11 +179,16 @@ export function checkFile(f: LibraryFile): { errors: string[]; warnings: string[
       checkQuestion(q, k, s, hay, err);
     }
     const w = words(s.text);
-    const range = f.material === "article" ? ARTICLE[f.cefr] : f.material === "podcast" ? PODCAST[f.cefr] : f.material === "reading_test" ? PASSAGE[i] : PART[i];
+    const range: [number, number] = f.material === "reading_test" && f.course === "ielts_general" ? [0, Infinity] : f.material === "article" ? ARTICLE[f.cefr] : f.material === "podcast" ? PODCAST[f.cefr] : f.material === "reading_test" ? PASSAGE[i] : PART[i];
     if (w < range[0] || w > range[1]) long(`${s.id}: ${w} words, ordered ${range[0]} to ${range[1]}`);
     const need = f.material === "reading_test" ? [13, 13, 14][i] : f.material === "listening_test" ? 10 : null;
     if (need && s.questions.length !== need) err(`${s.id}: ${s.questions.length} questions, needs ${need}`);
   });
+  if (f.material === "reading_test") {
+    for (const s of parts) if (s.text.length < 500 || s.text.length > 20000) err(`${s.id}: its texts need 500 to 20,000 characters together`);
+    const all = parts.reduce((w, s) => w + words(s.text), 0);
+    if (f.course === "ielts_general" && (all < GENERAL[0] || all > GENERAL[1])) long(`${all} words in the test, General Training has ${GENERAL[0]} to ${GENERAL[1]}`);
+  }
   for (const x of Object.keys(f.answers)) if (!keyed.has(x)) err(`${x}: an answer without a question`);
   if (f.material === "article" || f.material === "podcast") {
     if (!f.external_id.includes(`-${f.cefr.toLowerCase()}-`)) err("external_id: names another level than cefr");
@@ -193,7 +208,7 @@ export function toEntry(f: LibraryFile) {
       : { ...about, body_format: f.body_format, body_html: f.body.trim(), minutes: Math.max(1, Math.ceil(words(f.body_format === "html" ? plainHtml(f.body) : f.body) / 120)) };
   }
   if (f.material === "reading_test") {
-    return { ...same, level: f.level, transcripts: {}, sections: f.sections.map((s) => ({ id: s.id, title: s.title.trim(), passage: s.passage.trim(), groups: s.groups, questions: s.questions })) };
+    return { ...same, level: f.level, course: f.course, transcripts: {}, sections: f.sections.map((s) => ({ id: s.id, title: s.title.trim(), passage: passageOf(s), groups: s.groups, questions: s.questions })) };
   }
   return { ...same, level: f.level,
     transcripts: Object.fromEntries(f.sections.map((s, i) => [s.id, frameListening(s.script, i, i * 10 + 1, i * 10 + 10)])),
@@ -201,18 +216,19 @@ export function toEntry(f: LibraryFile) {
 }
 export type Entry = ReturnType<typeof toEntry>;
 
-export type Checked = { file: string; external_id?: string; material?: string; title?: string; entry?: Entry; errors: string[]; warnings: string[] };
+export type Checked = { file: string; external_id?: string; material?: string; course?: string; title?: string; entry?: Entry; errors: string[]; warnings: string[] };
 const short = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
 
 function checkOne(file: string, raw: unknown): Checked {
   const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
-  const about = { file, external_id: short(o.external_id, 80), material: short(o.material, 20), title: short(o.title, 200) };
+  const about = { file, external_id: short(o.external_id, 80), material: short(o.material, 20), course: short(o.course, 20), title: short(o.title, 200) };
   const r = libraryFile.safeParse(raw);
   if (!r.success) {
     const errors = r.error.issues.map((i) => {
       const at = i.path.map(String).join(".").slice(0, 80) || "file";
       // the names of unknown fields help the author; anything odd is not repeated
       const names = i.code === "unrecognized_keys" ? i.keys.filter((k) => /^\w{1,30}$/.test(k)).join(", ") : "";
+      if (at === "course") return "course: say ielts_academic or ielts_general";
       if (at.startsWith("answers.") && i.code === "invalid_union") return `${at}: not a valid kind of answer`;
       return `${at}: ${names ? `unknown field ${names}` : i.message.slice(0, 160)}`;
     });
