@@ -34,22 +34,49 @@ Branches looked at and **not** taken: older drafts of 0046–0052 (`main` has th
 - The rollbacks of 0099–0103 **stop** while homework, files or AI records exist that the older version could not keep. After real use the way forward is a fix, not a rollback.
 
 ## Staging: the checkpoints
-**Approved by the founder on 29 December, on conditions:** migrations 0083–0105 without 0093, and the app at commit `073f224`. Nothing starts before all five gates are closed and the founder says "go" once more.
+**Approved by the founder on 29 December, on conditions:** migrations 0083–0105 without 0093, and the app at commit `073f224`. Nothing starts before all gates are closed and the founder says "go" once more.
 
 App B, the step in between of the older plan, is dropped: it was not part of this approval. All migrations run first, then the approved app. Staging is therefore **closed for about an hour**; nobody works in it.
 
 ### Gates before the first migration
-| | Gate | Closed when | State, 29 December 12:45 Tashkent |
+| | Gate | Closed when | State, 29 December, evening |
 |---|---|---|---|
-| G1 | Credentials rotated | The app works with the new key; the old key **and** the old database password are refused | New ones work. **The CTO confirms that the old ones are refused** |
+| G1 | Credentials rotated | The app works with the new key; the old key **and** the old database password are refused | Rotated. **Open: the proof that the old ones are refused**, commands below |
 | G2 | Vercel and Vault hold the same dispatch secret | The database's own call is answered 200 by the current deployment | **Closed** |
 | G3 | Fresh complete backup | `== VERIFIED` on the CTO's Mac **and** on the founder's Windows computer, for the same archive (same SHA-256), made with the new password | **Open** |
 | G4 | Exact target and history | Project `lgpxwpbaygwlaakajofb`, 79 migrations, the last 0082, all with our text | **Closed**, looked at again right before the start |
-| G5 | The founder's final "go" | Written, after G1–G4 | **Open** |
+| G5 | The new address | N1–N3 below are done | **Open**. The domain itself is right: verified at Vercel, DNS correct |
+| G6 | No AI call by itself | The parked job of the test centre `qa-p2` is cancelled | **Open**, needs a go-ahead: it changes one row. It waits for 1 January, 00:00 Tashkent, when its monthly limit starts again, and could then be paid for |
+| G7 | The founder's final "go" | Written, after G1–G6 | **Open** |
 
 **The backup's time.** Jobs change rows at 03:20, 05:00, 06:00 and 09:00 Tashkent. Make the backup after 09:05 and start the same day; everything has to be over before 03:20. After the backup nobody signs in or works on staging.
 
-**Before the "go" also:** the Telegram variables are in Vercel (names below). They then come with the release's own deployment, and no extra one is needed.
+**The Telegram variables** are in Vercel since 29 December. They work from the release's own deployment (C6) on.
+
+**G1, the proof.** On the CTO's Mac, the **old** values typed in, never written into a command. The first has to answer `401`, the second `password authentication failed`:
+```bash
+read -rs OLD_KEY; curl -s -o /dev/null -w '%{http_code}\n' -H "apikey: $OLD_KEY" 'https://lgpxwpbaygwlaakajofb.supabase.co/rest/v1/centers?select=id&limit=1'; unset OLD_KEY
+```
+```bash
+read -rs OLD_DB_URL; psql "$OLD_DB_URL" -c 'select 1'; unset OLD_DB_URL
+```
+Then the same two with the **new** values: `200` and `1`. Without that, a typing mistake looks like a refusal.
+
+**G5, the new address `https://staging.jamy.space`.** Invitations, password links and emails carry the address they were built with. By hand, before the backup:
+
+| | Where | What |
+|---|---|---|
+| N1 | Vercel, `linguabc-os-staging`, Environment Variables | `NEXT_PUBLIC_SITE_URL` = `https://staging.jamy.space`, no slash at the end. It was last changed on 21 December. It works from the next build on, so C6 brings it |
+| N2 | Supabase **staging**, Authentication, URL Configuration | Site URL = `https://staging.jamy.space`. Redirect URLs: add `https://staging.jamy.space/**`, keep the old one until after the pilot |
+| N3 | Vercel, Domains | `linguabc-os-staging.vercel.app` stays, **without a redirect** to the new address: the database calls the marking queue there and does not follow redirects |
+
+Everybody signs in again on the new address, and the phone asks for the microphone again. The Library release changes nothing about this.
+
+**G6**, after the founder's yes, in the SQL editor of staging. It has to say `UPDATE 1`:
+```sql
+update public.assessment_jobs set status = 'cancelled', last_error = 'cancelled_by_jamy', finished_at = now(), hold_reason = null
+ where id = '03e67598-5797-409a-99ca-4ae889d3296d' and status = 'pending';
+```
 
 ### The run
 CTO's Mac: `psql` 17, `python3`, Node 22, this branch. The release script was rehearsed with the Mac's bash 3.2 too. The first command must print nothing: app and migrations are those of `073f224`.
@@ -73,16 +100,19 @@ It has to say `staging stands at 0082` and `exactly our text`. Each `apply` asks
 | **C4** | `apply homework`, `apply workflow`, `apply materials`, `apply ielts`, `apply levels` | 0102; the same rows |
 | **C5** | `apply beta`, `apply bands`, `apply storage` | 0105, 101 migrations, 0093 absent; beta releases off; no centre with automatic release; deleting uploads off |
 | **C6** | — | Claude deploys commit `073f224` to `linguabc-os-staging`. Ready; the site answers; no errors |
-| **C7** | `staging-qa.mjs` with `QA_APP=C`; `crm-audit.mjs`; `staging_budget.sql` | 32 of 32; 27 of 27; "BUDGET PROTECTION PASSED"; no AI request was added |
-| **C8** | Telegram, below, with a real phone | One message sent, none failed |
+| **C7** | `domain-qa.mjs`; `staging-qa.mjs` with `QA_APP=C`; `crm-audit.mjs`; `staging_budget.sql` | 10 of 10; ALL PASSED, invitations lead to `staging.jamy.space`; 27 of 27; "BUDGET PROTECTION PASSED"; no AI request was added |
+| **C8** | Telegram, below, with a real phone. Then a real email: *Forgot password* with your own mailbox, and the link opened on the phone | One message sent, none failed. The recovery links in Telegram **and** in the email open `https://staging.jamy.space/…`, work once, and the new password signs in |
 | **C9** | A real iPhone and a real Android phone, below | Signed by the person who did it |
 
-The commands of C7, with staging's three Supabase values in the terminal. Both walks make `qa-` centres of their own, without an AI plan, so they can't cause a paid call:
+The commands of C7, with staging's three Supabase values in the terminal. The walks make `qa-` centres and accounts of their own, without an AI plan, so they can't cause a paid call. The first one follows every kind of link on the new address and sends no email:
 ```bash
-QA_BASE=https://linguabc-os-staging.vercel.app QA_APP=C node --no-warnings tests/e2e/staging-qa.mjs
+QA_BASE=https://staging.jamy.space node --no-warnings tests/e2e/domain-qa.mjs
 ```
 ```bash
-QA_BASE=https://linguabc-os-staging.vercel.app node --no-warnings tests/e2e/crm-audit.mjs
+QA_BASE=https://staging.jamy.space QA_APP=C node --no-warnings tests/e2e/staging-qa.mjs
+```
+```bash
+QA_BASE=https://staging.jamy.space node --no-warnings tests/e2e/crm-audit.mjs
 ```
 ```bash
 psql "$STAGING_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/staging_budget.sql
@@ -126,7 +156,7 @@ read -rs TELEGRAM_BOT_TOKEN; read -rs TELEGRAM_WEBHOOK_SECRET
 ```
 ```bash
 curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
-  -d url=https://linguabc-os-staging.vercel.app/api/telegram/webhook \
+  -d url=https://staging.jamy.space/api/telegram/webhook \
   -d secret_token="$TELEGRAM_WEBHOOK_SECRET" \
   -d 'allowed_updates=["message","callback_query","my_chat_member"]' \
   -d drop_pending_updates=true
@@ -137,7 +167,7 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo"
 ```
 6. Without the secret it has to answer 401:
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://linguabc-os-staging.vercel.app/api/telegram/webhook
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://staging.jamy.space/api/telegram/webhook
 ```
 7. In a `qa-` centre: *Parents → Telegram link* on a phone → Start → connected; mark an absence → the message comes. A student: *Profile → If you forget your password* → connect; the administrator starts a reset → the link comes in Telegram.
 8. Close the terminal. To switch it off: the same address with `deleteWebhook`.
@@ -204,10 +234,10 @@ Tested here: MP3, M4A and WAV in Chromium on a desktop and at phone size. **Not 
 | 1 | All tests on the release commit | See "Evidence" in `HOMEWORK-P0.md` |
 | 2 | Rehearsal on staging's and production's shape | **PASS** |
 | 3 | Fresh staging backup, `== VERIFIED` | **OPEN** (CTO) |
-| 4 | Go-ahead for staging | Given on conditions; the final "go" is **OPEN** (G5) |
+| 4 | Go-ahead for staging | Given on conditions; the final "go" is **OPEN** (G7) |
 | 5 | C0–C7 on staging | **BLOCKED** by 3 and 4 |
 | 6 | CRM audit on staging, every sum right | **BLOCKED** (27 of 27 locally) |
-| 7 | Telegram on staging with a real phone | **BLOCKED** by the variables and 5 |
+| 7 | Telegram and email links on staging with a real phone | **BLOCKED** by 5. The variables are in |
 | 8 | Real iPhone and Android | **BLOCKED** by 5 |
 | 9 | Production backup, restored elsewhere | **OPEN** |
 | 10 | Production go-ahead, settings, spending limits at OpenRouter and Fish Audio | **OPEN** (`RELEASE-GATES.md`, 17–25) |
