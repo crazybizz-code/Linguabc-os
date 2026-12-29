@@ -2,6 +2,12 @@
 
 _Last updated: 2026-12-29. Update this file at the end of every working session._
 
+## 2026-12-29: Library, General Training and the design for more content (branch `claude/library-general-training`)
+- **Apart from the approved release** (0083–0105, app `073f224`), which stays as it is on `claude/lucid-dirac-r9vn8j`.
+- Migration **0106_library_general_training**, with its rollback. **Not applied, deployed or merged.** A Reading test says whether it is Academic or General Training; the reviewer confirms it; the band follows. `docs/LIBRARY-IMPORT.md`.
+- Two tests failed now and then on a busy machine without anything being wrong (49e: a fixed pause; 49f: a random id with "500" in it). Both are fixed here; the release branch still has the old ones.
+- **Next:** the founder decides on `docs/LIBRARY-CONTENT-DESIGN.md` (grammar, vocabulary, mixed, single parts, writing, speaking). Nothing of it is built. Next free migration: 0107.
+
 ## 2026-12-29: getting ready for the pilot on 4 January (branch `claude/lucid-dirac-r9vn8j`)
 - **The pilot at MyFamily Edu moved to Monday, 4 January 2027.** Order, Telegram settings, AI beta, phones and the go/no-go list: **`docs/RELEASE-JANUARY-4.md`. Read it first.**
 - Migrations **0103_visual_and_beta**, **0104_practice_bands**, **0105_storage_cleanup**, with their rollbacks. **Not applied, deployed or merged; no paid call.** Matrix: `docs/HOMEWORK-P0.md`, "Before the release".

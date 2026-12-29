@@ -75,7 +75,7 @@ select tests.assert(not finish_recovery_connect(:'k3', 666, 666, 'thief'), 'once
 select tests.assert(my_recovery() ->> 'connected' = 'true' and my_recovery() ->> 'username' = 'pupil', 'the student sees which one');
 :as_super
 select tests.assert((select string_agg(w.u, ' ' order by w.u) from notifications n join tests.who w on w.id = n.recipient_id where n.data->>'kind' = 'recovery_connected') = '65 67', 'student and parent are told');
-select tests.assert((select count(*) filter (where action = 'connect') = 1 and count(*) filter (where action = 'connect_start') = 3 and not bool_or(new_data::text ~ '500|pupil|recovery-') from audit_log where table_name = 'recovery_channels'), 'in the audit log, without the token or the chat');
+select tests.assert((select count(*) filter (where action = 'connect') = 1 and count(*) filter (where action = 'connect_start') = 3 and not bool_or(new_data::text ~ '"chat|: "?500"?[,}]|pupil|recovery-') from audit_log where table_name = 'recovery_channels'), 'in the audit log, without the token or the chat');
 
 \echo '97b. the administrator starts it, and gets nothing that opens the account'
 :as_admin

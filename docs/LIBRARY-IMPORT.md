@@ -38,6 +38,30 @@ It runs the importer's own checks on every file, then finds the same id, content
 
 Error messages name places (`q7`, `s2`), never a question or an answer, because they are kept.
 
+## Reading tests: Academic or General Training (0106)
+_Branch `claude/library-general-training`. Built and tested locally; not applied or deployed._
+
+Every `reading_test` says which IELTS it is. Without `course` the file is refused, because the band depends on it: 30 right answers of 40 are band 7.0 in Academic and 6.0 in General Training. A listening test has no `course`: it is the same for both.
+
+- **Academic:** `"course": "ielts_academic"`. Three sections with a `passage` each, as before.
+- **General Training:** `"course": "ielts_general"`. Section 1 has two to eight short texts, Section 2 two, Section 3 one long text. They become one passage, in order, with their titles. A total outside 2,150–2,375 words is a warning.
+
+```json
+{ "format": "jamy-library/1", "material": "reading_test", "external_id": "reading-mock-07", "course": "ielts_general", "…": "…",
+  "sections": [
+    { "id": "s1", "title": "Section 1", "texts": [{ "title": "Swimming pool: opening hours", "text": "…" }, { "title": "Lost property", "text": "…" }], "questions": ["…"] },
+    { "id": "s2", "title": "Section 2", "texts": [{ "title": "Your first week at work", "text": "…" }, { "title": "Holidays and sick days", "text": "…" }], "questions": ["…"] },
+    { "id": "s3", "title": "Section 3", "texts": [{ "title": "How bridges are built", "text": "…" }], "questions": ["…"] }] }
+```
+
+The review page shows the kind and the band 30 right answers give, and asks the reviewer to confirm it. Changing the kind asks for a new review. The same test imported as the other kind is refused as a duplicate.
+
+**Limits.** Homework and mocks set from a test before its kind was corrected keep their own copy and band. Reading tests imported before 0106 count as Academic: check them before publishing.
+
+**Bringing it in: after the approved release (0083–0105), as a step of its own** with a backup and a go-ahead. `scripts/staging-release.sh` doesn't have this step on purpose; add it then. Apply 0106, then deploy the app right after it: until both are there, importing a Reading test is refused; everything else works. Way back: the older app, then `supabase/rollback/0106_library_general_training.down.sql`.
+
+What comes next in the Library: `docs/LIBRARY-CONTENT-DESIGN.md` (a proposal).
+
 ## How it is built
 - `src/lib/library/import.ts`: the format and its rules (zod plus checks), and the conversion to what is stored. The database checks everything again (`app.check_library_import`), so a mistake or a forged request cannot get past the app.
 - `import_library_batch(batch, items, dry_run, errors, accept_similar)`: one transaction and one import at a time. It always stores `draft`. The app calls it as the signed-in admin, never with the secret key.

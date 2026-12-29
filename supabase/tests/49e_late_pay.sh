@@ -252,19 +252,21 @@ right "before"
 late() { q -c "select late from tests.sums where u = '$1'"; }
 # session <name> <who> <sql...> [hold]: marks as that person, waits before it commits
 session() { psql -X -qtA -v ON_ERROR_STOP=1 -d "$DB" >"$OUT/$1" 2>&1 <<<"begin; select tests.login('$2'); $3; select pg_sleep(${4:-0}); commit;" || { cat "$OUT/$1"; return 1; }; }
+# waits until the first session has done its work and holds its locks; a fixed pause is too short on a busy machine
+holding() { q -c "do \$\$ begin for i in 1..1000 loop perform pg_stat_clear_snapshot(); if exists (select 1 from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and wait_event = 'PgSleep') then return; end if; perform pg_sleep(0.02); end loop; raise 'never held'; end \$\$" || fail "the first session never got there"; }
 MARK() { echo "select tests.mark((select id from tests.l where n = $1), (select id from tests.s where n = $2), '${3:-present}')"; }
 was=$(late 84)
 session a 84 "$(MARK 1 1)" 1 & session b 82 "$(MARK 1 1)" & session c 84 "$(MARK 1 2)" & session d 82 "$(MARK 1 1)" & wait %1 %2 %3 %4 || fail "saving one lesson four times"
 [ "$(late 84)" = $((was + 50000)) ] || fail "one lesson, four saves at once: $was -> $(late 84)"; right "one lesson, four saves"
-session a 85 "$(MARK 2 1)" 1 & sleep 0.3; session b 82 "$(MARK 2 2)" & session c 83 "$(MARK 2 3)" & wait || fail "two pupils"
+session a 85 "$(MARK 2 1)" 2 & holding; session b 82 "$(MARK 2 2)" & session c 83 "$(MARK 2 3)" & wait || fail "two pupils"
 right "pupils of one lesson by three people"
-session a 85 "$(MARK 3 1)" 1 & sleep 0.3; session b 82 "$(MARK 4 2)" & session c 83 "$(MARK 2 1 absent)" & wait || fail "two lessons"
+session a 85 "$(MARK 3 1)" 2 & holding; session b 82 "$(MARK 4 2)" & session c 83 "$(MARK 2 1 absent)" & wait || fail "two lessons"
 right "different lessons of one group"
 [ "$(q -c "select count(*) from attendance_records where lesson_id in (select id from tests.l)")" = 7 ] || fail "a mark was lost"
 # March is approved while January is corrected: the adjustment is either in March's payslip or in April
-session a 81 "select approve_payroll(c, '2025-03-01') from tests.f" 1 & sleep 0.3; session b 82 "$(MARK 5 1)" & wait || fail "during an approval"
+session a 81 "select approve_payroll(c, '2025-03-01') from tests.f" 2 & holding; session b 82 "$(MARK 5 1)" & wait || fail "during an approval"
 [ "$(q -c "select month from pay_adjustments where late_days = array['2025-01-24'::date] order by created_at desc, id limit 1")" = 2025-04-01 ] || fail "not in the month after the one being approved"
-session a 82 "$(MARK 6 1)" 1 & sleep 0.3; session b 81 "select approve_payroll(c, '2025-04-01') from tests.f" & wait || fail "before an approval"
+session a 82 "$(MARK 6 1)" 2 & holding; session b 81 "select approve_payroll(c, '2025-04-01') from tests.f" & wait || fail "before an approval"
 q -c "select tests.assert(p.adjustments = (select coalesce(sum(amount), 0) from pay_adjustments a where a.member_id = p.member_id and a.month = p.month and voided_at is null), 'a payslip without its adjustment') from payslips p, tests.f where p.center_id = c" >/dev/null || fail "payslips"
 right "around approvals"
 q -c "select tests.assert(tests.untouched(c), 'January') from tests.f" >/dev/null || fail "January"
