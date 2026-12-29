@@ -40,7 +40,7 @@ export default async function LibraryTestPage({ params }: PageProps<"/homework/l
             {t(listening ? "Listening test" : "Reading test")}{!listening && ` · ${t(COURSE_LABEL[test.course as Course])}`}
           </div>
           <h1 className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.03em]">{test.title}</h1>
-          <p className="mt-2 text-[13px] text-muted-foreground">{t("Set the whole test, or one part for practice. Students see the correct answers after they hand it in, so keep tests for your mocks out of homework.")}</p>
+          <p className="mt-2 text-[13px] text-muted-foreground">{t("Set the whole test, or one part for practice. Students can see the right answers once you show them, so keep tests for your mocks out of homework.")}</p>
         </div>
         {set("", "Set the whole test")}
       </div>

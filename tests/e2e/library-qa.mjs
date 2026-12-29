@@ -167,7 +167,11 @@ await step(student, "student: hands it in and is marked", async () => {
   const keys = await c.from("library_answer_keys").select("*"), mine = await c.from("assignment_keys").select("*"), imports = await c.from("library_imports").select("*"); must(!keys.data?.length && !mine.data?.length && !imports.data?.length, "a key or the import through the API");
   const r = await c.rpc("import_library_batch", { p_batch: crypto.randomUUID(), p_items: [{}], p_dry_run: false }); must(/forbidden/i.test(r.error?.message ?? ""), "the import through the API");
   const s = await c.rpc("save_submission", { p_homework: hw, p_answers: Object.fromEntries(A.questions.map((q) => [q.id, A.answers[q.id].accepted?.[0] ?? A.answers[q.id].answer])), p_submit: true }); must(!s.error, s.error?.message);
-  await student.goto(`${BASE}/student/homework/${hw}`); await see(student, /QA because q1/); must(sql(`select score::int from submissions where homework_id = '${hw}'`) === "100", "score");
+  const html = await (await student.goto(`${BASE}/student/homework/${hw}`)).text(); await see(student, "Your teacher will show the right answers when everyone has finished."); must(!/QA because|accepted/.test(html), "the key is in the page"); must(sql(`select score::int from submissions where homework_id = '${hw}'`) === "100", "score");
+});
+await step(mentor, "mentor: shows the right answers, only now the student sees them", async () => {
+  await mentor.goto(`${BASE}/homework/${hw}`); await see(mentor, "Students don't see the right answers yet."); await mentor.getByRole("button", { name: T("Show the right answers") }).click();
+  await mentor.locator("dialog[open]").locator('button[type="submit"]').click(); await see(mentor, "Hide the right answers"); await student.reload(); await see(student, /QA because q1/);
 });
 await step(mentor, "mentor: opens the kept copy, and cannot set it again", async () => {
   await mentor.goto(`${BASE}/homework/${hw}`); await mentor.locator('a[href^="/homework/library/"]').first().click(); await see(mentor, "No longer in the library. Homework that was set with it keeps this copy."); await see(mentor, new RegExp(text));

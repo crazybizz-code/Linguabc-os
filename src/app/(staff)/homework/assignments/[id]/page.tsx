@@ -80,7 +80,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
         <Card className="p-6">
           {body.library_audio ? <div className="mb-4"><SignedAudio bucket="library-audio" path={body.library_audio} /></div> : body.audio_path ? <div className="mb-4"><SignedAudio bucket={AUDIO_BUCKET} path={body.audio_path} /></div> : body.audio_url && <audio controls preload="none" src={body.audio_url} className="mb-4 w-full" />}
           {body.files && <div className="mb-4"><HomeworkFiles files={body.files} /></div>}
-          {key?.transcript && !script && <p className="mb-2 text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</p>}
+          {key?.transcript && !script && <p className="mb-2 text-[12px] text-muted-foreground">{t("Script — students see it only together with the right answers.")}</p>}
           {body.sections && exam && <p className="mb-4 text-[13px] text-muted-foreground">{t(exam === "listening" ? "The students take it in the test screen, {n} minutes on the clock. Each part is played once." : "The students take it in the test screen, {n} minutes on the clock.", { n: testMinutes(exam, null) })}</p>}
           {body.sections?.map((s) => (
             <section key={s.id} className="mb-5 space-y-3">
@@ -89,7 +89,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
               {s.passage && <div className="library-prose max-h-[480px] overflow-y-auto whitespace-pre-line rounded-[12px] bg-white/60 p-4">{s.passage}</div>}
             </section>
           ))}
-          {script && <details className="mb-4"><summary className="cursor-pointer text-[12px] text-muted-foreground">{t("Script — students see it only after they submit.")}</summary><div className="library-prose mt-2 whitespace-pre-line">{script}</div></details>}
+          {script && <details className="mb-4"><summary className="cursor-pointer text-[12px] text-muted-foreground">{t("Script — students see it only together with the right answers.")}</summary><div className="library-prose mt-2 whitespace-pre-line">{script}</div></details>}
           {text ? <div className="library-prose whitespace-pre-line">{text}</div>
             : body.sections ? null : exam ? <p className="text-[13px] text-muted-foreground">{t(exam === "speaking" ? "The student takes this in the test screen: each question is read aloud, the answers are recorded and cannot be repeated."
               : "The student takes this in the test screen, with {n} minutes on the clock.", { n: testMinutes(exam, examParts(qs)) })}</p>
