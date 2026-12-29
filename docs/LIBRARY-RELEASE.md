@@ -128,7 +128,7 @@ The line is needed only from 0106 on. The importer of the approved release (0094
 | Homework walks (81) | PASS | PASS | PASS |
 | Staging walk: roles, isolation, budget (33) | PASS | PASS | PASS |
 | CRM audit (27) | PASS | PASS | – |
-| AI and roles walk (46) | PASS before practice was closed; database suite again after it | PASS | – |
+| AI and roles walk (46) | PASS | PASS | – |
 
 - Release script, staging's shape, 0082 → 0110 → 0082 → 0110: **PASS**, each step's schema exact, no table lost a row.
 - Production's shape, 32 migrations there and back: **PASS**.
