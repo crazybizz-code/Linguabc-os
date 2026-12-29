@@ -28,15 +28,17 @@ psql -X -q -v with_audio=false -d "$DB" -f "$T/data.sql" > "$T/log" 2>&1 || true
 [ "$(q -c "select (select count(*) from students) > 5 and (select count(*) from submissions) > 5 and (select count(*) from payments) > 2")" = t ] || { grep ERROR "$T/log" | head; no "the data"; }; echo "(errors while loading the data: $(grep -c ERROR "$T/log"))"
 echo "staging's shape: $i migrations, $(q -c "select (select count(*) from students) || ' students, ' || (select count(*) from submissions) || ' answers, ' || (select count(*) from payments) || ' payments'")"
 schema > "$T/s-0082"; rows > "$T/r-0082"; at() { q -c "select left(name, 4) from supabase_migrations.schema_migrations order by name collate \"C\" desc limit 1"; }
-declare -a done_=()
+# 0097's way back leaves one thing off on purpose: links that show the administrator a student's password link (its header says why)
+LEFT_OFF="0096 < GRANT ALL ON FUNCTION public.start_password_reset(p_student uuid, p_checked_by text) TO authenticated;"
 for s in $STEPS; do
   echo STAGING | bash scripts/staging-release.sh apply "$s" > "$T/log" 2>&1 || { tail -5 "$T/log"; no "step $s"; }
-  a=$(at); schema > "$T/s-$a"; done_+=("$a"); echo "forward: step $s, now at $a. $(grep 'no table lost' "$T/log")"
+  a=$(at); schema > "$T/s-$a"; echo "forward: step $s, now at $a. $(grep 'no table lost' "$T/log")"
 done
 rows > "$T/r-top"
 for n in $(ls supabase/migrations | sed 's/_.*//' | awk '$1 > "0082"' | sort -r); do
   echo STAGING | bash scripts/staging-release.sh undo "$n" > "$T/log" 2>&1 || { tail -5 "$T/log"; no "undo $n"; }
-  a=$(at); same=""; if [ -e "$T/s-$a" ]; then schema > "$T/now"; diff "$T/s-$a" "$T/now" > "$T/d" && same=", exactly the schema of $a" || { head -20 "$T/d"; no "after undoing $n the schema is not that of $a"; }; fi
+  a=$(at); same=""; if [ -e "$T/s-$a" ]; then schema > "$T/now"; diff "$T/s-$a" "$T/now" > "$T/d" || [ "$a $(sed 1d "$T/d")" = "$LEFT_OFF" ] && same=", exactly the schema of $a" || { head -20 "$T/d"; no "after undoing $n the schema is not that of $a"; }; fi
+  [ "$a" != 0096 ] || same="$same, except the password links, which stay off on purpose"
   echo "back: $n undone$same"
 done
 rows > "$T/r-back"; LC_ALL=C join "$T/r-0082" "$T/r-back" | awk '$2 != $3 {print; bad = 1} END {exit bad}' || no "rows are missing after the way back"

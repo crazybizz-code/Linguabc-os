@@ -68,7 +68,7 @@ echo "3. ${#new[@]} newer migrations applied, each in one transaction"
 
 # 4. nothing lost
 counts "$DB" > "$OUT/after"
-missing=$(join -t'|' <(LC_ALL=C sort "$OUT/before") <(LC_ALL=C sort "$OUT/after") -a1 -e gone -o 0,1.2,2.2 | awk -F'|' '$2 != $3 && !($1 == "storage.buckets" && $3 == $2 + 2)')   # 0084 adds the learning-materials bucket, 0092 the examiner-voice one
+missing=$(LC_ALL=C join -t'|' <(LC_ALL=C sort -t'|' -k1,1 "$OUT/before") <(LC_ALL=C sort -t'|' -k1,1 "$OUT/after") -a1 -e gone -o 0,1.2,2.2 | awk -F'|' '$2 != $3 && !($1 == "storage.buckets" && $3 == $2 + 3)')   # 0084 adds the learning-materials bucket, 0092 the examiner-voice one, 0100 homework-files
 [ -z "$missing" ] || { echo "$missing"; fail "rows changed in older tables (table|before|after)"; }
 money "$DB" > "$OUT/money.after"
 diff "$OUT/money.before" "$OUT/money.after" || fail "the release changed students, prices or money"
