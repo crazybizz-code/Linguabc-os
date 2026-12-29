@@ -406,9 +406,11 @@ insert into library_items (id, kind, title, skill, level_min, level_max, body_ht
 update library_items set status = 'hidden' where id = 'lib-hidden';
 insert into library_answer_keys (item_id, answers) values ('lib-1', '{"q1":{"answer":1,"explanation":"Because"}}');
 :as_student
-select tests.expect_count($$select * from library_items$$, 2);
+-- since 0108 not for students, unless a mentor put it into the course (41)
+select tests.expect_count($$select * from library_items$$, 0);
 select tests.expect_count($$select * from library_answer_keys$$, 0);
 :as_mentor
+select tests.expect_count($$select * from library_items$$, 2);
 -- since 0098 not even staff: only through library_item_key, for a centre Jamy has opened the Library for (49g)
 select tests.expect_count($$select * from library_answer_keys$$, 0);
 select assign_library_item(:'center_a', 'lib-1', :'group1', now() + interval '2 days', 'Read twice') as hw_lib \gset
@@ -965,7 +967,7 @@ select tests.expect_fail(format($$select save_library_podcast(%L, 'Changed', '',
 select tests.expect_count(format($$select * from library_answer_keys where item_id = %L$$, :'pod'), 0);
 select assign_library_item(:'center_a', :'pod', :'group1', now() + interval '2 days') as hw_pod \gset
 :as_student
-select tests.expect_count(format($$select * from library_items where id = %L and audio_url is not null$$, :'pod'), 1);
+select tests.expect_count(format($$select * from library_items where id = %L$$, :'pod'), 0);   -- its transcript would give the answers away
 select tests.expect_count(format($$select * from library_answer_keys where item_id = %L$$, :'pod'), 0);
 :as_ownerA
 select tests.expect_fail(format($$select delete_library_podcast(%L)$$, :'pod'), 'homework');
@@ -1050,14 +1052,14 @@ insert into library_items (id, kind, title, skill, level_min, level_max, body_ht
   values ('lib-p', 'article', 'Practice me', 'reading', 'B1', 'B2', 'Text',
           '[{"id":"q1","type":"mc","prompt":"Why?","options":["a","b"]},{"id":"q2","type":"gap","prompt":"It is ____.","max_words":1}]');
 insert into library_answer_keys (item_id, answers) values ('lib-p', '{"q1":{"answer":1},"q2":{"accepted":["red"]}}');
-:as_mentor
-select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, 'students only');
 :as_student
 -- closed for now (0108): refused for everyone, and the Library cannot be read either
 select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, 'permission denied');
 select tests.expect_count($$select * from library_items where id = 'lib-p'$$, 0);
 :as_superuser
 grant execute on function practice_library_item(text, jsonb) to authenticated;   -- its rules are kept for the day it opens
+:as_mentor
+select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, 'students only');
 :as_student
 select tests.expect_fail($$select practice_library_item('lib-1', '{}')$$, 'set this as homework');
 select tests.assert('lib-1' in (select my_practice_blocked()), 'homework items are blocked');
