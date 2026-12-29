@@ -13,7 +13,7 @@ import {
  * from comparing in the browser.
  */
 export function QuestionList({
-  questions, groups, answers, answerKey, marks, t, showMine, start = 1, recordings,
+  questions, groups, answers, answerKey, marks, t, showMine, start = 1, recordings, hidden,
 }: {
   /** "speak" answers: question id to a signed link for the recording. */
   recordings?: Record<string, string>;
@@ -26,6 +26,8 @@ export function QuestionList({
   t: T;
   /** Mark the student's own choice, not just the correct one. */
   showMine?: boolean;
+  /** The student's own answers without saying what is right (0108). */
+  hidden?: boolean;
   /** Number of the first question (tests number across sections). */
   start?: number;
 }) {
@@ -94,11 +96,11 @@ export function QuestionList({
                               key={i}
                               className={cn(
                                 "flex gap-2 rounded-[9px] px-2.5 py-1.5",
-                                correct ? "bg-[#E7EFE4] text-[#2F5A3B]" : picked ? "bg-[#F8E1DE] text-[#B4483D]" : "text-[#3B4A42]",
+                                correct ? "bg-[#E7EFE4] text-[#2F5A3B]" : picked && hidden ? "bg-white/70 font-medium" : picked ? "bg-[#F8E1DE] text-[#B4483D]" : "text-[#3B4A42]",
                               )}
                             >
                               <span className="w-5 shrink-0 font-medium">
-                                {correct ? <Check className="mt-0.5 h-3.5 w-3.5" /> : picked ? <X className="mt-0.5 h-3.5 w-3.5" /> : optionLabel(i, q.type)}
+                                {correct ? <Check className="mt-0.5 h-3.5 w-3.5" /> : picked && !hidden ? <X className="mt-0.5 h-3.5 w-3.5" /> : optionLabel(i, q.type)}
                               </span>
                               <span>
                                 {text}

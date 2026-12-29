@@ -27,6 +27,16 @@ export async function withdrawHomework(_: ActionState, form: FormData): Promise<
   return { ok: true };
 }
 
+/** The right answers, or the model answers, of a closed homework: shown to its students or hidden again (0108). */
+export async function releaseAnswers(_: ActionState, form: FormData): Promise<ActionState> {
+  const ctx = await staffWith("grade");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const { error } = await ctx.supabase.rpc("release_homework_answers", { p_homework: str(form.get("homework_id")), p_what: str(form.get("what")), p_show: form.get("show") === "yes" });
+  if (error) return { error: homeworkError(error.message) };
+  revalidatePath("/homework", "layout");
+  return { ok: true };
+}
+
 export async function returnSubmission(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await staffWith("grade");
   if (!ctx) return { error: ROLE_CANNOT };

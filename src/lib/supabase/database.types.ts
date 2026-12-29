@@ -3395,6 +3395,8 @@ export type Database = {
       set_homework: { Args: { p_assignment: string; p_group: string; p_due_at: string; p_note?: string; p_students?: string[] }; Returns: string }
       change_homework: { Args: { p_homework: string; p_due_at: string; p_note?: string }; Returns: undefined }
       withdraw_homework: { Args: { p_homework: string; p_reason?: string }; Returns: undefined }
+      release_homework_answers: { Args: { p_homework: string; p_what: string; p_show?: boolean }; Returns: undefined }
+      homework_answer_state: { Args: { p_homework: string }; Returns: Json }
       return_submission: { Args: { p_submission: string; p_note: string }; Returns: undefined }
       update_custom_assignment: { Args: { p_assignment: string; p_title: string; p_skill: Database["public"]["Enums"]["skill"]; p_level: Database["public"]["Enums"]["cefr_level"]; p_passage: string; p_questions: Json; p_answers: Json; p_groups?: Json; p_audio_url?: string; p_audio_path?: string; p_course?: string; p_revision?: number; p_files?: Json; p_mixed?: boolean; p_transcript?: string }; Returns: string }
       archive_assignment: { Args: { p_assignment: string; p_archived?: boolean }; Returns: undefined }

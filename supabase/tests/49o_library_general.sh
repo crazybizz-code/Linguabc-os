@@ -87,5 +87,5 @@ S1=$(sig); back_later; q -1 -f "$R" >/dev/null || fail "the way back"; S0=$(sig)
 # a file imported before 0106 (it had no course), sent again now with one: already there
 { printf '\\set e `cat "%s"`\n' "$OUT/academic.json"; echo "select tests.login('d1'); select 'was ' || (import_library_batch(gen_random_uuid(), :'e'::jsonb #- '{0,course}', false)->'report'->0->>'action');"; } | q -f - | grep -qx "was unchanged" || fail "the hash of an Academic test changed"
 q -1 -f "$M" >/dev/null || fail "forward again"; [ "$(sig)" = "$S1" ] || forward_later; [ "$S1" = "$(sig)" ] || fail "not the same after back and forward"
-q -1 -f "$R" >/dev/null; [ "$S0" = "$(sig)" ] || fail "the way back is not exact"; q -1 -f "$M" >/dev/null
+back_later; q -1 -f "$R" >/dev/null; [ "$S0" = "$(sig)" ] || fail "the way back is not exact"; q -1 -f "$M" >/dev/null; forward_later
 echo "PASS 0106 library general training"

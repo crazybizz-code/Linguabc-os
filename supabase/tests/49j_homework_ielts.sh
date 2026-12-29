@@ -105,7 +105,7 @@ select tests.assert(:'st'::jsonb->>'status' = 'submitted' and not :'st'::jsonb ?
 select save_exam(:'hr', tests.right_reading(40), true) as st \gset
 select tests.assert((select status = 'submitted' and score = 75 from submissions where homework_id = :'hr' and student_id = :'ali'), 'marked at once, a later answer does not count');
 select my_homework_result(:'hr') as r \gset
-select tests.assert(:'r'::jsonb->'test' = '{"exam":"reading","course":"ielts_academic","raw":30,"total":40,"band":7.0}' and (:'r'::jsonb->'key') ? 'q40' and not :'r'::jsonb ? 'assessment_state', '30 of 40 is Academic 7.0');
+select tests.assert(:'r'::jsonb->'test' = '{"exam":"reading","course":"ielts_academic","raw":30,"total":40,"band":7.0}' and :'r'::jsonb->'key' = 'null' and (tests.shown(:'hr')->'key') ? 'q40' and not :'r'::jsonb ? 'assessment_state', '30 of 40 is Academic 7.0');
 :as_bek select tests.expect_fail(format('select homework_test_results(%L)', :'hr'), 'forbidden');
         select tests.expect_fail(format('select start_exam(%L)', gen_random_uuid()), 'forbidden');
         select start_exam(:'hr') is not null;
@@ -151,7 +151,7 @@ select tests.assert(not app.can_hear_library_audio(:'a1') and app.can_hear_libra
 select start_exam(:'hl') as st \gset
 select tests.assert(app.can_hear_library_audio(:'a1') and :'st'::jsonb->'sections'->0->>'audio_path' = :'a1' and :'st'::jsonb::text !~ 'Anna' and (:'st'::jsonb->>'deadline_at')::timestamptz < now() + interval '41 minutes', 'open: heard, 40 minutes, no script');
 select save_exam(:'hl', tests.right_listening(26), true) is not null;
-select tests.assert((my_homework_result(:'hl')->'test'->>'band')::numeric = 6.5 and my_homework_result(:'hl')->>'transcript' ~ 'Part 1\s+Anna: one' and my_homework_result(:'hl')->>'transcript' ~ 'Dan: four', '26 of 40 is 6.5, with every script');
+select tests.assert((my_homework_result(:'hl')->'test'->>'band')::numeric = 6.5 and tests.shown(:'hl')->>'transcript' ~ 'Part 1\s+Anna: one' and tests.shown(:'hl')->>'transcript' ~ 'Dan: four', '26 of 40 is 6.5, with every script');
 :as_bek      select tests.assert(not app.can_hear_library_audio(:'a1') and not app.can_hear_library_audio(:'a2'), 'not opened, and part 2 was not asked of them');
 :as_super    update library_tests set status = 'hidden' where id = :'lt';
 :as_mentor   select tests.assert(app.can_hear_library_audio(:'a1'), 'hidden since: homework keeps its recording');

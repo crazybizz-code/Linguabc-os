@@ -93,7 +93,7 @@ select review_submission(s, 69.57, 'Well done', null, jsonb_build_object('q4', t
 :as_ali
 select tests.assert((select bool_and(r#>>'{assessment,items,q4,level}' = level and r#>>'{assessment,items,q4,scale}' = 'level' and (r#>>'{assessment,items,q4,percent}')::numeric = 70 and (r#>>'{assessment,items,q4,criteria,0,mark}')::numeric = 4
    and r#>>'{assessment,items,q4,feedback}' = 'Use more linking words.' and (r#>>'{assessment,items,:speaking,percent}')::numeric = 60 and (r->'assessment')::text !~ '"band"' and r#>>'{key,q3,accepted,0}' = 'She doesn''t know.')
-   from (select level, my_homework_result(h) r from lv) x), 'criteria out of 5 for the work''s own level, no band anywhere, the right sentence');
+   from (select level, tests.shown(h) r from lv) x), 'criteria out of 5 for the work''s own level, no band anywhere, the right sentence');
 select tests.assert((select count(*) = 6 and bool_and(score = 69.57) from submissions where homework_id in (select h from lv)), 'the score');
 :as_bek select tests.assert((select count(*) = 0 from submissions where student_id = :'ali'), 'nobody else''s');
 :as_parent select tests.expect_count('select * from submission_assessments', 0);
@@ -129,7 +129,7 @@ select tests.expect_count('select * from assignment_keys', 0);
 select save_submission(:'hm', '{"q1":0,"q2":"My day"}', true);
 :as_super select id as sm from submissions where homework_id = :'hm' and student_id = :'bek' \gset
 :as_mentor select review_submission(:'sm', 80, null, null, jsonb_build_object('q2', tests.lv('open', 4, 4, 4, 3)));
-:as_bek select tests.assert(my_homework_result(:'hm')->>'transcript' = 'Anna: hidden words 2', 'the script after handing in');
+:as_bek select tests.assert(not my_homework_result(:'hm') ? 'transcript' and tests.shown(:'hm')->>'transcript' = 'Anna: hidden words 2', 'the script when the teacher shows the answers');
 
 \echo '102e. the AI: General English goes to the level release only once it is current; IELTS never; each release gives its own kind of marks'
 :as_super

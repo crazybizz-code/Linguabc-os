@@ -43,7 +43,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
   const { data: attempts } = sub && sub.attempt > 1 ? await supabase.from("submission_attempts").select("attempt, answers, marks, score, band, feedback, submitted_at, return_note, audio_purged_at").eq("submission_id", sub.id) : { data: [] };
   const heard = Object.fromEntries(await Promise.all((attempts ?? []).map(async (a) => [a.attempt, await recordingLinks(supabase, questions, (a.answers ?? {}) as Answers)] as const)));
   const L = intlLocale(ctx.locale);
-  const res = result as (ResultView & { answers: Answers; key: AnswerKey | null; marks: Marks; transcript?: string }) | null;
+  const res = result as (ResultView & { answers: Answers; key: AnswerKey | null; marks: Marks | null; transcript?: string; /** Not shown yet (0108). */ answers_hidden?: boolean; models?: Record<string, string> }) | null;
   const recordings = res ? await recordingLinks(supabase, questions, res.answers) : {};
   const vocab = (Array.isArray(item?.vocabulary) ? item.vocabulary : []) as VocabWord[];
   const exam = testOf(h.exam);
@@ -103,10 +103,22 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
               <CueCards deckId={String(h.assignments?.library_item_id)} words={vocab} />
             </PortalCard>
           )}
-          <PortalCard title={t("Answers")}>
+          <PortalCard title={t(res.answers_hidden ? "Your answers" : "Answers")}>
+            {res.answers_hidden && <p className="mb-4 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]">{t("Your teacher will show the right answers when everyone has finished.")}</p>}
             <QuestionList questions={questions} groups={body.groups} answers={res.answers}
-              answerKey={res.key ?? {}} marks={res.marks} t={t} showMine recordings={recordings} />
+              answerKey={res.key ?? {}} marks={res.marks ?? undefined} t={t} showMine recordings={recordings} hidden={res.answers_hidden} />
           </PortalCard>
+          {res.models && questions.some((q) => res.models![q.id]) && (
+            <PortalCard title={t("Model answers")}>
+              <p className="text-[12.5px] text-muted-foreground">{t("One good way to answer. Yours can be different and just as good.")}</p>
+              {questions.filter((q) => res.models![q.id]).map((q) => (
+                <details key={q.id} className="mt-3 rounded-[11px] border border-border/60 px-3 py-2 text-[13px]">
+                  <summary className="cursor-pointer whitespace-pre-line font-medium">{q.prompt.slice(0, 120)}</summary>
+                  <p className="mt-2 whitespace-pre-line">{res.models![q.id]}</p>
+                </details>
+              ))}
+            </PortalCard>
+          )}
         </>
       ) : exam ? (
         <PortalCard icon={exam === "speaking" ? Mic : exam === "writing" ? PenLine : exam === "listening" ? Headphones : BookOpen} title={testName(exam, h.exam_parts, t)}>
