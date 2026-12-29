@@ -115,7 +115,11 @@ end $$;
 select who, tbl, fp from seen order by 1, 2;
 SQL
 done
-diff "$OUT/seen.$DB" "$OUT/seen.$C" > "$OUT/d" || { head -20 "$OUT/d"; fail "the new policies show other rows than the old ones"; }
+# since 0108, on purpose: students and parents do not read the Library. Theirs has to be empty; everything else is compared
+theirs='^(student|parent) [^|]*\|library_items\|'
+[ "$(grep -cE "$theirs" "$OUT/seen.$DB")" -ge 3 ] && ! grep -E "$theirs" "$OUT/seen.$DB" | grep -qv '|0 ' || fail "a student or parent reads the Library"
+for x in "$DB" "$C"; do grep -vE "$theirs" "$OUT/seen.$x" > "$OUT/cmp.$x"; done
+diff "$OUT/cmp.$DB" "$OUT/cmp.$C" > "$OUT/d" || { head -20 "$OUT/d"; fail "the new policies show other rows than the old ones"; }
 some=$(grep -vc '|0 ' "$OUT/seen.$DB" || true); [ "$some" -gt 150 ] || fail "the comparison saw almost nothing ($some)"
 psql -q -d postgres -c "drop database $C" >/dev/null
 echo "82e. the new policies show $(cut -d'|' -f1 "$OUT/seen.$DB" | sort -u | wc -l) people the same rows as the old ones ($(wc -l < "$OUT/seen.$DB") person/table pairs, $some not empty)"
