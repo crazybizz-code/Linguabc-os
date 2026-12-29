@@ -1,3 +1,4 @@
+import { PRACTICE_OPEN } from "@/lib/portal/practice";
 import { Suspense, type ReactNode } from "react";
 import { I18nProvider } from "@/i18n/client";
 import { PortalShell } from "@/components/portal/shell";
@@ -53,7 +54,7 @@ export async function PortalLayout({ kind, children }: { kind: PortalKind; child
       <ChatUnreadProvider key={ctx.workspace.membershipId} initial={unread} audience={kind}>
       <Suspense>
         <PortalShell title={kind === "parent" ? "Jamy for parents" : "Jamy"} centerName={ctx.workspace.centerName}
-          base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind]} bell={header}>
+          base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind].filter((i) => PRACTICE_OPEN || i.key !== "practice")} bell={header}>
           {children}
         </PortalShell>
       </Suspense>

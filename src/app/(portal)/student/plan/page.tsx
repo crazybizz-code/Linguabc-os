@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, CalendarDays, ClipboardList, Dumbbell, ChevronRight, Lightbulb } from "lucide-react";
 import { getPortalContext } from "@/lib/portal/context";
+import { PRACTICE_OPEN } from "@/lib/portal/practice";
 import { PortalCard } from "@/components/portal/cards";
 import { Badge } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
@@ -59,7 +60,7 @@ export default async function PlanPage() {
         <p className="mt-3 text-[11px] text-muted-foreground">{t("Based on your attendance, homework and released mock results.")}</p>
       </PortalCard>
       <PortalCard icon={BookOpen} title={t("Homework to do")}>
-        {todo.length === 0 ? <p className="text-[13px] text-[#3F6B4A]">{t("Nothing is waiting on you. A practice session is the best use of today.")}</p> : (
+        {todo.length === 0 ? <p className="text-[13px] text-[#3F6B4A]">{t(PRACTICE_OPEN ? "Nothing is waiting on you. A practice session is the best use of today." : "Nothing is waiting on you.")}</p> : (
           <ul className="divide-y divide-border/60">
             {todo.map((h) => {
               const late = new Date(h.due_at) < now;
@@ -74,10 +75,10 @@ export default async function PlanPage() {
           </ul>
         )}
       </PortalCard>
-      <PortalCard icon={Dumbbell} title={t("Practice")}>
+      {PRACTICE_OPEN && <PortalCard icon={Dumbbell} title={t("Practice")}>
         <p className="text-[13px]">{weakest ? t("Your weakest skill in the last mock was {skill} ({band}). Practise it today.", { skill: t(weakest[0][0].toUpperCase() + weakest[0].slice(1)), band: Number(weakest[1]).toFixed(1) }) : t("Practise a little every day: one reading and one listening.")}</p>
         <Link href={`/student/practice${weakest && (weakest[0] === "reading" || weakest[0] === "listening") ? `?kind=${weakest[0] === "reading" ? "article" : "podcast"}` : ""}`} className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-[#12392B] px-3.5 text-[12.5px] font-medium text-[#FAF5EF]">{t("Start practice")}</Link>
-      </PortalCard>
+      </PortalCard>}
       <PortalCard icon={CalendarDays} title={t("Lessons this week")}>
         {(lessons.data ?? []).length === 0 ? <p className="text-[13px] text-muted-foreground">{t("No lessons in the next 7 days.")}</p> : (
           <ul className="divide-y divide-border/60">{(lessons.data ?? []).map((l) => <li key={l.id} className="flex justify-between py-2 text-[13px]"><span>{(l.groups as unknown as { name: string } | null)?.name}</span><span className="text-muted-foreground">{when(l.starts_at)}</span></li>)}</ul>

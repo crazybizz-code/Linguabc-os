@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Headphones, BookOpenText, ChevronRight } from "lucide-react";
 import { getPortalContext } from "@/lib/portal/context";
+import { PRACTICE_OPEN } from "@/lib/portal/practice";
 import { PortalCard } from "@/components/portal/cards";
 import { Badge, cn } from "@/components/ui/primitives";
 
@@ -9,6 +11,7 @@ const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 /** Self-practice from the Jamy library: reading articles and listening podcasts at the student's level. */
 export default async function PracticePage({ searchParams }: PageProps<"/student/practice">) {
+  if (!PRACTICE_OPEN) notFound();
   const ctx = await getPortalContext("student");
   const { supabase, t } = ctx;
   const sp = await searchParams;
