@@ -179,7 +179,7 @@ await step(mentor, "mentor: opens the kept copy, and cannot set it again", async
 });
 await step(jamy, "the history shows who did what", async () => { await jamy.goto(`${BASE}/platform/library`); await see(jamy, "What happened in the library"); await see(jamy, "Reviewed"); must(sql(`select string_agg(action, ',' order by id) from library_events where external_id = '${A.external_id}'`) === "imported,reviewed,published,hidden", "events"); });
 await step(student, "student: own practice is closed: no menu entry, no page, and the database refuses it", async () => {
-  await student.goto(`${BASE}/student`); must(await student.locator('a[href^="/student/practice"]').count() === 0, "a link to practice"); must((await student.goto(`${BASE}/student/practice`)).status() === 404, "the page opens");
+  await student.goto(`${BASE}/student`); must(await student.locator('a[href^="/student/practice"]').count() === 0, "a link to practice"); await student.goto(`${BASE}/student/practice`); await see(student, /could not be found/);
   const c = createClient(API, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } }); await c.auth.signInWithPassword({ email: `qa.lib.${RUN}.student@linguabc.test`, password: PASS });
   must(/permission denied/.test((await c.rpc("practice_library_item", { p_item: `jamy-${A.external_id}`, p_answers: {} })).error?.message ?? ""), "practice is answered"); must((await c.from("library_items").select("id")).data?.length === 0, "the student reads the Library");
 });

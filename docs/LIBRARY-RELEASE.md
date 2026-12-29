@@ -36,7 +36,7 @@ _29 December 2026. **Accepted by the founder as locally tested; the target is th
 | **Whole Library** (the target) | 0110 | the head of `claude/library-general-training`, fixed as a commit number at the go-ahead | Everything |
 | **Answers only** (if time runs out) | 0108 | commit `7769294` | 0106–0108: answers shown by the mentor, General Training, practice closed. No sets, no files |
 
-Tested pairs: `docs/LIBRARY-RELEASE.md#evidence`. **The whole Library's app never goes onto 0108.** The smaller app also works on 0110, so if the bigger app fails after step `sets`, the smaller one can stand in without touching the database.
+Both pairs are tested, see Evidence. **The whole Library's app never goes onto 0108.** The smaller app also works on 0110, so if the bigger app fails after step `sets`, the smaller one can stand in without touching the database.
 
 **When to decide:** if L4 has not passed by the evening of **2 January**, the pilot gets "answers only". 3 January is for onboarding, not for migrations.
 
@@ -116,3 +116,20 @@ The line is needed only from 0106 on. The importer of the approved release (0094
 - Maps and pictures inside whole Reading and Listening tests are not built. A single section with a map is a `listening_section`.
 - Mentors cannot edit a Library set or save it as their own copy.
 - Files that no set uses any more are deleted when a set is corrected or a draft is deleted. A file from an import that failed halfway stays; it is private and is used again when the import is repeated.
+
+## Evidence
+29 December 2026, on this computer, with the final text of 0106–0110. Repeated on the exact commit before L0.
+
+| | Whole Library on 0110 | App `7769294` on 0108 | App `7769294` on 0110 |
+|---|---|---|---|
+| Database suite, both shapes | PASS | PASS | – |
+| Library walk (28) | PASS | PASS | PASS |
+| Sets and files walk (26) | PASS | not in it | not in it |
+| Homework walks (81) | PASS | PASS | PASS |
+| Staging walk: roles, isolation, budget (33) | PASS | PASS | PASS |
+| CRM audit (27) | PASS | PASS | – |
+| AI and roles walk (46) | PASS before practice was closed; database suite again after it | PASS | – |
+
+- Release script, staging's shape, 0082 → 0110 → 0082 → 0110: **PASS**, each step's schema exact, no table lost a row.
+- Production's shape, 32 migrations there and back: **PASS**.
+- The Library walks ran against the local stack only. **Staging, iPhone and Android: BLOCKED** until steps 1–4 of the order.
