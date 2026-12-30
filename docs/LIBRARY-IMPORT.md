@@ -72,6 +72,14 @@ It asks for the email, the password and the authenticator code. For staging add 
 
 Tests: `tests/ts/library-packages.test.mjs`.
 
+## For reviewers: do not record again
+The imported recordings are finished. Until Jamy keeps earlier versions (`docs/RECORDER-PLAN.md`):
+
+- **Never press "Record again", "Generate audio" or "Write with AI"** on an imported podcast or listening test. A recording is paid for, and after **Save** the finished one is lost. Don't change the script either.
+- **Pressed by mistake? Do not press Save.** Leave or reload the page: the finished recording is still there. Then tell the founder.
+- **Already saved?** Don't publish and don't record again. While the item is a draft, the finished file can be put back from the private package.
+- **Something sounds wrong?** Write down the item, the part, the time and what you heard. Don't repair it yourself.
+
 ## Reading tests: Academic or General Training (0106)
 _Branch `claude/library-general-training`. Built and tested locally; not applied or deployed._
 
