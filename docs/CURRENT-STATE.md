@@ -7,7 +7,9 @@ _Last updated: 2026-12-30. Update this file at the end of every working session.
 - New: `scripts/library-import.mjs` (`check`, `plan`, `import`, `verify`): whole packages as drafts, with their MP3s attached. How to use it: `docs/LIBRARY-IMPORT.md`. The packages, keys and recordings stay outside this repository.
 - The first four packages (128 files, 75 recordings) went through it on the local stack, with every question marked and homework set from all of them. `podcast-a1-08` stays a draft: it has no recording.
 - **23 of the 75 recordings differ from their script** (12 of 16 listening sections, 11 podcasts): stray speech, spelled names cut in two, a missing sentence. They are on a hold list and must be made again; until then no listening test can be published. 112 items are ready for review. The recordings also lack the exam's announcements that the stored script has.
-- **Next:** new takes, then the import on staging after 0106–0110 and the Library app, with its own go-ahead.
+- **Later that day: version 2 of the packages** (outside this repository): accepted answers, answer patterns and recording scripts corrected, checked again on the local stack. All 16 listening sections and 12 podcasts need a recording; 48 podcast recordings stay.
+- **The exam's announcements and pauses come from `frameListening()` at import**, never from the JSON file, and the player adds none. Reading time before part 4 is now 45 seconds. The recording announces the last two minutes but does not contain them: the mock player gives them. The importer refuses a section recorded from the plain script. Tests: `script.test.mjs`, `library-packages.test.mjs`.
+- **Next:** the founder approves one paid test section and its quality, then the other 27 recordings; then the import on staging after 0106–0110 and the Library app, with its own go-ahead.
 
 ## 2026-12-29: Library, General Training and the design for more content (branch `claude/library-general-training`)
 - **Apart from the approved release** (0083–0105, app `073f224`), which stays as it is on `claude/lucid-dirac-r9vn8j`.

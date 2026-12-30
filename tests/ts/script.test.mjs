@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXPRESSIONS, planScript, readableScript, speakable, splitScript } from "../../src/lib/ai/script.ts";
-import { frameListening } from "../../src/lib/ai/listening-frame.ts";
+import { frameListening, hasFrame } from "../../src/lib/ai/listening-frame.ts";
 
 const script = [
   "Narrator: You will hear a conversation.",
@@ -56,4 +56,22 @@ test("listening mock frame still wraps a part in the exam instructions", () => {
   assert.match(framed, /\[pause 30\]/);
   assert.match(framed, /questions 1 to 5/);
   assert.match(framed, /That is the end of Part One/);
+});
+
+test("listening mock frame: announcements once, time to read, and no second check time after part 4", () => {
+  const pauses = (t) => [...t.matchAll(/\[pause (\d+)\]/g)].map((m) => Number(m[1]));
+  const two = "Narrator: You will hear a man booking a hotel.\nA: Hello.\n[break]\nB: Hi.";
+  for (const part of [0, 1, 2]) {
+    const framed = frameListening(two, part, part * 10 + 1, part * 10 + 10);
+    assert.deepEqual(pauses(framed), [30, 30, 30]);
+    for (const once of [/You will hear a man/g, /First, you have some time/g, /Before you hear the rest/g, /half a minute to check/g]) assert.equal(framed.match(once).length, 1, String(once));
+    assert.equal(framed.includes("[break]"), false);
+    assert.ok(hasFrame(framed)); // the editor never frames it again
+  }
+  // ten questions at once get longer to read. The mock gives the last two minutes itself (REVIEW_MS), so the recording ends on the words
+  const last = frameListening("Narrator: You will hear a lecture.\nA: Hello.", 3, 31, 40);
+  assert.deepEqual(pauses(last), [45]);
+  assert.match(last, /questions 31 to 40/);
+  assert.match(last, /two minutes to check your answers\.$/);
+  assert.equal(hasFrame("Narrator: You will hear a lecture.\nA: Hello."), false);
 });

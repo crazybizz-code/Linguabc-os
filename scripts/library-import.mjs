@@ -66,8 +66,10 @@ export function readPackages(dirs, hold = new Map()) {
       if (seen.id.has(id)) bad(id, `also in ${seen.id.get(id)}`); seen.id.set(id, basename(dir));
       for (const w of c.warnings) notes.push(`${id}: ${w}`);
       const raw = JSON.parse(text.toString("utf8").replace(/^\uFEFF/, "")), item = { external_id: id, material: c.material, title: c.title, entry: c.entry, bytes: text.length, audio: [], missing: [] };
-      // what needs a recording: a podcast one, a Listening test one for each section
-      const wanted = new Map(c.material === "podcast" ? [[null, raw.script]] : c.material === "listening_test" ? raw.sections.map((s) => [s.id, s.script]) : []);
+      // what needs a recording: a podcast one, a Listening test one for each section, made from the script that is stored:
+      // a section's with the exam's announcements and pauses (listening-frame.ts), never the plain one in the file
+      const wanted = new Map(c.material === "podcast" ? [[null, raw.script]] : c.material === "listening_test" ? raw.sections.map((s) => [s.id, c.entry?.transcripts[s.id]]) : []);
+      const plain = new Map((raw.sections ?? []).map((s) => [s.id, s.script]));
       for (const a of x.audio ?? []) {
         const section = a.section_id ?? null, who = String(a.name).replace(/\.mp3$/, ""), mp3 = at(join("audio", String(a.name)));
         if (!wanted.has(section) || item.audio.some((o) => o.section === section)) { bad(who, "there is no such section, or it has two recordings"); continue; }
@@ -77,7 +79,7 @@ export function readPackages(dirs, hold = new Map()) {
         if (seconds === null) bad(who, "the recording is cut off or not an MP3");
         else if (Math.abs(seconds - a.duration_seconds) > 1.5) bad(who, "the recording is not as long as the manifest says");
         // a corrected script must not keep the recording of the old one
-        if (sha(wanted.get(section)) !== a.script_sha256) bad(who, "the recording was made from another version of the script");
+        if (sha(wanted.get(section) ?? "") !== a.script_sha256) bad(who, section && sha(plain.get(section) ?? "") === a.script_sha256 ? "the recording has no exam announcements: it was made from the plain script" : "the recording was made from another version of the script");
         if (seen.audio.has(h)) bad(who, `the same recording as ${seen.audio.get(h)}`); seen.audio.set(h, who);
         item.audio.push({ name: who, section, sha: h, bytes: b.length, seconds: Math.round(seconds ?? 0), file: mp3, held: hold.has(who) });
       }

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { batchesOf, mp3Seconds, readPackages, targetOf, uuidOf } from "../../scripts/library-import.mjs";
 import { prepareFile } from "../../src/lib/library/files.ts";
+import { createHash } from "node:crypto";
 import { article, listening, podcast, reading } from "./fixtures/library.mjs";
 import { makePackage, quiet } from "./fixtures/library-package.mjs";
 
@@ -23,6 +24,7 @@ test("what does not belong together is refused", () => {
   wrong({ change: (m, d) => writeFileSync(join(d, "audio", m.items[1].audio[0].name), quiet(900)) }, /podcast-a2-01: .*checksum/);
   wrong({ change: (m, d) => writeFileSync(join(d, m.items[0].json_file), JSON.stringify({ ...article("01", "B1", "pka"), title: "Changed after packing" })) }, /article-b1-01: the JSON file is not the one/);
   wrong({ change: (m) => { m.items[1].audio[0].script_sha256 = "0".repeat(64); } }, /another version of the script/);
+  wrong({ change: (m) => { m.items[4].audio[1].script_sha256 = createHash("sha256").update(listening("01", "pke").sections[1].script).digest("hex"); } }, /listening-mock-01-s2: the recording has no exam announcements/);
   wrong({ change: (m) => { const [a, b] = m.items[4].audio; [a.section_id, b.section_id] = [b.section_id, a.section_id]; } }, /listening-mock-01-s1: the recording was made from another version/);
   wrong({ change: (m) => { [m.items[1].audio, m.items[2].audio] = [m.items[2].audio, m.items[1].audio]; } }, /podcast-a2-02: the recording was made from another version/);
   wrong({ sound: (n, s, k) => (n.startsWith("podcast") ? quiet(200) : quiet(k)) }, /podcast-a2-02: the same recording as podcast-a2-01/);
