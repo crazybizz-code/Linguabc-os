@@ -38,6 +38,40 @@ It runs the importer's own checks on every file, then finds the same id, content
 
 Error messages name places (`q7`, `s2`), never a question or an answer, because they are kept.
 
+## Whole packages with their recordings: `scripts/library-import.mjs`
+_30 December 2026. No migration. Tested on the local stack; not run on staging._
+
+Jamy's pages can record a podcast or a listening section, but can't take an MP3 that already exists. This tool imports packages of files and attaches their recordings, as the signed-in platform admin and through the same database functions as the pages. It never publishes, never writes to production, and makes no paid call.
+
+A package is a folder with a `manifest.json` (for each item: `external_id`, `title`, `material`, `json_file`, `json_sha256`, `audio` with `name`, `sha256`, `bytes`, `duration_seconds`, `section_id`, `script_sha256`, and `missing_audio`), the JSON files, and the MP3s. Keep it outside the repository.
+
+```bash
+export NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=…   # the publishable key; the secret key is refused
+node --no-warnings scripts/library-import.mjs check  <packages…>            # offline: files, checksums, scripts, sections, lengths, duplicates
+node --no-warnings scripts/library-import.mjs plan   <packages…>            # signs in and asks the database; stores nothing but the result of the check
+node --no-warnings scripts/library-import.mjs import <packages…>            # drafts, then recordings
+node --no-warnings scripts/library-import.mjs verify <packages…>            # reads everything back; recordings byte for byte
+```
+
+It asks for the email, the password and the authenticator code. For staging add `--staging`; `import` then also asks for the word STAGING.
+
+| Option | |
+|---|---|
+| `--hold list.txt` | Recordings that must not be attached yet, one name a line (`listening-mock-01-s2  # why`). The item stays a draft that can't be published |
+| `--replace` | A new take of a recording that is already attached. Without it, refused |
+| `--accept-similar` | Imports a text that shares 15% with another, after a person compared them |
+| `--report file.json` | The result for each item. No question or answer in it |
+
+- **Again, or after a lost connection:** run the same command. What is there is recognised by its content; only what is missing is added.
+- **Refused:** a recording made from another version of the script, a file that isn't the one in the manifest, the same recording twice, a draft edited in Jamy, anything already published.
+- The bucket for podcasts is public (as for podcasts recorded in Jamy): whoever has the unguessable link of a draft can hear it. Recordings of tests are private.
+- `check` proves that a file is the one the manifest names. **It can't hear what is said in it.** Listen to each recording before publishing.
+- **The stored script of a listening section includes the exam's announcements and pauses** (`src/lib/ai/listening-frame.ts`). A recording made elsewhere from the plain script doesn't have them: students get no reading time from it, and the script shown with the answers differs from what they heard.
+
+**On staging, after the approved release, 0106–0110 and the Library app, with its own go-ahead:** `check`, `plan --staging`, `import --staging --hold list.txt`, `verify --staging`. Then a person hears, reviews and publishes each item. Way back: a draft is deleted on its page.
+
+Tests: `tests/ts/library-packages.test.mjs`.
+
 ## Reading tests: Academic or General Training (0106)
 _Branch `claude/library-general-training`. Built and tested locally; not applied or deployed._
 
