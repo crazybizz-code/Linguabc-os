@@ -6,7 +6,7 @@ _Last updated: 2026-12-30. Update this file at the end of every working session.
 - From `claude/library-general-training` (`d20e903`). **No migration. Not merged or deployed; staging and production untouched; no paid call.**
 - New: `scripts/library-import.mjs` (`check`, `plan`, `import`, `verify`): whole packages as drafts, with their MP3s attached. How to use it: `docs/LIBRARY-IMPORT.md`. The packages, keys and recordings stay outside this repository.
 - The first four packages (128 files, 75 recordings) went through it on the local stack, with every question marked and homework set from all of them. `podcast-a1-08` stays a draft: it has no recording.
-- **Several listening recordings contain words that are not in their script.** They are on a hold list and must be made again before their tests can be published. The recordings also lack the exam's announcements that the stored script has.
+- **23 of the 75 recordings differ from their script** (12 of 16 listening sections, 11 podcasts): stray speech, spelled names cut in two, a missing sentence. They are on a hold list and must be made again; until then no listening test can be published. 112 items are ready for review. The recordings also lack the exam's announcements that the stored script has.
 - **Next:** new takes, then the import on staging after 0106–0110 and the Library app, with its own go-ahead.
 
 ## 2026-12-29: Library, General Training and the design for more content (branch `claude/library-general-training`)
