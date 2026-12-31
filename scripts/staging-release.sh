@@ -22,6 +22,7 @@
 #   scripts/staging-release.sh apply sets          right after answers, for the whole Library: 0109-0110. The Library app needs both steps
 #   scripts/staging-release.sh apply approval      right after sets: 0111 (approving keeps the AI's result). Never before them (docs/RELEASE-INTEGRATED.md)
 #   scripts/staging-release.sh undo 0092           one rollback; the newest first
+#   SETS_EXPORTED=yes scripts/staging-release.sh undo 0110    with Library sets in the database (docs/RELEASE-INTEGRATED.md, the way back)
 #
 # apply and undo need BACKUP_VERIFIED="who, when" and ask for the word STAGING.
 # Each file and its line in the history are one transaction: both or neither.
@@ -70,7 +71,8 @@ one() { local f=$1 n; n=$(basename "$f" .sql)
     | RELEASE_FILE="$f" q -1 -c "set local lock_timeout = '15s'" -f - >/dev/null || die "$n failed and was not applied. Those before it stay"
   echo "applied $n"; sleep 1; }   # the history's key is the second
 back() { local r; r=$(ls "$ROOT/supabase/rollback/$1"_*.sql) || die "no rollback for $1"
-  q -1 -f "$r" -c "delete from supabase_migrations.schema_migrations where name like '$1\\_%'" >/dev/null || die "the rollback of $1 failed: nothing was changed"; echo "rolled back $1"; }
+  local ok=(); [ "${SETS_EXPORTED:-}" = yes ] && ok=(-c "set jamy.sets_exported = 'yes'")   # 0109 and 0110 ask for it while there are sets
+  q -1 ${ok[@]+"${ok[@]}"} -f "$r" -c "delete from supabase_migrations.schema_migrations where name like '$1\\_%'" >/dev/null || die "the rollback of $1 failed: nothing was changed"; echo "rolled back $1"; }
 
 case "${1:-}" in
   check) check; echo "rows:"; counts ;;

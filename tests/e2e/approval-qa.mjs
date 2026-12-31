@@ -10,9 +10,11 @@ const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_modules/playwright/index.js"); }
 const BASE = "http://localhost:3100", API = "http://localhost:54321", PASS = "Qa-pass-12345", OUT = process.argv[2];
 if (OUT) mkdirSync(OUT, { recursive: true });
-const sql = (q) => execFileSync("su", ["postgres", "-c", "psql -X -qtA -v ON_ERROR_STOP=1 -d linguabc_local"], { input: q, encoding: "utf8" }).trim();
+// QA_DB_URL: the full local stack (tests/e2e/local-stack.sh, with its env file); without it, supabase/local/up.sh
+const DB = process.env.QA_DB_URL; if (DB && !/@(127\.0\.0\.1|localhost):/.test(DB)) throw new Error("local stack only");
+const sql = (q) => (DB ? execFileSync("psql", [DB, "-X", "-qtA", "-v", "ON_ERROR_STOP=1"], { input: q, encoding: "utf8" }) : execFileSync("su", ["postgres", "-c", "psql -X -qtA -v ON_ERROR_STOP=1 -d linguabc_local"], { input: q, encoding: "utf8" })).trim();
 const json = (q) => JSON.parse(sql(`select coalesce(json_agg(x), '[]') from (${q}) x`));
-const run = String(Date.now()).slice(-6), K = readFileSync(new URL("../../.env.qa", import.meta.url), "utf8").match(/PUBLISHABLE_KEY=(.+)/)[1];
+const run = String(Date.now()).slice(-6), K = DB ? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY : readFileSync(new URL("../../.env.qa", import.meta.url), "utf8").match(/PUBLISHABLE_KEY=(.+)/)[1];
 
 // a throwaway centre with one of each
 const users = {};

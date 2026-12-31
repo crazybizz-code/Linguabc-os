@@ -2,6 +2,8 @@
 
 _29 December 2026. Nothing here has been applied to staging or production, deployed or paid. This page is the current order, settings and go/no-go list. Older pages (`STAGING-RELEASE-PLAN.md`, `RELEASE-GATES.md`, `P0-LAUNCH-PLAN.md`) keep the background; where they differ, this page is right._
 
+> **After C9:** the Library (0106–0110) and the mentor's approval (0111) follow `RELEASE-INTEGRATED.md`, with a new backup and their own go-ahead. C0–C9 are run from `claude/lucid-dirac-r9vn8j`, not from this branch.
+
 ## What is in the release
 One branch, `claude/lucid-dirac-r9vn8j`. `main` is an ancestor of it, so nothing on `main` is lost.
 

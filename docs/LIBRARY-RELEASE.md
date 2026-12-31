@@ -2,6 +2,8 @@
 
 _29 December 2026. **Accepted by the founder as locally tested; the target is the whole extension in the 4 January pilot.** Nothing is applied, deployed or merged, and no paid call was made. It is separate from the approved staging release (0083–0105 without 0093, app `073f224`), which it does not change. **New features are frozen**: only faults, release work, content and onboarding._
 
+> **Since 31 December the order, the commits, the backups, the way back and the fallback are in `RELEASE-INTEGRATED.md`**, together with 0111. This page keeps what the Library changes for people, the phone list (L5) and its files.
+
 ## What it brings
 | Step | Migration | What changes for people |
 |---|---|---|
