@@ -156,7 +156,7 @@ select tests.assert(pg_temp.sees() like '1 2 %', 'a new sign-in works, and sees 
 reset role; select tests.token('62', '62000000-0000-4000-8000-000000000001'); set role authenticated;
 select tests.assert((select count(*) from students) = 4, 'the administrator stays signed in');
 :as_super
-select tests.assert((select string_agg(action, ' ' order by id) from audit_log where row_id = :'r2') = 'issue send wrong_phone wrong_phone claim use', 'every step is in the audit log');
+select tests.assert((select string_agg(action, ' ' order by id) from audit_log where row_id = :'r2') = 'issue send wrong_phone wrong_phone wrong_phone wrong_phone claim use', 'every step is in the audit log');
 select tests.assert((select string_agg(w.u, ' ' order by w.u) from notifications n join tests.who w on w.id = n.recipient_id where n.data->>'kind' = 'password_reset') = '65 67', 'student and parent are told');
 
 \echo '97e. what ends a reset: time, five wrong numbers, Telegram refusing, another Telegram, a changed role'
