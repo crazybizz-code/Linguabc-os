@@ -1,7 +1,7 @@
 // The regression walk for STAGING (docs/STAGING-RELEASE-PLAN.md), after every
 // app deployment and every database step. Also runs on the local stack.
 //   export NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=… SUPABASE_SECRET_KEY=…   (staging's)
-//   QA_BASE=https://linguabc-os-staging.vercel.app QA_APP=B node --no-warnings tests/e2e/staging-qa.mjs
+//   QA_BASE=https://staging.jamy.space QA_APP=B node --no-warnings tests/e2e/staging-qa.mjs
 // QA_APP: B = the base release, C = the AI protection app.
 //
 // It makes two centres of its own (qa-staging-…) and touches no other row. The
@@ -18,7 +18,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, APP = process.env.QA_APP;
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
-const target = LOCAL.test(BASE) && LOCAL.test(API) ? "local" : BASE === "https://linguabc-os-staging.vercel.app" && API === "https://lgpxwpbaygwlaakajofb.supabase.co" ? "staging" : null;
+const target = LOCAL.test(BASE) && LOCAL.test(API) ? "local" : BASE === "https://staging.jamy.space" && API === "https://lgpxwpbaygwlaakajofb.supabase.co" ? "staging" : null;
 if (!target) throw new Error("the local stack or staging only, app and database of the same one");
 if (!["B", "C"].includes(APP) || !KEY || !process.env.SUPABASE_SECRET_KEY) throw new Error("set QA_APP=B or C, and the three Supabase variables");
 const RUN = String(Math.floor(Date.now() / 1000)).slice(-6), OUT = process.env.QA_OUT ?? `release-out/qa-${target}-${APP}-${RUN}`; mkdirSync(OUT, { recursive: true });
@@ -77,7 +77,8 @@ async function join(who, link, name, digit, mobile) {
   return { page: p, api: results.at(-1).ok ? await api(mailOf(phoneOf(digit))) : null };
 }
 const linkIn = async (p) => { await until(async () => /join\?code=/.test(await dialog(p).innerText() + await dialog(p).locator("input").evaluateAll((x) => x.map((i) => i.value).join(" "))), "the link", 20);
-  return `${await dialog(p).innerText()} ${await dialog(p).locator("input").evaluateAll((x) => x.map((i) => i.value).join(" "))}`.match(/https?:\/\/\S*(\/join\?code=\w+)/)[1]; };
+  const [, origin, path] = `${await dialog(p).innerText()} ${await dialog(p).locator("input").evaluateAll((x) => x.map((i) => i.value).join(" "))}`.match(/(https?:\/\/[^\s/]+)(\/join\?code=\w+)/);
+  same(origin, BASE, "the invitation leads to"); return path; };
 
 // ------------------------------------------------------------ two centres, every role
 let A, B; const links = {}, G = "QA group";
@@ -166,7 +167,7 @@ async function mark(hw, criteria, band, words) {
 }
 let spoken;
 await step(student.page, "phone", "a writing test on a phone, marked by the mentor, seen by the student", async () => {
-  const hw = await exam("writing", "QA writing", async (label, p) => { await p.getByLabel(Exactly("Task 1")).first().fill("The table shows visitors to two cities. Write at least 150 words."); await p.getByLabel(Exactly("Task 2")).first().fill("Is tourism good for a city? Write at least 250 words."); });
+  const hw = await exam("writing", "QA writing", async (label, p) => { await p.getByRole("textbox", { name: Exactly("Task 1") }).first().fill("The table shows visitors to two cities. Write at least 150 words."); await p.getByRole("textbox", { name: Exactly("Task 2") }).first().fill("Is tourism good for a city? Write at least 250 words."); });
   const s = student.page; await s.goto(`${BASE}/exam/homework/${hw}`); await s.getByRole("button", { name: T("Start the test") }).click();
   for (const n of [0, 1]) { await s.getByRole("tab").nth(n).click(); await s.locator("textarea").first().fill(`Tourism brings money and work to a city. Task ${n + 1}. `.repeat(30)); await s.waitForTimeout(300); }
   await s.getByRole("button", { name: Exactly("Hand in") }).click(); await s.getByRole("button", { name: Exactly("Hand in") }).last().click(); await until(async () => (await submission(hw))?.status === "submitted", "handing in");

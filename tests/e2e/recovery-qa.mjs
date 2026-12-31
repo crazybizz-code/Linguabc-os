@@ -24,6 +24,9 @@ const tg = { sent: [], refuse: false };
 http.createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
   const send = /sendMessage$/.test(req.url), ok = !(send && tg.refuse); if (send && ok) tg.sent.push(JSON.parse(b));
   res.writeHead(ok ? 200 : 403, { "content-type": "application/json" }); res.end(JSON.stringify(ok ? { ok, result: /getMe$/.test(req.url) ? { id: 1, is_bot: true, username: process.env.TELEGRAM_BOT_USERNAME } : { message_id: 1 } } : { ok, description: "Forbidden: bot was blocked by the user" })); }); }).listen(8081, "127.0.0.1");
+// The app keeps a failed check of the bot for 30 seconds (lib/telegram/server.ts). Another suite may have
+// caused one just before this stand-in started, so wait it out: the result must not depend on the order.
+await new Promise((r) => setTimeout(r, 31_000));
 let update = Number(String(Date.now()).slice(-9)) * 10;
 const says = async (from, text) => { const r = await fetch(`${BASE}/api/telegram/webhook`, { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": process.env.TELEGRAM_WEBHOOK_SECRET }, body: JSON.stringify({ update_id: update++, message: { message_id: 1, from: { id: from, username: `pupil${from}` }, chat: { id: from, type: "private" }, text } }) }); same(r.status, 200, "webhook"); return tg.sent.at(-1); };
 let bad = 0, n = 0; const problems = [];

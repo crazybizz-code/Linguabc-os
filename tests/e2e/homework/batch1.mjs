@@ -36,7 +36,7 @@ await step(am, "General English writing: no IELTS task offered, no band field, n
   await am.goto(`${BASE}/homework/${ge.hw}`); await am.getByRole("button", { name: T("Review") }).last().click();
   const d = am.locator("dialog[open]").last(); await d.waitFor(); ok(await d.locator('[name="band"]').count() === 0, "the mentor is offered a band");
   await d.locator('[name="score"]').fill("70"); await d.getByRole("button", { name: X("Save review") }).click(); await d.waitFor({ state: "hidden" }).catch(() => {});
-  await st.goto(`${BASE}/student/homework/${ge.hw}`); const t = await st.locator("main").innerText(); ok(/70%/.test(t) && !/IELTS|\bband\b/i.test(t), t.slice(0, 300));
+  await st.goto(`${BASE}/student/homework/${ge.hw}`); await st.getByText("70%").first().waitFor(); const t = await st.locator("main").innerText(); ok(/70%/.test(t) && !/IELTS|\bband\b/i.test(t), t.slice(0, 300));
 });
 await step(am, "IELTS Task 2: the mentor can give a band and the student sees it", async () => {
   const h = await go({ title: "B1 essay", skill: "writing", level: "B2", course: "ielts_academic", qs: [{ type: "open", prompt: "To what extent do you agree?", task: "writing_t2" }] });
