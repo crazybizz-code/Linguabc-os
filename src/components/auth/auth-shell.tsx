@@ -64,7 +64,7 @@ export function AuthShell({
             ))}
           </div>
         </div>
-        <p className="text-[10.5px] leading-relaxed text-[#6E8B7C]">linguabc.xyz</p>
+        <p className="text-[10.5px] leading-relaxed text-[#6E8B7C]" suppressHydrationWarning>Jamy · {new Date().getFullYear()}</p>
       </aside>
 
       <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
