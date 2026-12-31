@@ -13,7 +13,7 @@ import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { fullPhone, storedForms } from "@/lib/auth/phone";
 import { siteUrl } from "@/lib/supabase/config";
 
-export type FormState = { error?: string; sent?: string; gone?: true } | undefined;
+export type FormState = { error?: string; sent?: string; gone?: true; other?: true } | undefined;
 export type RecoverState = { error?: string; done?: boolean; code?: string; phone?: string } | undefined;
 
 const callbackUrl = (next = "/") => `${siteUrl()}/auth/callback?next=${encodeURIComponent(next)}`;
@@ -314,7 +314,9 @@ export async function recoverWithCode(_: RecoverState, form: FormData): Promise<
 /** Back to the login page they came through; "Use another account" on a portal page names it. */
 export async function signOut(form?: FormData) {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // "Use another account" on an invitation: a brother's or sister's phone, so only this browser is signed out
+  const invitation = String(form?.get("invitation") ?? "");
+  await supabase.auth.signOut(invitation ? { scope: "local" } : undefined);
   // forget the chosen workspace (role switcher), so the next person starts fresh
   
   const cookieStore = await cookies();
@@ -323,8 +325,6 @@ export async function signOut(form?: FormData) {
   cookieStore.set("jamy_signout_notice", "1", {
     path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60,
   });
-  // "Use another account" on an invitation: back to the same invitation, signed out
-  const invitation = String(form?.get("invitation") ?? "");
   if (/^[0-9A-F]{12,64}$/.test(invitation)) redirect(`/join?code=${invitation}`);
   const portal = form?.get("portal");
   redirect(isPortal(portal) ? portalLogin(portal, langOf(form?.get("lang"))) : loginFromCookie(cookieStore.get(PORTAL_COOKIE)?.value));

@@ -896,6 +896,18 @@ select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_inv'), 'inv
 :as_superuser
 select tests.assert((select status = 'invited' and user_id is null and invite_code = :'code_new' from memberships where id = :'m_inv'), 'a replaced link changes nothing: the new one still waits');
 select tests.assert(not exists (select 1 from memberships where center_id = :'center_a' and user_id = (select user_id from memberships where center_id = :'center_b' and role = 'owner')), 'and gives the person no role in that centre');
+-- one phone, two students: the first one's account can't take the second one's invitation, which stays good
+:as_superuser
+insert into students (center_id, full_name) values (:'center_a', 'Second on one phone') returning id as s_two \gset
+:as_ownerA
+select membership_id as m_two, invite_code as code_two from invite_member(:'center_a', 'student', 'Second on one phone', p_student => :'s_two') \gset
+:as_student
+select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_two'), 'memberships_one_role_per_user');   -- the join page looks for this name
+:as_anon
+select tests.expect_count(format($$select * from invite_preview(%L)$$, :'code_two'), 1);
+:as_superuser
+select tests.assert((select status = 'invited' and user_id is null and invite_code = :'code_two' from memberships where id = :'m_two'), 'the refused invitation is untouched');
+delete from students where id = :'s_two'; delete from memberships where id = :'m_two';
 -- sign-up by email: the number waits as pending_phone; the person takes it, and never one that has an account
 :as_superuser
 insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000c2', 'w1@a.uz', '{"pending_phone":"+998761110001"}'), ('00000000-0000-0000-0000-0000000000c3', 'w2@a.uz', '{"pending_phone":"+998761110001"}');

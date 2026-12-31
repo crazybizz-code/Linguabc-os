@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Ticket } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { AcceptSignedIn, JoinForm } from "./join-form";
 
@@ -13,6 +14,17 @@ const backToLogin = (
     Back to log in
   </Link>
 );
+
+/** Has the signed-in account the invited role at that centre already? One account can have it once, so it can't join again. */
+async function hasRole(userId: string, code: string): Promise<boolean> {
+  const admin = createAdminClient();
+  if (!admin) return false;   // the database says so when they press Join
+  const { data: invite } = await admin.from("memberships").select("center_id, role").eq("invite_code", code).maybeSingle();
+  if (!invite) return false;
+  const { count } = await admin.from("memberships").select("id", { count: "exact", head: true })
+    .eq("user_id", userId).eq("center_id", invite.center_id).eq("role", invite.role);
+  return Boolean(count);
+}
 
 /** Whose account is signed in here: the email, or the phone of an account without one. */
 function accountName(claims: { email?: string; user_metadata?: { phone?: string; full_name?: string } }): string {
@@ -85,7 +97,7 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
         <span className="font-mono text-[12px] font-medium tracking-[0.08em] text-[#12392B]">{code}</span>
       </div>
       {claims?.claims ? (
-        <AcceptSignedIn code={code} account={accountName(claims.claims)} invited={invite.full_name ?? ""} role={ROLE_LABEL[invite.role]} />
+        <AcceptSignedIn code={code} account={accountName(claims.claims)} invited={invite.full_name ?? ""} role={ROLE_LABEL[invite.role]} has={await hasRole(claims.claims.sub, code)} />
       ) : (
         <JoinForm code={code} defaultName={invite.full_name} defaultEmail={invite.email ?? ""} />
       )}

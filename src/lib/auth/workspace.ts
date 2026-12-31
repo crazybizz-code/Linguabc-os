@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
-import { NOTICES } from "./notices";
+import { inviteProblem, NOTICES } from "./notices";
 import { fullPhone } from "./phone";
 
 type DB = SupabaseClient<Database>;
@@ -113,9 +113,7 @@ export async function finishOnboarding(supabase: DB, user: User): Promise<string
 
   if (inviteCode) {
     const { error } = await supabase.rpc("accept_invite", { p_code: inviteCode });
-    if (error) message = /only the owner can give an administrator/i.test(error.message)
-      ? NOTICES.askOwner
-      : NOTICES.badInvite;
+    if (error) message = inviteProblem(error.message).error;
   }
 
   const phone = await claimPhone(supabase, user);
