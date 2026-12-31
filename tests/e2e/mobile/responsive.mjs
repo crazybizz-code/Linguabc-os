@@ -112,6 +112,44 @@ for (const locale of LOCALES) {
       } catch (e) { bad(role, path, 0, String(e.message).split("\n")[0].slice(0, 160)); } finally { await page.close(); }
     }
   }));
+  // ---------------------------------------------- every form that opens over a page
+  // Presses every button of every page; whatever would write is stopped here, so nothing changes.
+  if (!REPORT && PART.includes("dialogs")) {
+    const opened = {}, lost = [], todo = ROLES.flatMap((role) => forRole(role).map((path) => [role, path]));
+    await Promise.all(Array.from({ length: 5 }, async () => {
+      for (let job; (job = todo.shift());) {
+        const [role, path] = job, page = await ctx[role].newPage(); page.setDefaultTimeout(3000);
+        await page.route("**/*", (r) => (r.request().method() === "GET" ? r.continue() : r.abort()));
+        try {
+          await page.goto(BASE + path, { waitUntil: "load", timeout: 30000 }); await page.waitForTimeout(300);
+          // one of each: a hundred rows with the same button open the same form
+          const url = page.url(), names = await page.evaluate(() => [...new Set([...document.querySelectorAll("main button")].filter((e) => e.checkVisibility() && !e.disabled).map((e) => (e.innerText || e.ariaLabel || e.title || "").trim()))]);
+          const press = (name) => page.evaluate((x) => { const e = [...document.querySelectorAll("main button")].find((b) => b.checkVisibility() && !b.disabled && (b.innerText || b.ariaLabel || b.title || "").trim() === x); e?.click(); return !!e; }, name);
+          for (const [i, name] of names.entries()) {
+            // a press can change the page (a switch, an opened part): then start from the page as it was
+            if (page.url() !== url || !(await press(name))) { await page.goto(url, { waitUntil: "load" }); await page.waitForTimeout(400); if (!(await press(name))) { lost.push(`${role} ${path} "${name}"`); continue; } }
+            await page.waitForTimeout(100);
+            const d = page.locator("dialog[open]").last(); if (!(await d.count())) continue;
+            opened[role] = (opened[role] ?? 0) + 1;
+            for (const w of [320, 390, 768]) {
+              const H = w === 320 ? 568 : w === 768 ? 1024 : 844; await page.setViewportSize({ width: w, height: H }); await page.waitForTimeout(40);
+              const wrong = await d.evaluate((el, [W, H]) => {
+                const out = [], box = el.getBoundingClientRect(); if (box.left < -1 || box.right > W + 1 || box.top < -1 || box.bottom > H + 1) out.push(`the sheet does not fit: ${Math.round(box.left)},${Math.round(box.top)} ${Math.round(box.width)}x${Math.round(box.height)}`);
+                for (const e of el.querySelectorAll("*")) { if (!e.checkVisibility() || e.closest("svg")) continue; const r = e.getBoundingClientRect(); if (r.width > 1 && (r.right > box.right + 1 || r.left < box.left - 1) && (!e.children.length || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.tagName))) out.push(`past the edge: ${e.tagName} ${(e.innerText || e.name || "").slice(0, 24)}`); }
+                for (const e of el.querySelectorAll("input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=range]),select,textarea")) if (e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(`zooms: ${e.name}`);
+                for (const e of el.querySelectorAll("button")) if (e.checkVisibility()) { e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); if (r.bottom > H + 1 || r.top < -1) out.push(`cannot be reached: ${e.innerText.slice(0, 24)}`); }
+                return [...new Set(out)].slice(0, 4);
+              }, [w, H]);
+              for (const x of wrong) bad(role, path, w, `"${name.slice(0, 30)}" ${x}`);
+              if (w === 390) await page.screenshot({ path: `${OUT}dialog-${role}${path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "id").replace(/[^a-z0-9]+/gi, "_")}-${i}.png` });
+            }
+            await page.setViewportSize({ width: 390, height: 844 }); await page.keyboard.press("Escape"); await d.waitFor({ state: "hidden" }).catch(() => page.goto(url));
+          }
+        } catch (e) { bad(role, path, 0, `dialogs: ${String(e.message).split("\n")[0].slice(0, 140)}`); } finally { await page.close(); }
+      }
+    }));
+    console.log("forms opened:", JSON.stringify(opened), "buttons that went away before the press:", lost.join("; ") || "none");
+  }
   // ---------------------------------------------- the menu, by tapping
   if (!REPORT && PART.includes("menu")) await Promise.all(ROLES.map(async (role) => {
     const page = await ctx[role].newPage(), portalRole = role in PORTAL_NAV, home = portalRole ? `/${role}` : role === "mentor" ? "/today" : "/dashboard";

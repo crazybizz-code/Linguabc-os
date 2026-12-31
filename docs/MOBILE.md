@@ -18,8 +18,9 @@ Everything below 1024px (Tailwind `lg`) is the phone and tablet layout. From 102
 After `tests/e2e/local-stack.sh up`, the app on :3100 and `assessment-qa.mjs` (docs/ASSESSMENT-E2E.md):
 
 1. `tests/e2e/mobile/work.mjs`: homework, review, exam, chat with a keyboard, forms, all on a phone.
-2. `psql <local db> -f tests/e2e/mobile/seed.sql`, once: a centre with 49 students and long names. Run it after the other walks: they expect a group with one student.
-3. `tests/e2e/mobile/responsive.mjs`: every page of the six roles at 320, 360, 375, 390, 414, 430 and 768px, and every link of the menu by tapping. `QA_LOCALES=uz,ru,en`, `QA_ROLES`, `QA_PART=pages|menu`.
+2. `tests/e2e/mobile/tests.mjs`: the four full tests set as homework, on seven widths. After `homework/batch*.mjs` and `speaking-qa.mjs`.
+3. `psql <local db> -f tests/e2e/mobile/seed.sql`, once: a centre with 49 students and long names. Run it after the other walks: they expect a group with one student.
+4. `tests/e2e/mobile/responsive.mjs`: every page of the six roles at 320, 360, 375, 390, 414, 430 and 768px, and every link of the menu by tapping. `QA_LOCALES=uz,ru,en`, `QA_ROLES`, `QA_PART=pages|menu|dialogs` (dialogs: every form that opens over a page, writes blocked).
 
 `tests/ts/mobile-nav.test.mjs` runs with the unit tests.
 
