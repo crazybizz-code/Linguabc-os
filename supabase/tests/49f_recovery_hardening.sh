@@ -40,6 +40,8 @@ insert into students (center_id, full_name) values (:'c', 'no login') returning 
 select id as s5 from students where full_name = '65' and center_id = :'c' \gset
 select id as s6 from students where full_name = '66' and center_id = :'c' \gset
 select id as s8 from students where full_name = '68' and center_id = :'c' \gset
+-- the centre's own contact number of this student: another one than the login's, and the login number of student 68
+update students set phone = '+998 76 000 00 08' where id = :'s5';
 insert into guardians (center_id, student_id, full_name, membership_id) select :'c', :'s5', 'P', id from tests.who where u = '67';
 \set u5 '00000000-0000-0000-0000-000000000065'
 \set u8 '00000000-0000-0000-0000-000000000068'
@@ -123,6 +125,8 @@ select tests.token('65', '65000000-0000-4000-8000-000000000001'); set role authe
 select tests.assert(pg_temp.sees() like '1 1 %' and my_recovery() is not null, 'the token works before');
 :as_server
 select tests.assert(pg_temp.claim(:'k', '+998760000006') = '-' and pg_temp.claim(:'k', null) = '-', 'the code without the phone number');
+select tests.assert(pg_temp.claim(:'k', '+998760000008') = '-', 'the contact number in the record opens nothing, also not the account that has that number');
+select tests.assert(pg_temp.claim(:'k', '+99876000005') = '-', 'nor a number with a digit missing');
 select tests.assert(pg_temp.claim(:'k', '+998760000005') = '65', 'the student');
 select tests.assert(pg_temp.claim(:'k', '+998760000005') = '-', 'only one at a time');
 

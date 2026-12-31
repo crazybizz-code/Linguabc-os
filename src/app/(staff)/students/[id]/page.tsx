@@ -16,6 +16,7 @@ import { EnrollExisting } from "./enroll-existing";
 import type { GroupOption } from "../add-student";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { ResetPassword } from "./reset-password";
 import { ChangeFee } from "./change-fee";
 import { BillingPlan } from "./billing-plan";
@@ -45,7 +46,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(L, { timeZone: TZ, day: "numeric", month: "short", year: "numeric" });
   const fmtDT = (iso: string) => new Date(iso).toLocaleString(L, { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  const { data: student } = await supabase.from("students").select("*, branches(name), memberships!students_membership_id_center_id_fkey(id, status, invite_expires_at)").eq("id", id).maybeSingle();
+  const { data: student } = await supabase.from("students").select("*, branches(name), memberships!students_membership_id_center_id_fkey(id, status, invite_expires_at, user_id)").eq("id", id).maybeSingle();
   if (!student) notFound();
   const tabs = TABS.filter((t) => t !== "payments" || isAdmin);
   const tab = (tabs as readonly string[]).includes(String(rawTab)) ? (rawTab as (typeof TABS)[number]) : "overview";
@@ -125,6 +126,10 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const latestInvoice = (invoices.data ?? [])[0];
   const primary = (guardians.data ?? []).find((g) => g.is_primary) ?? (guardians.data ?? [])[0];
   const studentLogin = student.memberships;
+  // The number they typed when they joined. "Phone" above it is the centre's own contact number, and
+  // stays so: staff call it to make sure who is asking for a new password.
+  const loginPhone = isAdmin && studentLogin?.status === "active" && studentLogin.user_id
+    ? (await createAdminClient()?.from("profiles").select("phone").eq("id", studentLogin.user_id).maybeSingle())?.data?.phone ?? null : null;
   const course = active?.groups?.courses?.name;
 
   return (
@@ -253,6 +258,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   [t("Enrolled"), active?.start_date],
                   ...(isAdmin ? [[active && active.billing_mode !== "monthly" ? t("Billing plan") : t("Monthly fee"), active ? `${planText(active)}${Number(active.discount_percent) ? ` · −${Number(active.discount_percent)}%` : ""}` : null]] : []),
                   [t("Phone"), student.phone],
+                  ...(loginPhone ? [[t("Logs in with"), loginPhone]] : []),
                   [t("Parent"), primary?.full_name],
                   [t("Parent phone"), primary?.phone],
                 ].map(([k, v]) => (

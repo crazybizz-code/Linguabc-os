@@ -220,6 +220,7 @@ export const uz: Record<string, string> = {
   "Pending": "Kutilmoqda",
   "Performance": "Natijalar",
   "Personal": "Shaxsiy",
+  "Logs in with": "Kirish raqami",
   "Phone": "Telefon",
   "Present": "Keldi",
   "Print": "Chop etish",

@@ -220,6 +220,7 @@ export const ru: Record<string, string> = {
   "Pending": "Ожидается",
   "Performance": "Результаты",
   "Personal": "Личное",
+  "Logs in with": "Номер для входа",
   "Phone": "Телефон",
   "Present": "Присутствовал",
   "Print": "Печать",

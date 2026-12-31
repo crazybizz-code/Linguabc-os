@@ -175,6 +175,7 @@ export async function PortalProfile({ kind }: { kind: PortalKind }) {
       <PortalCard title={t("Profile")}>
         <p className="text-[17px] font-semibold">{ctx.workspace.fullName}</p>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t(kind === "parent" ? "Parent" : "Student")} · {ctx.workspace.centerName}</p>
+        {ctx.profile?.phone && <p className="mt-3 text-[12.5px] text-[#3B4A42]">{t("Logs in with")}: {ctx.profile.phone}</p>}
         {ctx.children.length > 0 && kind === "parent" && (
           <p className="mt-3 text-[12.5px] text-[#3B4A42]">{t("Children")}: {ctx.children.map((c) => c.full_name).join(", ")}</p>
         )}
