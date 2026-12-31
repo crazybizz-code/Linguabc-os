@@ -8,6 +8,8 @@ export const NOTICES = {
   badInvite: "This invitation is no longer valid. Ask your centre to send a new one.",
   sameRole: "The account signed in on this device already has this role at this centre. The invitation is still good. If it is for somebody else, use another account.",
   signedOut: "You are signed out on this device. The invitation is still good. Continue with another account, or log in again.",
+  deadResetLink: "This link didn't open: it was already used, has expired, or was opened in another browser. Your password has not changed. Send a new link and open the newest email.",
+  deadLink: "This link didn't open: it was already used, has expired, or was opened in another browser. If you were confirming your email, try logging in: it may be confirmed already.",
   phoneTaken: "Your account is ready, but another account already has this phone number. Log in with your email.",
 } as const;
 

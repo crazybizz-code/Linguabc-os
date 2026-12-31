@@ -6,13 +6,13 @@ import { CheckEmail, Field, FormError, SubmitButton } from "@/components/auth/fi
 import { requestPasswordReset } from "../actions";
 
 /** `labels`: the page's sentences in its language, by their English text. */
-export function ForgotForm({ labels }: { labels: Record<string, string> }) {
+export function ForgotForm({ labels, notice }: { labels: Record<string, string>; notice?: string }) {
   const [state, action] = useActionState(requestPasswordReset, undefined);
   const t = (s: string) => labels[s] ?? s;
   if (state?.sent) return <CheckEmail title={t("Check your inbox")} text={t("We sent a link to {email}. Open it to choose a new password.")} email={state.sent} />;
   return (
     <>
-      <FormError message={state?.error && t(state.error)} />
+      <FormError message={state?.error ? t(state.error) : notice} />
       <form action={action} className="space-y-3.5">
         <Field label={t("Email address")} name="email" type="email" icon={Mail} autoFocus autoComplete="email" placeholder="you@example.com" required />
         <SubmitButton pending={t("Sending…")}>{t("Send reset link")}</SubmitButton>

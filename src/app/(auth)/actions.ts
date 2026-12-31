@@ -264,7 +264,8 @@ export async function requestPasswordReset(_: FormState, form: FormData): Promis
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   if (!z.string().email().safeParse(email).success) return { error: "Enter a valid email address." };
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, { redirectTo: callbackUrl("/reset-password") });
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: callbackUrl("/reset-password") });
+  if (error) console.error("password reset email", error.code ?? error.status);
   // Always the same answer, whether or not the email has an account.
   return { sent: email };
 }
@@ -276,6 +277,9 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
   if (password !== confirm) return { error: "Passwords do not match." };
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
+  // the session is still good after these two: another password will do
+  if (error?.code === "same_password") return { error: "Choose a password you haven't used here before: this is the current one." };
+  if (error?.code === "weak_password") return { error: "This password is too easy to guess. Choose another one." };
   if (error) return { error: "Your reset link has expired. Request a new one." };
   redirect("/");
 }

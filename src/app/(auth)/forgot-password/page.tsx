@@ -4,13 +4,14 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { translator } from "@/i18n";
 import { portals } from "@/i18n/parts/portals";
 import { isPortal, langOf, portalLogin, PORTALS } from "@/lib/auth/portals";
+import { NOTICES } from "@/lib/auth/notices";
 import { ForgotForm } from "./forgot-form";
 
 export const metadata = { title: "Reset password" };
 
 /** ?from=<portal>&lang= when somebody comes from a portal's login page; from /login it is in English, as before. */
 export default async function ForgotPasswordPage({ searchParams }: PageProps<"/forgot-password">) {
-  const { from, lang: l } = await searchParams;
+  const { from, lang: l, expired } = await searchParams;
   const portal = isPortal(from) ? from : null, lang = langOf(l, portal ? "uz" : "en"), t = translator(lang);
   return (
     <AuthShell
@@ -24,7 +25,7 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps<"/f
         </Link>
       }
     >
-      <ForgotForm labels={lang === "en" ? {} : Object.fromEntries(Object.keys(portals).map((k) => [k, t(k)]))} />
+      <ForgotForm notice={expired ? NOTICES.deadResetLink : undefined} labels={lang === "en" ? {} : Object.fromEntries(Object.keys(portals).map((k) => [k, t(k)]))} />
     </AuthShell>
   );
 }

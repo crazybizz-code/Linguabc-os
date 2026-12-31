@@ -8,7 +8,12 @@ Paste into **Supabase → Authentication → Emails → Templates**.
 | Reset password | `Reset your Jamy password` | `reset-password.html` |
 | Change email address | `Confirm your new email` | `change-email.html` |
 
-Links point to `{{ .SiteURL }}/auth/confirm` (handled by `src/app/auth/confirm/route.ts`),
-so the link domain matches the sender domain `linguabc.xyz` — this keeps the
-emails out of spam. `{{ .SiteURL }}` is the Site URL set in
-Authentication → URL Configuration (`https://app.linguabc.xyz`).
+**Every Supabase project needs them, staging too.** Supabase's default emails
+link to `{{ .ConfirmationURL }}`, which opens only in the browser that asked for
+the email. On a phone the mail app often opens another one, and the person ends
+on the login page. Our links work in any browser.
+
+Links point to `{{ .SiteURL }}/auth/confirm` (`src/app/auth/confirm/page.tsx`).
+`{{ .SiteURL }}` is the Site URL in Authentication → URL Configuration: set it to
+that project's own address, with no slash at the end. Keep it on the domain the
+emails are sent from, which keeps them out of spam.

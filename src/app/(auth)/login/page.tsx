@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "./login-form";
 import { SignOutNotice } from "@/components/auth/session-tabs";
+import { FormError } from "@/components/auth/fields";
+import { NOTICES } from "@/lib/auth/notices";
 import { withParams } from "@/lib/auth/portals";
 import { safeNext } from "@/lib/safe-next";
 
@@ -9,7 +11,7 @@ export const metadata = { title: "Log in" };
 
 /** The neutral door: every account, whatever its role, and every older link. The portals are at /signin. */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { next } = await searchParams;
+  const { next, expired } = await searchParams;
   const nextPath = safeNext(next);
   return (
     <AuthShell
@@ -36,6 +38,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       }
     >
       <SignOutNotice />
+      <FormError message={expired ? NOTICES.deadLink : undefined} />
       <LoginForm next={nextPath} />
     </AuthShell>
   );
