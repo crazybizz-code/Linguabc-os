@@ -252,6 +252,8 @@ export const uz: Record<string, string> = {
   "Set up {name}": "{name} sozlamalari",
   "Settings": "Sozlamalar",
   "Sign out": "Chiqish",
+  "Sign out on all devices": "Barcha qurilmalardan chiqish",
+  "Lost a phone or used somebody else's computer? This ends your sign-in on every device, this one included.": "Telefoningiz yo‘qoldimi yoki birovning kompyuteridan foydalandingizmi? Shu tugma hisobingizdan barcha qurilmalarda, shu jumladan bu yerda ham chiqaradi.",
   "Soon": "Tez orada",
   "Speaking": "Speaking",
   "Staff": "Xodimlar",

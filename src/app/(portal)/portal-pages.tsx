@@ -17,6 +17,7 @@ import { ReceiptView } from "@/components/portal/receipt-view";
 import { LanguageSwitch } from "@/components/workspace/language-switch";
 import { PrintButton } from "../(staff)/payments/receipt/[id]/print-button";
 import { signOut } from "../(auth)/actions";
+import { SignOutEverywhere } from "@/components/auth/sign-out-everywhere";
 import { recoveryReady } from "@/lib/auth/recovery";
 import { RecoveryForm } from "@/components/portal/recovery-form";
 import { setParentLocale } from "./actions";
@@ -198,6 +199,7 @@ export async function PortalProfile({ kind }: { kind: PortalKind }) {
           <LogOut className="h-4 w-4" /> {t("Sign out")}
         </button>
       </form>
+      <SignOutEverywhere t={t} />
     </>
   );
 }

@@ -252,6 +252,8 @@ export const ru: Record<string, string> = {
   "Set up {name}": "Настройка: {name}",
   "Settings": "Настройки",
   "Sign out": "Выйти",
+  "Sign out on all devices": "Выйти на всех устройствах",
+  "Lost a phone or used somebody else's computer? This ends your sign-in on every device, this one included.": "Потеряли телефон или входили с чужого компьютера? Вы выйдете на всех устройствах, включая это.",
   "Soon": "Скоро",
   "Speaking": "Speaking",
   "Staff": "Сотрудники",

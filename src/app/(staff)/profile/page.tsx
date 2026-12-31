@@ -3,6 +3,7 @@ import { Card, PageHeader } from "@/components/ui/primitives";
 import { ROLE_LABEL } from "@/lib/auth/workspace";
 import { PasswordForm } from "./password-form";
 import { TwoStep } from "./two-step";
+import { SignOutEverywhere } from "@/components/auth/sign-out-everywhere";
 
 export const metadata = { title: "Profile" };
 
@@ -42,6 +43,9 @@ export default async function ProfilePage() {
           <h2 className="text-[15px] font-semibold">{t("Change password")}</h2>
           <p className="mt-1 text-[12.5px] text-muted-foreground">{t("Use at least 8 characters.")}</p>
           <PasswordForm />
+        </Card>
+        <Card className="p-5">
+          <SignOutEverywhere t={t} />
         </Card>
       </div>
     </div>

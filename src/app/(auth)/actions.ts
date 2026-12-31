@@ -315,12 +315,17 @@ export async function recoverWithCode(_: RecoverState, form: FormData): Promise<
   return { done: true };
 }
 
-/** Back to the login page they came through; "Use another account" on a portal page names it. */
+/**
+ * Signs out this device only: the session of this browser or installed app
+ * ends at once, others stay (a phone app must survive signing out of a
+ * computer). "Sign out on all devices" in the profile ends every one.
+ * Back to the login page they came through; "Use another account" on a portal page names it.
+ */
 export async function signOut(form?: FormData) {
   const supabase = await createClient();
-  // "Use another account" on an invitation: a brother's or sister's phone, so only this browser is signed out
+  // "Use another account" on an invitation comes back to it
   const invitation = String(form?.get("invitation") ?? "");
-  await supabase.auth.signOut(invitation ? { scope: "local" } : undefined);
+  await supabase.auth.signOut({ scope: form?.get("everywhere") === "1" ? "global" : "local" });
   // forget the chosen workspace (role switcher), so the next person starts fresh
   
   const cookieStore = await cookies();
