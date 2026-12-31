@@ -31,7 +31,7 @@ export function PageHeader({
         <h1 className="mt-1.5 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-[#17211D]">{title}</h1>
         {description && <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">{actions}</div>}
     </div>
   );
 }
@@ -61,8 +61,8 @@ export type Tone = keyof typeof TONES;
 
 export function Badge({ tone = "neutral", dot = true, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium", TONES[tone])}>
-      {dot && <span className="h-1 w-1 rounded-full bg-current opacity-70" />}
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 sm:whitespace-nowrap py-0.5 text-[11px] font-medium", TONES[tone])}>
+      {dot && <span className="h-1 w-1 shrink-0 rounded-full bg-current opacity-70" />}
       {children}
     </span>
   );

@@ -5,12 +5,13 @@ import { FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, inputClass } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 import { changePassword } from "../actions";
+import { keepOnError } from "@/lib/forms";
 
 export function PasswordForm() {
   const t = useT();
   const [state, action, pending] = useActionState(changePassword, undefined);
   return (
-    <form action={action} className="mt-4 space-y-3">
+    <form action={action} onReset={keepOnError(state)} className="mt-4 space-y-3">
       <FieldLabel label={t("Current password")}><input name="current" type="password" autoComplete="current-password" required className={inputClass} /></FieldLabel>
       <FieldLabel label={t("New password")}><input name="password" type="password" autoComplete="new-password" minLength={8} required className={inputClass} /></FieldLabel>
       <FieldLabel label={t("Confirm")}><input name="confirm" type="password" autoComplete="new-password" minLength={8} required className={inputClass} /></FieldLabel>

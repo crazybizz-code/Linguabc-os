@@ -22,7 +22,7 @@ export function PackageRules({ counting, notice }: { counting: PackageCounting; 
   });
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 text-[12px] text-[#3B4A42] hover:underline">
+      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 max-lg:min-h-9 text-[12px] text-[#3B4A42] hover:underline">
         <Package className="h-4 w-4" strokeWidth={1.8} /> {t("Package rules")}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={t("Lesson package rules")}

@@ -6,6 +6,7 @@ import { KeyRound, Lock, Phone } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Field, FormError, SubmitButton } from "@/components/auth/fields";
 import { recoverWithCode } from "../actions";
+import { keepOnError } from "@/lib/forms";
 
 const onHash = (change: () => void) => {
   window.addEventListener("hashchange", change);
@@ -27,7 +28,7 @@ export function RecoverForm() {
   return (
     <AuthShell title="Choose a new password" subtitle="Use the link you got in Telegram. It works once, for 15 minutes." footer={toLogin}>
       <FormError message={state?.error} />
-      <form action={action} className="space-y-3.5">
+      <form action={action} onReset={keepOnError(state)} className="space-y-3.5">
         <Field key={code} label="Code from the link" name="code" icon={KeyRound} defaultValue={code || state?.code} autoComplete="off" placeholder="From the Telegram message" required />
         <Field label="Phone number you log in with" name="phone" type="tel" icon={Phone} defaultValue={state?.phone} autoComplete="tel" placeholder="+998 90 123 45 67" required />
         <Field label="New password" name="password" type="password" icon={Lock} autoComplete="new-password" placeholder="••••••••" required />

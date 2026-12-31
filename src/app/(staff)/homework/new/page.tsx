@@ -33,7 +33,7 @@ export default async function NewAssignmentPage() {
   const tokens = done.reduce((a, u) => a + (u.prompt_tokens ?? 0) + (u.completion_tokens ?? 0), 0);
   return (
     <div className="space-y-6">
-      <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
+      <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <div>
         <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{t("Create assignment")}</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t("Pick whichever way matches the material you already have.")}</p>

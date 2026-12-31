@@ -10,6 +10,7 @@ import { FormError } from "@/components/workspace/form-dialog";
 import { changeEnrollmentFee } from "../../actions";
 import { useT } from "@/i18n/client";
 import { monthlyAmount, parseDiscount, parseFee } from "@/lib/fees";
+import { keepOnError } from "@/lib/forms";
 
 const REASONS = [
   ["sibling", "A brother or sister joined"],
@@ -69,7 +70,7 @@ function Form({ enrollmentId, fee, discount, presets, onClose }: { enrollmentId:
     );
   }
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="enrollment_id" value={enrollmentId} />
       {presets.length > 0 && (

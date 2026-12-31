@@ -3,6 +3,7 @@ import { ChevronRight, TrendingUp } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, cn, EmptyState, formatUZS, PageHeader, type Tone } from "@/components/ui/primitives";
 import { allRows } from "@/lib/supabase/paging";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Progress" };
 
@@ -67,9 +68,9 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
       <PageHeader eyebrow={t("Performance")} title={t("Progress")}
         description={t("Attendance, homework and mock results for every student, with those who need attention first.")} />
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-        <Link href="/progress" className={cn("rounded-full border px-3 py-1.5", !group ? "border-[#12392B] bg-[#12392B] text-white" : "border-border/80 bg-[#FCF8F4]")}>{t("All groups")}</Link>
+        <Link href="/progress" className={cn("rounded-full border px-3 py-1.5 max-lg:py-2.5", !group ? "border-[#12392B] bg-[#12392B] text-white" : "border-border/80 bg-[#FCF8F4]")}>{t("All groups")}</Link>
         {(groups.data ?? []).map((g) => (
-          <Link key={g.id} href={`/progress?group=${g.id}`} className={cn("rounded-full border px-3 py-1.5", group === g.id ? "border-[#12392B] bg-[#12392B] text-white" : "border-border/80 bg-[#FCF8F4]")}>{g.name}</Link>
+          <Link key={g.id} href={`/progress?group=${g.id}`} className={cn("rounded-full border px-3 py-1.5 max-lg:py-2.5", group === g.id ? "border-[#12392B] bg-[#12392B] text-white" : "border-border/80 bg-[#FCF8F4]")}>{g.name}</Link>
         ))}
         <span className="ml-auto text-muted-foreground">{t("{a} at risk · {b} need attention", { a: counts.risk, b: counts.attention })}</span>
       </div>
@@ -101,7 +102,7 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
           <EmptyState icon={TrendingUp} title={t("No students yet")} description={t("Progress appears once students are enrolled and lessons are marked.")} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-[13px]">
+            <CardTable className="w-full min-w-[720px] text-left text-[13px]">
               <thead className="bg-[#F7F0EA] text-[11px] uppercase tracking-[0.06em] text-[#5F6B66]">
                 <tr>{[t("Student"), t("Attendance"), t("Homework done"), t("Homework average"), t("Latest mock"), ""].map((h, i) => <th key={i} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
               </thead>
@@ -125,7 +126,7 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </Card>

@@ -17,7 +17,7 @@ export function LanguageSwitch({ locale, onChange }: { locale: Locale; onChange:
           title={l.label}
           onClick={() => start(() => onChange(l.code))}
           className={cn(
-            "rounded-[8px] px-2 py-1 text-[11.5px] font-medium uppercase",
+            "rounded-[8px] px-2 py-1 text-[11.5px] font-medium uppercase max-lg:min-h-9 max-lg:min-w-10",
             locale === l.code ? "bg-[#12392B] text-[#FAF5EF]" : "text-[#3B4A42] hover:bg-[#EFE6DF]",
           )}
         >

@@ -9,6 +9,7 @@ import { useT } from "@/i18n/client";
 import { GROUP_FIELD_LABEL, checkGroupRows, guessGroupMapping, normaliseHeader, type GroupField } from "@/lib/import/group-rows";
 import { parseDate } from "@/lib/import/student-rows";
 import { importGroups, readGroupFile, type GroupImportResult } from "./actions";
+import { CardTable } from "@/components/ui/card-table";
 
 const DAY = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -67,7 +68,7 @@ export function GroupImport({ existingNames, branches, mentors }: { existingName
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-[12.5px]">
+            <CardTable className="w-full min-w-[760px] text-left text-[12.5px]">
               <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
                 {["Row", "Group name", "Course", "Teacher", "Lesson days", "Lesson time", "Start date", ""].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h && t(h)}</th>)}
               </tr></thead>
@@ -85,7 +86,7 @@ export function GroupImport({ existingNames, branches, mentors }: { existingName
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         </Card>
       )}

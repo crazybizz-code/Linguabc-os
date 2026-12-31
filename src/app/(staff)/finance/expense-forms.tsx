@@ -9,6 +9,7 @@ import { FormDialog } from "@/components/workspace/form-dialog";
 import { recordExpense, voidExpense, type ActionState } from "../actions";
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES } from "./categories";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 type Expense = { id: string; spent_on: string; category: string; amount: number; description: string };
 
@@ -45,7 +46,7 @@ export function VoidExpense({ id, label }: { id: string; label: string }) {
     <>
       <button type="button" onClick={() => setOpen(true)} className="h-8 rounded-[9px] border border-border/80 px-3 text-[12px] font-medium hover:bg-white">{t("Void")}</button>
       <Dialog open={open && !state?.ok} onClose={() => setOpen(false)} title={t("Void this expense?")} description={label}>
-        <form action={run} className="space-y-4">
+        <form action={run} onReset={keepOnError(state)} className="space-y-4">
           <input type="hidden" name="expense_id" value={id} />
           <FieldLabel label={t("Reason")}><input name="reason" required minLength={3} maxLength={300} autoFocus placeholder={t("e.g. entered twice")} className={inputClass} /></FieldLabel>
           {state?.error && <p className="text-[12.5px] text-[#B4483D]">{t(state.error)}</p>}

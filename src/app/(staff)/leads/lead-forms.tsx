@@ -10,6 +10,7 @@ import { FormDialog, FormError } from "@/components/workspace/form-dialog";
 import { useT } from "@/i18n/client";
 import { addLeadNote, bookTrial, convertLead, createLead, moveLead } from "./actions";
 import { LOST_REASONS, SOURCES, STAGE_LABEL } from "./labels";
+import { keepOnError } from "@/lib/forms";
 
 type Option = { id: string; name: string };
 export type GroupChoice = { id: string; name: string; courseName: string; fee: number; seatsLeft: number | null };
@@ -67,7 +68,7 @@ function NewLeadForm({ courses, branches, onClose }: { courses: Option[]; branch
   }
   const duplicate = !!state?.error && /phone number/.test(state.error);
   return (
-    <form action={action}>
+    <form action={action} onReset={keepOnError(state)}>
       <FormError message={state?.error ? t(state.error) : undefined} />
       {duplicate && (
         <div className="-mt-2 mb-4 flex flex-wrap items-center gap-3 text-[12.5px]">
@@ -121,7 +122,7 @@ export function AddNote({ leadId }: { leadId: string }) {
   const [last, setLast] = useState(state);
   if (state !== last) { setLast(state); if (state?.ok) setKey((k) => k + 1); }
   return (
-    <form action={action} key={key} className="space-y-3">
+    <form action={action} onReset={keepOnError(state)} key={key} className="space-y-3">
       <input type="hidden" name="lead_id" value={leadId} />
       <FormError message={state?.error ? t(state.error) : undefined} />
       <textarea name="note" required className={textarea} placeholder={t("Called, they want evening classes…")} />

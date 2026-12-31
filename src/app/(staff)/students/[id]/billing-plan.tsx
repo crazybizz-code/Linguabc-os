@@ -10,6 +10,7 @@ import { FormError } from "@/components/workspace/form-dialog";
 import { setBillingPlan, type ActionState } from "../../actions";
 import { MODE_LABEL, type BillingMode } from "@/lib/billing";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 type Plan = { mode: BillingMode; monthlyFee: number; price: number | null; lessons: number | null; instalments: number | null };
 
@@ -48,7 +49,7 @@ function Form({ enrollmentId, plan, today, onClose }: { enrollmentId: string; pl
   }
   const modes = (Object.keys(MODE_LABEL) as BillingMode[]).filter((m) => !(m === "monthly" && plan.mode === "monthly"));
   return (
-    <form action={run} className="space-y-4">
+    <form action={run} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="enrollment_id" value={enrollmentId} />
       <p className="text-[12.5px] text-muted-foreground">{t("Now: {plan}", { plan: describe(plan, t) })}</p>

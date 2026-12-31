@@ -8,6 +8,7 @@ import { buttonPrimary, formatUZS, inputClass } from "@/components/ui/primitives
 import { FormError } from "@/components/workspace/form-dialog";
 import { voidInvoice } from "../actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 /** Owner or admin. Cancels an invoice that should not exist (nothing may be left paid on it). */
 export function VoidInvoice({ invoiceId, student, period, amount }: { invoiceId: string; student: string; period: string; amount: number }) {
@@ -44,7 +45,7 @@ function Form({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }
     );
   }
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="invoice_id" value={invoiceId} />
       <FieldLabel label={t("Reason")} hint={t("Kept with the invoice and shown in the student's history")}>

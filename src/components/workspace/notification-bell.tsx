@@ -8,6 +8,7 @@ import { useLocale, useT } from "@/i18n/client";
 import { intlLocale } from "@/i18n";
 import { createClient } from "@/lib/supabase/client";
 import { describe, type Audience, type Note } from "@/components/notifications/describe";
+import { localDate } from "@/i18n/dates";
 
 type Inbox = { notes: Note[]; unread: number };
 
@@ -108,7 +109,7 @@ export function NotificationBell({ initial, audience, load, markAll, compact = f
               {data.notes.map((n) => (
                 <li key={n.id} className={cn("px-4 py-3 hover:bg-white", !n.read && "bg-[#FBEDEB]/60")}>
                   {item(n, () => setOpen(false)).link}
-                  <p className="mt-1 text-[11px] text-muted-foreground">{new Date(n.created_at).toLocaleString(locale, { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{localDate(n.created_at, locale, { day: true, month: "short", time: true })}</p>
                 </li>
               ))}
             </ul>

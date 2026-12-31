@@ -700,6 +700,8 @@ export const uz: Record<string, string> = {
   "Removed (0)": "Chetlatilgan (0)",
   "Open the mock": "Mockni ochish",
   "Close": "Yopish",
+  "More": "Yana",
+  "Menu": "Menyu",
   "No lessons marked yet": "Hali dars belgilanmagan",
   "Below 75% — at risk": "75% dan past — xavf ostida",
   "Homework done": "Bajarilgan uy vazifalari",

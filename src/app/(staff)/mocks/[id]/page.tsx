@@ -75,7 +75,7 @@ export default async function MockSessionPage({ params }: PageProps<"/mocks/[id]
 
   return (
     <div className="space-y-5">
-      <Link href="/mocks" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Mocks")}</Link>
+      <Link href="/mocks" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Mocks")}</Link>
       <div>
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{s.name}</h1>

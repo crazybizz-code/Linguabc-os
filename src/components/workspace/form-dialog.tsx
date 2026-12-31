@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { buttonPrimary } from "@/components/ui/primitives";
 import type { ActionState } from "@/app/(staff)/actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -86,7 +87,7 @@ function Inner({
   }, [state, success, onDone]);
   if (state?.ok && success) return <>{success(state)}</>;
   return (
-    <form action={formAction}>
+    <form action={formAction} onReset={keepOnError(state)}>
       <FormError message={state?.error ? t(state.error, state.errorVars) : undefined} />
       <div className="space-y-4">{children}</div>
       <div className="mt-6 flex justify-end gap-2 border-t border-border/60 pt-4">

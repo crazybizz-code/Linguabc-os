@@ -9,6 +9,7 @@ import { FormDialog } from "@/components/workspace/form-dialog";
 import { addPayAdjustment, approvePayroll, setPayRule, setPayrollEnabled, voidPayAdjustment, type ActionState } from "../actions";
 import { PAY_KINDS, PAY_KIND_LABEL, STUDENT_COUNTS, STUDENT_COUNT_LABEL, type PayKind, type PayRule } from "@/lib/payroll";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 /** Set a teacher's pay rule from a month on. Earlier months keep the old rule. */
 export function SetRule({ memberId, name, rule, firstMonth, members, groups }: {
@@ -102,9 +103,9 @@ export function RemoveAdjustment({ id, label }: { id: string; label: string }) {
   const t = useT();
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-[11.5px] font-medium text-[#B4483D] hover:underline">{t("Remove")}</button>
+      <button type="button" onClick={() => setOpen(true)} className="max-lg:min-h-9 text-[11.5px] font-medium text-[#B4483D] hover:underline">{t("Remove")}</button>
       <Dialog open={open && !state?.ok} onClose={() => setOpen(false)} title={t("Remove this adjustment?")} description={label}>
-        <form action={run} className="space-y-4">
+        <form action={run} onReset={keepOnError(state)} className="space-y-4">
           <input type="hidden" name="adjustment_id" value={id} />
           <FieldLabel label={t("Reason")}><input name="reason" required minLength={3} maxLength={300} autoFocus placeholder={t("e.g. added twice")} className={inputClass} /></FieldLabel>
           {state?.error && <p className="text-[12.5px] text-[#B4483D]">{t(state.error)}</p>}
@@ -124,7 +125,7 @@ export function ApproveMonth({ month, monthLabel, total, count, early }: { month
       <button type="button" onClick={() => setOpen(true)} className={buttonPrimary}>{t("Approve {month}", { month: monthLabel })}</button>
       <Dialog open={open && !state?.ok} onClose={() => setOpen(false)} title={t("Approve payroll for {month}?", { month: monthLabel })}
         description={t("{n} payslips, {total} in all.", { n: count, total })}>
-        <form action={run} className="space-y-4">
+        <form action={run} onReset={keepOnError(state)} className="space-y-4">
           <input type="hidden" name="month" value={month} />
           <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-muted-foreground">
             <li>{t("Each payslip is saved and can no longer change. A mistake is fixed with a bonus or deduction next month.")}</li>

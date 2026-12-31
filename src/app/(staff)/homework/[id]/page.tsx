@@ -97,7 +97,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   return (
     <div className="space-y-5">
       {checking && <LiveAssessments homeworkId={id} fingerprint={jobsFingerprint(jobs ?? [])} />}
-      <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
+      <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div>
         <h1 className="text-[26px] font-semibold tracking-[-0.03em]">{h.assignments?.title}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">

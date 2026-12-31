@@ -9,6 +9,7 @@ import { buttonSecondary } from "@/components/ui/primitives";
 import { CopyLink } from "../../staff/invite-staff";
 import type { ActionState } from "../../actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 /** Creates a student or parent login and shows the personal join link. */
 export function LoginInvite({ label, field, value, action, who }: {
@@ -28,7 +29,7 @@ export function LoginInvite({ label, field, value, action, who }: {
   };
   return (
     <>
-      <form action={run} onSubmit={() => setOpen(true)}>
+      <form action={run} onReset={keepOnError(state)} onSubmit={() => setOpen(true)}>
         <input type="hidden" name={field} value={value} />
         <Btn label={label} />
       </form>

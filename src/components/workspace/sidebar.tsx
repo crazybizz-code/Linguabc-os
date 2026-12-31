@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { TabBar } from "@/components/ui/tab-bar";
 import {
   BookOpen,
   CreditCard,
@@ -32,12 +34,13 @@ import {
   Megaphone,
   Cpu,
   MessageCircle,
+  CircleUser,
   type LucideIcon,
 } from "lucide-react";
 import { Avatar, cn } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 import { ChatBadge } from "@/components/chat/unread";
-import { menuFor, PLATFORM_NAV, type NavIcon } from "@/lib/auth/nav";
+import { menuFor, mobileMenu, type NavIcon, type NavItem } from "@/lib/auth/nav";
 import { canOpen, type StaffRole } from "@/lib/auth/access";
 
 // Each role gets its own menu (src/lib/auth/nav.ts); pages not built yet show as "Soon".
@@ -51,7 +54,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   announcements: Megaphone, reports: BarChart3, finance: Receipt, payroll: Banknote, coins: Coins, staff: ShieldCheck,
   mentors: GraduationCap, notifications: Bell, library: Library, podcast: Mic, platform: ShieldCheck,
   chat: MessageCircle,
-  subscription: CreditCard,
+  subscription: CreditCard, help: LifeBuoy, settings: Settings, profile: CircleUser,
 };
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
@@ -144,20 +147,18 @@ export function Sidebar({ name, role, roleLabel, isPlatformAdmin = false, payrol
   );
 }
 
-/** Compact nav for phones and tablets. */
-export function MobileNav({ role, isPlatformAdmin = false, payroll = false }: { role: string; isPlatformAdmin?: boolean; payroll?: boolean }) {
+/** Phones and tablets: a bar at the bottom and a More sheet with the whole menu. */
+export function MobileNav({ name, role, roleLabel, isPlatformAdmin = false, payroll = false, footer }: {
+  name: string; role: string; roleLabel: string; isPlatformAdmin?: boolean; payroll?: boolean; footer?: ReactNode;
+}) {
   const pathname = usePathname();
-  const t = useT();
-  const { mobile } = menuFor(role, isPlatformAdmin, payroll);
-  const items: { href: string; label: string }[] = [...mobile, ...(isPlatformAdmin ? PLATFORM_NAV.items : []), { href: "/help", label: "Help" }].filter((i) => !SOON.has(i.href));
+  const { tabs, sections } = mobileMenu(role, isPlatformAdmin, payroll);
+  const item = (i: NavItem) => ({ href: i.href, label: i.label, icon: ICONS[i.icon], chat: i.icon === "chat" });
+  const shown = (items: NavItem[]) => items.filter((i) => !SOON.has(i.href)).map(item);
   return (
-    <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:hidden">
-      {items.map((i) => (
-        <Link key={i.href + i.label} href={i.href}
-          className={cn("whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px]", isActive(pathname, i.href) ? "bg-[#12392B] text-[#FAF5EF]" : "bg-[#FCF8F4] text-[#3B4A42]")}>
-          {t(i.label)}{i.href === "/chat" && <ChatBadge className="ml-1.5" />}
-        </Link>
-      ))}
-    </nav>
+    <TabBar className="lg:hidden" isActive={(href) => isActive(pathname, href)}
+      tabs={shown(tabs)} sections={sections.map((s) => ({ title: s.title, items: shown(s.items) }))} footer={footer}
+      header={<div className="flex items-center gap-3"><Avatar name={name} /><div className="min-w-0 leading-tight">
+        <p className="truncate text-[14px] font-medium">{name}</p><p className="mt-0.5 text-[12px] text-[#C9DACF]">{roleLabel}</p></div></div>} />
   );
 }

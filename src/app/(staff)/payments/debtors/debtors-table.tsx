@@ -8,6 +8,7 @@ import { RecordPayment } from "../record-payment";
 import { RemindButton } from "../remind-button";
 import { useT } from "@/i18n/client";
 import { csvCell } from "@/lib/csv";
+import { CardTable } from "@/components/ui/card-table";
 
 export type DebtorInvoice = { id: string; period: string; label: string; group: string; dueDate: string; amount: number; balance: number; days: number; remindedAt: string | null };
 export type DebtorRow = {
@@ -96,7 +97,7 @@ export function DebtorsTable({ rows, today }: { rows: DebtorRow[]; today: string
         </button>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[880px] text-left">
+        <CardTable className="w-full min-w-[880px] text-left">
           <thead>
             <tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
               {["Student", "Group", "Months", "Days overdue", "Owes", "Last payment", "Parent"].map((h) => (
@@ -149,7 +150,7 @@ export function DebtorsTable({ rows, today }: { rows: DebtorRow[]; today: string
               );
             })}
           </tbody>
-        </table>
+        </CardTable>
       </div>
     </>
   );

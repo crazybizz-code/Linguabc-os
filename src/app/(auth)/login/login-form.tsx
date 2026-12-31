@@ -6,6 +6,7 @@ import { ArrowRight, Lock, Mail } from "lucide-react";
 import { Field, FormError, SubmitButton } from "@/components/auth/fields";
 import type { Lang, PortalKey } from "@/lib/auth/portals";
 import { signIn } from "../actions";
+import { keepOnError } from "@/lib/forms";
 
 /** The one login form. A portal adds its key (where to go, never what is allowed) and its language. */
 export function LoginForm({ next, portal, lang = "en", labels = {} }: { next: string; portal?: PortalKey; lang?: Lang; labels?: Record<string, string> }) {
@@ -14,7 +15,7 @@ export function LoginForm({ next, portal, lang = "en", labels = {} }: { next: st
   return (
     <>
       <FormError message={state?.error && t(state.error)} />
-      <form action={action} className="space-y-3.5">
+      <form action={action} onReset={keepOnError(state)} className="space-y-3.5">
         <input type="hidden" name="next" value={next} />
         {portal && <><input type="hidden" name="portal" value={portal} /><input type="hidden" name="lang" value={lang} /></>}
         <Field

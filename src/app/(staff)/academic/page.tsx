@@ -4,6 +4,7 @@ import { requireAccess } from "@/lib/auth/current";
 import { daysAgoISO } from "@/lib/dates";
 import { academicStats, mean, SKILLS } from "@/lib/academic/stats";
 import { Card, PageHeader, StatCard, buttonSecondary, cn } from "@/components/ui/primitives";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Academic overview" };
 const band = (x: number | null | undefined) => (x == null ? "—" : x.toFixed(1));
@@ -67,7 +68,7 @@ export default async function AcademicOverviewPage() {
 
       <Card className="p-5">
         <h2 className="text-[15px] font-semibold">{t("Skill profile")}</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {profile.map((p) => (
             <div key={p.skill} className="rounded-[14px] border border-border/70 bg-white/50 px-4 py-3">
               <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#5F6B66]">{t(p.skill[0].toUpperCase() + p.skill.slice(1))}</p>
@@ -81,7 +82,7 @@ export default async function AcademicOverviewPage() {
       <Card className="overflow-hidden">
         <h2 className="border-b border-border/60 px-5 py-4 text-[15px] font-semibold">{t("By mentor")}</h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-[12.5px]">
+          <CardTable className="w-full min-w-[680px] text-left text-[12.5px]">
             <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
               {["Mentor", "Groups", "Students", "Attendance", "Homework done", "Average band"].map((h) => <th key={h} className="px-4 py-3 font-medium first:pl-5">{t(h)}</th>)}
             </tr></thead>
@@ -97,14 +98,14 @@ export default async function AcademicOverviewPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       </Card>
 
       <Card className="overflow-hidden">
         <h2 className="border-b border-border/60 px-5 py-4 text-[15px] font-semibold">{t("By group")}</h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-[12.5px]">
+          <CardTable className="w-full min-w-[720px] text-left text-[12.5px]">
             <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
               {["Group", "Mentor", "Students", "Attendance", "Homework done", "Average band"].map((h) => <th key={h} className="px-4 py-3 font-medium first:pl-5">{t(h)}</th>)}
             </tr></thead>
@@ -120,7 +121,7 @@ export default async function AcademicOverviewPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       </Card>
     </div>

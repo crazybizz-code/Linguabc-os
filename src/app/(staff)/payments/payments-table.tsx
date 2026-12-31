@@ -9,6 +9,7 @@ import { RemindButton } from "./remind-button";
 import { RefundPayment, type RefundablePayment } from "./refund-payment";
 import { VoidInvoice } from "./void-invoice";
 import { useT } from "@/i18n/client";
+import { CardTable } from "@/components/ui/card-table";
 
 export type InvoiceRow = {
   id: string;
@@ -56,7 +57,7 @@ export function PaymentsTable({ rows, periodLabel, isOwner }: { rows: InvoiceRow
         <span className="ml-auto text-[12px] text-muted-foreground">{t("{n} records", { n: filtered.length })}</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] text-left">
+        <CardTable className="w-full min-w-[920px] text-left">
           <thead>
             <tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
               {["Student", "Group", "Amount", "Due date", "Status", "Outstanding", "Last payment", "Parent", ""].map((h, i) => (
@@ -98,7 +99,7 @@ export function PaymentsTable({ rows, periodLabel, isOwner }: { rows: InvoiceRow
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
     </>
   );

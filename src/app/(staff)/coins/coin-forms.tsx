@@ -9,6 +9,7 @@ import { FormDialog } from "@/components/workspace/form-dialog";
 import { decidePrize, giveCoins, reverseCoins, saveCoinRules, saveShopItem, type ActionState } from "../actions";
 import { RULE_FIELDS, ruleMax, type CoinRules } from "@/lib/coins";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 export function CoinRulesForm({ enabled, rules, primary }: { enabled: boolean; rules: CoinRules; primary?: boolean }) {
   const t = useT();
@@ -86,14 +87,14 @@ export function DecidePrize({ id, label }: { id: string; label: string }) {
   const [state, run] = useActionState(decidePrize, undefined as ActionState);
   return (
     <div className="flex gap-2">
-      <form action={run}>
+      <form action={run} onReset={keepOnError(state)}>
         <input type="hidden" name="redemption_id" value={id} /><input type="hidden" name="approve" value="yes" />
         <Submit label={t("Hand over")} small />
       </form>
       <button type="button" onClick={() => setOpen(true)} className="h-8 rounded-[9px] border border-border/80 px-3 text-[12px] font-medium hover:bg-white">{t("Reject")}</button>
       {state?.error && !open && <span className="text-[11.5px] text-[#B4483D]">{t(state.error)}</span>}
       <Dialog open={open && !state?.ok} onClose={() => setOpen(false)} title={t("Reject this request?")} description={label}>
-        <form action={run} className="space-y-4">
+        <form action={run} onReset={keepOnError(state)} className="space-y-4">
           <input type="hidden" name="redemption_id" value={id} /><input type="hidden" name="approve" value="no" />
           <FieldLabel label={t("Reason")}><input name="note" required minLength={3} maxLength={300} autoFocus className={inputClass} /></FieldLabel>
           <p className="text-[12px] text-muted-foreground">{t("The coins go back to the student.")}</p>
@@ -111,9 +112,9 @@ export function ReverseCoins({ id, label }: { id: string; label: string }) {
   const [state, run] = useActionState(reverseCoins, undefined as ActionState);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-[11.5px] font-medium text-[#B4483D] hover:underline">{t("Correct")}</button>
+      <button type="button" onClick={() => setOpen(true)} className="max-lg:min-h-9 text-[11.5px] font-medium text-[#B4483D] hover:underline">{t("Correct")}</button>
       <Dialog open={open && !state?.ok} onClose={() => setOpen(false)} title={t("Take these coins back?")} description={label}>
-        <form action={run} className="space-y-4">
+        <form action={run} onReset={keepOnError(state)} className="space-y-4">
           <input type="hidden" name="entry_id" value={id} />
           <FieldLabel label={t("Reason")}><input name="note" required minLength={10} maxLength={300} autoFocus className={inputClass} /></FieldLabel>
           {state?.error && <p className="text-[12.5px] text-[#B4483D]">{t(state.error)}</p>}

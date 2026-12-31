@@ -44,9 +44,9 @@ export default async function HomeworkPage({ searchParams }: PageProps<"/homewor
   });
 
   const tabs = (
-    <div className="flex rounded-[11px] border border-border/70 bg-[#FCF8F4] p-1 text-[12.5px]">
+    <div className="flex rounded-[11px] border border-border/70 bg-[#FCF8F4] p-1 text-[12.5px] max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:text-center">
       {[["Assigned", "/homework", !past && !mine], ["Past due", "/homework?tab=completed", past], ["Assignments", "/homework?tab=assignments", mine], ["Library", "/homework/library", false]].map(([label, href, on]) => (
-        <Link key={label as string} href={href as string} className={cn("rounded-[8px] px-3 py-1.5", on ? "bg-[#F5ECE8] font-medium text-[#17211D]" : "text-muted-foreground")}>
+        <Link key={label as string} href={href as string} className={cn("rounded-[8px] px-3 py-1.5 max-lg:py-2.5", on ? "bg-[#F5ECE8] font-medium text-[#17211D]" : "text-muted-foreground")}>
           {t(label as string)}
         </Link>
       ))}

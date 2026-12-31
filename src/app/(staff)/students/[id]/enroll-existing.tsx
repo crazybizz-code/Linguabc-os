@@ -10,6 +10,7 @@ import { enrollExisting } from "../../actions";
 import { useT } from "@/i18n/client";
 import { monthlyAmount, parseDiscount, parseFee } from "@/lib/fees";
 import type { GroupOption } from "../add-student";
+import { keepOnError } from "@/lib/forms";
 
 /** Owner or admin: add this student (often a lead) to a group. The first invoice is created at once. */
 export function EnrollExisting({ studentId, student, groups, today }: { studentId: string; student: string; groups: GroupOption[]; today: string }) {
@@ -56,7 +57,7 @@ function Form({ studentId, groups, today, onClose }: { studentId: string; groups
     return <p className="rounded-[10px] bg-[#FBEEDC] px-3 py-2.5 text-[12.5px] text-[#9A5B1E]">{t("There is no active group this student can join. Create a group first.")}</p>;
   }
   return (
-    <form action={action} onSubmit={() => group && monthly != null && setSent({ name: group.name, amount: monthly })} className="space-y-4">
+    <form action={action} onReset={keepOnError(state)} onSubmit={() => group && monthly != null && setSent({ name: group.name, amount: monthly })} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="student_id" value={studentId} />
       <FieldLabel label={t("Group")}>

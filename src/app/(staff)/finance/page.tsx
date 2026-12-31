@@ -6,6 +6,7 @@ import { intlLocale } from "@/i18n";
 import { todayISO } from "@/lib/dates";
 import { AddExpense, VoidExpense } from "./expense-forms";
 import { CATEGORY_LABEL, type ExpenseCategory } from "./categories";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Finance" };
 
@@ -61,7 +62,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
 
       <div className="flex flex-wrap gap-2">
         {(Object.keys(PERIODS) as (keyof typeof PERIODS)[]).map((p) => (
-          <Link key={p} href={`/finance?period=${p}`} className={cn("rounded-full border px-3 py-1.5 text-[12px]", p === period ? "border-[#12392B] bg-[#12392B] text-[#FAF5EF]" : "border-border/80 hover:bg-white")}>{t(PERIODS[p])}</Link>
+          <Link key={p} href={`/finance?period=${p}`} className={cn("rounded-full border px-3 py-1.5 max-lg:py-2.5 text-[12px]", p === period ? "border-[#12392B] bg-[#12392B] text-[#FAF5EF]" : "border-border/80 hover:bg-white")}>{t(PERIODS[p])}</Link>
         ))}
         <span className="self-center text-[12px] text-muted-foreground">{day(from)} – {day(to)}</span>
       </div>
@@ -80,7 +81,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
         <Card className="overflow-hidden">
           <div className="border-b border-border/60 px-5 py-4"><h2 className="text-[15px] font-semibold">{t("By month")}</h2></div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-left text-[12.5px]">
+            <CardTable className="w-full min-w-[480px] text-left text-[12.5px]">
               <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
                 <th className="px-5 py-3 font-medium">{t("Month")}</th><th className="px-4 py-3 text-right font-medium">{t("Received")}</th>
                 <th className="px-4 py-3 text-right font-medium">{t("Expenses")}</th><th className="px-5 py-3 text-right font-medium">{t("Net cash result")}</th>
@@ -95,7 +96,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
                   );
                 })}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         </Card>
         <div className="space-y-5">

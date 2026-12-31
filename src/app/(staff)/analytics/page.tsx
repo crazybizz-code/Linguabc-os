@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, PageHeader, cn } from "@/components/ui/primitives";
 import { academicStats, mean, SKILLS } from "@/lib/academic/stats";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Academic analytics" };
 const band = (x: number | null | undefined) => (x == null ? "—" : x.toFixed(1));
@@ -36,7 +37,7 @@ export default async function AnalyticsPage() {
           <h2 className="text-[15px] font-semibold">{t("Skill profile")}</h2>
           <p className="text-[12px] text-muted-foreground">{t("Latest mock of each student · {n} students", { n: latest.length })}</p>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {profile.map((p) => (
             <div key={p.skill} className={cn("rounded-[14px] border px-4 py-3", weakest?.skill === p.skill ? "border-[#E7D3B5] bg-[#FBF3E6]" : "border-border/70 bg-white/50")}>
               <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#5F6B66]">{t(p.skill[0].toUpperCase() + p.skill.slice(1))}</p>
@@ -51,7 +52,7 @@ export default async function AnalyticsPage() {
       <Card className="overflow-hidden">
         <h2 className="border-b border-border/60 px-5 py-4 text-[15px] font-semibold">{t("Groups")}</h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-[12.5px]">
+          <CardTable className="w-full min-w-[760px] text-left text-[12.5px]">
             <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
               {["Group", "Students", "Attendance", "Homework done", "Band spread", "Average band"].map((h) => <th key={h} className="px-4 py-3 font-medium first:pl-5">{t(h)}</th>)}
             </tr></thead>
@@ -77,7 +78,7 @@ export default async function AnalyticsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       </Card>
 

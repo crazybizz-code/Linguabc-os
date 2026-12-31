@@ -4,12 +4,13 @@
  * the role may open (ROUTE_ACCESS) and that no menu repeats a destination.
  * Icons are named here and drawn by components/workspace/sidebar.tsx.
  */
-import type { StaffRole } from "./access";
+import { canOpen, type StaffRole } from "./access.ts";
 
 export type NavIcon =
   | "overview" | "today" | "branches" | "groups" | "leads" | "students" | "schedule" | "attendance" | "homework"
   | "mocks" | "progress" | "analytics" | "academic" | "ai" | "payments" | "parents" | "announcements" | "reports"
-  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast" | "platform" | "chat" | "subscription";
+  | "finance" | "payroll" | "coins" | "staff" | "mentors" | "notifications" | "library" | "podcast" | "platform" | "chat" | "subscription"
+  | "help" | "settings" | "profile";
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
 
@@ -43,6 +44,11 @@ const I = {
   mentors: { href: "/mentors", label: "Mentors", icon: "mentors" },
   notifications: { href: "/notifications", label: "Notifications", icon: "notifications" },
   chat: { href: "/chat", label: "Chat", icon: "chat" },
+  // the bar at the bottom of a phone has room for one or two short words
+  home: { href: "/dashboard", label: "Home", icon: "overview" },
+  help: { href: "/help", label: "Help", icon: "help" },
+  settings: { href: "/settings", label: "Settings", icon: "settings" },
+  profile: { href: "/profile", label: "Profile", icon: "profile" },
 } satisfies Record<string, NavItem>;
 
 /**
@@ -52,6 +58,7 @@ const I = {
  * - Admin: operations, money, attendance; academic results read-only.
  * - Academic manager: academic quality, mentors, approvals, analytics.
  * - Mentor: their own groups, lessons, work to mark and students.
+ * `mobile`: the four pages in the phone's bar; the rest is under More (mobileMenu).
  */
 export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] }> = {
   owner: {
@@ -60,7 +67,7 @@ export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] 
       { title: "Centre", items: [I.branches, I.groups, I.leads, I.parents, I.announcements, I.staff] },
       { title: "Academic", items: [I.academic, I.mentors, I.coins] },
     ],
-    mobile: [I.overview, I.finance, I.payments, I.academic, I.reports],
+    mobile: [I.home, I.finance, I.payments, I.reports],
   },
   admin: {
     sections: [
@@ -69,21 +76,21 @@ export const NAV: Record<StaffRole, { sections: NavSection[]; mobile: NavItem[] 
       { title: "Money & inbox", items: [I.payments, I.payroll, I.notifications, I.chat] },
       { title: "Academic results", items: [I.progress, I.analytics] },
     ],
-    mobile: [I.overview, I.leads, I.students, I.attendance, I.payments, I.chat],
+    mobile: [I.home, I.leads, I.students, I.payments],
   },
   academic_manager: {
     sections: [
       { title: "Academic", items: [I.overview, I.groups, I.mentors, I.students] },
       { title: "Learning", items: [I.homework, I.mocks, I.progress, I.analytics, I.coins, I.announcements, I.chat, I.myPay] },
     ],
-    mobile: [I.overview, I.groups, I.homework, I.mocks, I.analytics, I.chat],
+    mobile: [I.home, I.homework, I.mocks, I.chat],
   },
   mentor: {
     sections: [
       { title: "My teaching", items: [I.today, I.myGroups, I.myStudents, I.schedule] },
       { title: "Classwork", items: [I.attendance, I.homework, I.mocks, I.progress, I.coins, I.announcements, I.chat, I.myPay] },
     ],
-    mobile: [I.today, I.myGroups, I.myStudents, I.attendance, I.homework, I.chat, I.myPay],
+    mobile: [I.today, I.groups, I.homework, I.chat],
   },
 };
 
@@ -99,4 +106,11 @@ export function menuFor(role: string, platform: boolean, payroll: boolean) {
   const keep = (i: NavItem) => i.href !== "/payroll" || payroll || role === "owner";
   const sections = nav.sections.map((s) => ({ ...s, items: s.items.filter(keep) }));
   return { sections: platform ? [...sections, PLATFORM_NAV] : sections, mobile: nav.mobile.filter(keep) };
+}
+
+/** The phone's menu: a bar of four, and More with everything the desktop menu has, its foot included. */
+export function mobileMenu(role: string, platform: boolean, payroll: boolean) {
+  const { sections, mobile } = menuFor(role, platform, payroll);
+  const account = [I.settings, I.profile, I.help].filter((i) => canOpen(role as StaffRole, i.href));
+  return { tabs: mobile, sections: [...sections, { title: "Account", items: account }] };
 }

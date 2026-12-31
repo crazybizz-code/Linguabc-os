@@ -61,7 +61,7 @@ export function InviteLink({ membershipId, link, expiresAt, canReissue }: { memb
           ? <span className="font-medium text-[#B4483D]">{t("Link expired")}</span>
           : <span>{t("Link works until {date}", { date: new Date(state.expiresAt!).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) })}</span>}
         {canReissue && (
-          <button type="button" disabled={pending} onClick={renew} className="inline-flex items-center gap-1 font-medium text-[#12392B] hover:underline disabled:opacity-60">
+          <button type="button" disabled={pending} onClick={renew} className="inline-flex items-center gap-1 max-lg:min-h-9 font-medium text-[#12392B] hover:underline disabled:opacity-60">
             {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} {t("New link")}
           </button>
         )}

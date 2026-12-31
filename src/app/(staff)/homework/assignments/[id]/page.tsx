@@ -56,7 +56,7 @@ export default async function AssignmentPage({ params }: PageProps<"/homework/as
 
   return (
     <div className="space-y-5">
-      <Link href="/homework?tab=assignments" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Assignments")}</Link>
+      <Link href="/homework?tab=assignments" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Assignments")}</Link>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">

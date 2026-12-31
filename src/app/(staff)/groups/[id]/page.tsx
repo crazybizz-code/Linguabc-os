@@ -9,6 +9,7 @@ import { hostOf, linkFor } from "@/lib/learning";
 import { GroupLinkForm, LessonLinkForm } from "@/components/learning/live-forms";
 import { StartClass } from "@/components/learning/start-class";
 import { EditGroup, EditTimetable, LessonActions } from "./manage";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Group" };
 const TZ = "Asia/Tashkent";
@@ -62,7 +63,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
 
   return (
     <div className="space-y-5">
-      <Link href="/groups" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Groups")}</Link>
+      <Link href="/groups" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Groups")}</Link>
       <Card className="p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -106,7 +107,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
           <h2 className="border-b border-border/60 px-5 py-4 text-[15px] font-semibold">{t("Students")}</h2>
           {rows.length === 0 ? <p className="px-5 py-4 text-[13px] text-muted-foreground">{t("No students in this group yet.")}</p> : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-[12.5px]">
+              <CardTable className="w-full min-w-[560px] text-left text-[12.5px]">
                 <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
                   {["Student", "Attendance", "Homework", "Last band", ""].map((h, i) => <th key={i} className="px-4 py-3 font-medium first:pl-5">{h && t(h)}</th>)}
                 </tr></thead>
@@ -124,7 +125,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
                     );
                   })}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           )}
         </Card>

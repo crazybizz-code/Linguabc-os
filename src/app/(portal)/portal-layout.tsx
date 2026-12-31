@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { I18nProvider } from "@/i18n/client";
 import { PortalShell } from "@/components/portal/shell";
+import { PORTAL_NAV } from "@/lib/portal/nav";
 import { getPortalContext, type PortalKind } from "@/lib/portal/context";
 import { loadNotes } from "@/lib/notifications";
 import { NotificationBell } from "@/components/workspace/notification-bell";
@@ -10,33 +11,6 @@ import { ChatUnreadProvider } from "@/components/chat/unread";
 import { unreadCount } from "@/lib/chat";
 import { switchWorkspace } from "@/lib/auth/switch";
 import { markParentNotificationsRead, markStudentNotificationsRead, parentNotifications, studentNotifications } from "./notifications";
-
-const NAV: Record<PortalKind, { key: string; href: string; label: string }[]> = {
-  parent: [
-    { key: "home", href: "/parent", label: "Home" },
-    { key: "chat", href: "/parent/chat", label: "Chat" },
-    { key: "homework", href: "/parent/homework", label: "Homework" },
-    { key: "attendance", href: "/parent/attendance", label: "Attendance" },
-    { key: "progress", href: "/parent/progress", label: "Results" },
-    { key: "payments", href: "/parent/payments", label: "Payments" },
-    { key: "notifications", href: "/parent/notifications", label: "Notifications" },
-    { key: "profile", href: "/parent/profile", label: "Profile" },
-  ],
-  student: [
-    { key: "home", href: "/student", label: "Home" },
-    { key: "chat", href: "/student/chat", label: "Chat" },
-    { key: "plan", href: "/student/plan", label: "My plan" },
-    { key: "homework", href: "/student/homework", label: "Homework" },
-    { key: "materials", href: "/student/materials", label: "Materials" },
-    { key: "practice", href: "/student/practice", label: "Practice" },
-    { key: "mocks", href: "/student/mocks", label: "Mocks" },
-    { key: "progress", href: "/student/progress", label: "Progress" },
-    { key: "coins", href: "/student/coins", label: "Coins" },
-    { key: "schedule", href: "/student/schedule", label: "Schedule" },
-    { key: "payments", href: "/student/payments", label: "Payments" },
-    { key: "profile", href: "/student/profile", label: "Profile" },
-  ],
-};
 
 export async function PortalLayout({ kind, children }: { kind: PortalKind; children: ReactNode }) {
   const ctx = await getPortalContext(kind);
@@ -53,7 +27,7 @@ export async function PortalLayout({ kind, children }: { kind: PortalKind; child
       <ChatUnreadProvider key={ctx.workspace.membershipId} initial={unread} audience={kind}>
       <Suspense>
         <PortalShell title={kind === "parent" ? "Jamy for parents" : "Jamy"} centerName={ctx.workspace.centerName}
-          base={kind === "parent" ? "/parent" : "/student"} items={NAV[kind]} bell={header}>
+          base={kind === "parent" ? "/parent" : "/student"} nav={PORTAL_NAV[kind]} bell={header}>
           {children}
         </PortalShell>
       </Suspense>

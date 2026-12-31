@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { ArrowRight, Mail } from "lucide-react";
 import { CheckEmail, Field, FormError, SubmitButton } from "@/components/auth/fields";
 import { registerCenter } from "../actions";
+import { keepOnError } from "@/lib/forms";
 
 export function RegisterForm() {
   const [state, action] = useActionState(registerCenter, undefined);
@@ -11,7 +12,7 @@ export function RegisterForm() {
   return (
     <>
       <FormError message={state?.error} />
-      <form action={action} className="space-y-3.5">
+      <form action={action} onReset={keepOnError(state)} className="space-y-3.5">
         <Field label="Your name" name="name" autoFocus autoComplete="name" placeholder="Yodgorbek Rasulov" required />
         <Field label="Centre name" name="center" autoComplete="organization" placeholder="Nova Learning Center" required />
         <Field

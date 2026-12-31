@@ -4,6 +4,7 @@ import { requireAccess } from "@/lib/auth/current";
 import { Avatar, Badge, Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { academicStats, mean } from "@/lib/academic/stats";
 import { allRows } from "@/lib/supabase/paging";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Mentors" };
 
@@ -66,7 +67,7 @@ export default async function MentorsPage({ searchParams }: PageProps<"/mentors"
           </div>
           <div className="flex gap-2">
             {(Object.keys(PERIODS) as (keyof typeof PERIODS)[]).map((p) => (
-              <Link key={p} href={`/mentors?days=${p}`} className={cn("rounded-full border px-3 py-1.5 text-[12px]", p === days ? "border-[#12392B] bg-[#12392B] text-[#FAF5EF]" : "border-border/80 hover:bg-white")}>{t(PERIODS[p])}</Link>
+              <Link key={p} href={`/mentors?days=${p}`} className={cn("rounded-full border px-3 py-1.5 max-lg:py-2.5 text-[12px]", p === days ? "border-[#12392B] bg-[#12392B] text-[#FAF5EF]" : "border-border/80 hover:bg-white")}>{t(PERIODS[p])}</Link>
             ))}
           </div>
         </div>
@@ -74,7 +75,7 @@ export default async function MentorsPage({ searchParams }: PageProps<"/mentors"
           <p className="p-5 text-[12.5px] text-muted-foreground">{t("No mentors yet")}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-[12.5px]">
+            <CardTable className="w-full min-w-[980px] text-left text-[12.5px]">
               <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
                 {["Mentor", "Groups / students", "Attendance recorded", "Lessons cancelled", "Homework set", "Homework handed in", "Reviews done", "Avg review time", "Released mock band"].map((h) => <th key={h} className="px-4 py-3 font-medium first:pl-5">{t(h)}</th>)}
               </tr></thead>
@@ -95,7 +96,7 @@ export default async function MentorsPage({ searchParams }: PageProps<"/mentors"
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
         <details className="border-t border-border/60 px-5 py-3 text-[12px] text-muted-foreground">
@@ -115,7 +116,7 @@ export default async function MentorsPage({ searchParams }: PageProps<"/mentors"
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-left text-[12.5px]">
+            <CardTable className="w-full min-w-[960px] text-left text-[12.5px]">
               <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
                 {["Mentor", "Groups", "Students", "Attendance", "Homework done", "Homework set (30 days)", "To review", "Average band", "Trend", "Needs support"].map((h) => <th key={h} className="px-4 py-3 font-medium first:pl-5">{t(h)}</th>)}
               </tr></thead>
@@ -138,7 +139,7 @@ export default async function MentorsPage({ searchParams }: PageProps<"/mentors"
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         </Card>
       )}

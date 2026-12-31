@@ -52,7 +52,7 @@ export default async function StudentHomeworkPage({ params }: PageProps<"/studen
 
   return (
     <>
-      <Link href="/student/homework" className="inline-flex items-center gap-1 px-1 text-[12.5px] text-muted-foreground"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
+      <Link href="/student/homework" className="inline-flex items-center gap-1 px-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <PortalCard>
         <h1 className="text-[19px] font-semibold leading-snug tracking-[-0.02em]">{h.assignments?.title ?? h.exam_title}</h1>
         <p className="mt-1 text-[12.5px] text-muted-foreground">

@@ -10,6 +10,7 @@ import { FormError } from "@/components/workspace/form-dialog";
 import { endEnrollment, type LeaveState } from "../../actions";
 import { useT } from "@/i18n/client";
 import { LEAVE_REASON_LABEL } from "@/lib/leaving";
+import { keepOnError } from "@/lib/forms";
 
 
 /** Owner or admin: the student leaves this group. */
@@ -61,7 +62,7 @@ function Form({ enrollmentId, today, onClose }: { enrollmentId: string; today: s
     );
   }
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="enrollment_id" value={enrollmentId} />
       <FieldLabel label={t("Last day")} hint={t("Unpaid invoices for later months are voided. The month of the last day stays owed.")}>

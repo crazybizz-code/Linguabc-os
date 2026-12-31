@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { CheckEmail, Field, FormError, SubmitButton } from "@/components/auth/fields";
 import { NOTICES } from "@/lib/auth/notices";
 import { acceptInviteSignedIn, joinWithInvite, signOut } from "../actions";
+import { keepOnError } from "@/lib/forms";
 
 export function JoinForm({ code, defaultName, defaultEmail }: { code: string; defaultName: string; defaultEmail: string }) {
   const [state, action] = useActionState(joinWithInvite, undefined);
@@ -13,7 +14,7 @@ export function JoinForm({ code, defaultName, defaultEmail }: { code: string; de
   return (
     <>
       <FormError message={state?.error} />
-      <form action={action} className="space-y-3.5">
+      <form action={action} onReset={keepOnError(state)} className="space-y-3.5">
         <input type="hidden" name="code" value={code} />
         <Field label="Your full name" name="full_name" defaultValue={defaultName} autoComplete="name" placeholder="Dilshod Karimov" required />
         <Field label="Phone number" name="phone" type="tel" autoComplete="tel" placeholder="+998 90 123 45 67" required />
@@ -49,7 +50,7 @@ export function AcceptSignedIn({ code, account, invited, role, has }: { code: st
           ? invited && <>This invitation is for <span className="font-medium text-[#17211D]">{invited}</span>.</>
           : <>Joining adds the role {role}{invited && <> of <span className="font-medium text-[#17211D]">{invited}</span></>} to this account. If it is for somebody else, use another account.</>}
       </p>
-      {!other && <form action={action}>
+      {!other && <form action={action} onReset={keepOnError(state)}>
         <input type="hidden" name="code" value={code} />
         <SubmitButton pending="Joining…">
           Join with my current account <ArrowRight className="h-4 w-4" strokeWidth={2} />

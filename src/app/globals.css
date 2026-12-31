@@ -56,3 +56,46 @@ body {
 .library-prose iframe { width: 100%; max-width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 12px; }
 .library-prose ul, .library-prose ol { padding-left: 1.3em; margin: 0 0 1em; list-style: revert; }
 .library-prose hr { border: 0; border-top: 1px solid #E6DCD3; margin: 1.5em 0; }
+
+/* ------------------------------------------------------------------ phones
+   --tabbar: the height of the bar at the bottom, 0 where there is none. */
+:root { --tabbar: 0px; }
+.has-tabbar { --tabbar: calc(61px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 1024px) { .has-tabbar:not(.portal) { --tabbar: 0px; } }
+
+body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+
+/* iPhones zoom the page into any field with letters under 16px. */
+@media (max-width: 1023.98px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea { font-size: 16px; }
+}
+/* While somebody types, the keyboard needs the room: the bar steps aside. It
+   comes back a moment later, so it never lands under a finger that taps a
+   button to leave the field. */
+@media (max-width: 1023.98px) and (pointer: coarse) {
+  [data-tabbar] { transition: visibility 0s linear 0.3s; }
+  body:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea):focus) [data-tabbar] { visibility: hidden; transition-delay: 0s; }
+}
+/* The page behind an open sheet stays still. */
+@media (max-width: 1023.98px) { html:has(dialog[open]) { overflow: hidden; } }
+
+@media (max-width: 1023.98px) {
+  main select { max-width: 100%; text-overflow: ellipsis; }
+  /* a long name wraps or shortens inside its card instead of making the page wider */
+  main .grid > * { min-width: 0; }
+  /* small buttons and tabs get the height of a finger; switches keep their shape */
+  .has-tabbar main button:not([role="switch"]) { min-height: 36px; min-width: 36px; }
+  .has-tabbar main :is(a, button):is(.py-1, .py-1\.5) { padding-block: 0.6rem; }
+}
+
+/* Wide tables as cards (components/ui/card-table.tsx). */
+@media (max-width: 1023.98px) {
+  .card-table, .card-table > tbody, .card-table > tfoot { display: block; min-width: 0; width: 100%; }
+  .card-table > thead { display: none; }
+  .card-table tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px 14px; padding: 14px 16px; }
+  .card-table td { display: block; min-width: 0; padding: 0; text-align: left; white-space: normal; font-size: 13.5px; overflow-wrap: anywhere; }
+  .card-table td:first-child, .card-table td:not([data-label]) { grid-column: 1 / -1; }
+  .card-table td:first-child { font-size: 14.5px; }
+  .card-table td:empty { display: none; }
+  .card-table td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 11px; font-weight: 400; line-height: 1.25; color: #5F6B66; }
+}

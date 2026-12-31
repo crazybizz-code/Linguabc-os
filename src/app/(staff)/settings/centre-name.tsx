@@ -7,6 +7,7 @@ import { FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, inputClass } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 import { updateCenterSettings, type ActionState } from "../actions";
+import { keepOnError } from "@/lib/forms";
 
 export type Centre = { name: string; phone: string | null; address: string | null; timezone: string };
 
@@ -23,7 +24,7 @@ export function CentreSettings({ c, canEdit }: { c: Centre; canEdit: boolean }) 
     );
   }
   return (
-    <form action={run} className="space-y-3">
+    <form action={run} onReset={keepOnError(state)} className="space-y-3">
       <FieldLabel label={t("Centre name")}><input name="name" required minLength={2} maxLength={120} defaultValue={c.name} className={inputClass} /></FieldLabel>
       <div className="grid gap-3 sm:grid-cols-2">
         <FieldLabel label={t("Phone")} hint={t("Shown to parents in the Telegram bot")}><input name="phone" type="tel" maxLength={32} defaultValue={c.phone ?? ""} placeholder="+998 71 200 00 00" className={inputClass} /></FieldLabel>

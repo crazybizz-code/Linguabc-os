@@ -8,6 +8,7 @@ import { WeeklyReportSwitch } from "./weekly-report";
 import { YourData } from "./your-data";
 import { AssessmentSwitch } from "./ai-assessment";
 import { todayISO } from "@/lib/dates";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Settings" };
 
@@ -118,7 +119,7 @@ export default async function SettingsPage() {
           <p className="text-[12px] text-muted-foreground">{t("The database enforces these rules; hiding a page does not grant or remove access.")}</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-[12.5px]">
+          <CardTable className="w-full min-w-[640px] text-left text-[12.5px]">
             <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
               <th className="px-5 py-3 font-medium" />{ROLES.map((r) => <th key={r} className="px-4 py-3 text-center font-medium">{t(r)}</th>)}
             </tr></thead>
@@ -129,7 +130,7 @@ export default async function SettingsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       </Card>
 

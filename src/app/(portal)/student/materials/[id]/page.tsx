@@ -32,7 +32,7 @@ export default async function StudentMaterialPage({ params }: PageProps<"/studen
   const href = file?.signedUrl;
   return (
     <>
-      <Link href="/student/materials" className="inline-flex items-center gap-1 px-1 text-[12.5px] text-muted-foreground"><ChevronLeft className="h-4 w-4" /> {t("Materials")}</Link>
+      <Link href="/student/materials" className="inline-flex items-center gap-1 px-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11"><ChevronLeft className="h-4 w-4" /> {t("Materials")}</Link>
       <PortalCard>
         <p className="text-[12px] text-muted-foreground">{m.learning_units?.title}</p>
         <h1 className="mt-0.5 text-[19px] font-semibold leading-snug tracking-[-0.02em]">{m.title}</h1>

@@ -7,6 +7,7 @@ import { Avatar, Badge, Card, EmptyState, PageHeader } from "@/components/ui/pri
 import { InviteLink, InviteStaff } from "./invite-staff";
 import { OwnRoles } from "./own-roles";
 import { CoinRight } from "./coin-right";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Staff" };
 
@@ -50,7 +51,7 @@ export default async function StaffPage() {
           <EmptyState icon={ShieldCheck} title={t("Only you so far")} description={t("Invite administrators, academic managers and mentors. Each gets a personal link and lands in their own workspace.")} />
         )}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left">
+          <CardTable className="w-full min-w-[760px] text-left">
             <thead>
               <tr className="border-b border-border/60 text-[10.5px] font-medium uppercase tracking-[0.1em] text-[#5F6B66]">
                 <th className="px-5 py-3 font-medium">{t("Name")}</th>
@@ -102,7 +103,7 @@ export default async function StaffPage() {
                 );
               })}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       </Card>
     </div>

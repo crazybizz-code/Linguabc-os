@@ -8,6 +8,7 @@ import { siteUrl } from "@/lib/supabase/config";
 import { NewLead } from "./lead-forms";
 import { LeadLink } from "./lead-link";
 import { OPEN_STAGES, SOURCES, STAGE_LABEL, STAGE_TONE, lostLabel, sourceLabel } from "./labels";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Leads" };
 
@@ -81,7 +82,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         </>}
       />
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label={t("Open leads")} value={openCount.count ?? 0} />
         <StatCard label={t("Calls due")} value={dueCount.count ?? 0} hint={t("today or overdue")} />
         <StatCard label={t("Trials booked")} value={trialCount.count ?? 0} />
@@ -89,31 +90,31 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-[11px] border border-border/80 bg-[#FCF8F4] p-0.5 text-[12.5px]">
+        <div className="flex flex-wrap rounded-[11px] border border-border/80 bg-[#FCF8F4] p-0.5 text-[12.5px]">
           {(["board", "list"] as const).map((v) => (
-            <Link key={v} href={href({ view: v })} className={cn("rounded-[9px] px-3 py-1.5", view === v ? "bg-[#12392B] text-[#FAF5EF]" : "text-[#3B4A42]")}>
+            <Link key={v} href={href({ view: v })} className={cn("rounded-[9px] px-3 py-1.5 max-lg:py-2.5", view === v ? "bg-[#12392B] text-[#FAF5EF]" : "text-[#3B4A42]")}>
               {t(v === "board" ? "Board" : "List")}
             </Link>
           ))}
         </div>
         {view === "list" && (
-          <div className="flex rounded-[11px] border border-border/80 bg-[#FCF8F4] p-0.5 text-[12.5px]">
+          <div className="flex flex-wrap rounded-[11px] border border-border/80 bg-[#FCF8F4] p-0.5 text-[12.5px]">
             {SHOW.map((s) => (
-              <Link key={s} href={href({ show: s })} className={cn("rounded-[9px] px-3 py-1.5", show === s ? "bg-[#EFE6DF] font-medium text-[#17211D]" : "text-[#3B4A42]")}>
+              <Link key={s} href={href({ show: s })} className={cn("rounded-[9px] px-3 py-1.5 max-lg:py-2.5", show === s ? "bg-[#EFE6DF] font-medium text-[#17211D]" : "text-[#3B4A42]")}>
                 {t(s === "open" ? "Open" : s === "all" ? "All" : STAGE_LABEL[s])}
               </Link>
             ))}
           </div>
         )}
-        <form action="/leads" className="ml-auto flex gap-2">
+        <form action="/leads" className="flex gap-2 max-sm:w-full max-sm:flex-wrap sm:ml-auto">
           <input type="hidden" name="view" value={view} />
           <input type="hidden" name="show" value={show} />
-          <select name="source" defaultValue={source} className="h-9 rounded-[10px] border border-border/80 bg-[#FCF8F4] px-2 text-[12.5px]">
+          <select name="source" defaultValue={source} className="h-9 rounded-[10px] border border-border/80 bg-[#FCF8F4] px-2 text-[12.5px] max-lg:h-11 max-sm:w-full">
             <option value="">{t("All sources")}</option>
             {SOURCES.map((s) => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
           </select>
-          <input name="q" defaultValue={q} placeholder={t("Search name or phone")} className="h-9 w-48 rounded-[10px] border border-border/80 bg-[#FCF8F4] px-3 text-[12.5px]" />
-          <button className="h-9 rounded-[10px] border border-border/80 bg-[#FCF8F4] px-3 text-[12.5px] font-medium hover:bg-white">{t("Filter")}</button>
+          <input name="q" defaultValue={q} placeholder={t("Search name or phone")} className="h-9 w-48 min-w-0 rounded-[10px] max-lg:h-11 max-sm:w-0 max-sm:flex-1 border border-border/80 bg-[#FCF8F4] px-3 text-[12.5px]" />
+          <button className="h-9 rounded-[10px] max-lg:h-11 border border-border/80 bg-[#FCF8F4] px-3 text-[12.5px] font-medium hover:bg-white">{t("Filter")}</button>
         </form>
       </div>
 
@@ -154,7 +155,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         </div>
       ) : (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-[13px]">
+          <CardTable className="w-full min-w-[760px] text-left text-[13px]">
             <thead className="border-b border-border/60 text-[11px] uppercase tracking-[0.08em] text-[#5F6B66]">
               <tr>
                 <th className="px-4 py-3 font-medium">{t("Name")}</th>
@@ -183,7 +184,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
           {rows.length === 1000 && <p className="border-t border-border/60 px-4 py-2.5 text-[12px] text-muted-foreground">{t("Showing the first 1,000. Narrow the search to see the rest.")}</p>}
         </Card>
       )}

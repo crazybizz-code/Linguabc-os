@@ -3,6 +3,7 @@ import { Megaphone, MessageCircle, Users } from "lucide-react";
 import { Badge } from "@/components/ui/primitives";
 import type { T } from "@/i18n";
 import { chatBase, type ChatAudience, type ChatThread } from "./types";
+import { localDate } from "@/i18n/dates";
 
 export function ThreadList({ threads, audience, t, locale }: { threads: ChatThread[]; audience: ChatAudience; t: T; locale: string }) {
   return (
@@ -21,7 +22,7 @@ export function ThreadList({ threads, audience, t, locale }: { threads: ChatThre
                 <span className="block truncate text-[12px] text-muted-foreground">{c.preview ?? t(c.last_message_at ? "Message deleted" : "No messages yet")}</span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">
-                {c.last_message_at && <span className="text-[11px] text-muted-foreground">{new Date(c.last_message_at).toLocaleDateString(locale, { timeZone: "Asia/Tashkent", day: "numeric", month: "short" })}</span>}
+                {c.last_message_at && <span className="text-[11px] text-muted-foreground">{localDate(c.last_message_at, locale, { day: true, month: "short" })}</span>}
                 {c.unread > 0 && <Badge tone="red" dot={false}>{c.unread >= 99 ? "99+" : c.unread}</Badge>}
               </span>
             </Link>

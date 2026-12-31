@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { chatPage, deleteChat, readChat, sendChat, setAnnouncementsOnly } from "./actions";
 import { CHAT_READ } from "./unread";
 import { mergeMessages, type ChatAudience, type ChatMessage, type ChatPage } from "./types";
+import { localDate } from "@/i18n/dates";
 
 const ROLE: Record<string, string> = { admin: "Administrator", academic_manager: "Academic manager", mentor: "Mentor", student: "Student", parent: "Parent", owner: "Owner" };
 const MAX = 2000;
@@ -89,20 +90,20 @@ export function Conversation({ initial, audience }: { initial: ChatPage; audienc
   const toggle = () => start(async () => { setError((await setAnnouncementsOnly(thread, !info.announcements_only)).error); await refresh(); });
 
   if (gone) return <p className="p-5 text-[13px] text-muted-foreground">{t("You can no longer open this conversation.")}</p>;
-  const when = (iso: string) => new Date(iso).toLocaleString(locale, { timeZone: "Asia/Tashkent", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = (iso: string) => localDate(iso, locale, { day: true, month: "short", time: true });
 
   return (
-    <div className="flex h-[calc(100dvh-260px)] min-h-[360px] flex-col">
+    <div className="flex h-[calc(100dvh-260px)] min-h-[360px] flex-col max-lg:h-[calc(100dvh-var(--tabbar)-215px)] max-lg:min-h-[260px]">
       {(info.can_close || info.announcements_only) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5 text-[12px]">
           <span className="flex items-center gap-1.5 text-muted-foreground"><Megaphone className="h-3.5 w-3.5" />
             {info.announcements_only ? t("Announcements only: students read, staff write.") : t("Everyone in the group can write.")}</span>
-          {info.can_close && <button type="button" onClick={toggle} disabled={pending} className="font-medium text-[#12392B] underline underline-offset-2 disabled:opacity-50">
+          {info.can_close && <button type="button" onClick={toggle} disabled={pending} className="font-medium text-[#12392B] underline underline-offset-2 disabled:opacity-50 max-lg:min-h-9">
             {info.announcements_only ? t("Let students write") : t("Announcements only")}</button>}
         </div>
       )}
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4" role="log" aria-live="polite">
-        {more && <div className="text-center"><button type="button" onClick={older} disabled={pending} className="text-[12px] font-medium underline underline-offset-2 disabled:opacity-50">{t("Show older messages")}</button></div>}
+        {more && <div className="text-center"><button type="button" onClick={older} disabled={pending} className="text-[12px] font-medium underline underline-offset-2 disabled:opacity-50 max-lg:min-h-9">{t("Show older messages")}</button></div>}
         {messages.length === 0 && <p className="py-10 text-center text-[13px] text-muted-foreground">{t("No messages yet")}</p>}
         {messages.map((m) => (
           <div key={m.id} className={cn("group flex", m.mine && "justify-end")}>
@@ -112,7 +113,7 @@ export function Conversation({ initial, audience }: { initial: ChatPage; audienc
                 : <p className="whitespace-pre-wrap break-words text-[13.5px] leading-snug">{m.body}</p>}
               <p className={cn("mt-1 flex items-center gap-2 text-[10.5px]", m.mine ? "text-[#C9DACF]" : "text-muted-foreground")}>
                 {when(m.at)}
-                {m.can_delete && <button type="button" onClick={() => remove(m)} disabled={pending} aria-label={t("Delete message")} className="opacity-60 hover:opacity-100"><Trash2 className="h-3 w-3" /></button>}
+                {m.can_delete && <button type="button" onClick={() => remove(m)} disabled={pending} aria-label={t("Delete message")} className="opacity-60 hover:opacity-100 max-lg:-my-2.5 max-lg:p-2.5"><Trash2 className="h-3 w-3 max-lg:h-4 max-lg:w-4" /></button>}
               </p>
             </div>
           </div>

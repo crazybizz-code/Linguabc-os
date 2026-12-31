@@ -4,6 +4,7 @@
  * data.kind and the values used here.
  */
 import type { T } from "@/i18n";
+import { localDate } from "../../i18n/dates.ts";
 
 export type Note = { id: string; title: string; body: string | null; created_at: string; read: boolean; data: Record<string, unknown> };
 export type Audience = "staff" | "student" | "parent";
@@ -19,9 +20,9 @@ export function describe(n: Note, t: T, locale: string, audience: Audience): { t
 function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title: string; body: string; who?: string; href: string | null } {
   const d = n.data;
   const s = (k: string) => (d[k] == null ? "" : String(d[k]));
-  const when = (k: string) => (d[k] ? new Date(String(d[k])).toLocaleString(locale, { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
-  const day = (k: string) => (d[k] ? new Date(`${String(d[k]).slice(0, 10)}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short" }) : "");
-  const month = (k: string) => (d[k] ? new Date(`${String(d[k]).slice(0, 10)}T12:00:00Z`).toLocaleDateString(locale, { month: "long", year: "numeric" }) : "");
+  const when = (k: string) => (d[k] ? localDate(String(d[k]), locale, { timeZone: TZ, day: true, month: "short", time: true }) : "");
+  const day = (k: string) => (d[k] ? localDate(`${String(d[k]).slice(0, 10)}T12:00:00Z`, locale, { day: true, month: "short" }) : "");
+  const month = (k: string) => (d[k] ? localDate(`${String(d[k]).slice(0, 10)}T12:00:00Z`, locale, { month: "long", year: true }) : "");
   const money = (k: string) => Number(d[k] ?? 0).toLocaleString("ru-RU").replace(/ /g, " ");
   const base = audience === "staff" ? "" : `/${audience}`;
   const child = audience === "parent" && d.student_id ? `?child=${s("student_id")}` : "";
@@ -85,7 +86,7 @@ function describeRaw(n: Note, t: T, locale: string, audience: Audience): { title
         href: audience === "student" ? "/student/schedule" : null };
     case "lessons_skipped": {
       // Days the job could not fill because the room or mentor was already booked.
-      const days = Array.isArray(d.days) ? (d.days as string[]).map((x) => new Date(`${x}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short" })).join(", ") : "";
+      const days = Array.isArray(d.days) ? (d.days as string[]).map((x) => localDate(`${x}T12:00:00Z`, locale, { day: true, month: "short" })).join(", ") : "";
       return { title: t("Lessons not created"), body: t("{group}: {count} lesson(s) were not created because the room or mentor was already booked ({days}). Add them on the timetable.", {
         group: s("group"), count: s("count"), days }), href: audience === "staff" && d.group_id ? `/groups/${s("group_id")}` : null };
     }

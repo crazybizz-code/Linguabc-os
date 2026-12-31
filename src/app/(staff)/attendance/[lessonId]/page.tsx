@@ -41,7 +41,7 @@ export default async function LessonAttendancePage({ params }: PageProps<"/atten
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <Link href="/attendance" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Attendance")}</Link>
+      <Link href="/attendance" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Attendance")}</Link>
       <div>
         <h1 className="text-[24px] font-semibold tracking-[-0.03em]">{lesson.groups?.name}</h1>
         <p className="text-[13px] text-muted-foreground">{when}</p>

@@ -3,6 +3,7 @@ import { Activity, ChevronLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Card, EmptyState, PageHeader, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Teacher activity" };
 
@@ -49,7 +50,7 @@ export default async function TeacherActivityPage({ searchParams }: PageProps<"/
 
   return (
     <div className="space-y-6">
-      <Link href="/mentors" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Mentors")}</Link>
+      <Link href="/mentors" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Mentors")}</Link>
       <PageHeader eyebrow={t("Performance")} title={t("Teacher activity")}
         description={t("What each teacher did: attendance, homework set and checked, comments to parents, announcements and coins.")} />
 
@@ -70,7 +71,7 @@ export default async function TeacherActivityPage({ searchParams }: PageProps<"/
         <>
           {totals.size > 0 && (
             <Card className="overflow-x-auto">
-              <table className="w-full text-[12.5px]">
+              <CardTable className="w-full text-[12.5px]">
                 <thead><tr className="border-b border-border/60 text-left text-muted-foreground">
                   <th className="px-5 py-3 font-medium">{t("Person")}</th>
                   {Object.keys(KIND_LABEL).map((k) => <th key={k} className="px-3 py-3 text-right font-medium">{t(KIND_LABEL[k])}</th>)}
@@ -83,7 +84,7 @@ export default async function TeacherActivityPage({ searchParams }: PageProps<"/
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </Card>
           )}
           {!who && quiet.length > 0 && (

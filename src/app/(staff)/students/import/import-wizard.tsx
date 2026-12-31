@@ -9,6 +9,7 @@ import { useT } from "@/i18n/client";
 import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
 import { FIELDS, FIELD_LABEL, checkRows, guessMapping, type Checked, type Field, type Mapping } from "@/lib/import/student-rows";
 import { importStudents, readStudentFile, type ImportResult } from "./actions";
+import { CardTable } from "@/components/ui/card-table";
 
 type Group = { id: string; name: string; branch_id: string | null; seatsLeft: number | null };
 const PARSERS = { parseFee, parseDiscount, parseDueDay };
@@ -159,7 +160,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
             <FileSpreadsheet className="h-4 w-4 text-[#12392B]" /> {file.name}
             <span className="font-normal text-muted-foreground">· {t("{n} rows", { n: file.rows.length })}</span>
           </div>
-          <button type="button" className="text-[12.5px] text-[#12392B] underline" onClick={() => setFile(null)}>{t("Choose another file")}</button>
+          <button type="button" className="max-lg:min-h-9 text-[12.5px] text-[#12392B] underline" onClick={() => setFile(null)}>{t("Choose another file")}</button>
         </div>
         <p className="mt-4 text-[12.5px] text-muted-foreground">{t("Check which column holds what. Only the name is required.")}</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -203,7 +204,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
         </div>
         {withGroup > 0 && !thisMonth && <p className="border-b border-border/60 bg-[#FBEEDC] px-4 py-2 text-[12px] text-[#9A5B1E]">{t("Choose what happens with this month's fee first.")}</p>}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-[12.5px]">
+          <CardTable className="w-full min-w-[720px] text-left text-[12.5px]">
             <thead className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.08em] text-[#5F6B66]">
               <tr>
                 <th className="px-3 py-2.5 font-medium">{t("Row")}</th>
@@ -224,7 +225,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
         {(onlyProblems ? checked.length - ready.length : checked.length) > shown.length && (
           <p className="border-t border-border/60 px-4 py-2.5 text-[12px] text-muted-foreground">{t("Showing the first 300 rows. All rows are checked and imported.")}</p>

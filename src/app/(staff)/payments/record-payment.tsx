@@ -9,6 +9,7 @@ import { buttonPrimary, buttonSecondary, cn, formatUZS, inputClass } from "@/com
 import { FormError } from "@/components/workspace/form-dialog";
 import { recordPayment } from "../actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 // Online providers (Click, Payme) arrive in V2 — shown, but not selectable yet.
 const METHODS = [
@@ -58,7 +59,7 @@ function Form({ invoiceId, balance, onClose }: { invoiceId: string; balance: num
     );
   }
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error) : undefined} />
       <input type="hidden" name="invoice_id" value={invoiceId} />
       <input type="hidden" name="method" value={method} />

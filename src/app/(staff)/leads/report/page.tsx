@@ -5,6 +5,7 @@ import { monthStartISO } from "@/lib/dates";
 import { Card, PageHeader, Progress, cn } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { LOST_REASONS, SOURCES } from "../labels";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Leads report" };
 
@@ -83,9 +84,9 @@ export default async function LeadsReportPage({ searchParams }: PageProps<"/lead
         title={t("Where students come from")}
         description={t("Leads are counted in the month they first asked. Enrolled and lost count everyone who ever reached that stage, so a later change does not rewrite the past.")}
         actions={
-          <div className="flex rounded-[11px] border border-border/80 bg-[#FCF8F4] p-0.5 text-[12.5px]">
+          <div className="flex flex-wrap rounded-[11px] border border-border/80 bg-[#FCF8F4] p-0.5 text-[12.5px]">
             {RANGES.map((r) => (
-              <Link key={r} href={`/leads/report?months=${r}`} className={cn("rounded-[9px] px-3 py-1.5", months === r ? "bg-[#12392B] text-[#FAF5EF]" : "text-[#3B4A42]")}>
+              <Link key={r} href={`/leads/report?months=${r}`} className={cn("rounded-[9px] px-3 py-1.5 max-lg:py-2.5", months === r ? "bg-[#12392B] text-[#FAF5EF]" : "text-[#3B4A42]")}>
                 {t("{n} months", { n: r })}
               </Link>
             ))}
@@ -95,24 +96,24 @@ export default async function LeadsReportPage({ searchParams }: PageProps<"/lead
 
       <Card className="overflow-x-auto">
         <p className="px-4 pt-4 text-[13.5px] font-semibold">{t("By source")}</p>
-        <table className="mt-2 w-full min-w-[640px] text-left text-[13px]">
+        <CardTable className="mt-2 w-full min-w-[640px] text-left text-[13px]">
           {head(t("Source"))}
           <tbody>
             {SOURCES.filter((s) => bySource.has(s.value)).map((s) => row(s.value, t(s.label), bySource.get(s.value)!))}
             {row("total", t("Total"), total, true)}
           </tbody>
-        </table>
+        </CardTable>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-x-auto">
           <p className="px-4 pt-4 text-[13.5px] font-semibold">{t("By month")}</p>
-          <table className="mt-2 w-full min-w-[640px] text-left text-[13px]">
+          <CardTable className="mt-2 w-full min-w-[640px] text-left text-[13px]">
             {head(t("Month"))}
             <tbody>
               {monthList.slice().reverse().map((m) => row(m, monthLabel(m), byMonth.get(m) ?? zero()))}
             </tbody>
-          </table>
+          </CardTable>
         </Card>
 
         <Card className="p-4">

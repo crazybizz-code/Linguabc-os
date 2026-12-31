@@ -7,6 +7,7 @@ import { Dialog, FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, inputClass } from "@/components/ui/primitives";
 import { setCoinAdjuster, type ActionState } from "../actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 /**
  * Owner only: allow an academic manager to give or take coins by hand, or
@@ -26,7 +27,7 @@ export function CoinRight({ membershipId, name, allowed }: { membershipId: strin
       <Dialog open={open && !state?.ok} onClose={() => setOpen(false)}
         title={allowed ? t("Stop {name} adjusting coins?", { name }) : t("Allow {name} to adjust coins?", { name })}
         description={t("Coins come automatically. An allowed academic manager can also give or take coins by hand, always with a reason. Every change is kept.")}>
-        <form action={run} className="space-y-4">
+        <form action={run} onReset={keepOnError(state)} className="space-y-4">
           <input type="hidden" name="membership_id" value={membershipId} />
           <input type="hidden" name="allowed" value={allowed ? "0" : "1"} />
           <FieldLabel label={t("Reason")}><input name="reason" required minLength={10} maxLength={300} autoFocus className={inputClass} /></FieldLabel>

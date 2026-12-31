@@ -10,7 +10,11 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Jamy", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#12392B" };
+// viewport-fit: the page reaches the edges of a phone and leaves room for the
+// notch and the home bar itself (safe-area insets, globals.css).
+// interactive-widget: on Android the keyboard makes the page shorter, so a
+// message box or a save button stays above it.
+export const viewport: Viewport = { themeColor: "#12392B", viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

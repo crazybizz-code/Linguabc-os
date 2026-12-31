@@ -8,6 +8,7 @@ import { buttonPrimary, buttonSecondary, cn, formatUZS, inputClass } from "@/com
 import { FormError } from "@/components/workspace/form-dialog";
 import { addStudent } from "../actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 export type GroupOption = { id: string; name: string; courseName: string; fee: number; seatsLeft: number | null };
 const STEPS = ["Personal", "Learning", "Parent", "Payment", "Review"] as const;
@@ -64,7 +65,7 @@ function Wizard({ groups, branches, onClose }: { groups: GroupOption[]; branches
 
   const canNext = step !== 0 || v.full_name.trim().length >= 2;
   return (
-    <form ref={formRef} action={action}>
+    <form ref={formRef} action={action} onReset={keepOnError(state)}>
       <ol className="mb-5 grid grid-cols-5 gap-2">
         {STEPS.map((s, i) => (
           <li key={s}>

@@ -27,7 +27,7 @@ export default async function BranchPage({ params }: PageProps<"/branches/[id]">
 
   return (
     <div className="space-y-5">
-      <Link href="/branches" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Branches")}</Link>
+      <Link href="/branches" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Branches")}</Link>
       <Card className="p-6">
         <h1 className="text-[24px] font-semibold tracking-[-0.03em]">{b.name}</h1>
         <p className="mt-1 text-[12.5px] text-muted-foreground">{[b.address, b.phone].filter(Boolean).join(" · ") || "—"}</p>

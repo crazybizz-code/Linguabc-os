@@ -8,6 +8,7 @@ import { buttonPrimary, inputClass } from "@/components/ui/primitives";
 import { FormError } from "@/components/workspace/form-dialog";
 import { sendAnnouncement, type ActionState } from "../actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 function Submit() {
   const { pending } = useFormStatus();
@@ -31,14 +32,14 @@ export function AnnounceForm({ groups, canCentre }: { groups: { id: string; name
         <p className="rounded-[10px] bg-[#E3F0E8] px-3 py-2.5 text-[13px] text-[#1F5C3F]">
           {t("Sent to {n} students and parents. Parents linked to the Telegram bot get it there too.", { n: state.count ?? 0 })}
         </p>
-        <button type="button" className="text-[12.5px] font-medium underline" onClick={() => { setKey((k) => k + 1); setLen(0); action(new FormData()); }}>
+        <button type="button" className="max-lg:min-h-9 text-[12.5px] font-medium underline" onClick={() => { setKey((k) => k + 1); setLen(0); action(new FormData()); }}>
           {t("Write another")}
         </button>
       </div>
     );
   }
   return (
-    <form key={key} action={action} className="space-y-4">
+    <form key={key} action={action} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error, state.errorVars) : undefined} />
       <FieldLabel label={t("To")}>
         <select name="to" required defaultValue={canCentre ? "centre" : groups[0]?.id} className={inputClass}>

@@ -3,6 +3,7 @@ import { requireAccess } from "@/lib/auth/current";
 import { Card, PageHeader, cn, formatUZS } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { LEAVE_REASON_LABEL } from "@/lib/leaving";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Reports" };
 
@@ -143,7 +144,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
           </p>
           {ec.groups.length === 0 ? <p className="mt-3 text-[12.5px] text-muted-foreground">{t("No groups with students or invoices in this period.")}</p> : (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-[12.5px]">
+              <CardTable className="w-full min-w-[820px] text-left text-[12.5px]">
                 <thead className="text-[11px] uppercase tracking-[0.06em] text-[#5F6B66]">
                   <tr>{[t("Group"), t("Students"), t("Left"), t("Attendance"), t("Results"), t("Invoiced"), t("Collected"), t("Teacher pay"), t("Margin")]
                     .map((h, i) => <th key={h} className={cn("py-1.5 pr-3 font-medium", i >= 5 && "text-right")}>{h}</th>)}</tr>
@@ -173,7 +174,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                     <td className="py-2 pr-3 text-right tabular-nums whitespace-nowrap">{ec.payroll_used ? num(ec.totals.margin) : "—"}</td>
                   </tr>
                 </tfoot>
-              </table>
+              </CardTable>
             </div>
           )}
           <div className="mt-3 space-y-1 text-[12px] text-muted-foreground">
@@ -199,7 +200,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
               <div className="space-y-5 overflow-x-auto">
                 {([["groups", t("Group")], ["teachers", t("Teacher")]] as const).map(([k, head]) => (
-                  <table key={k} className="w-full min-w-[480px] text-left text-[12.5px]">
+                  <CardTable key={k} className="w-full min-w-[480px] text-left text-[12.5px]">
                     <thead className="text-[11px] uppercase tracking-[0.06em] text-[#5F6B66]">
                       <tr>{[head, t("On the first day"), t("Left"), t("Kept"), t("Joined")].map((h) => <th key={h} className="py-1.5 pr-3 font-medium">{h}</th>)}</tr>
                     </thead>
@@ -214,7 +215,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </CardTable>
                 ))}
               </div>
               <div>

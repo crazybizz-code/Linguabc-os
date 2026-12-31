@@ -3,6 +3,7 @@ import { Badge, cn, type Tone } from "@/components/ui/primitives";
 import type { T } from "@/i18n";
 import type { Progress } from "@/lib/progress";
 import { Columns, DataTable, Line } from "./charts";
+import { CardTable } from "@/components/ui/card-table";
 
 /**
  * One learner's progress, shared by Student 360, the student portal and
@@ -79,7 +80,7 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
                 points={p.mocks.map((m) => ({ label: date(m.date).replace(/,? \d{4}$/, ""), value: m.overall, tip: `${m.name}: ${t("Overall")} ${band(m.overall)}` }))} />
             )}
             <div className="mt-2 overflow-x-auto">
-              <table className="w-full min-w-[480px] text-left text-[12.5px] tabular-nums">
+              <CardTable className="w-full min-w-[480px] text-left text-[12.5px] tabular-nums">
                 <thead><tr className="text-muted-foreground">{[t("Mock"), t("Date"), "L", "R", "W", "S", t("Overall")].map((h) => <th key={h} className="py-1.5 pr-3 font-medium">{h}</th>)}</tr></thead>
                 <tbody>
                   {[...p.mocks].reverse().map((m, i) => (
@@ -94,7 +95,7 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
             <p className="mt-2 text-[11.5px] text-[#9A5B1E]">{practiceNotes(t, p.mocks.some((m) => m.general))}</p>
           </>
@@ -103,7 +104,7 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
       {p.multilevel.length > 0 && (
         <Panel title={t("Multilevel results")} sub={t("Scores 0–75 per skill; B1 from 38, B2 from 51, C1 from 65")}>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] text-left text-[12.5px]">
+            <CardTable className="w-full min-w-[420px] text-left text-[12.5px]">
               <thead><tr className="text-muted-foreground">{[t("Mock"), t("Date"), "L", "R", "W", "S", t("Overall")].map((h) => <th key={h} className="py-1.5 pr-3 font-medium">{h}</th>)}</tr></thead>
               <tbody>
                 {[...p.multilevel].reverse().map((m, i) => (
@@ -118,7 +119,7 @@ export function ProgressView({ p, t, locale, familyView = false }: { p: Progress
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         </Panel>
       )}

@@ -36,7 +36,7 @@ export default async function GroupMaterialsPage({ params }: PageProps<"/groups/
 
   return (
     <div className="space-y-5">
-      <Link href={`/groups/${id}`} className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {group.name}</Link>
+      <Link href={`/groups/${id}`} className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {group.name}</Link>
       <PageHeader eyebrow={group.name} title={t("Materials")}
         description={t("Topics with files, links, texts and library items. Students of this group see the published ones and mark what they have done.")}
         actions={edit ? <NewUnit groupId={id} /> : undefined} />

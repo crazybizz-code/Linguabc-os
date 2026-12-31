@@ -118,7 +118,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         eyebrow={t("Administrative operations")}
         title={t("Payments")}
         description={t("Student tuition — who has paid, who hasn't, and what to do about it. Families get an in-app reminder 3 days before a fee is due and weekly while it is overdue.")}
-        actions={<div className="flex flex-wrap items-center justify-end gap-3"><AutoBilling on={centerRow.data?.auto_billing ?? false} canChange={workspace.role === "owner"} /><PackageRules counting={centerRow.data?.package_counting ?? "held_except_excused"} notice={centerRow.data?.package_notice ?? 2} /><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
+        actions={<div className="flex flex-wrap items-center gap-3 lg:justify-end"><AutoBilling on={centerRow.data?.auto_billing ?? false} canChange={workspace.role === "owner"} /><PackageRules counting={centerRow.data?.package_counting ?? "held_except_excused"} notice={centerRow.data?.package_notice ?? 2} /><Link href="/payments/debtors" className={buttonSecondary}>{t("Debtors")}</Link><RunBilling period={period} label={monthOnly(period)} /></div>}
       />
       <Card className="grid grid-cols-2 divide-border/60 xl:grid-cols-4 xl:divide-x">
         {kpis.map((k) => (

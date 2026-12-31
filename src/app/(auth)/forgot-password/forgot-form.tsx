@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Mail } from "lucide-react";
 import { CheckEmail, Field, FormError, SubmitButton } from "@/components/auth/fields";
 import { requestPasswordReset } from "../actions";
+import { keepOnError } from "@/lib/forms";
 
 /** `labels`: the page's sentences in its language, by their English text. */
 export function ForgotForm({ labels, notice }: { labels: Record<string, string>; notice?: string }) {
@@ -13,7 +14,7 @@ export function ForgotForm({ labels, notice }: { labels: Record<string, string>;
   return (
     <>
       <FormError message={state?.error ? t(state.error) : notice} />
-      <form action={action} className="space-y-3.5">
+      <form action={action} onReset={keepOnError(state)} className="space-y-3.5">
         <Field label={t("Email address")} name="email" type="email" icon={Mail} autoFocus autoComplete="email" placeholder="you@example.com" required />
         <SubmitButton pending={t("Sending…")}>{t("Send reset link")}</SubmitButton>
       </form>

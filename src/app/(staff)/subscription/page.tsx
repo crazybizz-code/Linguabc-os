@@ -2,6 +2,7 @@ import { CalendarClock, Users, Wallet } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { Badge, Card, PageHeader, StatCard, formatUZS } from "@/components/ui/primitives";
 import { STATE_LABEL, STATE_TONE, type SubscriptionView } from "@/lib/subscription";
+import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Subscription" };
 
@@ -46,7 +47,7 @@ export default async function SubscriptionPage() {
         <div className="border-b border-border/60 px-5 py-4"><h2 className="text-[15px] font-semibold">{t("Payments to Jamy")}</h2></div>
         {payments.length === 0 ? <p className="px-5 py-4 text-[13px] text-muted-foreground">{t("No payments yet.")}</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-left text-[12.5px]">
+            <CardTable className="w-full min-w-[520px] text-left text-[12.5px]">
               <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
                 {["Date", "Plan", "Amount", "Period"].map((h) => <th key={h} className="px-5 py-3 font-medium">{t(h)}</th>)}
               </tr></thead>
@@ -60,7 +61,7 @@ export default async function SubscriptionPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </Card>

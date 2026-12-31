@@ -40,7 +40,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/homework
 
   return (
     <div className="space-y-6">
-      <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
+      <Link href="/homework" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Homework")}</Link>
       <PageHeader eyebrow={t("Jamy library")} title={t("Library")}
         description={t("Articles and podcasts with questions, and whole IELTS Reading and Listening tests. Open one to preview it and set it for a group.")} />
 

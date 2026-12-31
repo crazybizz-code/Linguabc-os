@@ -700,6 +700,8 @@ export const ru: Record<string, string> = {
   "Removed (0)": "Снят (0)",
   "Open the mock": "Открыть пробный экзамен",
   "Close": "Закрыть",
+  "More": "Ещё",
+  "Menu": "Меню",
   "No lessons marked yet": "Уроки ещё не отмечены",
   "Below 75% — at risk": "Ниже 75% — в зоне риска",
   "Homework done": "Выполнено ДЗ",

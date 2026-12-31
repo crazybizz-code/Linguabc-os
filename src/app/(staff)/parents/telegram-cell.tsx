@@ -9,6 +9,7 @@ import { Badge, buttonSecondary } from "@/components/ui/primitives";
 import { CopyLink } from "../staff/invite-staff";
 import { attachGuardianToParent, issueTelegramLink, revokeTelegramLink, type ActionState } from "../actions";
 import { useT } from "@/i18n/client";
+import { keepOnError } from "@/lib/forms";
 
 export type TelegramStatus = "linked" | "blocked" | "none";
 
@@ -54,7 +55,7 @@ function IssueLink({ guardianId, label, small }: { guardianId: string; label: st
   const t = useT();
   return (
     <>
-      <form action={run} onSubmit={() => setOpen(true)}>
+      <form action={run} onReset={keepOnError(state)} onSubmit={() => setOpen(true)}>
         <input type="hidden" name="guardian_id" value={guardianId} />
         <Submit icon={small ? Link2 : Send} label={label} small={small} />
       </form>
@@ -77,7 +78,7 @@ function Revoke({ membershipId }: { membershipId: string }) {
   const [state, run] = useActionState(revokeTelegramLink, undefined as ActionState);
   const t = useT();
   return (
-    <form action={run} onSubmit={(e) => { if (!confirm(t("Disconnect this parent's Telegram? They will need a new link to connect again."))) e.preventDefault(); }}>
+    <form action={run} onReset={keepOnError(state)} onSubmit={(e) => { if (!confirm(t("Disconnect this parent's Telegram? They will need a new link to connect again."))) e.preventDefault(); }}>
       <input type="hidden" name="membership_id" value={membershipId} />
       <Submit icon={Unlink} label={t("Disconnect")} small />
       {state?.error && <p className="mt-1 text-[11.5px] text-[#B4483D]">{t(state.error)}</p>}
@@ -108,7 +109,7 @@ function AttachChild({ membershipId, parentName, candidates }: { membershipId: s
         {state?.ok ? (
           <p className="text-[13px] text-[#3F6B4A]">{t("Added. The parent now sees this child too.")}</p>
         ) : (
-          <form action={run} className="space-y-4">
+          <form action={run} onReset={keepOnError(state)} className="space-y-4">
             <input type="hidden" name="membership_id" value={membershipId} />
             <label className="block">
               <span className="mb-1.5 block text-[11.5px] font-medium text-[#3B4A42]">{t("Child and their parent record")}</span>

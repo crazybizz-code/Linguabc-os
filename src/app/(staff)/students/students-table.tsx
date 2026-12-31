@@ -6,6 +6,7 @@ import { Search, Users } from "lucide-react";
 import { Avatar, Badge, EmptyState, cn, inputClass, type Tone } from "@/components/ui/primitives";
 import { useT } from "@/i18n/client";
 import type { T } from "@/i18n";
+import { CardTable } from "@/components/ui/card-table";
 
 const filterClass =
   "h-9 rounded-[10px] border border-border/80 bg-[#FCF8F4] pl-3 pr-8 text-[12.5px] text-[#17211D] focus:border-[#12392B]/35 focus:outline-none focus:ring-2 focus:ring-[#12392B]/10";
@@ -79,7 +80,7 @@ export function StudentsTable({ rows, showPayment }: { rows: StudentRow[]; showP
         <span className="ml-auto text-[12px] text-muted-foreground">{t("{a} of {b} students", { a: filtered.length, b: rows.length })}</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left">
+        <CardTable className="w-full min-w-[900px] text-left">
           <thead>
             <tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">
               {["Student", "Course", "Group", "Mentor", "Attendance", ...(showPayment ? ["Payment"] : []), "Academic", "Last activity"].map((h) => (
@@ -120,7 +121,7 @@ export function StudentsTable({ rows, showPayment }: { rows: StudentRow[]; showP
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
     </>
   );

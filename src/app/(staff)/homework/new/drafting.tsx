@@ -176,7 +176,7 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
       <Card className="space-y-4 p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[15px] font-semibold">{t(heading)}</h2>
-          <button type="button" onClick={onRestart} className="text-[12.5px] text-muted-foreground underline">{t("Start again")}</button>
+          <button type="button" onClick={onRestart} className="max-lg:min-h-9 text-[12.5px] text-muted-foreground underline">{t("Start again")}</button>
         </div>
         <FieldLabel label={t("Title")}>
           <input value={d.title} maxLength={200} onChange={(e) => setD({ ...d, title: e.target.value })} className={inputClass} />

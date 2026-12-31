@@ -49,7 +49,7 @@ export default async function MocksPage({ searchParams }: PageProps<"/mocks">) {
     <div className="flex rounded-[11px] border border-border/70 bg-[#FCF8F4] p-1 text-[12.5px]">
       {TABS.map(([key, label]) => (
         <Link key={key} href={key === "upcoming" ? "/mocks" : `/mocks?tab=${key}`}
-          className={cn("flex items-center gap-1.5 rounded-[8px] px-3 py-1.5", key === tab[0] ? "bg-[#F5ECE8] font-medium text-[#17211D]" : "text-muted-foreground")}>
+          className={cn("flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 max-lg:py-2.5", key === tab[0] ? "bg-[#F5ECE8] font-medium text-[#17211D]" : "text-muted-foreground")}>
           {t(label)}
           {key === "live" && live > 0 && <span className="h-1.5 w-1.5 rounded-full bg-[#C9773A]" />}
         </Link>

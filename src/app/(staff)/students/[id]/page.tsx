@@ -28,6 +28,7 @@ import { ParentComment } from "./parent-comment";
 import { intlLocale } from "@/i18n";
 import { loadProgress } from "@/lib/progress";
 import { ProgressView } from "@/components/progress/progress-view";
+import { ScrollTabs } from "@/components/ui/scroll-tabs";
 
 export const metadata = { title: "Student" };
 const TZ = "Asia/Tashkent";
@@ -134,7 +135,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
   return (
     <div className="space-y-5">
-      <Link href="/students" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Students")}</Link>
+      <Link href="/students" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground max-lg:-my-2 max-lg:min-h-11 hover:text-[#17211D]"><ChevronLeft className="h-4 w-4" /> {t("Students")}</Link>
 
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
@@ -153,7 +154,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
           </div>
           <div className="flex flex-wrap gap-2">
             {studentLogin && codes.has(studentLogin.id) && (
-              <div className="w-[300px]">
+              <div className="w-[300px] max-w-full">
                 <p className="mb-1 text-[11.5px] font-medium text-[#8A5A26]">{t("Student invited")}</p>
                 <InviteLink membershipId={studentLogin.id} link={`${siteUrl()}/join?code=${codes.get(studentLogin.id)}`} expiresAt={studentLogin.invite_expires_at} canReissue />
               </div>
@@ -168,14 +169,15 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             {groupId && <Link href={`/groups/${groupId}`} className={`${buttonPrimary} h-9 text-[12.5px]`}>{t("Open group")} <ArrowUpRight className="h-4 w-4" /></Link>}
           </div>
         </div>
-        <nav className="flex gap-1 border-t border-border/60 px-4">
+        <ScrollTabs className="flex gap-1 border-t border-border/60 px-4 max-sm:gap-0 max-sm:px-2">
           {tabs.map((tb) => (
             <Link key={tb} href={`/students/${id}${tb === "overview" ? "" : `?tab=${tb}`}`}
-              className={cn("border-b-2 px-3 py-3 text-[13px]", tab === tb ? "border-[#12392B] font-medium text-[#17211D]" : "border-transparent text-muted-foreground hover:text-[#17211D]")}>
+              aria-current={tab === tb ? "page" : undefined}
+              className={cn("shrink-0 border-b-2 px-3 py-3 text-[13px] max-sm:px-2.5", tab === tb ? "border-[#12392B] font-medium text-[#17211D]" : "border-transparent text-muted-foreground hover:text-[#17211D]")}>
               {t(cap(tb))}
             </Link>
           ))}
-        </nav>
+        </ScrollTabs>
       </Card>
 
       {tab === "overview" && (

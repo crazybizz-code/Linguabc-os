@@ -10,6 +10,7 @@ import { FormError } from "@/components/workspace/form-dialog";
 import { creditInvoice, undoCredit } from "../actions";
 import { useT } from "@/i18n/client";
 import { CREDIT_REASONS } from "@/lib/credits";
+import { keepOnError } from "@/lib/forms";
 
 
 const linkButton = "inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-[8px] px-2 text-[11.5px] font-medium text-[#12392B] hover:bg-[#EFE6DF]";
@@ -58,7 +59,7 @@ function CreditForm({ invoiceId, balance, onClose }: { invoiceId: string; balanc
   const t = useT();
   if (state?.ok) return <Done text={t("Credit saved")} onClose={onClose} />;
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error, state.errorVars) : undefined} />
       <input type="hidden" name="invoice_id" value={invoiceId} />
       <FieldLabel label={t("Amount (UZS)")} hint={t("At most {amount}", { amount: formatUZS(balance) })}>
@@ -109,7 +110,7 @@ function UndoForm({ creditId, onClose }: { creditId: string; onClose: () => void
   const t = useT();
   if (state?.ok) return <Done text={t("Credit undone")} onClose={onClose} />;
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onReset={keepOnError(state)} className="space-y-4">
       <FormError message={state?.error ? t(state.error, state.errorVars) : undefined} />
       <input type="hidden" name="credit_id" value={creditId} />
       <FieldLabel label={t("Why")} hint={t("The amount is owed again")}>
