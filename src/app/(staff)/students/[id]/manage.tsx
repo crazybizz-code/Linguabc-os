@@ -19,7 +19,7 @@ export function EditStudent({ s, branches }: { s: Student; branches: Opt[] }) {
       <input type="hidden" name="student_id" value={s.id} />
       <FieldLabel label={t("Full name")}><input name="full_name" required minLength={2} defaultValue={s.full_name} className={inputClass} /></FieldLabel>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FieldLabel label={t("Phone")}><input name="phone" type="tel" defaultValue={s.phone ?? ""} className={inputClass} /></FieldLabel>
+        <FieldLabel label={t("Contact phone")}><input name="phone" type="tel" defaultValue={s.phone ?? ""} className={inputClass} /></FieldLabel>
         <FieldLabel label={t("Email")} hint={t("Optional")}><input name="email" type="email" defaultValue={s.email ?? ""} className={inputClass} /></FieldLabel>
         <FieldLabel label={t("Date of birth")} hint={t("Optional")}><input name="date_of_birth" type="date" defaultValue={s.date_of_birth ?? ""} className={inputClass} /></FieldLabel>
         <FieldLabel label={t("Branch")}>

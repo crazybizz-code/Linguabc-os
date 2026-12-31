@@ -6,6 +6,7 @@ export const NOTICES = {
   noCentre: "We couldn't create your centre. Please try again or contact support.",
   askOwner: "An administrator can't take a teaching or academic role from an administrator's invitation. Ask the owner to invite you.",
   badInvite: "This invitation is no longer valid. Ask your centre to send a new one.",
+  phoneTaken: "Your account is ready, but another account already has this phone number. Log in with your email.",
 } as const;
 
 /** Why accept_invite refused. `gone`: this link will never work again, so there is nothing left to press. */

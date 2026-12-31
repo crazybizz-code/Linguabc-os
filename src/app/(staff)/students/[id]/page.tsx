@@ -126,7 +126,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const latestInvoice = (invoices.data ?? [])[0];
   const primary = (guardians.data ?? []).find((g) => g.is_primary) ?? (guardians.data ?? [])[0];
   const studentLogin = student.memberships;
-  // The number they typed when they joined. "Phone" above it is the centre's own contact number, and
+  // The number they typed when they joined. "Contact phone" is the centre's own contact number, and
   // stays so: staff call it to make sure who is asking for a new password.
   const loginPhone = isAdmin && studentLogin?.status === "active" && studentLogin.user_id
     ? (await createAdminClient()?.from("profiles").select("phone").eq("id", studentLogin.user_id).maybeSingle())?.data?.phone ?? null : null;
@@ -257,8 +257,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   [t("Mentor"), mentor.data?.full_name],
                   [t("Enrolled"), active?.start_date],
                   ...(isAdmin ? [[active && active.billing_mode !== "monthly" ? t("Billing plan") : t("Monthly fee"), active ? `${planText(active)}${Number(active.discount_percent) ? ` · −${Number(active.discount_percent)}%` : ""}` : null]] : []),
-                  [t("Phone"), student.phone],
-                  ...(loginPhone ? [[t("Logs in with"), loginPhone]] : []),
+                  [t("Contact phone"), student.phone],
+                  ...(isAdmin && studentLogin?.status === "active" ? [[t("Login phone"), loginPhone]] : []),
                   [t("Parent"), primary?.full_name],
                   [t("Parent phone"), primary?.phone],
                 ].map(([k, v]) => (

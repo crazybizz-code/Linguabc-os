@@ -6,7 +6,7 @@ import { safeNext } from "@/lib/safe-next";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { finishOnboarding, getWorkspaces } from "@/lib/auth/workspace";
+import { claimPhone, finishOnboarding, getWorkspaces } from "@/lib/auth/workspace";
 import { afterPortalLogin, isPortal, langOf, loginFromCookie, PORTAL_COOKIE, portalCookie, portalLogin } from "@/lib/auth/portals";
 import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { inviteProblem, NOTICES } from "@/lib/auth/notices";
@@ -25,6 +25,9 @@ const BAD_PHONE = "Check the phone number: a digit is missing or there is one to
 /** Sign-in address of an account made with a phone only. It is never mailed. */
 const phoneOnlyEmail = (phone: string) => `p${phone.replace(/\D/g, "")}@phone.linguabc.xyz`;
 
+/** Our own address of a phone-only account can't be signed up with. */
+const ownMailbox = (email: string) => !email.endsWith("@phone.linguabc.xyz");
+
 const INVALID_LOGIN = "Invalid email/phone or password.";
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
@@ -36,6 +39,27 @@ async function accountOfPhone(admin: Admin, typed: string): Promise<{ id: string
     if (data) return { id: data.id, phone };
   }
   return null;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * Does this number belong to an account? A sign-up whose email was not confirmed
+ * within a day, and which has no role anywhere, gives the number back (sign-ups
+ * before pending_phone took it at once). That account keeps its email and
+ * password; a confirmed one, or one with a role, never loses its number.
+ */
+async function phoneTaken(admin: Admin, typed: string): Promise<boolean> {
+  const holder = await accountOfPhone(admin, typed);
+  if (!holder) return false;
+  const { data } = await admin.auth.admin.getUserById(holder.id);
+  const user = data?.user;
+  if (!user || user.email_confirmed_at || user.phone_confirmed_at) return true;
+  if (Date.now() - Math.max(Date.parse(user.created_at), Date.parse(user.confirmation_sent_at ?? user.created_at)) < DAY) return true;
+  const { count, error } = await admin.from("memberships").select("id", { count: "exact", head: true }).eq("user_id", holder.id);
+  if (error || count !== 0) return true;
+  const { error: kept } = await admin.from("profiles").update({ phone: null }).eq("id", holder.id).eq("phone", holder.phone);
+  return Boolean(kept);
 }
 
 /** Resolve a phone number to the account email, server-side only. */
@@ -98,7 +122,7 @@ const RegisterSchema = z
       .string()
       .trim()
       .refine((v) => fullPhone(v) !== null, BAD_PHONE),
-    email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+    email: z.string().trim().toLowerCase().email("Enter a valid email address.").refine(ownMailbox, "Enter a valid email address."),
     password: z.string().min(8, "Use at least 8 characters for your password."),
     confirm: z.string(),
   })
@@ -111,7 +135,7 @@ export async function registerCenter(_: FormState, form: FormData): Promise<Form
 
   const admin = createAdminClient();
   if (admin) {
-    if (await accountOfPhone(admin, v.phone)) return { error: "This phone number is already linked to an account. Log in instead." };
+    if (await phoneTaken(admin, v.phone)) return { error: "This phone number is already linked to an account. Log in instead." };
   }
 
   const supabase = await createClient();
@@ -120,7 +144,7 @@ export async function registerCenter(_: FormState, form: FormData): Promise<Form
     password: v.password,
     options: {
       emailRedirectTo: callbackUrl("/"),
-      data: { full_name: v.name, phone: fullPhone(v.phone)!, pending_center: v.center },
+      data: { full_name: v.name, pending_phone: fullPhone(v.phone)!, pending_center: v.center },
     },
   });
   if (error) return { error: error.message };
@@ -139,7 +163,7 @@ const JoinSchema = z
     code: z.string().trim().min(12),
     full_name: z.string().trim().min(2, "Enter your full name."),
     phone: z.string().trim().refine((v) => fullPhone(v) !== null, BAD_PHONE),
-    email: z.union([z.literal(""), z.string().trim().toLowerCase().email("Enter a valid email address or leave it empty.")]),
+    email: z.union([z.literal(""), z.string().trim().toLowerCase().email("Enter a valid email address or leave it empty.").refine(ownMailbox, "Enter a valid email address or leave it empty.")]),
     password: z.string().min(8, "Use at least 8 characters for your password."),
     confirm: z.string(),
   })
@@ -175,9 +199,9 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
   const phone = fullPhone(v.phone)!;
   const admin = createAdminClient();
   if (admin) {
-    if (await accountOfPhone(admin, v.phone)) return { error: "This phone number already has an account. Log in with it, then open the invitation link again." };
+    if (await phoneTaken(admin, v.phone)) return { error: "This phone number already has an account. Log in with it, then open the invitation link again." };
   }
-  const meta = { full_name: v.full_name, phone, invite_code: v.code.toUpperCase() };
+  const meta = { full_name: v.full_name, invite_code: v.code.toUpperCase() };
 
   // No email: the account is created confirmed on the server (the invitation
   // is the proof), under an address that is never mailed, and the person
@@ -185,10 +209,14 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
   if (!v.email) {
     if (!admin) return { error: "Joining without an email isn't available yet. Enter your email, or ask your centre." };
     const { data: made, error: createError } = await admin.auth.admin.createUser({
-      email: phoneOnlyEmail(phone), password: v.password, email_confirm: true, user_metadata: meta,
+      email: phoneOnlyEmail(phone), password: v.password, email_confirm: true, user_metadata: { ...meta, phone },
     });
     if (createError) {
       return { error: /already|registered|exists/i.test(createError.message) ? "This phone number already has an account. Log in with it, then open the invitation link again." : "We couldn't create your account. Try again." };
+    }
+    // two people with one number at the same moment: the database gave it to the other one
+    if ((await accountOfPhone(admin, phone))?.id !== made.user.id && await undoAccount(admin, made.user.id)) {
+      return { error: "This phone number already has an account. Log in with it, then open the invitation link again." };
     }
     const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({ email: phoneOnlyEmail(phone), password: v.password });
     if (signInError || !signedIn.user) return { error: "Your account was created. Log in with your phone number and password." };
@@ -204,7 +232,7 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
   const { data, error } = await supabase.auth.signUp({
     email: v.email,
     password: v.password,
-    options: { emailRedirectTo: callbackUrl("/"), data: meta },
+    options: { emailRedirectTo: callbackUrl("/"), data: { ...meta, pending_phone: phone } },
   });
   if (error) return { error: error.message };
 
@@ -221,6 +249,13 @@ export async function acceptInviteSignedIn(_: FormState, form: FormData): Promis
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_invite", { p_code: code });
   if (error) return inviteProblem(error.message);
+  // signed up by email with an invitation that ran out: the number is theirs now
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user?.user_metadata?.pending_phone) {
+    const phone = await claimPhone(supabase, user);
+    if (phone.done) await supabase.auth.updateUser({ data: { pending_phone: null } });
+    if (phone.notice) redirect(`/?notice=${encodeURIComponent(phone.notice)}`);
+  }
   redirect("/");
 }
 

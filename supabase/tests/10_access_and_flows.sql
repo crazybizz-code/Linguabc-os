@@ -896,6 +896,18 @@ select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_inv'), 'inv
 :as_superuser
 select tests.assert((select status = 'invited' and user_id is null and invite_code = :'code_new' from memberships where id = :'m_inv'), 'a replaced link changes nothing: the new one still waits');
 select tests.assert(not exists (select 1 from memberships where center_id = :'center_a' and user_id = (select user_id from memberships where center_id = :'center_b' and role = 'owner')), 'and gives the person no role in that centre');
+-- sign-up by email: the number waits as pending_phone; the person takes it, and never one that has an account
+:as_superuser
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000c2', 'w1@a.uz', '{"pending_phone":"+998761110001"}'), ('00000000-0000-0000-0000-0000000000c3', 'w2@a.uz', '{"pending_phone":"+998761110001"}');
+select tests.assert((select count(*) = 2 and count(phone) = 0 from profiles where id in ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000c3')), 'an unfinished sign-up holds no number');
+reset role; select tests.login('c2'); set role authenticated;
+update profiles set phone = '+998761110001' where id = '00000000-0000-0000-0000-0000000000c2' and phone is null;
+reset role; select tests.login('c3'); set role authenticated;
+select tests.expect_fail($$update profiles set phone = '+998761110001' where id = '00000000-0000-0000-0000-0000000000c3' and phone is null$$, 'profiles_phone_unique');
+update profiles set phone = null where id = '00000000-0000-0000-0000-0000000000c2';
+:as_superuser
+select tests.assert((select phone = '+998761110001' from profiles where id = '00000000-0000-0000-0000-0000000000c2'), 'the number stays with its account');
+delete from auth.users where id in ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000c3');
 -- the fresh code works once, then it is gone
 :as_superuser
 insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000c1', 'late@a.uz', '{}');
