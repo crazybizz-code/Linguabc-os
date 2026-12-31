@@ -8,5 +8,12 @@ export const NOTICES = {
   badInvite: "This invitation is no longer valid. Ask your centre to send a new one.",
 } as const;
 
+/** Why accept_invite refused. `gone`: this link will never work again, so there is nothing left to press. */
+export function inviteProblem(message: string): { error: string; gone?: true } {
+  if (/only the owner can give an administrator/i.test(message)) return { error: NOTICES.askOwner };
+  if (/invalid or used invite code/i.test(message)) return { error: NOTICES.badInvite, gone: true };
+  return { error: "Something went wrong. Try again." };
+}
+
 export const knownNotice = (v: unknown): string | null =>
   typeof v === "string" && (Object.values(NOTICES) as string[]).includes(v) ? v : null;

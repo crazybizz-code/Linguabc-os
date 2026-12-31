@@ -9,9 +9,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { finishOnboarding, getWorkspaces } from "@/lib/auth/workspace";
 import { afterPortalLogin, isPortal, langOf, loginFromCookie, PORTAL_COOKIE, portalCookie, portalLogin } from "@/lib/auth/portals";
 import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
+import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { siteUrl } from "@/lib/supabase/config";
 
-export type FormState = { error?: string; sent?: string } | undefined;
+export type FormState = { error?: string; sent?: string; gone?: true } | undefined;
 export type RecoverState = { error?: string; done?: boolean; code?: string; phone?: string } | undefined;
 
 const callbackUrl = (next = "/") => `${siteUrl()}/auth/callback?next=${encodeURIComponent(next)}`;
@@ -148,8 +149,9 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
   const v = parsed.data;
 
   const supabase = await createClient();
-  const { data: preview } = await supabase.rpc("invite_preview", { p_code: v.code });
-  if (!preview?.length) return { error: "This invitation is no longer valid. Ask your centre to send a new one." };
+  const { data: preview, error: unread } = await supabase.rpc("invite_preview", { p_code: v.code });
+  if (unread) return { error: "Something went wrong. Try again." };
+  if (!preview?.length) return { error: NOTICES.badInvite, gone: true };
 
   // The phone is how most students and parents sign in, so it must be theirs alone.
   const phone = normalizePhone(v.phone)!;
@@ -196,12 +198,7 @@ export async function acceptInviteSignedIn(_: FormState, form: FormData): Promis
   const code = String(form.get("code") ?? "");
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_invite", { p_code: code });
-  if (error) {
-    if (/only the owner can give an administrator/i.test(error.message)) {
-      return { error: "An administrator can't take a teaching or academic role from an administrator's invitation. Ask the owner to invite you." };
-    }
-    return { error: "This invitation is no longer valid. Ask your centre to send a new one." };
-  }
+  if (error) return inviteProblem(error.message);
   redirect("/");
 }
 
@@ -268,6 +265,9 @@ export async function signOut(form?: FormData) {
   cookieStore.set("jamy_signout_notice", "1", {
     path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60,
   });
+  // "Use another account" on an invitation: back to the same invitation, signed out
+  const invitation = String(form?.get("invitation") ?? "");
+  if (/^[0-9A-F]{12,64}$/.test(invitation)) redirect(`/join?code=${invitation}`);
   const portal = form?.get("portal");
   redirect(isPortal(portal) ? portalLogin(portal, langOf(form?.get("lang"))) : loginFromCookie(cookieStore.get(PORTAL_COOKIE)?.value));
 }

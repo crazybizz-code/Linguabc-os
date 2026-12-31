@@ -14,6 +14,13 @@ const backToLogin = (
   </Link>
 );
 
+/** Whose account is signed in here: the email, or the phone of an account without one. */
+function accountName(claims: { email?: string; user_metadata?: { phone?: string; full_name?: string } }): string {
+  const email = claims.email ?? "";
+  if (email && !email.endsWith("@phone.linguabc.xyz")) return email;
+  return claims.user_metadata?.phone || claims.user_metadata?.full_name || "another account";
+}
+
 export default async function JoinPage({ searchParams }: PageProps<"/join">) {
   const { code: raw } = await searchParams;
   const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
@@ -52,8 +59,8 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
   const subtitle = (
     <>
       <span className="font-medium text-[#17211D]">{invite.center_name}</span> invited you as{" "}
-      <span className="font-medium text-[#17211D]">{ROLE_LABEL[invite.role]}</span>. Create a password to open your
-      account.
+      <span className="font-medium text-[#17211D]">{ROLE_LABEL[invite.role]}</span>.{" "}
+      {claims?.claims ? "Check the account below before you join." : "Create a password to open your account."}
     </>
   );
 
@@ -78,7 +85,7 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
         <span className="font-mono text-[12px] font-medium tracking-[0.08em] text-[#12392B]">{code}</span>
       </div>
       {claims?.claims ? (
-        <AcceptSignedIn code={code} />
+        <AcceptSignedIn code={code} account={accountName(claims.claims)} invited={invite.full_name ?? ""} role={ROLE_LABEL[invite.role]} />
       ) : (
         <JoinForm code={code} defaultName={invite.full_name} defaultEmail={invite.email ?? ""} />
       )}

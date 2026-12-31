@@ -892,7 +892,10 @@ select tests.assert(:'code_new' <> :'code_inv', 'reissue gives a new code');
 select tests.expect_count(format($$select * from invite_preview(%L)$$, :'code_new'), 1);
 select tests.expect_count(format($$select * from invite_preview(%L)$$, :'code_inv'), 0);
 :as_ownerB
-select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_inv'), 'invalid');
+select tests.expect_fail(format($$select accept_invite(%L)$$, :'code_inv'), 'invalid or used invite code');   -- the join page looks for these words
+:as_superuser
+select tests.assert((select status = 'invited' and user_id is null and invite_code = :'code_new' from memberships where id = :'m_inv'), 'a replaced link changes nothing: the new one still waits');
+select tests.assert(not exists (select 1 from memberships where center_id = :'center_a' and user_id = (select user_id from memberships where center_id = :'center_b' and role = 'owner')), 'and gives the person no role in that centre');
 -- the fresh code works once, then it is gone
 :as_superuser
 insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000c1', 'late@a.uz', '{}');

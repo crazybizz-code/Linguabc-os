@@ -3,11 +3,12 @@
 import { useActionState } from "react";
 import { ArrowRight } from "lucide-react";
 import { CheckEmail, Field, FormError, SubmitButton } from "@/components/auth/fields";
-import { acceptInviteSignedIn, joinWithInvite } from "../actions";
+import { acceptInviteSignedIn, joinWithInvite, signOut } from "../actions";
 
 export function JoinForm({ code, defaultName, defaultEmail }: { code: string; defaultName: string; defaultEmail: string }) {
   const [state, action] = useActionState(joinWithInvite, undefined);
   if (state?.sent) return <CheckEmail email={state.sent} text="We sent a link to {email}. Open it to confirm your account and join your centre." />;
+  if (state?.gone) return <FormError message={state.error} />;
   return (
     <>
       <FormError message={state?.error} />
@@ -29,16 +30,30 @@ export function JoinForm({ code, defaultName, defaultEmail }: { code: string; de
   );
 }
 
-export function AcceptSignedIn({ code }: { code: string }) {
+/**
+ * Somebody is already signed in: joining puts the invited role on THAT account,
+ * for good. So it says whose account it is, and offers to use another one. Once
+ * the invitation is known to be dead, there is nothing to press.
+ */
+export function AcceptSignedIn({ code, account, invited, role }: { code: string; account: string; invited: string; role: string }) {
   const [state, action] = useActionState(acceptInviteSignedIn, undefined);
+  if (state?.gone) return <FormError message={state.error} />;
   return (
     <>
       <FormError message={state?.error} />
+      <p className="mb-3 text-[12px] leading-relaxed text-muted-foreground">
+        You are signed in as <span className="break-all font-medium text-[#17211D]">{account}</span>. Joining adds the role {role}
+        {invited && <> of <span className="font-medium text-[#17211D]">{invited}</span></>} to this account. If it is for somebody else, use another account.
+      </p>
       <form action={action}>
         <input type="hidden" name="code" value={code} />
         <SubmitButton pending="Joining…">
           Join with my current account <ArrowRight className="h-4 w-4" strokeWidth={2} />
         </SubmitButton>
+      </form>
+      <form action={signOut} className="mt-3 text-center">
+        <input type="hidden" name="invitation" value={code} />
+        <button type="submit" className="text-[12px] font-medium text-[#12392B] hover:underline">Use another account</button>
       </form>
     </>
   );
