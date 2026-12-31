@@ -165,3 +165,23 @@ Good to know:
 `apply beta`, `apply bands` and `apply storage` run 0103, 0104 and 0105, each on its own go-ahead. The new app needs all three. The way back of 0103 stops while a beta release is in use or has marked anything, or while privacy records exist.
 
 Local walk: `tests/e2e/local-stack.sh up`, the app and `fake-ai.mjs` (see `docs/ASSESSMENT-E2E.md`), `assessment-qa.mjs` once (it makes the centre and the people), then `node tests/e2e/homework/batch1.mjs`, `batch2.mjs`, `batch3.mjs`, `batch4.mjs` and `batch5.mjs`.
+
+## Library: sets, files and answers (0106–0110, 29 December 2026)
+Separate from the approved release: `docs/LIBRARY-RELEASE.md`. PASS means tested on this computer; staging is BLOCKED for every line until the approved release is through and each step has its go-ahead.
+
+| Requirement | Status | How |
+|---|---|---|
+| Right answers not at once after handing in | PASS | 0108, all graded homework. The API sends no key either |
+| Shown after the deadline or when all have handed in, by the mentor | PASS | "Show the right answers"; hidden again if the deadline is extended |
+| Model answers staff only; shown only by the mentor after closing | PASS | A second button, `assignment_keys.staff_notes` |
+| Never the whole answer bank | PASS | Nobody in a centre reads the keys; one set at a time where Jamy opened the Library, otherwise only of work that was set |
+| Grammar and vocabulary A1–C2 | PASS | 0109 |
+| Mixed skills | PASS | Text, recording and all question types in one homework |
+| General English writing and speaking A1–C2 | PASS | Marks out of 5 for the level, never a band |
+| Whole IELTS tests, single tasks and sections, Academic and General Training | PASS | Whole Reading and Listening as before; the rest as sets |
+| Charts, tables, maps, diagrams, documents, recordings | PASS | 0110 and drawn charts |
+| Maps or pictures inside a *whole* Reading or Listening test | FAIL | Not built; a single section with a map is a set |
+| A set's recording made inside Jamy from its script | FAIL | Not built; it comes as a file |
+| Everything assigned and marked without AI | PASS | Walked through in a centre with AI off: no request was made |
+| Students' own practice, of anything | off | By decision. Closed in 0108 (it was open for articles and podcasts until then); later from a pool of its own |
+| Pictures and sound on a real iPhone and a real Android phone | BLOCKED | Needs staging and two phones |

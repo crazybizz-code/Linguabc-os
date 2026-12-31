@@ -7,6 +7,8 @@
 /** Private: {center}/{uuid}.{png|jpg|webp|pdf|docx}. Who may open one is app.can_open_homework_file. */
 export const FILES_BUCKET = "homework-files";
 export const AUDIO_BUCKET = "listening-audio";
+/** Files of Library sets live in Jamy's own bucket (0110); everything else in the centre's folder. */
+export const bucketOf = (path: string) => (path.startsWith("library/") ? "library-files" : FILES_BUCKET);
 export const MAX_FILES = 10;
 /** Links are signed for this long; the players and pictures ask for a new one when it runs out. */
 export const SIGNED_FOR = 2 * 60 * 60;

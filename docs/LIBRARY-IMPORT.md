@@ -38,6 +38,80 @@ It runs the importer's own checks on every file, then finds the same id, content
 
 Error messages name places (`q7`, `s2`), never a question or an answer, because they are kept.
 
+## Whole packages with their recordings: `scripts/library-import.mjs`
+_30 December 2026. No migration. Tested on the local stack; not run on staging._
+
+Jamy's pages can record a podcast or a listening section, but can't take an MP3 that already exists. This tool imports packages of files and attaches their recordings, as the signed-in platform admin and through the same database functions as the pages. It never publishes, never writes to production, and makes no paid call.
+
+A package is a folder with a `manifest.json` (for each item: `external_id`, `title`, `material`, `json_file`, `json_sha256`, `audio` with `name`, `sha256`, `bytes`, `duration_seconds`, `section_id`, `script_sha256`, and `missing_audio`), the JSON files, and the MP3s. Keep it outside the repository.
+
+```bash
+export NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=…   # the publishable key; the secret key is refused
+node --no-warnings scripts/library-import.mjs check  <packages…>            # offline: files, checksums, scripts, sections, lengths, duplicates
+node --no-warnings scripts/library-import.mjs plan   <packages…>            # signs in and asks the database; stores nothing but the result of the check
+node --no-warnings scripts/library-import.mjs import <packages…>            # drafts, then recordings
+node --no-warnings scripts/library-import.mjs verify <packages…>            # reads everything back; recordings byte for byte
+```
+
+It asks for the email, the password and the authenticator code. For staging add `--staging`; `import` then also asks for the word STAGING.
+
+| Option | |
+|---|---|
+| `--hold list.txt` | Recordings that must not be attached yet, one name a line (`listening-mock-01-s2  # why`). The item stays a draft that can't be published |
+| `--replace` | A new take of a recording that is already attached. Without it, refused |
+| `--accept-similar` | Imports a text that shares 15% with another, after a person compared them |
+| `--report file.json` | The result for each item. No question or answer in it |
+
+- **Again, or after a lost connection:** run the same command. What is there is recognised by its content; only what is missing is added.
+- **Refused:** a recording made from another version of the script, a file that isn't the one in the manifest, the same recording twice, a draft edited in Jamy, anything already published.
+- The bucket for podcasts is public (as for podcasts recorded in Jamy): whoever has the unguessable link of a draft can hear it. Recordings of tests are private.
+- `check` proves that a file is the one the manifest names. **It can't hear what is said in it.** Listen to each recording before publishing.
+- **A listening section is recorded from its stored script, never from the plain one in the file.** The import adds the exam's announcements and pauses (`src/lib/ai/listening-frame.ts`): the opening, 30 seconds to read before each five questions (45 before part 4), half a minute to check after parts 1–3. So the file must stay plain (written in it, they would be heard twice), and `script_sha256` of a section is that of the script with them. A recording made from the plain script is refused. The two minutes at the end are announced but not in the recording: the mock starts its own two-minute clock when the last recording ends, and homework runs on the rest of the 40 minutes.
+
+**On staging, after the approved release, 0106–0110 and the Library app, with its own go-ahead:** `check`, `plan --staging`, `import --staging --hold list.txt`, `verify --staging`. Then a person hears, reviews and publishes each item. Way back: a draft is deleted on its page.
+
+Tests: `tests/ts/library-packages.test.mjs`.
+
+## For reviewers: do not record again
+The imported recordings are finished. Until Jamy keeps earlier versions (`docs/RECORDER-PLAN.md`):
+
+- **Never press "Record again", "Generate audio" or "Write with AI"** on an imported podcast or listening test. A recording is paid for, and after **Save** the finished one is lost. Don't change the script either.
+- **Pressed by mistake? Do not press Save.** Leave or reload the page: the finished recording is still there. Then tell the founder.
+- **Already saved?** Don't publish and don't record again. While the item is a draft, the finished file can be put back from the private package.
+- **Something sounds wrong?** Write down the item, the part, the time and what you heard. Don't repair it yourself.
+
+## Reading tests: Academic or General Training (0106)
+_Branch `claude/library-general-training`. Built and tested locally; not applied or deployed._
+
+Every `reading_test` says which IELTS it is. Without `course` the file is refused, because the band depends on it: 30 right answers of 40 are band 7.0 in Academic and 6.0 in General Training. A listening test has no `course`: it is the same for both.
+
+- **Academic:** `"course": "ielts_academic"`. Three sections with a `passage` each, as before.
+- **General Training:** `"course": "ielts_general"`. Section 1 has two to eight short texts, Section 2 two, Section 3 one long text. They become one passage, in order, with their titles. A total outside 2,150–2,375 words is a warning.
+
+```json
+{ "format": "jamy-library/1", "material": "reading_test", "external_id": "reading-mock-07", "course": "ielts_general", "…": "…",
+  "sections": [
+    { "id": "s1", "title": "Section 1", "texts": [{ "title": "Swimming pool: opening hours", "text": "…" }, { "title": "Lost property", "text": "…" }], "questions": ["…"] },
+    { "id": "s2", "title": "Section 2", "texts": [{ "title": "Your first week at work", "text": "…" }, { "title": "Holidays and sick days", "text": "…" }], "questions": ["…"] },
+    { "id": "s3", "title": "Section 3", "texts": [{ "title": "How bridges are built", "text": "…" }], "questions": ["…"] }] }
+```
+
+The review page shows the kind and the band 30 right answers give, and asks the reviewer to confirm it. Changing the kind asks for a new review. The same test imported as the other kind is refused as a duplicate.
+
+**Limits.** Homework and mocks set from a test before its kind was corrected keep their own copy and band. Reading tests imported before 0106 count as Academic: check them before publishing.
+
+**Bringing it in: after the approved release (0083–0105), as a step of its own** with a backup and a go-ahead. `scripts/staging-release.sh` doesn't have this step on purpose; add it then. Apply 0106, then deploy the app right after it: until both are there, importing a Reading test is refused; everything else works. Way back: the older app, then `supabase/rollback/0106_library_general_training.down.sql`.
+
+## Sets: grammar, vocabulary, mixed, reading, listening, writing, speaking (0109, 0110)
+_Branch `claude/library-general-training`. Built and tested locally; not applied or deployed._
+
+The same page imports them, with the same steps and rules as above, and with their pictures, documents and recordings chosen together with the `.json`. For authors: `docs/LIBRARY-AUTHORS.md`. How it is brought in, and which existing files need a change: `docs/LIBRARY-RELEASE.md`.
+
+- The files go straight from the browser to private storage when **Import** is pressed; a check stores nothing. Their names there come from their content, so nothing is ever overwritten.
+- Also a possible copy: three or more questions with the same words and options as in another set. The sentences every IELTS task has are not counted. The same title is refused only within one kind and level.
+- A published set is corrected by putting it back to draft and importing a higher `revision`. Homework already set keeps its version, its files too.
+- Code: `src/lib/library/sets.ts` (format), `files.ts` (files), `app.check_library_set` and `app.check_library_files` (the database checks again). Tests: `49r_library_sets.sh`, `49s_library_files.sh`, `tests/ts/library-sets.test.mjs`, `library-files.test.mjs`, `tests/e2e/library-sets-qa.mjs`.
+
 ## How it is built
 - `src/lib/library/import.ts`: the format and its rules (zod plus checks), and the conversion to what is stored. The database checks everything again (`app.check_library_import`), so a mistake or a forged request cannot get past the app.
 - `import_library_batch(batch, items, dry_run, errors, accept_similar)`: one transaction and one import at a time. It always stores `draft`. The app calls it as the signed-in admin, never with the secret key.

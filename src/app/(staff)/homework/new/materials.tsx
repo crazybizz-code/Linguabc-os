@@ -147,7 +147,7 @@ export function OwnAudio({ path, onChange }: { path?: string; onChange: (path: s
     <div className="space-y-3 rounded-[12px] border border-border/70 bg-[#FCF8F4] p-4">
       <div>
         <p className="text-[13.5px] font-medium">{t("Your own recording")}</p>
-        <p className="text-[12px] text-muted-foreground">{t("MP3, M4A or WAV, up to 50 MB. The script is optional; students see it only after they submit.")}</p>
+        <p className="text-[12px] text-muted-foreground">{t("MP3, M4A or WAV, up to 50 MB. The script is optional; students see it only together with the right answers.")}</p>
       </div>
       {path && <div className="flex items-center gap-2"><SignedAudio key={path} bucket={AUDIO_BUCKET} path={path} /><RemoveButton label={t("Remove the recording")} onClick={() => { dropFile(path, AUDIO_BUCKET); onChange(undefined); }} /></div>}
       <FileButton kinds={["audio"]} label={path ? "Use another recording" : "Upload a recording"} icon={<Upload className="h-4 w-4" />} className={buttonSecondary}

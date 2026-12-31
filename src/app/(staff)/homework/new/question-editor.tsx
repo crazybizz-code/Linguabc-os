@@ -286,7 +286,7 @@ export function QuestionEditor({
       )}
 
       <input value={q.explanation} maxLength={500} onChange={(e) => onChange({ explanation: e.target.value })}
-        placeholder={t("Explanation (shown after submitting)")} className={cn(inputClass, "h-9 text-[12.5px]")} />
+        placeholder={t("Explanation (shown with the right answer)")} className={cn(inputClass, "h-9 text-[12.5px]")} />
     </div>
   );
 }

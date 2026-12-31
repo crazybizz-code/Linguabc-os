@@ -2,7 +2,7 @@
 // without AI. Library Reading (Academic, General Training) and Listening, one
 // passage, one part; Writing Task 1, a letter, Task 2; Speaking Parts 1, 2, 3.
 import { createClient } from "@supabase/supabase-js";
-import { signIn, step, approve, assign, ok, sql, done, BASE, T, X, field } from "./lib.mjs";
+import { show, signIn, step, approve, assign, ok, sql, done, BASE, T, X, field } from "./lib.mjs";
 import { listening, reading } from "../../ts/fixtures/library.mjs";
 const [am, mentor, mentor2, st, st2, jamy, parent] = await Promise.all(["am", "mentor", "mentor", "student", "student", "owner", "parent"].map((w, i) => signIn(`qa.${w}@linguabc.test`, i === 3 || i === 4 || i === 6)));
 const group = sql("select g.name from groups g join memberships m on m.id=g.mentor_id where m.role='mentor' order by g.created_at limit 1");
@@ -118,6 +118,7 @@ async function objective() {
     st.once("dialog", (d) => d.accept()); await st.goto(`${BASE}/exam/homework/${hw}`); await st.getByRole("button", { name: X("Continue the test") }).click(); await st.getByText(/Playing: Part [234]/).waitFor();
     await fill(st, li, LISTEN, 1, 26); await st.getByText("The recording has finished.").waitFor({ timeout: 40000 }); await handIn(st, hw);
     await st.goto(`${BASE}/student/homework/${hw}`); await st.getByText("26 of 40 right").waitFor(); await st.getByText(/Estimated practice band 6\.5/).waitFor();
+    ok(!/QA goodbye|You will hear a made-up recording/.test(await st.locator("main").innerText()), "the script before the teacher shows it"); await show(mentor, hw); await st.reload();
     await st.getByText("Listen again").first().click(); await until("the recording", () => st.locator("audio").first().evaluate((a) => a.readyState > 0)); await st.getByText("QA goodbye").or(st.getByText(/You will hear a made-up recording/)).first().waitFor();
   });
   await step(st, "one Listening part: the student hears it on the homework page", async () => {

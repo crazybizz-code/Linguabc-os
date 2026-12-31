@@ -12,8 +12,15 @@
 
 export const NARRATOR = "Narrator";
 const BREAK = /^\s*\[\s*break\s*\]\s*$/im;
-/** Seconds to read the questions before each set, and to check at the end of a part. */
+/** Seconds to read the questions before a set of five, and before a whole part heard straight through (part 4). */
 const READ = 30;
+const READ_LONG = 45;
+/**
+ * Seconds to check at the end of parts 1-3. The two minutes at the end of the
+ * test are NOT in the recording: the mock starts its own two-minute clock when
+ * the last recording ends, and homework runs on what is left of the exam time.
+ * Silence here as well would give them twice.
+ */
 const CHECK = 30;
 
 const WORDS = ["One", "Two", "Three", "Four"];
@@ -47,7 +54,7 @@ export function frameListening(script: string, part: number, first: number, last
 
   const out: string[] = [];
   if (part === 0) out.push(`${NARRATOR}: This is an IELTS Listening test. There are four parts to the test. You will hear each part once only. As you listen, answer the questions.`);
-  out.push(`${NARRATOR}: Part ${word}. ${intro} First, you have some time to look at ${sets}.`, `[pause ${READ}]`, `${NARRATOR}: Now listen carefully and answer ${sets}.`, "");
+  out.push(`${NARRATOR}: Part ${word}. ${intro} First, you have some time to look at ${sets}.`, `[pause ${last - first >= 5 && split === last ? READ_LONG : READ}]`, `${NARRATOR}: Now listen carefully and answer ${sets}.`, "");
 
   if (split < last) {
     const rest = `questions ${split + 1} to ${last}`;

@@ -1,7 +1,7 @@
 // Batch 5: General English at every level, A1 to C2, from the mentor's editor to
 // the student's result and progress, first without any AI; then the AI's part
 // (fake-ai.mjs): a draft for the level, marks for the level, a mentor's approval.
-import { signIn, step, write, approve, assign, answer, ok, sql, done, BASE, T, X, field } from "./lib.mjs";
+import { show, signIn, step, write, approve, assign, answer, ok, sql, done, BASE, T, X, field } from "./lib.mjs";
 const [am, mentor, st, parent] = await Promise.all([signIn("qa.am@linguabc.test"), signIn("qa.mentor@linguabc.test"), signIn("qa.student@linguabc.test", true), signIn("qa.parent@linguabc.test", true)]);
 const group = sql("select g.name from groups g join memberships m on m.id=g.mentor_id where m.role='mentor' order by g.created_at limit 1");
 const center = sql("select m.center_id from memberships m join auth.users u on u.id=m.user_id where u.email='qa.mentor@linguabc.test' limit 1");
@@ -75,6 +75,7 @@ for (const l of LEVELS) {
   });
   await step(st, `${l.level}: the student sees criteria out of 5, feedback and answers; never a band`, async () => {
     await st.goto(`${BASE}/student/homework/${made[l.level]}`); await st.getByText(`Feedback 1 for ${l.level}`).waitFor(); await st.getByText(`Marks are out of 5 for level ${l.level}`, { exact: false }).first().waitFor(); await st.getByText("4/5").first().waitFor();
+    const early = await st.locator("main").innerText(); for (const x of [l.wrong, l.script && "opens at nine"]) ok(!x || !early.includes(x), "the right answers before the teacher shows them"); await show(mentor, made[l.level]); await st.reload(); await st.getByText(`Feedback 1 for ${l.level}`).waitFor();
     const text = await st.locator("main").innerText(); ok(!/\bband\b/i.test(text), "a band is shown"); if (l.wrong) ok(text.includes(l.wrong), "the right sentence is missing"); if (l.script) ok(text.includes("opens at nine"), "no script after handing in");
     await st.screenshot({ path: `${process.env.QA_OUT}/result-${l.level}.png`, fullPage: true });
   });

@@ -31,7 +31,7 @@ test("weak homework skill needs two marked tasks under 60%", () => {
   assert.deepEqual(kinds({ bySkill: [{ skill: "listening", avg: 45, count: 1 }] }), ["keep_going"]);
   assert.deepEqual(kinds({ bySkill: [{ skill: "vocabulary", avg: 10, count: 5 }] }), ["keep_going"], "only the four IELTS skills");
   const s = suggest({ ...base, bySkill: [{ skill: "listening", avg: 45, count: 2 }] })[0];
-  assert.equal(s.href, "/student/practice?kind=podcast");
+  assert.equal(s.href, null, "practice is closed for now");
 });
 
 test("weak mock skill: half a band below overall or under 5.5; not repeated if already suggested", () => {

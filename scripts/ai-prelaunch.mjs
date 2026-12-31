@@ -14,6 +14,12 @@
 // Speaking: recordings by adults who agreed, never students, in a file of its
 // own outside git (calibration/), with "audio_file" and, by level, "level".
 // --record: puts the numbers in the staging database for /platform/ai.
+//
+//   node --conditions=react-server scripts/ai-prelaunch.mjs copy calibration/prelaunch-ielts_writing.json --to production --approved "who, date"
+//
+// `copy` is FREE and calls no AI. The pilot's database is not the one where the
+// check ran, and it accepts no beta without a check of its own. The numbers are
+// worked out again from the saved answers; a Jamy admin still has to accept them there.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -111,4 +117,19 @@ if (cmd === "check") {
     if (error) die(error.message);
     console.log(`Recorded as check ${data.id}: ${data.passed ? "passed; a Jamy admin can accept it on /platform/ai" : "NOT passed"}`);
   }
-} else die("commands: check | run (see the top of this file)");
+} else if (cmd === "copy") {
+  const from = rest[0], to = flag("to"), by = flag("approved"), url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  if (!from || from.startsWith("--") || !(by?.trim().length > 5)) die('copy needs the results file, --to production|staging and --approved "who, date"');
+  const where = url.includes(PRODUCTION_PROJECT_REF) ? "production" : url.includes("lgpxwpbaygwlaakajofb") ? "staging" : /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url) ? "local" : null;
+  if (!where || where !== to) die(`NEXT_PUBLIC_SUPABASE_URL is ${where ?? "another project"}, not ${to}`);
+  const got = JSON.parse(readFileSync(resolve(from), "utf8")), mine = (l) => l.filter((x) => x.scope === got.scope);
+  if (got.stand_in !== false || !got.models?.length) die("these results are from a stand-in AI");
+  if (!got.ranges_confirmed || got.ranges_confirmed !== set.ranges_confirmed || got.sample_set !== set.set) die("these results belong to other samples, or their ranges were not confirmed");
+  if (got.version !== (got.scope.startsWith("level") ? BETA_LEVEL_VERSION : BETA_VERSION)) die(`these results are from ${got.version}, not from today's release`);
+  const again = summary(mine(set.samples), mine(set.probes), got.rows);
+  for (const [k, v] of Object.entries(again)) if (got[k] !== v) die(`the file says ${k} ${got[k]}, its answers say ${v}`);
+  const numbers = { ...got }; for (const k of ["rows", "seconds", "ranges_confirmed"]) delete numbers[k];
+  const { data, error } = await createClient(url, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } }).rpc("record_ai_quality_check", { p: numbers });
+  if (error) die(error.message);
+  console.log(`Copied to ${where} as check ${data.id} (approved by ${by}): ${data.passed ? "passed; a Jamy admin can accept it on /platform/ai" : "NOT passed"}`);
+} else die("commands: check | run | copy (see the top of this file)");

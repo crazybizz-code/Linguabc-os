@@ -108,5 +108,10 @@ export async function answer(page, hw, answers, submit = true) {
   await page.getByRole("button", { name: X("Confirm submit") }).click();
   await page.locator("fieldset").first().waitFor({ state: "detached", timeout: 15000 });
 }
+/** After the deadline a teacher shows the right answers (0108), with the button on the homework page. */
+export async function show(page, hw) {
+  sql(`update homework set due_at = now() - interval '1 minute' where id='${hw}'`); await page.goto(`${BASE}/homework/${hw}`);
+  await page.getByRole("button", { name: T("Show the right answers") }).click(); await page.locator("dialog[open]").last().locator('button[type="submit"]').click(); await page.getByRole("button", { name: T("Hide the right answers") }).waitFor();
+}
 export const sub = (hw) => JSON.parse(sql(`select row_to_json(x) from (select s.id, s.status, s.score, s.answers, s.feedback from submissions s where homework_id='${hw}' order by (status<>'not_started') desc limit 1) x`));
 export const marks = (hw) => JSON.parse(sql(`select app.mark_map(a.content->'questions', k.answers, s.answers) from submissions s join homework h on h.id=s.homework_id join assignments a on a.id=h.assignment_id join assignment_keys k on k.assignment_id=a.id where h.id='${hw}' order by (s.status<>'not_started') desc limit 1`));
