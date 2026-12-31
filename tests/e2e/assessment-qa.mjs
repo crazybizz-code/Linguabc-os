@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
+import { centreDay } from "./dates.mjs";
 
 const BASE = process.env.QA_BASE ?? "http://localhost:3100";
 if (!/^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE)) throw new Error("local stack only");
@@ -128,7 +129,7 @@ await step(admin, "admin", "create group with the mentor", async () => {
   await mentorSel.selectOption({ index: opts.findIndex((o) => /QA Mentor/.test(o)) });
   const room = d.locator('[name="room"]');
   if (await room.count()) { if (await room.evaluate((el) => el.tagName) === "SELECT") await room.selectOption({ index: 1 }).catch(() => {}); else await room.fill("101"); }
-  await d.locator('input[name="start_date"]').fill(new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10));
+  await d.locator('input[name="start_date"]').fill(centreDay(-7));
   await d.locator('input[name="start_time"]').fill("10:00");
   await d.locator('input[name="end_time"]').fill("11:30");
   await submitDialog(admin, "Create group");
@@ -473,7 +474,7 @@ await step(owner, "jamy", "the plan's last day passes: uploads and marking stop"
   await owner.goto(`${BASE}/platform/ai`);
   const row = owner.locator("tr").filter({ hasText: "QA Assess Centre" });
   await row.getByRole("button", { name: Tin("Limits") }).click();
-  await dialog(owner).locator('input[name="valid_until"]').fill(new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10));
+  await dialog(owner).locator('input[name="valid_until"]').fill(centreDay(-2));
   await owner.screenshot({ path: `${OUT}/plan-dialog.png` });
   await submitDialog(owner, "Save");
   await row.filter({ hasText: Tin("Ended") }).first().waitFor({ timeout: 10000 });

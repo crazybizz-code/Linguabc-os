@@ -1,4 +1,5 @@
 // Batch 2: chosen students, deadlines, withdrawing, correction, drafts, editing and copies.
+import { centreDay } from "../dates.mjs";
 import { signIn, step, write, assign, answer, approve, sub, ok, sql, done, BASE, T, X, field, log } from "./lib.mjs";
 const [am, mentor, st] = await Promise.all([signIn("qa.am@linguabc.test"), signIn("qa.mentor@linguabc.test"), signIn("qa.student@linguabc.test", true)]);
 const group = sql("select g.id from groups g join memberships m on m.id=g.mentor_id where m.full_name is not null and m.role='mentor' order by g.created_at limit 1"), center = sql(`select center_id from groups where id='${group}'`);
@@ -47,7 +48,7 @@ await step(mentor, "homework for one student: nobody else has it", async () => {
 });
 await step(mentor, "a new deadline and note reach the student", async () => {
   await mentor.goto(`${BASE}/homework/${one}`); await mentor.getByRole("button", { name: T("Change deadline or note") }).click(); const d = dialog(mentor);
-  const day = new Date(Date.now() + 9 * 86400e3).toISOString().slice(0, 10); await d.locator('[name="due_date"]').fill(day); await d.locator('[name="due_time"]').fill("18:30"); await d.locator('[name="note"]').fill("Take your time"); await d.getByRole("button", { name: X("Save") }).click();
+  const day = centreDay(9); await d.locator('[name="due_date"]').fill(day); await d.locator('[name="due_time"]').fill("18:30"); await d.locator('[name="note"]').fill("Take your time"); await d.getByRole("button", { name: X("Save") }).click();
   await until(`select to_char(due_at at time zone 'Asia/Tashkent','YYYY-MM-DD HH24:MI') from homework where id='${one}'`, `${day} 18:30`);
   await st.goto(`${BASE}/student/homework/${one}`); const t = await main(st); ok(/18:30/.test(t) && /Take your time/.test(t), t.slice(0, 200));
 });

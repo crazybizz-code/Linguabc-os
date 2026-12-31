@@ -14,6 +14,7 @@ const localSql = (q) => (process.env.PSQL
   : execFileSync("su", ["postgres", "-c", `psql -qtA -d linguabc_local -c "${q}"`], { encoding: "utf8" })).trim();
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
+import { centreDay, centreTime } from "./dates.mjs";
 
 const BASE = process.env.QA_BASE ?? "http://localhost:3100";
 if (!/^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE)) throw new Error("local stack only");
@@ -121,7 +122,7 @@ const mentorCtx = await ctx();
 const mentor = await mentorCtx.newPage();
 if (links.mentor) await join(mentor, "mentor", links.mentor, "QA Mentor", "qa.mentor@linguabc.test", "+998901000003");
 
-const past = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
+const past = centreDay(-21);
 async function createGroup(name, expectOk) {
   await admin.goto(`${BASE}/groups`);
   await admin.getByRole("button", { name: Tin("Create group") }).first().click();
@@ -170,8 +171,10 @@ await step(admin, "admin", "add student with parent and enrol", async () => {
   localSql(`update enrollments set start_date = '${past}' where student_id in (select id from students where full_name = 'Aziz QA') and group_id in (select id from groups where name = 'QA B2 Morning')`);
 });
 
+// the month of Aziz's first invoice, as the database made it: the page opens on the centre's current month
+const billed = () => localSql("select max(period) from invoices i join students s on s.id = i.student_id where s.full_name = 'Aziz QA'");
 await step(admin, "admin", "record a partial payment and open the receipt", async () => {
-  await admin.goto(`${BASE}/payments`);
+  await admin.goto(`${BASE}/payments?month=${billed()}`);
   await expectText(admin, /Aziz QA/);
   await admin.getByRole("button", { name: T("Record") }).first().click();
   const d = dialog(admin);
@@ -183,7 +186,7 @@ await step(admin, "admin", "record a partial payment and open the receipt", asyn
 });
 
 await step(admin, "admin", "overpaying is refused", async () => {
-  await admin.goto(`${BASE}/payments`);
+  await admin.goto(`${BASE}/payments?month=${billed()}`);
   await admin.getByRole("button", { name: T("Record") }).first().click();
   const d = dialog(admin);
   await d.locator('input[name="amount"]').fill("99000000");
@@ -291,7 +294,7 @@ await step(mentor, "mentor", "assigns a library item to the group", async () => 
   const o = await g.locator("option").allInnerTexts(); const k = o.findIndex((x) => /QA B2 Morning/.test(x));
   if (k < 0) throw new Error("own group not offered");
   await g.selectOption({ index: k });
-  await d.locator('input[name="due_date"]').fill(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  await d.locator('input[name="due_date"]').fill(centreDay(3));
   await submitDialog(mentor, "Assign");
   await mentor.waitForTimeout(1500);
   await mentor.goto(`${BASE}/homework`);
@@ -400,11 +403,10 @@ if (process.env.QA_ADMIN_OPS) {
   });
   await step(admin, "admin", "a clashing move (same mentor, morning group's time) is refused", async () => {
     // the morning group meets Mon/Wed/Fri 10:00-11:30 with the same mentor
-    let d0 = new Date(Date.now() + 86400000);
-    while (![1, 3, 5].includes(d0.getUTCDay())) d0 = new Date(d0.getTime() + 86400000);
+    let k = 1; while (![1, 3, 5].includes(new Date(`${centreDay(k)}T00:00:00Z`).getUTCDay())) k++;
     await admin.getByRole("button", { name: T("Move") }).first().click();
     const d = dialog(admin);
-    await d.locator('input[name="date"]').fill(d0.toISOString().slice(0, 10));
+    await d.locator('input[name="date"]').fill(centreDay(k));
     await d.locator('input[name="start_time"]').fill("10:00");
     await d.locator('input[name="end_time"]').fill("11:00");
     await d.getByRole("button", { name: T("Move lesson") }).click();
@@ -447,7 +449,7 @@ if (process.env.QA_MOCK) {
     await d.locator('input[name="name"]').fill("QA Mock 1");
     const g = d.locator('select[name="group_id"]');
     const o = await g.locator("option").allInnerTexts(); await g.selectOption({ index: Math.max(0, o.findIndex((x) => /QA B2 Morning/.test(x))) });
-    await d.locator('input[name="date"]').fill(new Date().toISOString().slice(0, 10));
+    await d.locator('input[name="date"]').fill(centreDay());
     await d.locator('input[name="time"]').fill("09:00");
     await submitDialog(mentor, "Create mock session");
     await mentor.waitForTimeout(1500);
@@ -521,9 +523,8 @@ if (process.env.QA_ONLINE_MOCK) {
     const g = d.locator('select[name="group_id"]');
     const o = await g.locator("option").allInnerTexts(); await g.selectOption({ index: Math.max(0, o.findIndex((x) => /QA B2 Morning/.test(x))) });
     // the exam opens 15 minutes before the start and closes 12 hours after: start it now (Tashkent time)
-    const tk = new Date(Date.now() + 5 * 3600_000).toISOString();
-    await d.locator('input[name="date"]').fill(tk.slice(0, 10));
-    await d.locator('input[name="time"]').fill(tk.slice(11, 16));
+    await d.locator('input[name="date"]').fill(centreDay());
+    await d.locator('input[name="time"]').fill(centreTime());
     await submitDialog(admin, "Create mock session");
     await admin.waitForTimeout(1500);
     await admin.goto(`${BASE}/mocks`);

@@ -14,6 +14,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
+import { at, centreDay } from "./dates.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, APP = process.env.QA_APP;
@@ -99,11 +100,11 @@ for (const [role, label] of [["admin", "Administrator"], ["academic_manager", "A
   links[role] = BASE + await linkIn(owner);
 });
 const admin = await join("admin", links.admin, "QA Admin", "13"), am = await join("academic_manager", links.academic_manager, "QA Academic", "14"), mentor = await join("mentor", links.mentor, "QA Mentor", "15");
-await must(admin.page, "admin", "a group with a mentor and a lesson today", async () => {
+await must(admin.page, "admin", "a group with a mentor and lessons since last week", async () => {
   const p = admin.page; await p.goto(`${BASE}/groups`); await p.getByRole("button", { name: T("Create group") }).first().click(); const d = dialog(p);
   await d.locator('input[name="name"]').fill(G); const m = d.locator('select[name="mentor_id"]'), o = await m.locator("option").allInnerTexts(); await m.selectOption({ index: o.findIndex((x) => /QA mentor/i.test(x)) });
-  await d.locator('[name="room"]').fill("101"); for (const n of ["Tue", "Thu", "Sat", "Sun"]) await d.getByRole("button", { name: Exactly(n) }).click();
-  await d.locator('input[name="start_time"]').fill("05:05"); await d.locator('input[name="end_time"]').fill("06:00"); await d.getByRole("button", { name: Exactly("Create group") }).click();
+  await d.locator('[name="room"]').fill("101"); await d.locator('input[name="start_date"]').fill(centreDay(-6)); for (const n of ["Tue", "Thu", "Sat", "Sun"]) await d.getByRole("button", { name: Exactly(n) }).click();
+  await d.locator('input[name="start_time"]').fill("10:00"); await d.locator('input[name="end_time"]').fill("11:00"); await d.getByRole("button", { name: Exactly("Create group") }).click();
   const g = await until(async () => (await service.from("groups").select("id").eq("center_id", A.id).maybeSingle()).data, "the group"); A.group = g.id;
 });
 await must(admin.page, "admin", "a student with a parent, enrolled", async () => {
@@ -116,6 +117,8 @@ await must(admin.page, "admin", "a student with a parent, enrolled", async () =>
   }
   await d.locator('button[type="submit"]').last().click(); await see(d, new RegExp(G)); await d.getByRole("button", { name: Exactly("Done") }).click();
   A.student = (await service.from("students").select("id").eq("center_id", A.id).single()).data.id;
+  // The desk enrols from today; yesterday's lesson lists only who had joined by then, so in this throwaway centre the student joined with the group.
+  const { error } = await service.from("enrollments").update({ start_date: centreDay(-6) }).eq("center_id", A.id).eq("student_id", A.student); if (error) throw new Error(error.message);
 });
 for (const [who, label] of [["student", "Invite student"], ["parent", "Invite parent"]]) await must(admin.page, "admin", `invites the ${who}`, async () => {
   const p = admin.page; await p.goto(`${BASE}/students/${A.student}`); await p.getByRole("button", { name: T(label) }).first().click(); links[who] = BASE + await linkIn(p);
@@ -125,15 +128,17 @@ const student = await join("student", links.student, "Aziz QA", "16", true), par
 // ------------------------------------------------------------ money, attendance, homework
 await step(admin.page, "admin", "a partial payment with a receipt; too much is refused", async () => {
   const p = admin.page;
-  const pay = async (sum) => { await p.goto(`${BASE}/payments`); await p.getByRole("button", { name: Exactly("Record") }).first().click(); const d = dialog(p); await d.locator('input[name="amount"]').fill(sum);
+  // the month of the first invoice as the database made it: the page opens on the centre's current month
+  const { period } = (await service.from("invoices").select("period").eq("center_id", A.id).single()).data;
+  const pay = async (sum) => { await p.goto(`${BASE}/payments?month=${period}`); await p.getByRole("button", { name: Exactly("Record") }).first().click(); const d = dialog(p); await d.locator('input[name="amount"]').fill(sum);
     const m = d.locator('[name="method"]').first(); if (await m.count() && await m.evaluate((e) => e.tagName) === "SELECT") await m.selectOption("cash"); else await d.getByText(Exactly("Cash")).first().click(); await d.locator('button[type="submit"]').last().click(); return d; };
   await pay("300000"); await until(async () => (await service.from("payments").select("amount").eq("center_id", A.id)).data?.length === 1, "the payment");
   await see(await pay("99000000"), /more than what is owed/i); same((await service.from("payments").select("amount").eq("center_id", A.id)).data.map((x) => Number(x.amount)), [300000], "payments");
 });
 await step(mentor.page, "mentor", "marks attendance", async () => {
-  // the lesson is at 05:05: mark_attendance compares UTC dates, so one before 05:00 in Tashkent belongs to the day before
-  if (new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Tashkent" }) < "04:10") throw new Error("run this after 04:10 Tashkent time");
-  const p = mentor.page; await p.goto(`${BASE}/attendance`); await p.locator('a[href^="/attendance/"]').first().click(); await see(p, /Aziz QA/);
+  // yesterday's lesson at 10:00, over at whatever hour this runs
+  const lesson = (await service.from("lessons").select("id").eq("group_id", A.group).eq("starts_at", at(centreDay(-1), "10:00")).single()).data.id;
+  const p = mentor.page; await p.goto(`${BASE}/attendance`); await p.locator(`a[href="/attendance/${lesson}"]`).first().click(); await see(p, /Aziz QA/);
   await p.getByRole("button", { name: Exactly("Absent") }).first().click(); await p.getByRole("button", { name: T("Save attendance") }).click(); await see(p, Exactly("Saved"));
 });
 async function homework(p, url) {

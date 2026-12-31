@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createClient } from "@supabase/supabase-js";
 import { signIn, step, ok, sql, done, BASE, T, X } from "./homework/lib.mjs";
+import { centreDay, centreTime } from "./dates.mjs";
 import { listening, reading } from "../ts/fixtures/library.mjs";
 if (!/127\.0\.0\.1|localhost/.test(process.env.NEXT_PUBLIC_SUPABASE_URL)) throw new Error("local stack only");
 const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
@@ -62,7 +63,7 @@ const wrong = (n, from) => n >= from; // the last ones are wrong
 let A, B, C;
 await step(am, "staff: creates an online mock and chooses the Reading and the Listening test", async () => {
   await am.goto(`${BASE}/mocks`); await am.getByRole("button", { name: T("Create mock session") }).first().click();
-  const d = am.locator("dialog[open]").last(), tk = new Date(Date.now() + 5 * 3600_000).toISOString();
+  const d = am.locator("dialog[open]").last(), tk = `${centreDay()}T${centreTime()}`;
   await d.locator('[name="name"]').fill(`MQ mock ${RUN}`); const g = d.locator('[name="group_id"]'), names = await g.locator("option").allInnerTexts();
   await g.selectOption({ index: names.findIndex((x) => x.includes(group)) }); await d.locator('[name="date"]').fill(tk.slice(0, 10)); await d.locator('[name="time"]').fill(tk.slice(11, 16));
   await d.getByRole("button", { name: T("Create mock session") }).last().click();

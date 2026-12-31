@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
+import { add as plus, at, centreDay, monthOf, moreLessons } from "./dates.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SECRET = process.env.SUPABASE_SECRET_KEY;
@@ -47,11 +48,10 @@ async function finish(stopped) {
 }
 const need = async (...a) => { if (!await step(...a)) await finish(true); };
 
-// Dates in Tashkent. M[0] is this month, M[1] the last one, M[2] the one before.
-const TODAY = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
-const month = (n) => { const [y, m] = TODAY.split("-").map(Number); return new Date(Date.UTC(y, m - 1 - n, 1)).toISOString().slice(0, 10); };
-const M = [month(0), month(1), month(2)], plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), endOf = (m) => plus(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
-const noon = (d) => `${d}T12:00:00+05:00`, localDay = (ts) => new Date(Date.parse(ts) + 5 * 3600e3).toISOString().slice(0, 10);
+// Dates in Tashkent, always said, never left to the database's default: that is the UTC day, and from 00:00 to
+// 05:00 on the 1st it bills the month before as well (known defect, docs/STAGING-RELEASE-LOG.md). M[0] is this month, M[1] the last one, M[2] the one before.
+const TODAY = centreDay(), M = [0, 1, 2].map((n) => monthOf(TODAY, n)), endOf = (m) => plus(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
+const noon = (d) => at(d, "12:00"), localDay = (ts) => centreDay(0, Date.parse(ts));
 
 // ------------------------------------------------------------ the audit's own ledger
 const led = { invoices: [], payments: [], credits: [], expenses: [] };
@@ -92,7 +92,8 @@ await need("groups", "timetable made; the same teacher or room at the same time 
   await refused(group(P.admin, A, "Same room", { p_mentor: id.mentor2, p_room_name: "101" }).then(() => ({}), (e) => ({ error: e })), /conflict|overlap|busy|exclusion|already|constraint/i, "the same room twice");
   A.g2 = await group(P.admin, A, "Second", { p_mentor: id.mentor2, p_room_name: "102", p_capacity: 12 });
   // a group's first 12 weeks are made at once; the nightly job adds the rest, here the desk does it by hand
-  for (const g of [A.g1, A.g2]) await rpc(P.admin, "generate_lessons", { p_group: g, p_from: plus(M[2], 84), p_to: plus(TODAY, 14) });
+  // early in a month the first 12 weeks already reach two weeks ahead
+  const rest = moreLessons(M[2], plus(TODAY, 14)); if (rest) for (const g of [A.g1, A.g2]) await rpc(P.admin, "generate_lessons", { p_group: g, ...rest });
   A.small = await group(P.admin, A, "One seat", { p_room_name: "103", p_capacity: 1, p_start_date: TODAY, p_weekdays: [] });
   same((await must(service.from("groups").select("name").eq("center_id", A.id), "groups")).length, 3, "refused groups leave nothing behind");
   B.g = await group(P.ownerB, B, "Other", { p_start_date: TODAY, p_weekdays: [] });
@@ -108,8 +109,12 @@ await step("leads", "called, trial booked, attended, enrolled: one student, one 
   const next = (await must(service.from("lessons").select("id").eq("group_id", A.g1).gt("starts_at", new Date().toISOString()).order("starts_at").limit(1).single(), "a lesson")).id;
   await rpc(P.admin, "book_trial", { p_lead: lead, p_lesson: next }); await rpc(P.admin, "move_lead", { p_lead: lead, p_stage: "trial_attended" });
   // five clicks at once: one student
-  const five = await Promise.all(Array.from({ length: 5 }, () => P.admin.rpc("convert_lead", { p_lead: lead, p_group: A.g1, p_parent_relationship: "mother" })));
+  const five = await Promise.all(Array.from({ length: 5 }, () => P.admin.rpc("convert_lead", { p_lead: lead, p_group: A.g1, p_parent_relationship: "mother", p_start: TODAY })));
   same(five.filter((r) => !r.error).length, 1, "enrolled once out of five clicks"); S.one = five.find((r) => !r.error).data; bill("one", M[0], 800000, 0, "g1", TODAY);
+  // KNOWN DEFECT (docs/STAGING-RELEASE-LOG.md): a new lead's student starts on the database's UTC day, whatever p_start
+  // says. While that is still last month in UTC, last month is billed as well. Counted here so that every later sum
+  // stays exact; delete this line with the fix.
+  if (monthOf(new Date().toISOString().slice(0, 10)) !== M[0]) { bill("one", M[1], 800000, 0, "g1", TODAY); console.log("KNOWN DEFECT  the lead's student is billed for last month too (00:00-05:00 on the 1st)"); }
   same((await must(service.from("students").select("id").eq("center_id", A.id), "students")).length, 1, "students");
   same(await must(service.from("guardians").select("full_name, phone").eq("student_id", S.one), "parent"), [{ full_name: "Mother One", phone: phoneOf("31") }], "the parent");
   same((await must(service.from("lead_events").select("kind, stage").eq("lead_id", lead).order("at").order("id"), "history")).map((e) => `${e.kind}:${e.stage}`), ["created:new", "stage:contacted", "trial:trial_booked", "stage:trial_attended", "converted:enrolled"], "history");
@@ -129,7 +134,7 @@ await need("enrolment", "students from two months ago, a discount, a full group,
   await refused(P.admin.rpc("enroll_student", { p_student: S.full, p_group: A.g1 }), /already enrolled/, "the same group twice");
   await refused(P.admin.rpc("enroll_student", { p_student: S.full, p_group: A.g2, p_discount_percent: 101 }), null, "101% off");
   const extra = await Promise.all([1, 2, 3, 4, 5].map((n) => rpc(P.admin, "create_student", { p_center: A.id, p_full_name: `Waiting ${n}` })));
-  const r = await Promise.all(extra.map((s) => P.admin.rpc("enroll_student", { p_student: s, p_group: A.small, p_monthly_fee: 0 }))); same(r.filter((x) => !x.error).length, 1, "one seat");
+  const r = await Promise.all(extra.map((s) => P.admin.rpc("enroll_student", { p_student: s, p_group: A.small, p_monthly_fee: 0, p_start_date: TODAY }))); same(r.filter((x) => !x.error).length, 1, "one seat");
   if (r.some((x) => x.error && !/full/.test(x.error.message))) throw new Error(`another reason: ${r.map((x) => x.error?.message)}`);
   led.invoices.push({ s: "seat", m: M[0], group: "small", amount: 0, due: [plus(M[0], 4), TODAY].sort().at(-1), void: false });
 });

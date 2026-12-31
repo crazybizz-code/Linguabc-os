@@ -10,6 +10,7 @@ import http from "node:http";
 import { mkdirSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { uz } from "../../src/i18n/uz.ts";
+import { centreDay } from "./dates.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 for (const x of [BASE, API]) if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(x)) throw new Error("local stack only");
@@ -37,7 +38,7 @@ async function step(name, p, fn) {
   await p?.screenshot({ path: `${OUT}/${String(n).padStart(2, "0")}.png`, fullPage: true }).catch(() => {});
 }
 async function login(p, who, password) { await p.goto(`${BASE}/login`); await p.fill('[name="identifier"]', who); await p.fill('[name="password"]', password); await p.click('button[type="submit"]'); }
-const phoneOf = (d) => `+99893${d}${RUN}`, day = (k) => new Date(Date.now() + 5 * 3600e3 + k * 864e5).toISOString().slice(0, 10);
+const phoneOf = (d) => `+99893${d}${RUN}`, day = centreDay;
 
 // ------------------------------------------------------------ two centres
 for (const [i, w] of ["owner", "admin", "academic", "mentor", "ownerB"].entries()) {

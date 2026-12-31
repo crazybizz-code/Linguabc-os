@@ -1,11 +1,15 @@
 // Batch 5: General English at every level, A1 to C2, from the mentor's editor to
 // the student's result and progress, first without any AI; then the AI's part
 // (fake-ai.mjs): a draft for the level, marks for the level, a mentor's approval.
+import { centreDay } from "../dates.mjs";
 import { signIn, step, write, approve, assign, answer, ok, sql, done, BASE, T, X, field } from "./lib.mjs";
 const [am, mentor, st, parent] = await Promise.all([signIn("qa.am@linguabc.test"), signIn("qa.mentor@linguabc.test"), signIn("qa.student@linguabc.test", true), signIn("qa.parent@linguabc.test", true)]);
 const group = sql("select g.name from groups g join memberships m on m.id=g.mentor_id where m.role='mentor' order by g.created_at limit 1");
 const center = sql("select m.center_id from memberships m join auth.users u on u.id=m.user_id where u.email='qa.mentor@linguabc.test' limit 1");
 const RUN = String(Date.now()).slice(-5), title = (s) => `B5 ${s} ${RUN}`;
+// Progress counts homework set while the student was in the group. Make that so by a date of
+// its own (the student joined with the group), not by the hour at which this runs.
+sql(`update enrollments set start_date = '${centreDay(-7)}' where start_date > '${centreDay(-7)}' and student_id = (select s.id from students s join memberships m on m.id=s.membership_id join auth.users u on u.id=m.user_id where u.email='qa.student@linguabc.test' limit 1)`);
 const spent = sql("select count(*) from ai_requests");
 const until = async (what, fn, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await fn()) return; await new Promise((r) => setTimeout(r, 300)); } throw new Error(`waited for ${what}`); };
 const ALI = sql("select s.id from students s join memberships m on m.id=s.membership_id join auth.users u on u.id=m.user_id where u.email='qa.student@linguabc.test' limit 1");
