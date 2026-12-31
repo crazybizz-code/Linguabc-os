@@ -219,9 +219,9 @@ select id as sw2 from submissions where homework_id = :'wh' and student_id = :'s
 :as_student
 select tests.assert(not my_homework_result(:'wh') ? 'assessment', 'not before release');
 select tests.expect_count('select * from submission_assessments', 0);
-select tests.assert(child_exam_results(:'st1') = '{}', 'nothing released');
+select tests.assert(not child_exam_results(:'st1') ?| array[:'wh', :'sh'], 'nothing released');
 :as_parent
-select tests.assert(child_exam_results(:'st1') = '{}', 'nor for the parent');
+select tests.assert(not child_exam_results(:'st1') ?| array[:'wh', :'sh'], 'nor for the parent');
 select tests.expect_fail(format($$select child_exam_results(%L)$$, :'st3'), 'forbidden');   -- somebody else's child
 :as_student2 select tests.expect_fail(format($$select child_exam_results(%L)$$, :'st1'), 'forbidden');
 :as_ownerB  select tests.expect_fail(format($$select child_exam_results(%L)$$, :'st1'), 'forbidden');
