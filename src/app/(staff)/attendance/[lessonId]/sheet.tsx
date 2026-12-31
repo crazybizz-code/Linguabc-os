@@ -39,7 +39,7 @@ export function AttendanceSheet({ lessonId, students, initial, joined = {} }: { 
             <span className="min-w-[140px] flex-1 text-[13.5px] font-medium">{s.name}
               {joined[s.id] && <span className="block text-[11.5px] font-normal text-[#3F6B4A]">{t("Joined at {time}", { time: joined[s.id] })}</span>}
             </span>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               {OPTIONS.map(([v, label, on]) => (
                 <button key={v} type="button" onClick={() => { setSaved(false); setMarks((m) => ({ ...m, [s.id]: v })); }}
                   className={cn("h-8 rounded-[8px] border px-2.5 text-[12px] font-medium transition-colors", marks[s.id] === v ? on : "border-border/80 text-[#3B4A42] hover:bg-white")}>

@@ -66,7 +66,7 @@ export function WritingTest({ homeworkId, title, started, parts }: { homeworkId:
   return (
     <Shell title={title} deadline={deadline} wide status={t(saved ? "Saved" : "Saving…")}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2" role="tablist">
+        <div className="flex flex-wrap gap-2" role="tablist">
           {questions.length > 1 && questions.map((x, i) => (
             <button key={x.id} type="button" role="tab" aria-selected={i === task} onClick={() => setTask(i)}
               className={cn("rounded-[10px] border px-4 py-2 text-[13px] font-medium", i === task ? "border-[#12392B] bg-[#12392B] text-white" : "border-border/80 bg-[#FCF8F4]")}>
@@ -75,7 +75,7 @@ export function WritingTest({ homeworkId, title, started, parts }: { homeworkId:
           ))}
         </div>
         {confirm ? (
-          <span className="flex items-center gap-2 text-[12.5px]">
+          <span className="flex flex-wrap items-center gap-2 text-[12.5px]">
             {t(questions.length > 1 ? "Hand in both tasks now? You can't change them after this." : "Hand in now? You can't change your answers after this.")}
             <button type="button" onClick={() => setConfirm(false)} className="h-10 rounded-[11px] border border-border/80 px-3.5 font-medium">{t("Keep writing")}</button>
             <button type="button" disabled={submitting} className={buttonPrimary}

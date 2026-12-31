@@ -128,7 +128,7 @@ export function Quiz({
         );
       })}
 
-      <div className="sticky bottom-[calc(var(--tabbar)+0.5rem)] z-[5] rounded-[16px] border border-border/70 bg-[#FCF8F4]/95 p-3 shadow-[0_4px_16px_rgba(23,33,29,0.06)] backdrop-blur">
+      <div className="sticky bottom-[calc(var(--tabbar)+0.5rem)] lg:bottom-20 z-[5] rounded-[16px] border border-border/70 bg-[#FCF8F4]/95 p-3 shadow-[0_4px_16px_rgba(23,33,29,0.06)] backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <span className="text-[12.5px] text-muted-foreground">{answered} of {questions.length} answered
             {auto !== "idle" && <span role="status" className={auto === "failed" ? "block text-[#B4483D]" : "block"}>{t(auto === "saved" ? "Saved" : auto === "failed" ? "Not saved yet. Trying again…" : "Saving…")}</span>}</span>

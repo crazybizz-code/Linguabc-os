@@ -41,7 +41,7 @@ export function PortalShell({
 
   return (
     <div className="has-tabbar portal min-h-dvh bg-[#F5ECE8]">
-      <div className="mx-auto min-h-dvh max-w-[520px] pb-[calc(var(--tabbar)+2rem)]">
+      <div className="mx-auto min-h-dvh max-w-[520px] pb-[calc(var(--tabbar)+2rem)] lg:pb-24">
         <header className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <div className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[#12392B]">
             <Sparkles className="h-[14px] w-[14px] text-[#E8DCCB]" strokeWidth={1.9} />

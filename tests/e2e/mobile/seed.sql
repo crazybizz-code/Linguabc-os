@@ -1,5 +1,4 @@
--- Realistic, synthetic data for the phone walks (tests/e2e/mobile/README in
--- docs/MOBILE.md). LOCAL stack only, after assessment-qa.mjs has made the
+-- Realistic, synthetic data for the phone walks (docs/MOBILE.md). LOCAL stack only, after assessment-qa.mjs has made the
 -- centre and its six people. Long Uzbek and Russian names on purpose.
 \set ON_ERROR_STOP 1
 begin;

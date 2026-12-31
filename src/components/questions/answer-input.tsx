@@ -58,6 +58,7 @@ export function AnswerInput({
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         maxLength={120}
+        autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} // a phone's keyboard must not mend the answer
         aria-label={`Answer for question: ${q.prompt}`}
         className={cn(
           "h-10 rounded-[9px] border border-border/80 bg-white/70 px-3 text-[14px] focus:border-[#12392B]/40 focus:outline-none disabled:opacity-60",
@@ -93,7 +94,7 @@ export function AnswerInput({
           Choose {need === 2 ? "TWO" : need === 3 ? "THREE" : need} answers{chosen > 0 ? ` · ${chosen} chosen` : ""}
         </p>
       )}
-      <div className={cn("mt-3 space-y-2", (q.type === "tfng" || q.type === "ynng") && "flex flex-wrap gap-2 space-y-0")}>
+      <div className={cn("mt-3 space-y-2", (q.type === "tfng" || q.type === "ynng") && "flex flex-wrap gap-2 space-y-0 max-lg:[&>*]:my-0")}>
         {choices.map((label, i) => {
           const on = isChosen(q, i, value);
           const compact = q.type === "tfng" || q.type === "ynng";

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import ts from "typescript";
 import { inviteProblem, NOTICES } from "../../src/lib/auth/notices.ts";
+import * as forms from "../../src/lib/forms.ts";
 
 const require = createRequire(import.meta.url);
 const React = require("react"), { renderToStaticMarkup } = require("react-dom/server");
@@ -20,7 +21,7 @@ function render(name, state, props) {
   const fields = load("../../src/components/auth/fields.tsx", {});
   const form = load("../../src/app/(auth)/join/join-form.tsx", {
     react: { ...React, useActionState: () => [state, "/act"] },
-    "@/components/auth/fields": fields,
+    "@/components/auth/fields": fields, "@/lib/forms": forms,
     "@/lib/auth/notices": { NOTICES },
     "../actions": { acceptInviteSignedIn: "/a", joinWithInvite: "/b", signOut: "/out" },
   });

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import ts from "typescript";
 import * as safe from "../../src/lib/safe-next.ts";
 import { NOTICES } from "../../src/lib/auth/notices.ts";
+import * as forms from "../../src/lib/forms.ts";
 
 const require = createRequire(import.meta.url);
 const React = require("react"), { renderToStaticMarkup } = require("react-dom/server");
@@ -45,7 +46,7 @@ test("every template links to our own page with the token, never to Supabase's o
 test("opening the page uses nothing up: it only shows a button, and the token goes to no other site", async () => {
   assert.ok(!existsSync(path("src/app/auth/confirm/route.ts")), "a GET handler would use the link up when a mail program checks it");
   const page = load("src/app/auth/confirm/page.tsx", {
-    "next/navigation": { redirect }, "@/lib/auth/email-links": links, "@/components/auth/fields": fields, "@/components/auth/auth-shell": shell,
+    "next/navigation": { redirect }, "@/lib/auth/email-links": links, "@/components/auth/fields": fields, "@/lib/forms": forms, "@/components/auth/auth-shell": shell,
     "./actions": { openEmailLink: "/act" },
     "@/lib/supabase/server": { createClient: () => assert.fail("the page must not talk to Auth") },
   });
@@ -84,7 +85,7 @@ test("Supabase's default link in another browser, or a second time: explained, n
   assert.equal(await go(`${reset}&code=1`, { code: "pkce_code_verifier_not_found" }), "/forgot-password?expired=1");
   assert.equal(await go(`${reset}&error=access_denied&error_code=otp_expired`), "/forgot-password?expired=1");
   assert.equal(await go("next=%2F&code=1", { code: "x" }), "/login?expired=1"); assert.equal(await go(`${reset}&code=1`, null), "/reset-password");
-  const { ForgotForm } = load("src/app/(auth)/forgot-password/forgot-form.tsx", { react: { ...React, useActionState: () => [undefined, "/act"] }, "@/components/auth/fields": fields, "../actions": {} });
+  const { ForgotForm } = load("src/app/(auth)/forgot-password/forgot-form.tsx", { react: { ...React, useActionState: () => [undefined, "/act"] }, "@/components/auth/fields": fields, "@/lib/forms": forms, "../actions": {} });
   const html = renderToStaticMarkup(React.createElement(ForgotForm, { labels: {}, notice: NOTICES.deadResetLink }));
   assert.match(html, /role="alert"/); assert.match(html, /Send reset link/);
 });

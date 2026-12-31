@@ -31,6 +31,7 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
   const [answers, setAnswers] = useState<Answers>({});
   const [flags, setFlags] = useState<Set<string>>(new Set());
   const [part, setPart] = useState(0);
+  const [side, setSide] = useState<"text" | "questions">("text"); // a phone shows the passage or the questions, not half of each
   const [now, setNow] = useState(() => Date.now());
   const [offset, setOffset] = useState(0); // server clock - client clock
   const [gate, setGate] = useState(false); // running, but full screen not entered yet
@@ -183,7 +184,7 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
   const goTo = (n: number) => {
     const item = allQuestions.find((x) => x.n === n);
     if (!item) return;
-    setPart(item.part);
+    setPart(item.part); setSide("questions");
     setTimeout(() => document.getElementById(`q-${n}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
   };
   const set = (id: string, v: Answers[string]) => { setSaved("saving"); setAnswers((a) => ({ ...a, [id]: v })); };
@@ -260,7 +261,7 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
   const sec = numbered[part];
   const low = remaining < 5 * 60_000;
   return (
-    <div className="flex h-screen select-none flex-col bg-white font-[Arial,Helvetica,sans-serif] text-[#1A1A1A]">
+    <div className="flex h-dvh select-none flex-col bg-white font-[Arial,Helvetica,sans-serif] text-[#1A1A1A]">
       {/* header */}
       <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#BBBBBB] bg-[#2B2B2B] px-4 text-white">
         <div className="min-w-0 text-[13px] leading-tight">
@@ -291,17 +292,26 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
         </span>
       </div>
 
+      {!listening && (
+        <div className="flex shrink-0 border-b border-[#DDDDDD] md:hidden">
+          {(["text", "questions"] as const).map((x) => (
+            <button key={x} type="button" aria-pressed={side === x} onClick={() => setSide(x)}
+              className={cn("h-11 flex-1 text-[14px] font-semibold", side === x ? "border-b-[3px] border-[#1A1A1A]" : "text-[#666]")}>{x === "text" ? "Passage" : "Questions"}</button>
+          ))}
+        </div>
+      )}
+
       {/* body */}
       <div onMouseUp={hl.onMouseUp} onScroll={hl.hide} className={cn("min-h-0 flex-1", listening ? "overflow-y-auto" : "grid grid-cols-1 md:grid-cols-2")}>
         {!listening && (
-          <article onScroll={hl.hide} className="min-h-0 select-text overflow-y-auto border-r border-[#DDDDDD] px-6 py-5">
+          <article onScroll={hl.hide} className={cn("min-h-0 select-text overflow-y-auto border-r border-[#DDDDDD] px-4 py-5 md:px-6", side !== "text" && "max-md:hidden")}>
             <h2 className="mb-3 text-[18px] font-bold">{sec.title}</h2>
             <div className="whitespace-pre-line text-[15px] leading-[1.7]">
               <Marked id={`p-${sec.id}`} text={sec.passage ?? ""} spans={hl.marks[`p-${sec.id}`]} />
             </div>
           </article>
         )}
-        <section onScroll={hl.hide} className={cn("min-h-0 overflow-y-auto px-6 py-5", listening && "mx-auto max-w-3xl")}>
+        <section onScroll={hl.hide} className={cn("min-h-0 overflow-y-auto px-4 py-5 md:px-6", listening ? "mx-auto max-w-3xl" : side !== "questions" && "max-md:hidden")}>
           {blocksOf(sec.questions, sec.groups, sec.start).map((block, bi) => (
             <div key={bi} className="mb-6 space-y-3">
               <p className="text-[14px] font-bold">
@@ -338,8 +348,9 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
       </div>
 
       {/* navigator */}
-      <footer className="shrink-0 border-t border-[#BBBBBB] bg-[#F4F4F4] px-3 py-2">
-        <div className="flex items-center gap-2 overflow-x-auto">
+      <footer className="shrink-0 border-t border-[#BBBBBB] bg-[#F4F4F4] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-center gap-2 max-lg:flex-col max-lg:items-stretch lg:overflow-x-auto">
+          <div className="contents max-lg:flex max-lg:items-center max-lg:gap-2 max-lg:overflow-x-auto">
           {numbered.map((s, i) => (
             <div key={s.id} className={cn("flex shrink-0 items-center gap-1 border px-2 py-1", i === part ? "border-[#2B2B2B] bg-white" : "border-transparent")}>
               <button type="button" onClick={() => setPart(i)} className="mr-1 text-[12.5px] font-bold">{listening ? "Part" : "Passage"} {i + 1}</button>
@@ -348,7 +359,7 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
                 const done = isAnswered(q, answers[q.id]);
                 return (
                   <button key={q.id} type="button" onClick={() => goTo(n)}
-                    className={cn("relative h-7 min-w-7 border text-[12px] tabular-nums",
+                    className={cn("relative h-7 min-w-7 border max-lg:h-9 max-lg:min-w-9 text-[12px] tabular-nums",
                       done ? "border-[#2B2B2B] bg-[#2B2B2B] text-white" : "border-[#AAAAAA] bg-white text-[#1A1A1A]")}>
                     {n}
                     {flags.has(q.id) && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#E0A100]" />}
@@ -357,7 +368,8 @@ export function ExamApp({ sessionId, sessionName, skill, candidate }: { sessionI
               })}
             </div>
           ))}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 max-lg:[&>button]:h-11 max-lg:[&>button]:min-w-11 max-lg:[&>button:last-child]:ml-auto lg:ml-auto lg:pl-2">
             <button type="button" disabled={part === 0} onClick={() => setPart((p) => p - 1)} className="flex h-8 w-8 items-center justify-center border border-[#AAAAAA] bg-white disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
             <button type="button" disabled={part === numbered.length - 1} onClick={() => setPart((p) => p + 1)} className="flex h-8 w-8 items-center justify-center border border-[#AAAAAA] bg-white disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
             <button type="button" onClick={() => setConfirming(true)} className="h-8 bg-[#2B2B2B] px-4 text-[13px] font-semibold text-white">Submit</button>

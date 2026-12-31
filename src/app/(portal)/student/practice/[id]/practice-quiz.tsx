@@ -31,7 +31,7 @@ export function PracticeQuiz({ itemId, questions }: { itemId: string; questions:
           </fieldset>
         );
       })}
-      <div className="sticky bottom-[calc(var(--tabbar)+0.5rem)] z-[5] rounded-[16px] border border-border/70 bg-[#FCF8F4]/95 p-3 backdrop-blur">
+      <div className="sticky bottom-[calc(var(--tabbar)+0.5rem)] lg:bottom-20 z-[5] rounded-[16px] border border-border/70 bg-[#FCF8F4]/95 p-3 backdrop-blur">
         {result ? (
           <div className="flex items-center justify-between gap-3">
             <span className="text-[14px] font-semibold">{t("{a} of {b} correct", { a: String(result.earned), b: String(result.total) })}{result.score != null ? ` · ${Math.round(result.score)}%` : ""}</span>
