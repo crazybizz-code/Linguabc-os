@@ -7,7 +7,7 @@ import { DiscountRuleForm } from "./discount-rules";
 import { WeeklyReportSwitch } from "./weekly-report";
 import { YourData } from "./your-data";
 import { AssessmentSwitch } from "./ai-assessment";
-import { todayISO } from "@/lib/dates";
+import { CENTER_TZ, todayISO } from "@/lib/dates";
 import { CardTable } from "@/components/ui/card-table";
 
 export const metadata = { title: "Settings" };
@@ -61,7 +61,7 @@ export default async function SettingsPage() {
           <div className="mt-3"><CentreSettings canEdit={owner} c={{ name: centre?.name ?? workspace.centerName, phone: centre?.phone ?? null, address: centre?.address ?? null, timezone: centre?.timezone ?? "Asia/Tashkent" }} /></div>
           <dl className="mt-4 divide-y divide-border/60 text-[12.5px]">
             {[[t("Centre code"), centre?.slug ?? "—"], [t("Time zone"), centre?.timezone ?? "Asia/Tashkent"], [t("Currency"), centre?.currency ?? "UZS"],
-              [t("On Jamy since"), centre ? new Date(centre.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"]].map(([k, v]) => (
+              [t("On Jamy since"), centre ? new Date(centre.created_at).toLocaleDateString("en-GB", { timeZone: CENTER_TZ, day: "numeric", month: "short", year: "numeric" }) : "—"]].map(([k, v]) => (
               <div key={k} className="flex justify-between py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
             ))}
           </dl>

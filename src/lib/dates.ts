@@ -21,6 +21,15 @@ export function inGroupOn(e: { start_date: string; end_date: string | null; stat
   return e.start_date <= day && (e.end_date ? e.end_date >= day : e.status === "active");
 }
 
+/**
+ * Whether homework was set while a student was in its group; first and last day included.
+ * The day is the centre's: homework set at 02:00 in Tashkent is still "yesterday" in the UTC timestamp.
+ */
+export function setWhileInGroup(enrollments: { group_id: string; start_date: string; end_date: string | null }[], h: { group_id: string; assigned_at: string }): boolean {
+  const day = localDateISO(h.assigned_at);
+  return enrollments.some((e) => e.group_id === h.group_id && day >= e.start_date && (!e.end_date || day <= e.end_date));
+}
+
 /** Request-time window for the attendance list: last 7 days up to tomorrow. */
 export function attendanceWindow() {
   const now = Date.now();

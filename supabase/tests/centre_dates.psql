@@ -1,0 +1,77 @@
+-- One centre on one day (0112). Used by 49o_centre_dates.sh (the centre's day is set by hand) and by
+-- centre_clock.sh (the real clock is set). Needs :day, the centre's date; answers one line per finding, none = right.
+\set QUIET on
+\set ON_ERROR_STOP on
+\o /dev/null
+set client_min_messages = warning;
+create function pg_temp.act(u text) returns void language sql as $$ select set_config('request.jwt.claims', case when u = '' then '' else json_build_object('sub', u, 'role', 'authenticated')::text end, false) $$;
+create temp table wrong (what text);
+grant all on wrong to public;
+create function pg_temp.same(what text, got text, want text) returns void language sql as $$ insert into wrong select format('%s: %s, not %s', what, coalesce(got, 'nothing'), want) where got is distinct from want $$;
+select date_trunc('month', :'day'::date)::date as month, :'day'::date - 1 as before, 'cd-' || replace(:'day', '-', '') as slug,
+       '00000000-0000-0000-0000-0000' || replace(:'day', '-', '') as owner \gset
+-- (a person of their own for each day)
+insert into auth.users (id, email) values (:'owner', :'slug' || '@cd.uz');
+insert into centers (name, slug) values ('Days', :'slug') returning id as c \gset
+insert into memberships (center_id, user_id, role, status, full_name) values (:'c', :'owner', 'owner', 'active', 'Owner');
+insert into branches (center_id, name) values (:'c', 'B') returning id as b \gset
+insert into courses (center_id, name, code, default_monthly_fee) values (:'c', 'K', 'K', 400000) returning id as k \gset
+insert into groups (center_id, branch_id, course_id, name, start_date) values (:'c', :'b', :'k', 'G', '2026-01-01') returning id as g \gset
+insert into groups (center_id, branch_id, course_id, name, start_date) values (:'c', :'b', :'k', 'H', '2026-01-01') returning id as h \gset
+insert into students (center_id, full_name) values (:'c', 'Existing One') returning id as s1 \gset
+insert into students (center_id, full_name) values (:'c', 'Existing Two') returning id as s2 \gset
+insert into students (center_id, full_name) values (:'c', 'Existing Three') returning id as s3 \gset
+insert into students (center_id, full_name) values (:'c', 'Existing Four') returning id as s4 \gset
+insert into leads (center_id, branch_id, full_name, phone, source, stage) values (:'c', :'b', 'Lead One', '+998900000091', 'other', 'new') returning id as l \gset
+
+-- the ways into a group, as the owner
+select pg_temp.act(:'owner'); set role authenticated;
+select enroll_student(:'s1', :'g') as e1 \gset
+select enroll_student(:'s2', :'g', 400000, 0, 5::smallint, :'before') as e2 \gset
+select enroll_student(:'s3', :'g', 400000, 0, 5::smallint, :'day') as e3 \gset
+select create_student(:'c', 'New Student', p_branch => :'b', p_group => :'g') as s5 \gset
+select convert_lead(:'l', :'g') as s6 \gset
+select (import_students(:'c', jsonb_build_array(jsonb_build_object('row', 1, 'full_name', 'From Sheet', 'group_id', :'g')))).student_id as s7 \gset
+select enroll_student(:'s4', :'g', 400000, 0, 5::smallint, (:'before'::date - 20)) as e4 \gset
+select transfer_student(:'e4', :'h', :'before', true) as e5 \gset
+select create_group(:'c', 'New Group', :'k', :'b', p_weekdays => array[1,2,3,4,5,6,7]::smallint[], p_start_time => '10:00', p_end_time => '11:00') as n \gset
+reset role; select pg_temp.act('');
+
+-- what it made. A day that was not given is today at the centre; a given one is kept; the first invoice is for its month.
+select pg_temp.same(x.what || ', first day', e.start_date::text, x.day),
+       pg_temp.same(x.what || ', invoices', (select string_agg(period::text, ' ' order by period) from invoices i where i.enrollment_id = e.id), date_trunc('month', x.day::date)::date::text)
+  from (values ('no date given', :'s1', :'day'), ('yesterday given', :'s2', :'before'), ('today given', :'s3', :'day'), ('new student', :'s5', :'day'),
+               ('from a lead', :'s6', :'day'), ('from a spreadsheet', :'s7', :'day')) x(what, s, day)
+  left join enrollments e on e.student_id = x.s::uuid;
+select pg_temp.same('moved yesterday, first day', (select start_date::text from enrollments where id = :'e5'), :'before');
+select pg_temp.same('moved yesterday, months billed twice', (select count(*)::text from (select period from invoices where student_id = :'s4' group by 1 having count(*) > 1) x), '0');
+select pg_temp.same('joined', (select string_agg(distinct joined_on::text, ' ') from students where center_id = :'c'), :'day');
+select pg_temp.same('new group starts', (select start_date::text from groups where id = :'n'), :'day');
+select pg_temp.same('its first lesson', (select min(starts_at at time zone 'Asia/Tashkent')::date::text from lessons where group_id = :'n'), :'day');
+select pg_temp.same('its last lesson', (select max(starts_at at time zone 'Asia/Tashkent')::date::text from lessons where group_id = :'n'), (:'day'::date + 83)::text);
+
+-- an invoice is late from the day after its due date
+update invoices set due_date = :'before' where enrollment_id = :'e1';
+update invoices set due_date = :'day' where enrollment_id = :'e3';
+select pg_temp.act(:'owner'); set role authenticated;
+select payment_status as late from invoice_balances where enrollment_id = :'e1' limit 1 \gset
+select payment_status as due from invoice_balances where enrollment_id = :'e3' limit 1 \gset
+reset role; select pg_temp.act('');
+select pg_temp.same('due yesterday', :'late', 'overdue'), pg_temp.same('due today', :'due', 'pending');
+
+-- the coin ranking's month starts and ends at midnight
+insert into coin_ledger (center_id, student_id, amount, kind, note, created_at) select :'c', :'s3', a, 'manual', 'test', t at time zone 'Asia/Tashkent' from (values
+  (1, :'month'::timestamp - interval '1 second'), (10, :'month'::timestamp), (100, :'month'::timestamp + interval '9 hours'), (1000, :'month'::timestamp + interval '1 month' - interval '1 second'), (10000, :'month'::timestamp + interval '1 month')) x(a, t);
+select pg_temp.act(:'owner'); set role authenticated;
+select earned from group_coin_ranking(:'g', :'day') where student_id = :'s3' \gset
+reset role; select pg_temp.act('');
+select pg_temp.same('coins this month', :'earned', '1110');
+
+-- the daily job afterwards: this month once for everybody, and nothing before anybody's first month
+select app.auto_bill_center(:'c'), app.auto_bill_center(:'c');
+select pg_temp.same('billed before the first day', (select count(*)::text from invoices i join enrollments e on e.id = i.enrollment_id where e.center_id = :'c' and i.period < date_trunc('month', e.start_date)), '0');
+select pg_temp.same('months after the daily job, ' || s.full_name, (select string_agg(i.period::text, ' ' order by i.period) from invoices i where i.student_id = s.id),
+       :'month')
+  from students s where s.center_id = :'c' and s.id not in (:'s2', :'s4');
+\o
+select what from wrong;

@@ -5,6 +5,7 @@ import { Check, Copy, Loader2, RefreshCw, Send } from "lucide-react";
 import { FieldLabel } from "@/components/ui/dialog";
 import { cn, inputClass } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/workspace/form-dialog";
+import { CENTER_TZ } from "@/lib/dates";
 import { inviteStaff, reissueInvite } from "../actions";
 import { useT } from "@/i18n/client";
 
@@ -59,7 +60,7 @@ export function InviteLink({ membershipId, link, expiresAt, canReissue }: { memb
       <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-muted-foreground">
         {expired
           ? <span className="font-medium text-[#B4483D]">{t("Link expired")}</span>
-          : <span>{t("Link works until {date}", { date: new Date(state.expiresAt!).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) })}</span>}
+          : <span>{t("Link works until {date}", { date: new Date(state.expiresAt!).toLocaleDateString("en-GB", { timeZone: CENTER_TZ, day: "numeric", month: "short" }) })}</span>}
         {canReissue && (
           <button type="button" disabled={pending} onClick={renew} className="inline-flex items-center gap-1 max-lg:min-h-9 font-medium text-[#12392B] hover:underline disabled:opacity-60">
             {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} {t("New link")}

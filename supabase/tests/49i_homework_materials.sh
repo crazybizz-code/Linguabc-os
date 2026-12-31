@@ -43,8 +43,8 @@ insert into students (center_id, full_name, membership_id, status) values (:'c',
 insert into students (center_id, full_name, membership_id, status) values (:'c', 'Bek', :'mb', 'active') returning id as bek \gset
 insert into students (center_id, full_name, status) values (:'c', 'Lola', 'active') returning id as lola \gset
 insert into guardians (center_id, student_id, membership_id, full_name) values (:'c', :'bek', :'mp', 'Parent');
-insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) select :'c', x, :'g', 100000, 'active', current_date - 60 from unnest(array[:'ali', :'bek']::uuid[]) x;
-insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'lola', :'g2', 100000, 'active', current_date - 60);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) select :'c', x, :'g', 100000, 'active', tests.today() - 60 from unnest(array[:'ali', :'bek']::uuid[]) x;
+insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'lola', :'g2', 100000, 'active', tests.today() - 60);
 insert into centers (name, slug) values ('Elsewhere', 'elsewhere') returning id as c2 \gset
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000078', 'u78@hm.uz');
 insert into memberships (center_id, user_id, role, status, full_name) values (:'c2', '00000000-0000-0000-0000-000000000078', 'mentor', 'active', 'Stranger') returning id as ms \gset

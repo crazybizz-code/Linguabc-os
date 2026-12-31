@@ -479,7 +479,7 @@ begin
           v_stu := iso.pick('students', v_b)::text;
           v_val := case
             when p.typ = 'uuid' then 'null'
-            when p.name = 'p_month' then quote_literal(date_trunc('month', now())::date)
+            when p.name = 'p_month' then quote_literal(date_trunc('month', tests.today())::date)
             when p.name = 'p_from' and p.typ = 'date' then quote_literal(current_date - 60)
             when p.typ = 'date' then 'current_date' when p.typ like 'timestamp%' then format('(now() + interval %L)', p.ord || ' hours')
             when p.typ = 'time without time zone' then quote_literal((9 + p.ord) || ':00')

@@ -44,8 +44,8 @@ insert into students (center_id, full_name, membership_id, status) values (:'c',
 insert into students (center_id, full_name, membership_id, status) values (:'c', 'Bek', :'mb', 'active') returning id as bek \gset
 insert into students (center_id, full_name, status) values (:'c', 'Lola', 'active') returning id as lola \gset
 insert into guardians (center_id, student_id, membership_id, full_name) values (:'c', :'bek', :'mp', 'Parent');
-insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) select :'c', x, :'g', 100000, 'active', current_date - 60 from unnest(array[:'ali', :'bek']::uuid[]) x;
-insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'lola', :'g2', 100000, 'active', current_date - 60);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) select :'c', x, :'g', 100000, 'active', tests.today() - 60 from unnest(array[:'ali', :'bek']::uuid[]) x;
+insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'lola', :'g2', 100000, 'active', tests.today() - 60);
 \set mc '[{"id":"q1","type":"mc","prompt":"1","options":["a","b"]},{"id":"q2","type":"gap","prompt":"2 ____","max_words":2}]'
 \set key '{"q1":{"answer":0},"q2":{"accepted":["two"]}}'
 :as_acad
@@ -80,9 +80,9 @@ select tests.expect_fail(format('select change_homework(%L, now() + interval ''3
 :as_super
 update homework set due_at = now() - interval '1 hour' where id = :'h1';
 select tests.assert(not app.homework_expected(:'h1', :'ali') and app.homework_expected(:'h1', :'bek'), 'expected of Bek alone');
-select tests.assert((select coalesce(sum(hw_due) filter (where student_id = :'ali'), 0) = 0 from app.risk_rows(:'c', current_date + 1, true)), 'no risk signal for Ali');
+select tests.assert((select coalesce(sum(hw_due) filter (where student_id = :'ali'), 0) = 0 from app.risk_rows(:'c', tests.today() + 1, true)), 'no risk signal for Ali');
 :as_acad
-select mentor_kpis(:'c', current_date - 1, current_date + 1) as k \gset
+select mentor_kpis(:'c', tests.today() - 1, tests.today() + 1) as k \gset
 select tests.assert(:'k'::jsonb::text like '%"homework_expected": 1,%', 'the mentor is measured on one student, not two: ' || :'k');
 :as_super
 update homework set due_at = now() + interval '1 day' where id = :'h1';

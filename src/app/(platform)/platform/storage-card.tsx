@@ -1,5 +1,6 @@
 import { Badge, Card } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/workspace/form-dialog";
+import { localDateISO } from "@/lib/dates";
 import { saveStorageCleanup } from "./storage-actions";
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -32,7 +33,7 @@ export function StorageCard({ t, c }: { t: T; c: Cleanup }) {
         </table></div>)}
       {c.oldest.length > 0 && (
         <details><summary className="cursor-pointer font-medium">{t("The oldest on the list")}</summary>
-          <ul className="mt-2 space-y-1 text-muted-foreground">{c.oldest.map((o, i) => <li key={i}>{t(NAMES[o.bucket] ?? o.bucket)} · {o.center} · {o.bytes == null ? "—" : mb(o.bytes)} · {o.uploaded_at.slice(0, 10)}</li>)}</ul>
+          <ul className="mt-2 space-y-1 text-muted-foreground">{c.oldest.map((o, i) => <li key={i}>{t(NAMES[o.bucket] ?? o.bucket)} · {o.center} · {o.bytes == null ? "—" : mb(o.bytes)} · {localDateISO(o.uploaded_at)}</li>)}</ul>
         </details>)}
     </Card>
   );

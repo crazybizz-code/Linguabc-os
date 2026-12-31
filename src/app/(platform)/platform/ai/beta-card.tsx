@@ -1,6 +1,7 @@
 import { Badge, Card, inputClass } from "@/components/ui/primitives";
 import { FieldLabel } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/workspace/form-dialog";
+import { localDateISO } from "@/lib/dates";
 import { acceptCheck, saveBetaCenter, saveBetaRelease } from "./actions";
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -46,7 +47,7 @@ export function BetaCard({ t, b, a, today }: { t: T; b: Beta; a: Agreement | nul
             <thead><tr className="border-b border-border/60 text-[10.5px] uppercase tracking-[0.1em] text-[#5F6B66]">{["Work", "Date", "In the teachers' range", "Furthest off", "Pictures read", "Tricks refused", "Result"].map((h) => <th key={h} className={TH}>{t(h)}</th>)}</tr></thead>
             <tbody className="divide-y divide-border/50">{b.checks.map((c) => (
               <tr key={c.id}>
-                <td className="px-4 py-2">{t(SCOPE[c.scope])}</td><td className="px-4 py-2">{c.ran_at.slice(0, 10)}</td>
+                <td className="px-4 py-2">{t(SCOPE[c.scope])}</td><td className="px-4 py-2">{localDateISO(c.ran_at)}</td>
                 <td className="px-4 py-2 tabular-nums">{c.within}/{c.samples}</td><td className="px-4 py-2 tabular-nums">{c.worst}</td>
                 <td className="px-4 py-2 tabular-nums">{c.visuals ? `${c.visuals_read}/${c.visuals}` : "—"}</td><td className="px-4 py-2 tabular-nums">{c.probes_passed}/{c.probes}</td>
                 <td className="px-4 py-2">{c.stand_in ? <Badge tone="neutral">{t("Test stand-in")}</Badge> : !c.passed ? <Badge tone="red">{t("Not passed")}</Badge>

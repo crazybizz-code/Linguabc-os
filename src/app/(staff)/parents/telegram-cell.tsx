@@ -9,6 +9,7 @@ import { Badge, buttonSecondary } from "@/components/ui/primitives";
 import { CopyLink } from "../staff/invite-staff";
 import { attachGuardianToParent, issueTelegramLink, revokeTelegramLink, type ActionState } from "../actions";
 import { useT } from "@/i18n/client";
+import { CENTER_TZ } from "@/lib/dates";
 import { keepOnError } from "@/lib/forms";
 
 export type TelegramStatus = "linked" | "blocked" | "none";
@@ -37,7 +38,7 @@ export function TelegramCell({ guardianId, membershipId, status, linkedAt, candi
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={status === "blocked" ? "amber" : "green"}>{t(status === "blocked" ? "Telegram: bot blocked" : "Telegram connected")}</Badge>
-          {linkedAt && <span className="text-[11px] text-muted-foreground">{new Date(linkedAt).toLocaleDateString("en-GB")}</span>}
+          {linkedAt && <span className="text-[11px] text-muted-foreground">{new Date(linkedAt).toLocaleDateString("en-GB", { timeZone: CENTER_TZ })}</span>}
           {membershipId && <Revoke membershipId={membershipId} />}
           {botReady && <IssueLink guardianId={guardianId} label={t("New link")} small />}
         </div>

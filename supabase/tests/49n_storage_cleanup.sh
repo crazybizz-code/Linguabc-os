@@ -32,7 +32,7 @@ insert into branches (center_id, name) values (:'c', 'B') returning id as b \gse
 insert into courses (center_id, name, code) values (:'c', 'IELTS', 'IE') returning id as co \gset
 insert into groups (center_id, branch_id, course_id, mentor_id, name, capacity) values (:'c', :'b', :'co', :'mm', 'G', 10) returning id as g \gset
 insert into students (center_id, full_name, membership_id, status) values (:'c', 'Ali', :'ma', 'active') returning id as ali \gset
-insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'ali', :'g', 100000, 'active', current_date - 60);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'ali', :'g', 100000, 'active', tests.today() - 60);
 \echo '105a. every kind of use keeps a file: homework, draft, answer, earlier attempt, AI result, material'
 create function pg_temp.f(b text, n text, days int) returns void language sql as $$ insert into storage.objects (bucket_id, name, created_at) values (b, n, now() - make_interval(days => days)) $$;
 select :'c' || '/' as p, gen_random_uuid() as hwx \gset

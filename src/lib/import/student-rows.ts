@@ -4,9 +4,10 @@
  * the way import_students (0046) will, so problems show before anything is
  * saved. The database checks everything again.
  *
- * The fee parsers are passed in (from src/lib/fees.ts) so this file has no
- * imports and runs under node --test as it is.
+ * The fee parsers are passed in (from src/lib/fees.ts); the only import is by
+ * file name, so this runs under node --test as it is.
  */
+import { todayISO } from "../dates.ts";
 
 export const FIELDS = [
   "full_name", "phone", "date_of_birth", "parent_name", "parent_phone", "parent_relationship",
@@ -155,7 +156,7 @@ export function checkRows(
   };
   const groups = byName(ctx.groups);
   const branches = byName(ctx.branches);
-  const today = ctx.today ?? new Date().toISOString().slice(0, 10);
+  const today = ctx.today ?? todayISO();
   const seenPhones = new Map<string, number>();
   const seenNames = new Map<string, number>();
   const cell = (r: string[], f: Field) => (mapping[f] == null ? "" : (r[mapping[f]!] ?? "").trim());

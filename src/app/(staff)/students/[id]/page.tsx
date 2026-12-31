@@ -22,7 +22,7 @@ import { ChangeFee } from "./change-fee";
 import { BillingPlan } from "./billing-plan";
 import { EndEnrollment } from "./end-enrollment";
 import { invoiceLabel } from "@/lib/billing";
-import { todayISO } from "@/lib/dates";
+import { localDateISO, todayISO } from "@/lib/dates";
 import { EditStudent, GuardianForm, MoveGroup } from "./manage";
 import { ParentComment } from "./parent-comment";
 import { intlLocale } from "@/i18n";
@@ -360,7 +360,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                       {isOwner && p.kind === "payment" && (
                         <RefundPayment compact student={student.full_name}
                           payments={Number(p.amount) - (refundedOf.get(p.id) ?? 0) > 0
-                            ? [{ id: p.id, receiptNo: p.receipt_no, date: p.paid_at.slice(0, 10), refundable: Number(p.amount) - (refundedOf.get(p.id) ?? 0) }]
+                            ? [{ id: p.id, receiptNo: p.receipt_no, date: localDateISO(p.paid_at), refundable: Number(p.amount) - (refundedOf.get(p.id) ?? 0) }]
                             : []} />
                       )}
                       <Link href={`/payments/receipt/${p.id}`} target="_blank" className="font-mono text-[12px] text-[#12392B] hover:underline">{p.receipt_no}</Link>

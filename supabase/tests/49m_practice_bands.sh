@@ -32,7 +32,7 @@ insert into branches (center_id, name) values (:'c', 'B') returning id as b \gse
 insert into courses (center_id, name, code) values (:'c', 'IELTS', 'IE') returning id as co \gset
 insert into groups (center_id, branch_id, course_id, mentor_id, name, capacity) values (:'c', :'b', :'co', :'mm', 'G', 10) returning id as g \gset
 insert into students (center_id, full_name, membership_id, status) values (:'c', 'Ali', :'ma', 'active') returning id as ali \gset
-insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'ali', :'g', 100000, 'active', current_date - 60);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'ali', :'g', 100000, 'active', tests.today() - 60);
 \echo '104a. the test, the number of questions and the right answers stay with the band'
 insert into library_tests (skill, title, level, status, course, sections, question_count, published_at) values ('reading', 'GT test', 'B2', 'published', 'ielts_general', (select jsonb_build_array(jsonb_build_object('id', 's1', 'title', 'P', 'passage', 'x', 'groups', '[]'::jsonb, 'questions', jsonb_agg(jsonb_build_object('id', 'q' || i, 'type', 'gap', 'prompt', 'x ___', 'max_words', 1) order by i))) from generate_series(1, 40) i), 40, now()) returning id as t \gset
 insert into library_test_keys (test_id, answers) select :'t', jsonb_object_agg('q' || i, jsonb_build_object('accepted', jsonb_build_array('a'))) from generate_series(1, 40) i;

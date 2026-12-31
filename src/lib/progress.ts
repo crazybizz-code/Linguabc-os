@@ -1,5 +1,6 @@
 import { counts, handedIn, isIn } from "./homework/status.ts";
 import "server-only";
+import { setWhileInGroup } from "@/lib/dates";
 import { rawAndBand } from "@/lib/practice-band";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -48,11 +49,9 @@ export async function loadProgress(supabase: Client, studentId: string) {
   const hwRes = groupIds.length
     ? await supabase.from("homework").select("id, group_id, assigned_at, due_at, audience, withdrawn_at, exam, exam_title, assignments(title, skill, mixed)").in("group_id", groupIds).order("due_at", { ascending: false }).limit(300)
     : { data: [] };
-  const inGroup = (h: { group_id: string; assigned_at: string }) => enrollments.some((e) =>
-    e.group_id === h.group_id && h.assigned_at.slice(0, 10) >= e.start_date && (!e.end_date || h.assigned_at.slice(0, 10) <= e.end_date));
   const subBy = new Map((subs.data ?? []).map((s) => [s.homework_id, s]));
   const now = new Date().toISOString();
-  const homework: HomeworkRow[] = (hwRes.data ?? []).filter((h) => inGroup(h) && counts(h, subBy.get(h.id))).map((h) => {
+  const homework: HomeworkRow[] = (hwRes.data ?? []).filter((h) => setWhileInGroup(enrollments, h) && counts(h, subBy.get(h.id))).map((h) => {
     const s = subBy.get(h.id);
     const done = isIn(s);
     return {

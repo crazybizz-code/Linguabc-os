@@ -36,7 +36,7 @@ insert into branches (center_id, name) values (:'c', 'B') returning id as b \gse
 insert into courses (center_id, name, code) values (:'c', 'IELTS', 'IE') returning id as co \gset
 insert into groups (center_id, branch_id, course_id, mentor_id, name, capacity) values (:'c', :'b', :'co', :'mm', 'G', 10) returning id as g \gset
 insert into students (center_id, full_name, membership_id, status) values (:'c', 'Ali', :'ma', 'active') returning id as ali \gset
-insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'ali', :'g', 100000, 'active', current_date - 60);
+insert into enrollments (center_id, student_id, group_id, monthly_fee, status, start_date) values (:'c', :'ali', :'g', 100000, 'active', tests.today() - 60);
 insert into ai_plans (code, name, assessments_per_day, assessments_per_month, monthly_budget_usd, features) values ('vb', 'VB', 100, 1000, 100, '{assessment}');
 insert into center_ai_limits (center_id, plan_code) values (:'c', 'vb');
 update centers set assessment_enabled = true where id = :'c';
@@ -87,7 +87,7 @@ select tests.expect_fail(format('select record_ai_quality_check(%L)', :'good'::j
 select record_ai_quality_check(:'good')->>'id' as ck \gset
 select min(id) as bad from ai_quality_checks \gset
 :as_owner select tests.expect_fail(format('select accept_ai_quality_check(%s, ''Read by the head teacher'')', :ck), 'forbidden'); select tests.expect_count('select * from ai_quality_checks', 0);
-select tests.expect_fail(format('select set_ai_beta_center(%L, ''{ielts_writing}'', current_date, ''Signed consent forms, kept by the owner'')', :'c'), 'forbidden'); select tests.expect_fail('select platform_ai_beta()', 'forbidden'); select tests.expect_fail('select platform_ai_agreement()', 'forbidden');
+select tests.expect_fail(format('select set_ai_beta_center(%L, ''{ielts_writing}'', tests.today(), ''Signed consent forms, kept by the owner'')', :'c'), 'forbidden'); select tests.expect_fail('select platform_ai_beta()', 'forbidden'); select tests.expect_fail('select platform_ai_agreement()', 'forbidden');
 :as_jamy
 select tests.expect_fail(format('select accept_ai_quality_check(%s, ''Read by the head teacher'')', :bad), 'did not pass');
 select tests.expect_fail(format('select accept_ai_quality_check(%s, '''')', :ck), 'who read');
@@ -102,10 +102,10 @@ select tests.assert(not exists (select 1 from assessment_jobs where submission_i
 :as_other select tests.expect_fail(format('select homework_ai(%L)', :'h1'), 'forbidden');
 :as_jamy
 select tests.expect_fail(format('select set_ai_beta_center(%L, ''{ielts_writing}'', null, ''Signed consent forms, kept by the owner'')', :'c'), 'Write down how');
-select tests.expect_fail(format('select set_ai_beta_center(%L, ''{ielts_writing}'', current_date + 2, ''Signed consent forms, kept by the owner'')', :'c'), 'Write down how');
-select tests.expect_fail(format('select set_ai_beta_center(%L, ''{ielts_writing}'', current_date, ''yes'')', :'c'), 'Write down how');
-select tests.expect_fail(format('select set_ai_beta_center(%L, ''{everything}'', current_date, ''Signed consent forms, kept by the owner'')', :'c'), 'from the list');
-select set_ai_beta_center(:'c', '{ielts_writing,ielts_speaking}', current_date, 'Signed consent forms, kept by the owner');
+select tests.expect_fail(format('select set_ai_beta_center(%L, ''{ielts_writing}'', tests.today() + 2, ''Signed consent forms, kept by the owner'')', :'c'), 'Write down how');
+select tests.expect_fail(format('select set_ai_beta_center(%L, ''{ielts_writing}'', tests.today(), ''yes'')', :'c'), 'Write down how');
+select tests.expect_fail(format('select set_ai_beta_center(%L, ''{everything}'', tests.today(), ''Signed consent forms, kept by the owner'')', :'c'), 'from the list');
+select set_ai_beta_center(:'c', '{ielts_writing,ielts_speaking}', tests.today(), 'Signed consent forms, kept by the owner');
 select tests.assert(jsonb_array_length(platform_ai_beta()->'checks') = 9 and platform_ai_beta()#>>'{releases,0,on}' = 'true', 'on the page');
 :as_mentor select tests.assert(homework_ai(:'h1') = '{"beta":true,"on":true}', 'on now');
 select request_assessment(:'s1');
@@ -187,7 +187,7 @@ select tests.job(:'s5') as j5 \gset
 :as_server select tests.assert(assessment_call_start(:'j5', :'tk', 'q1', 'm', 100, 100)->>'ok' = 'false', 'nothing more is sent');
 :as_super select tests.assert((select bool_and(status = 'cancelled' and last_error = 'beta_off') from assessment_jobs where submission_id in (:'s4', :'s5')) and (select privacy_note like 'Signed%' and scopes = '{}' from ai_beta_centers where center_id = :'c'), 'stopped; the privacy record stays');
 :as_jamy
-select set_ai_beta_center(:'c', '{ielts_writing}', current_date, 'Signed consent forms, kept by the owner');
+select set_ai_beta_center(:'c', '{ielts_writing}', tests.today(), 'Signed consent forms, kept by the owner');
 select set_ai_beta('assess-2027-01.1', false, 'Pause for a day');
 :as_super
 select tests.assert((select array_agg(version) = '{assess-2026-12.2}' from assessment_engines where is_current), 'the release before is current again');

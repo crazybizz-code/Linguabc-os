@@ -48,8 +48,8 @@ async function finish(stopped) {
 }
 const need = async (...a) => { if (!await step(...a)) await finish(true); };
 
-// Dates in Tashkent, always said, never left to the database's default: that is the UTC day, and from 00:00 to
-// 05:00 on the 1st it bills the month before as well (known defect, docs/STAGING-RELEASE-LOG.md). M[0] is this month, M[1] the last one, M[2] the one before.
+// Dates in Tashkent. A database without 0112 bills a new lead for the month before as well, from 00:00 to 05:00 on the 1st.
+// M[0] is this month, M[1] the last one, M[2] the one before.
 const TODAY = centreDay(), M = [0, 1, 2].map((n) => monthOf(TODAY, n)), endOf = (m) => plus(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
 const noon = (d) => at(d, "12:00"), localDay = (ts) => centreDay(0, Date.parse(ts));
 
@@ -111,10 +111,6 @@ await step("leads", "called, trial booked, attended, enrolled: one student, one 
   // five clicks at once: one student
   const five = await Promise.all(Array.from({ length: 5 }, () => P.admin.rpc("convert_lead", { p_lead: lead, p_group: A.g1, p_parent_relationship: "mother", p_start: TODAY })));
   same(five.filter((r) => !r.error).length, 1, "enrolled once out of five clicks"); S.one = five.find((r) => !r.error).data; bill("one", M[0], 800000, 0, "g1", TODAY);
-  // KNOWN DEFECT (docs/STAGING-RELEASE-LOG.md): a new lead's student starts on the database's UTC day, whatever p_start
-  // says. While that is still last month in UTC, last month is billed as well. Counted here so that every later sum
-  // stays exact; delete this line with the fix.
-  if (monthOf(new Date().toISOString().slice(0, 10)) !== M[0]) { bill("one", M[1], 800000, 0, "g1", TODAY); console.log("KNOWN DEFECT  the lead's student is billed for last month too (00:00-05:00 on the 1st)"); }
   same((await must(service.from("students").select("id").eq("center_id", A.id), "students")).length, 1, "students");
   same(await must(service.from("guardians").select("full_name, phone").eq("student_id", S.one), "parent"), [{ full_name: "Mother One", phone: phoneOf("31") }], "the parent");
   same((await must(service.from("lead_events").select("kind, stage").eq("lead_id", lead).order("at").order("id"), "history")).map((e) => `${e.kind}:${e.stage}`), ["created:new", "stage:contacted", "trial:trial_booked", "stage:trial_attended", "converted:enrolled"], "history");

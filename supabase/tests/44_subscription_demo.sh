@@ -42,7 +42,7 @@ insert into students (center_id, branch_id, full_name, status) values (:'a', :'b
 select * from invite_member(:'a', 'mentor', 'Before Any Plan');
 
 -- ---------- only Jamy admins define plans, set subscriptions, record money, make demos
-\set refused_jamy 'select tests.expect_fail($$select platform_save_plan(''x'', ''X'', 1, null, null, true)$$, :''why''); select tests.expect_fail(format($$select platform_set_subscription(%L, null, true, current_date, current_date + 30)$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 1000, 1, current_date)$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_remove_subscription(%L)$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_correct_subscription_payment(%L, ''wrong'')$$, :''a''), :''why''); select tests.expect_fail($$select platform_centers()$$, :''why''); select tests.expect_fail($$select platform_create_demo(''Mine'')$$, :''why''); select tests.expect_fail(format($$select platform_reset_demo(%L)$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_delete_demo(%L)$$, :''a''), :''why'');'
+\set refused_jamy 'select tests.expect_fail($$select platform_save_plan(''x'', ''X'', 1, null, null, true)$$, :''why''); select tests.expect_fail(format($$select platform_set_subscription(%L, null, true, tests.today(), tests.today() + 30)$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 1000, 1, tests.today())$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_remove_subscription(%L)$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_correct_subscription_payment(%L, ''wrong'')$$, :''a''), :''why''); select tests.expect_fail($$select platform_centers()$$, :''why''); select tests.expect_fail($$select platform_create_demo(''Mine'')$$, :''why''); select tests.expect_fail(format($$select platform_reset_demo(%L)$$, :''a''), :''why''); select tests.expect_fail(format($$select platform_delete_demo(%L)$$, :''a''), :''why'');'
 \set why forbidden
 :as_owner   :refused_jamy
 :as_admin   :refused_jamy
@@ -66,13 +66,13 @@ select tests.expect_fail($$select platform_save_plan('x', 'X', 1, null, 'nope', 
 select set_ai_plan('t44-ai', 'Test AI', 5, 50, 3, false);
 select platform_save_plan('t44', 'Test plan', 1000000, null, 't44-ai', true);
 select platform_save_plan('t44-old', 'Old plan', 1, null, null, false);
-select tests.expect_fail(format($$select platform_set_subscription(%L, null, false, current_date, current_date + 30)$$, :'a'), 'Choose a plan');
-select tests.expect_fail(format($$select platform_set_subscription(%L, 't44-old', false, current_date, current_date + 30)$$, :'a'), 'not offered');
-select tests.expect_fail(format($$select platform_set_subscription(%L, 't44', false, current_date, current_date - 1)$$, :'a'), 'last day');
-select tests.expect_fail(format($$select platform_set_subscription(gen_random_uuid(), 't44', false, current_date, current_date + 9)$$), 'forbidden');
+select tests.expect_fail(format($$select platform_set_subscription(%L, null, false, tests.today(), tests.today() + 30)$$, :'a'), 'Choose a plan');
+select tests.expect_fail(format($$select platform_set_subscription(%L, 't44-old', false, tests.today(), tests.today() + 30)$$, :'a'), 'not offered');
+select tests.expect_fail(format($$select platform_set_subscription(%L, 't44', false, tests.today(), tests.today() - 1)$$, :'a'), 'last day');
+select tests.expect_fail(format($$select platform_set_subscription(gen_random_uuid(), 't44', false, tests.today(), tests.today() + 9)$$), 'forbidden');
 select platform_set_subscription(:'b', null, true, :'today', :'today'::date + 14, 'two weeks');
 select tests.assert(tests.state(:'b') = 'trial' and tests.state(:'a') is null, 'a trial without a plan, for B only');
-select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 1000, 1, current_date)$$, :'b'), 'plan first');
+select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 1000, 1, tests.today())$$, :'b'), 'plan first');
 select platform_set_subscription(:'a', 't44', true, :'today', :'today'::date + 9);
 select tests.assert(tests.state(:'a') = 'trial', 'trial of a plan');
 select platform_record_subscription_payment(:'a', 3000000, 3, :'today', 'cash') as pay \gset
@@ -80,10 +80,10 @@ select tests.assert(tests.state(:'a') = 'active', 'a payment makes the trial a p
 :su select tests.assert((select period_end = ((:'today'::date + 10) + interval '3 months')::date - 1 and period_start = :'today'::date + 10 and not is_trial from center_subscriptions where center_id = :'a'),
   'three whole months after the trial''s last day');
 :as_jamy
-select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 0, 1, current_date)$$, :'a'), 'whole UZS');
-select tests.expect_fail(format($$select platform_record_subscription_payment(%L, -5, 1, current_date)$$, :'a'), 'whole UZS');
-select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 10, 37, current_date)$$, :'a'), '1 to 36');
-select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 10, 1, current_date + 3)$$, :'a'), 'not in the future');
+select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 0, 1, tests.today())$$, :'a'), 'whole UZS');
+select tests.expect_fail(format($$select platform_record_subscription_payment(%L, -5, 1, tests.today())$$, :'a'), 'whole UZS');
+select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 10, 37, tests.today())$$, :'a'), '1 to 36');
+select tests.expect_fail(format($$select platform_record_subscription_payment(%L, 10, 1, tests.today() + 3)$$, :'a'), 'not in the future');
 
 -- append-only, even for the table's owner; a mistake is taken back once
 :su
@@ -113,7 +113,7 @@ select tests.expect_fail(format($$select subscription_view(%L)$$, :'b'), 'forbid
 select tests.expect_fail('select * from center_subscriptions', 'permission denied');
 select tests.expect_fail('select * from subscription_payments', 'permission denied');
 select tests.expect_fail('select * from subscription_plans', 'permission denied');
-select tests.expect_fail(format($$insert into center_subscriptions (center_id, is_trial, period_start, period_end) values (%L, true, current_date, current_date + 999)$$, :'a'), 'permission denied');
+select tests.expect_fail(format($$insert into center_subscriptions (center_id, is_trial, period_start, period_end) values (%L, true, tests.today(), tests.today() + 999)$$, :'a'), 'permission denied');
 :as_admin
 select tests.assert(subscription_view(:'a')->>'state' = 'active' and not subscription_view(:'a') ? 'plan' and not subscription_view(:'a') ? 'payments', 'the admin sees the state, not the money');
 :as_acad    select tests.expect_fail(format($$select subscription_view(%L)$$, :'a'), 'forbidden');
@@ -232,7 +232,7 @@ begin
 end $$;
 create table tests.before as select * from tests.fingerprint('{}');
 :as_jamy select (platform_centers()->'totals')::text as totals \gset
-select jsonb_array_length(platform_ai_usage(current_date - 30, current_date)) as ai_rows \gset
+select jsonb_array_length(platform_ai_usage(tests.today() - 30, tests.today())) as ai_rows \gset
 
 select platform_create_demo('Show me') as d \gset
 select platform_create_demo() as d2 \gset
@@ -257,8 +257,8 @@ select tests.assert((subscription_view(:'d')->>'demo')::boolean and subscription
 
 -- not in the totals, no subscription
 :as_jamy select tests.assert(platform_centers()->'totals' = :'totals'::jsonb, 'demos are not in the totals');
-select tests.assert(jsonb_array_length(platform_ai_usage(current_date - 30, current_date)) = :ai_rows, 'nor on the AI page');
-select tests.expect_fail(format($$select platform_set_subscription(%L, 't44', false, current_date, current_date + 9)$$, :'d'), 'no subscription');
+select tests.assert(jsonb_array_length(platform_ai_usage(tests.today() - 30, tests.today())) = :ai_rows, 'nor on the AI page');
+select tests.expect_fail(format($$select platform_set_subscription(%L, 't44', false, tests.today(), tests.today() + 9)$$, :'d'), 'no subscription');
 
 -- no paid AI: not even with a default plan and an AI plan of its own
 :su
