@@ -32,8 +32,8 @@ A needs nothing from this page. The CTO can finish it without waiting for B, and
 |---|---|---|---|---|---|
 | Base `073f224` | **yes** (approved) | no | no | no | only while the site is closed |
 | Approval only `066a977` | no: marks by criterion are not saved | no | no | no | **yes**: fallback 1 |
-| Library "answers only" `7769294` | no | **yes** (tested 29 December) | yes (tested 29 December) | @S@ | no |
-| Whole Library `63e45e4` | no | no | **yes** | @L@ | no |
+| Library "answers only" `7769294` | no | **yes** (tested 29 December) | yes (tested 29 December) | only as a stand-in for hours | no |
+| Whole Library `63e45e4` | no | no | **yes** | only as a stand-in for hours | no |
 | **Integrated** `c07ce8e` | no | no | no: marks by criterion are not saved | **yes: the release** | no |
 
 - **Database first, then the app.** The integrated app calls `correct_assessment`, which only 0111 has.
@@ -63,7 +63,7 @@ read -rs STAGING_DB_URL; export STAGING_DB_URL; export BACKUP_VERIFIED='who, whe
 | **S1** | `scripts/staging-release.sh apply answers` | 0108; no table lost a row |
 | **S2** | `scripts/staging-release.sh apply sets` | 0110; no table lost a row; bucket `library-files` is private |
 | **S3** | `scripts/staging-release.sh apply approval` | 0111, 107 migrations; no table lost a row; `check` still says `exactly our text` |
-| **S4** | Claude deploys `c07ce8e` (or this branch's head after the check above) to `linguabc-os-staging` | Ready; the site answers; no errors. **Write down the deployment of C6: it is the way back** |
+| **S4** | Claude deploys this branch's head, after the check above has printed nothing, to `linguabc-os-staging` | Ready; the site answers; no errors. **Write down the deployment of C6: it is the way back** |
 | **S5** | The five walks below | All pass; no AI request was added |
 | **S6** | The two proofs below | `BUDGET PROTECTION PASSED`, `MENTOR APPROVAL PASSED` |
 | **S7** | Telegram and email, C8 once more | The links open `https://staging.jamy.space` and work once |
@@ -148,7 +148,7 @@ If an undo refuses for another reason, restore B2. After real use: fix forward, 
 
 | | Database and app | Has the approval fixes (P0) | Hides the answers | Tested |
 |---|---|---|---|---|
-| **Fallback 1: approval only** (recommended) | 0105 + 0111, app `066a977` | **yes** | no: students see the key after handing in; no article or podcast is published | @E@ |
+| **Fallback 1: approval only** (recommended) | 0105 + 0111, app `066a977` | **yes** | no: students see the key after handing in; no article or podcast is published | 31 December, below |
 | Fallback 2: answers only | 0108, app `7769294` | **no** | yes | 29 December |
 
 Fallback 1 is recommended because the five faults were named P0 before the pilot. It is applied from its own branch, `claude/intelligent-fermat-28ety8`, whose script takes `apply approval` from 0105. If the Library follows later, the release script first needs a small change (its `answers` step starts only from 0105); the result is the same database.
@@ -185,6 +185,29 @@ No fallback saves the date if A itself has not passed: then the pilot moves.
 | 9 | Lawyer, consent, MyFamily's lists, and the rest of the go/no-go list | Founder |
 
 ## Evidence
-31 December 2026, on this computer, commit `c07ce8e`; a pretended AI, made-up people.
+31 December 2026, on this computer: a full local Supabase, a pretended AI, made-up people. Checks passed of checks made.
 
-@EVIDENCE@
+| | **Integrated on 0111** | Fallback 1: `066a977` on 0105 + 0111 | `63e45e4` on 0111 | `7769294` on 0111 |
+|---|---|---|---|---|
+| Sign-up to a released AI mark, every role (`assessment-qa`) | 46 | 46 | 46 | 46 |
+| CRM audit | 27 | 27 | 27 | 27 |
+| Roles, isolation, budget, a writing and a speaking test (`staging-qa`) | 32 | 32 | 32 | 32 |
+| Role separation and P2 | 20 + 21 | 20 + 21 | 20 + 21 | 20 + 21 |
+| Homework, five batches (CEFR A1–C2 in the fifth) | 81 | 81 | 81 | 81 |
+| Library | 27 | 21, the older walk | 27 | 26, its own walk |
+| Library sets and files | 25 | not in it | 25 | not in it |
+| Mentor's approval | 21 | 21 | not in it | not in it |
+| Speaking test and examiner | 9 | – | – | – |
+| Supervised AI beta | 10 | – | – | – |
+| AI protection: reloads, two tabs, the overall limit | 9 | – | – | – |
+| Mocks | 11 | – | – | – |
+| Recordings: MP3, M4A, WAV | 9 | – | – | – |
+| Login portals; password recovery; active role; lead form | 23; 17; 6; 11 | – | – | – |
+| `staging_budget.sql`, `staging_approval.sql` | PASS | – | – | – |
+
+- **Database suite** (`supabase/tests/run.sh`, all parts): PASS. **TypeScript tests:** 455 of 455. Types, lint and build: no errors.
+- **Production's shape** (0077): 33 migrations, no older table lost a row, students and money unchanged; backup, restore into an empty database, every table equal; 33 rollbacks back to exactly the start. **PASS**
+- **Staging's shape** (0082), with the release script itself: forward to 0111, back to 0082, forward again; every step's schema exact. **PASS.** Refusals (production's address, no backup, wrong order, changed files): **PASS**
+- **The way back after real use of the walks:** 0111 → 0105 on their database, then the approved base app: `staging-qa` 32 of 32, CRM audit 27 of 27.
+- Not covered here: Safari, real phones, real email and Telegram, a real AI mark, staging's and production's own data.
+- When repeating the walks: the homework, beta, recording and mock walks need the database for themselves, right after `assessment-qa`; `recovery-qa` not within 30 seconds of another walk; `library-sets-qa` alone.
