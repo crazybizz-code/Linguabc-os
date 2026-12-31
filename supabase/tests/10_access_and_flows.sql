@@ -5145,10 +5145,12 @@ select tests.assert((select bool_and(a.final_score = f.f and a.band = 7 and a.so
                      from frac f join submission_assessments a on a.id = f.ai), 'the AI results are untouched');
 select tests.assert((select score = 80.29 and reviewed_via = 'override' from submissions where id = :'x1'), 'the student''s score is exact');
 select tests.expect_fail(format($$update submission_assessments set final_score = 80 where id = %L$$, :'a1'), '');
--- marked by hand while an AI result existed: judged by the score (newest AI result: 55.56)
+-- marked by hand while an AI result existed: approved only when the band is the same as well (0111; newest AI result: 55.56, band 7)
 :as_mentor
 select review_submission(:'x1', 55.56, 'By hand');
-select tests.assert(tests.rel(:'x1') like 'approved 55.56%', 'same score');
+select tests.assert(tests.rel(:'x1') like 'override 55.56%', 'the same score without the band is another result');
+select review_submission(:'x1', 55.56, 'By hand', 7);
+select tests.assert(tests.rel(:'x1') like 'approved 55.56 7%', 'same score and band');
 select review_submission(:'x1', 56, 'By hand');
 select tests.assert(tests.rel(:'x1') like 'override 56.00%', 'another score');
 :as_superuser

@@ -50,6 +50,8 @@ scripts/staging-release.sh check
 | S8 | Real iPhone and Android, below | Signed by the person who did it |
 | S9 | The paid AI check, below: **its own go-ahead** | Accepted at `/platform/ai` |
 
+**The mentor's approval (0111)** is not in the approved commit `073f224`. It comes from the branch `claude/intelligent-fermat-28ety8`, after `storage` (or after the Library release) and with its own go-ahead: `apply approval`, then the app of that branch. In between, the older app works. Back: the older app first, then `undo 0111`; no result changes either way.
+
 Stop at the first failure. The way back: the app first, then `scripts/staging-release.sh undo NNNN`, newest first.
 
 **Production** is 0077 and needs its own go-ahead and backup. The rehearsed migrations take seconds in all, so the simplest way is an evening with the site closed for about 30 minutes: backup, 0078–0105 without 0093, the new app, every role checked. If a check fails before anybody has worked with it: 27 rollbacks and the old app.

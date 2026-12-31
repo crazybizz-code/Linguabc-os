@@ -225,15 +225,22 @@ A test is an ordinary assignment with `content.exam` = `speaking` or `writing`. 
 - **The examiner's voice** is the browser's own speech, with an English voice, or the text when the device has none. No paid voice.
 - **Task 1 figures** (`question.data`): the student sees a table or a chart; the assessor gets the same numbers as the task material. Maps, processes and pictures are not supported.
 - **Whole-test estimate** (`app.exam_estimate`, stored in `submission_assessments.exam`). Two Jamy conventions, not published IELTS rules:
-  - `jamy-speaking-test-1.0.0`: each criterion averaged over all answers, then the mean of the four, rounded down to a half band. Every answer weighs the same, so a short Part 1 answer counts as much as the Part 2 talk.
+  - `jamy-speaking-test-1.1.0` (0111; 1.0.0 before it): each criterion averaged over all answers, then the mean of the four, rounded down to a half band, once, at the end. The percentage comes from the same sum; in 1.0.0 each answer was rounded down to a band first. Homework with all three parts counts the same way since 0111. Every answer weighs the same, so a short Part 1 answer counts as much as the Part 2 talk.
   - `jamy-writing-test-1.0.0`: (Task 1 + 2 x Task 2) / 3, rounded down to a half band.
 - **Nothing missing is filled in.** One answer without its band and four criteria (no recording, pronunciation not judged, Task 2 not written) means no band, no score, the flag `incomplete`, and a mentor decides. It is never released automatically.
 - The estimate carries the same note as every AI band: uncalibrated, not an official IELTS score. Students and parents see it only after release (`my_homework_result`, `child_exam_results`).
 
 ## History, release and KPIs
 - `submission_assessments` are immutable versions: AI versions, and mentor versions for overrides and manual marks. `assessment_releases` is append-only; each new release `supersedes` the previous one. The submission's `reviewed_at` changes on each release, while the release records keep the history.
-- **Approved or override (0081).** The form shows the AI score exactly (80.29). A release is `approved` when the score and band are the AI's, also when only the note to the student changed (the note is then stored in a mentor version; the AI version is never edited). It is an `override` only when the score or band changed. Releases before 0081 keep their label, so some old `override` rows are rounding only.
-- `review_submission` keeps its signature; it now records a `manual` release, or an `override` when an AI version exists.
+- **Approved or override (0081, 0111).** The form shows the AI score exactly (80.29). A release is `approved` when the score and band are the AI's, also when only the note to the student changed (the note is then stored in a mentor version; the AI version is never edited). It is an `override` only when the score or band changed. Releases before 0081 keep their label, so some old `override` rows are rounding only.
+- **The mentor's approval (0111).** `correct_assessment` takes the mentor's marks beside the AI result on their screen.
+  - A criterion is the mentor's number or `{"ai": true}`: left exactly as the AI gave it, also when that is 6.17. The database fills it in, counts the band and the score, and decides what changed. The browser shows a preview from the same whole numbers.
+  - Nothing changed: `approved`, with the AI's band and score to the last digit. The band, the score or one criterion changed: `override`, also when the percentage is the same.
+  - Every criterion of every answer has to be there. Half a form is refused, in the form, in the action and in the database.
+  - A band or score of the mentor's own, without criteria: the student and the parent see it alone, not beside the AI's criteria and estimate. This also holds for results from before 0111, when they are read; nothing stored changes.
+  - `submission_assessments.scoring_policy` says how a result was counted: `jamy-result-1.1.0`, or null for before 0111. `jamy-scoring-1.0.0` (one answer's criteria to its band), the writing policies and `jamy-level-1.0.0` did not change.
+  - The comparison with mentors (`app.ai_pairs`) uses real corrections only. Old rows where every mark is the AI's, rounded to the half, are left out: the form made them.
+- `review_submission` keeps its signature; it records a `manual` release, or an `override` when an AI version exists. Marks by criterion beside an AI result go through `correct_assessment`, also from the older app.
 - **KPIs.** `mentor_kpis` excludes `reviewed_via = 'auto'`, so automatic releases don't inflate mentors' reviews (tested). A mentor's approval or override still counts as their review.
 - `assessment_stats` gives the separate counts: AI-assessed, flagged, failed, released automatically, approved, overridden, manual, overrides after release, processing time (average and p90), and estimated minutes saved. Admins also see tokens and known or unknown cost.
 

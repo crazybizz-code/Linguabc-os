@@ -1,6 +1,6 @@
 import type { T } from "@/i18n";
 import type { ExamEstimate } from "@/lib/exams";
-import { BAND_BY_HAND, ESTIMATE_NOTE } from "@/lib/assessment/view";
+import { BAND_BY_HAND, bandText, ESTIMATE_NOTE } from "@/lib/assessment/view";
 import { TASK_LABEL } from "@/lib/assessment/tasks";
 import type { TaskKind } from "@/lib/assessment/rubrics";
 
@@ -21,12 +21,12 @@ export function ExamEstimateView({ e, t, note = true }: { e: ExamEstimate; t: T;
         {(e.parts ?? []).map((p) => (
           <li key={p.task} className="flex justify-between gap-3 py-1">
             <span>{t(TASK_LABEL[p.task as TaskKind] ?? p.task)}{p.marked < p.answers && <span className="text-[#9A5B1E]"> · {t("{a} of {b} marked", { a: p.marked, b: p.answers })}</span>}</span>
-            <span className="font-medium tabular-nums">{band(p.band)}</span>
+            {!(e.partial && e.exam === "speaking") && <span className="font-medium tabular-nums">{band(p.band)}</span>}
           </li>
         ))}
       </ul>
       {!!e.criteria?.length && (
-        <p className="mt-2 text-muted-foreground">{e.criteria.map((c) => `${t(c.name)} ${Number(c.band).toFixed(byHand ? 1 : 2)}`).join(" · ")}</p>
+        <p className="mt-2 text-muted-foreground">{e.criteria.map((c) => `${t(c.name)} ${byHand ? bandText(Number(c.band)) : Number(c.band).toFixed(2)}`).join(" · ")}</p>
       )}
       {!e.partial && !(e.exam === "speaking" && byHand) && <p className="mt-1.5 text-[11.5px] text-muted-foreground">
         {t(e.exam === "speaking" ? "Jamy's way of counting: each criterion averaged over all answers, then the four together, rounded down to a half band."

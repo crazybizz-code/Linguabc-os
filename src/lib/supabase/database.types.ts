@@ -114,6 +114,8 @@ export type Database = {
       submission_assessments: {
         Row: {
           exam: Json | null
+          scoring_policy: string | null
+          by_criteria: boolean
           id: string
           center_id: string
           submission_id: string
@@ -141,6 +143,8 @@ export type Database = {
         }
         Insert: {
           exam?: Json | null
+          scoring_policy?: string | null
+          by_criteria?: boolean
           id?: string
           center_id: string
           submission_id: string
@@ -168,6 +172,8 @@ export type Database = {
         }
         Update: {
           exam?: Json | null
+          scoring_policy?: string | null
+          by_criteria?: boolean
           id?: string
           center_id?: string
           submission_id?: string
@@ -3172,6 +3178,10 @@ export type Database = {
       }
       retry_assessment: {
         Args: { p_submission: string }
+        Returns: string
+      }
+      correct_assessment: {
+        Args: { p_submission: string; p_assessment: string; p_items: Json; p_score?: number | null; p_feedback?: string | null; p_expected_release?: string | null; p_band?: number | null }
         Returns: string
       }
       release_assessment: {

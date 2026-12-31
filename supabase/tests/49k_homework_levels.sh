@@ -106,7 +106,8 @@ select create_custom_assignment(:'c', 'Task 2 in class', 'writing', 'B2', 'uploa
 :as_super select id as si from submissions where homework_id = :'hi' and student_id = :'ali' \gset
 :as_mentor
 select tests.expect_fail(format('select review_submission(%L, 60, null, null, %L)', :'si', jsonb_build_object('q1', tests.lv('open', 3, 3, 3, 3))), 'every criterion');
-select review_submission(:'si', 60, null, null, jsonb_build_object('q2', tests.lv('open', 3, 3, 3, 3)));
+select tests.expect_fail(format('select review_submission(%L, 60, null, null, %L)', :'si', jsonb_build_object('q2', tests.lv('open', 3, 3, 3, 3))), 'every criterion');   -- one of two answers (0111)
+select review_submission(:'si', 60, null, null, jsonb_build_object('q2', tests.lv('open', 3, 3, 3, 3), 'q1', (select jsonb_build_object('criteria', jsonb_agg(jsonb_build_object('name', n, 'band', 6))) from unnest(array['Task Response', 'Coherence and Cohesion', 'Lexical Resource', 'Grammatical Range and Accuracy']) n)));
 
 \echo '102d. mixed homework: a text to read and a recording with its own hidden script'
 :as_super select :'c' || '/' || gen_random_uuid() || '.mp3' as mp3 \gset

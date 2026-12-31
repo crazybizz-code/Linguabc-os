@@ -44,7 +44,7 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   // automatic assessment: what RLS lets this mentor see for these submissions
   const [{ data: jobs }, { data: versions }, { data: releases }, { data: asked }, { data: attempts }] = subIds.length ? await Promise.all([
     supabase.from("assessment_jobs").select("submission_id, status, hold_reason, last_error, requested_by, created_at").in("submission_id", subIds),
-    supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version, exam").in("submission_id", subIds),
+    supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version, exam, by_criteria, based_on").in("submission_id", subIds),
     supabase.from("assessment_releases").select("id, submission_id, kind, assessment_id, supersedes, created_at").in("submission_id", subIds),
     supabase.from("submission_followups").select("submission_id, question_id, prompt").in("submission_id", subIds),
     supabase.from("submission_attempts").select("submission_id, attempt, answers, marks, score, band, feedback, submitted_at, return_note, audio_purged_at").in("submission_id", subIds),

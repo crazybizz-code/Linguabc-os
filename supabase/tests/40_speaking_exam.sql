@@ -239,7 +239,7 @@ select tests.expect_fail(format($$select review_submission(%L, 50, null, 5.2)$$,
 select review_submission(:'sw2', 50, 'Task 2 is missing.', 4.5);
 :as_student
 select tests.assert((select (x->>'band')::numeric = 6 and (x->'exam'->>'band')::numeric = 6 and jsonb_array_length(x->'exam'->'parts') = 2 from (select my_homework_result(:'wh')->'assessment' x) y), 'the student: band and parts');
-select tests.assert((select (x->>'band')::numeric = 6 and x->'exam'->>'complete' = 'false' and not x->'exam' ? 'band' from (select my_homework_result(:'sh')->'assessment' x) y), 'the mentor''s band; the estimate stays incomplete');
+select tests.assert((select (x->>'band')::numeric = 6 and not x ? 'exam' from (select my_homework_result(:'sh')->'assessment' x) y), 'the mentor''s band, without the AI''s incomplete estimate beside it (0111)');
 :as_parent
 select tests.assert((select x->:'wh'->'estimate'->>'complete' = 'true' and (x->:'sh'->>'band')::numeric = 6 from (select child_exam_results(:'st1') x) y), 'and the parent');
 :as_student2

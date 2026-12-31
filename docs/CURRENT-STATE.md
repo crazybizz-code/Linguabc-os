@@ -1,6 +1,13 @@
 # Current state
 
-_Last updated: 2026-12-29. Update this file at the end of every working session._
+_Last updated: 2026-12-31. Update this file at the end of every working session._
+
+## 2026-12-31: the mentor's approval (branch `claude/intelligent-fermat-28ety8`, from the approved release `073f224`)
+- Five faults, all P0 before the pilot, fixed: "Use these marks" raised a Speaking band or score without a change; changed criteria could be stored as "approved"; the student saw the mentor's band beside the AI's; half a form was saved with the AI's criteria; the browser and the database differed by 0.01%. How it works now: `docs/ASSESSMENT-ENGINE.md`, "History, release and KPIs".
+- Migration **0111_mentor_approval**, with its rollback. **Not applied, deployed or merged; no paid call.** 0106-0110 are the Library release's; 0111 works directly after 0105 and after 0110. On staging: `scripts/staging-release.sh apply approval`, with its own go-ahead, **then** the app of this branch: the new form can't save marks by criterion before 0111.
+- **If 0111 goes in before the Library release**, that branch's `answers` step must start from 0111, not 0105 (`scripts/staging-release.sh`). The migrations themselves work in both orders.
+- No stored result changes. Bands released too high by the old form stay as they are; a mentor can open the work and go back to the AI's marks.
+- Tests: `supabase/tests/49t_mentor_approval.sh`, `tests/ts/approval.test.mjs`, `tests/ts/approval.db.e2e.mjs`, `tests/e2e/approval-qa.mjs` (local stack).
 
 ## 2026-12-29: getting ready for the pilot on 4 January (branch `claude/lucid-dirac-r9vn8j`)
 - **The pilot at MyFamily Edu moved to Monday, 4 January 2027.** Order, Telegram settings, AI beta, phones and the go/no-go list: **`docs/RELEASE-JANUARY-4.md`. Read it first.**

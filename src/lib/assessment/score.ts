@@ -28,19 +28,19 @@ export function subjectiveMarks(marks: unknown): number {
   return Number.isInteger(n) ? Math.min(Math.max(n, 1), 100) : DEFAULT_SUBJECTIVE_MARKS;
 }
 
+/** a / b, rounded half up, for whole numbers that are not negative. The database divides once at the end as well, so both round the same number. */
+export const ratio = (a: number, b: number) => Math.floor((2 * a + b) / (2 * b));
+
 /** A band (0-9) as a percentage, rounded to 2 places like app.band_percent. */
-export const bandPercent = (band: number) => round2((Math.min(Math.max(band, 0), 9) / 9) * 100);
+export const bandPercent = (band: number) => ratio(Math.round(Math.min(Math.max(band, 0), 9) * 2) * 10000, 18) / 100;
 
-function round2(n: number) {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
-
+/** Whole hundredths all the way: percentages have 2 places, so nothing is lost before the one division (app.assessment_score, 0111). */
 export function finalScore(i: ScoreInput): number | null {
   const st = i.subjective.reduce((n, q) => n + q.marks, 0);
-  const se = i.subjective.reduce((n, q) => n + (q.marks * Math.min(Math.max(q.percent ?? 0, 0), 100)) / 100, 0);
+  const se = i.subjective.reduce((n, q) => n + q.marks * Math.round(Math.min(Math.max(q.percent ?? 0, 0), 100) * 100), 0);   // ten-thousandths of a mark
   const ot = i.objectiveTotal, oe = i.objectiveEarned;
   if (ot + st === 0) return null;
-  if (i.objectiveWeight == null || ot === 0 || st === 0) return round2((100 * (oe + se)) / (ot + st));
+  if (i.objectiveWeight == null || ot === 0 || st === 0) return ratio(oe * 10000 + se, ot + st) / 100;
   const w = i.objectiveWeight;
-  return round2((w * ((100 * oe) / ot)) / 100 + ((100 - w) * ((100 * se) / st)) / 100);
+  return ratio(w * oe * 10000 * st + (100 - w) * se * ot, 100 * ot * st) / 100;
 }
