@@ -10,6 +10,7 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mobileMenu } from "../../../src/lib/auth/nav.ts";
 import { canOpen } from "../../../src/lib/auth/access.ts";
 import { PORTAL_NAV } from "../../../src/lib/portal/nav.ts";
+import { PRACTICE_OPEN } from "../../../src/lib/portal/practice.ts";   // closed: the page answers "not found" and no menu names it
 const { chromium } = createRequire(import.meta.url)("playwright");
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", REPORT = !!process.env.QA_REPORT, PASS = "Qa-pass-12345";
 if (!/^http:\/\/(localhost|127\.0\.0\.1):/.test(BASE)) throw new Error("local stack only");
@@ -48,7 +49,7 @@ const skipped = new Set();
 const fill = (p) => { if (!p.includes("[")) return p; const id = ID[p] ?? (p.startsWith("/chat/") ? ID["/chat/[id]"] : p.startsWith("/student/chat/") ? ID["/chat/[id]"] : undefined); if (!id) { skipped.add(p); return null; } return p.replace(/\[[^\]]+\]/, id); };
 const TABS = ["overview", "progress", "payments", "attendance", "parents"].map((t) => `${`/students/${ID["/students/[id]"]}`}?tab=${t}`);
 const staff = [...pages("(staff)").map(fill).filter(Boolean), ...TABS, "/groups?tab=courses"], portal = pages("(portal)").map(fill).filter(Boolean);
-const forRole = (r) => (r === "student" || r === "parent" ? portal.filter((p) => p === `/${r}` || p.startsWith(`/${r}/`)) : staff.filter((p) => canOpen(r, p)));
+const forRole = (r) => (r === "student" || r === "parent" ? portal.filter((p) => (p === `/${r}` || p.startsWith(`/${r}/`)) && (PRACTICE_OPEN || !p.startsWith("/student/practice"))) : staff.filter((p) => canOpen(r, p)));
 
 // ------------------------------------------------ what a page must be
 const look = (W) => {
@@ -153,7 +154,7 @@ for (const locale of LOCALES) {
   // ---------------------------------------------- the menu, by tapping
   if (!REPORT && PART.includes("menu")) await Promise.all(ROLES.map(async (role) => {
     const page = await ctx[role].newPage(), portalRole = role in PORTAL_NAV, home = portalRole ? `/${role}` : role === "mentor" ? "/today" : "/dashboard";
-    const want = portalRole ? PORTAL_NAV[role].items.map((i) => i.href) : mobileMenu(role, false, true).sections.flatMap((s) => s.items.map((i) => i.href));
+    const want = portalRole ? PORTAL_NAV[role].items.filter((i) => PRACTICE_OPEN || i.key !== "practice").map((i) => i.href) : mobileMenu(role, false, true).sections.flatMap((s) => s.items.map((i) => i.href));
     page.setDefaultTimeout(8000);
     for (const w of WIDTHS) try {
       await page.setViewportSize({ width: w, height: w < 340 ? 568 : 844 }); await page.goto(BASE + home);
