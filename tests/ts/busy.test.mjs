@@ -15,12 +15,12 @@ test("asks again only while it is too busy", async () => {
 test("every sign-in and new password of our own pages goes through it", () => {
   for (const f of ["(auth)/actions.ts", "(staff)/actions.ts", "../lib/auth/recovery.ts"]) {
     const src = readFileSync(new URL(`../../src/app/${f}`, import.meta.url), "utf8");
-    for (const m of src.matchAll(/^.*auth\.(signInWithPassword|signUp|updateUser\(\{ password).*$/gm)) assert.match(m[0], /patiently\(/, m[0]);
+    for (const m of src.matchAll(/^.*auth\.(signInWithPassword|signUp|updateUser\(\{ password).*$/gm)) assert.match(m[0], m[1] === "signInWithPassword" && !/phoneOnlyEmail/.test(m[0]) ? /guarded\(/ : /patiently\(/, m[0]);
   }
 });
 test("every answer of the portals' login form is on its list of texts, in Uzbek and Russian: what is missing there appears in English", () => {
   const read = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8"), src = read("app/(auth)/actions.ts"), at = src.indexOf("function signIn("), list = read("components/auth/portal-login.tsx");
-  const body = src.slice(at, src.indexOf("\nexport async function", at)), named = { INVALID_LOGIN: "Invalid email/phone or password.", BUSY, LATER };
-  const said = [...body.matchAll(/error: (?:"([^"]+)"|([A-Z_]+)) \}/g)].map((m) => m[1] ?? m[2]); assert.ok(said.length >= 4);
+  const body = src.slice(at, src.indexOf("\nexport async function", at)), named = { INVALID_LOGIN: "Invalid email/phone or password.", BUSY, LATER, TRIES: /TRIES = "([^"]+)"/.exec(read("lib/auth/guard.ts"))[1] };
+  const said = [...body.matchAll(/error: (?:"([^"]+)"|(?:counted === "tries" \? )?([A-Z_]+))/g)].map((m) => m[1] ?? m[2]); assert.ok(said.length >= 4);
   for (const s of said) { const text = named[s] ?? s; assert.ok(list.includes(s) || list.includes(text), s); assert.ok(uz[text] && ru[text], text); }
 });

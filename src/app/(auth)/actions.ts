@@ -12,6 +12,7 @@ import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { fullPhone, storedForms } from "@/lib/auth/phone";
 import { BUSY, isBusy, LATER, patiently } from "@/lib/auth/busy";
+import { guarded, TRIES } from "@/lib/auth/guard";
 import { siteUrl } from "@/lib/supabase/config";
 
 export type FormState = { error?: string; sent?: string; gone?: true; other?: true } | undefined;
@@ -82,10 +83,15 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   const email = identifier.includes("@") ? identifier.toLowerCase() : await emailForPhone(identifier);
   // Same message whether the phone is unknown or the password is wrong,
   // so the form cannot be used to find out who has an account.
-  if (!email) return { error: INVALID_LOGIN };
+  if (!email) {
+    const counted = await guarded(fullPhone(identifier) ?? identifier, async () => ({ error: { status: 400 } }));
+    return { error: counted === "tries" ? TRIES : INVALID_LOGIN };
+  }
 
   const supabase = await createClient();
-  const { data, error } = await patiently(() => supabase.auth.signInWithPassword({ email, password }));
+  const answer = await guarded(email, () => supabase.auth.signInWithPassword({ email, password }));
+  if (answer === "tries") return { error: TRIES };
+  const { data, error } = answer;
   if (error || !data.user) {
     if (isBusy(error)) return { error: BUSY };
     if (error?.message?.toLowerCase().includes("email not confirmed")) {

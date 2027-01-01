@@ -6,6 +6,7 @@ import { headStart } from "@/lib/assessment/worker";
 import { getPortalContext } from "@/lib/portal/context";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BUSY } from "@/lib/auth/busy";
+import { TRIES } from "@/lib/auth/guard";
 import { isPasswordOf } from "@/lib/auth/recovery";
 import { telegramReadiness } from "@/lib/telegram/server";
 import type { Answers } from "@/lib/questions";
@@ -31,6 +32,7 @@ export async function connectRecovery(_: { error?: string; link?: string } | und
   if (!admin || !bot.ready || !data.user?.email) return { error: "This isn't available right now. Try again later." };
   const right = await isPasswordOf(data.user.email, String(form.get("password") ?? ""));
   if (right === "busy") return { error: BUSY };
+  if (right === "tries") return { error: TRIES };
   if (!right) return { error: "The current password is wrong." };
   const { data: token, error } = await admin.rpc("start_recovery_connect", { p_user: userId });
   if (error || !token) return { error: "This isn't available right now. Try again later." };

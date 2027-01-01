@@ -120,3 +120,13 @@ Found in the same place, old and not fixed here: a chat message that arrives in 
 2. 600 instead of 150 for sign-ins and renewals: agreed, given the table of guesses?
 3. 0114 with the Library release? Recommended **before** the limit is raised. It is the smaller and the earlier one, and the release scripts go by number: then it should become 0113 and student logins 0114. Neither is applied anywhere, so swapping is safe now.
 4. Leaked password protection on, and two-step sign-in compulsory for owners and administrators?
+
+## 0114 in short (`claude/login-guard`, not applied anywhere)
+- `app.login_attempts`: two keyed hashes (account, visitor's address) and the time, kept an hour. Nobody can read it; only the server may call the two functions.
+- Counted **before** the password is checked, one at a time per account: 40 guesses at once, 10 are looked at. Taken back when the password was right or not looked at. Unknown accounts are counted the same, so the answer doesn't say who has an account.
+- Used by the login pages, "change password" and connecting Telegram for recovery.
+- If 0114 is missing or broken, people still log in (an error is logged): the app and the migration can go in any order.
+- **The price:** somebody who keeps guessing can close one person's login for 15 minutes at a time. 10 wrong ones close it only from the same address; closing it everywhere takes 50. Recovery by Telegram or email stays open.
+- The visitor's address comes from Vercel's `x-real-ip`. To check on staging that a visitor can't set it: eleven wrong passwords, each with another made-up `x-real-ip`, must end in "too many wrong passwords".
+- Tests: `supabase/tests/49w_login_guard.sh`, `tests/ts/guard.test.mjs`, `tests/e2e/login-guard-qa.mjs`.
+- Not done until its number is decided: its step in `scripts/staging-release.sh` and `production-release.sh`, and the merge with `claude/student-logins`.

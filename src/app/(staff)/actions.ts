@@ -1,6 +1,7 @@
 "use server";
 
 import { BUSY, isBusy, patiently } from "@/lib/auth/busy";
+import { guarded, TRIES } from "@/lib/auth/guard";
 import type { Json } from "@/lib/supabase/database.types";
 import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
 import { revalidatePath } from "next/cache";
@@ -209,7 +210,9 @@ export async function changePassword(_: { ok?: boolean; error?: string } | undef
   const { data } = await supabase.auth.getUser();
   const email = data.user?.email;
   if (!email) return { error: "Something went wrong. Try again." };
-  const { error: wrong } = await patiently(() => supabase.auth.signInWithPassword({ email, password: current }));
+  const answer = await guarded(email, () => supabase.auth.signInWithPassword({ email, password: current }));
+  if (answer === "tries") return { error: TRIES };
+  const { error: wrong } = answer;
   if (isBusy(wrong)) return { error: BUSY };
   if (wrong) return { error: "The current password is wrong." };
   const { error } = await patiently(() => supabase.auth.updateUser({ password }));

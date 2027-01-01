@@ -9,6 +9,7 @@ import { PORTAL_COPY } from "@/components/auth/portal-copy";
 import { SignOutNotice } from "@/components/auth/session-tabs";
 import { translator, type T } from "@/i18n";
 import { BUSY } from "@/lib/auth/busy";
+import { TRIES } from "@/lib/auth/guard";
 import { homePath, pickWorkspace } from "@/lib/auth/access";
 import { preferredMembership, requireSecondStep } from "@/lib/auth/current";
 import { isPlatformAdmin } from "@/lib/auth/platform";
@@ -64,7 +65,7 @@ export async function PortalLogin({ portal, searchParams }: Props) {
   );
 }
 
-const labelsFor = (t: T) => Object.fromEntries(["Email or phone", BUSY, "Password", "Forgot?", "Log in", "Signing in…", "Your role is set by your centre, not by the portal.",
+const labelsFor = (t: T) => Object.fromEntries(["Email or phone", BUSY, TRIES, "Password", "Forgot?", "Log in", "Signing in…", "Your role is set by your centre, not by the portal.",
   "Invalid email/phone or password.", "Please confirm your email first — check your inbox for the link."].map((s) => [s, t(s)]));
 
 /** Null: show the login form. Sends on whoever has nothing to decide here. */
