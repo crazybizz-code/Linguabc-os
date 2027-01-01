@@ -51,6 +51,7 @@ export const ROUTE_ACCESS: Record<string, StaffRole[]> = {
   "/payments": MONEY,
   "/reports": MONEY,
   "/students/import": MONEY,
+  "/students/logins": MONEY,
   "/groups/import": MONEY,
 
   // centre management

@@ -2,7 +2,7 @@
 
 _1 January 2027. **Prepared and rehearsed on this computer only.** Every step that touches production needs the founder's written approval. Replaces part C of `RELEASE-INTEGRATED.md`._
 
-35 migrations: 0078–0114 without 0093 and 0113. 0113 ([why](MIGRATION-NUMBERS.md)), 0093, 0029, 0030 and 0033 stay out.
+36 migrations: 0078–0114 without 0093 ([numbers](MIGRATION-NUMBERS.md)). 0093, 0029, 0030 and 0033 stay out.
 
 ## Before the evening
 - [ ] The same commit passed on staging: migrations, walks, phones (B in `RELEASE-INTEGRATED.md`, with `apply dates` after `apply approval`).
@@ -40,7 +40,7 @@ scripts/production-release.sh after
 
 ## The way back
 - **A migration fails:** it changed nothing; the ones before it stay. Keep the site closed. Fix it and run `apply` again, or go back.
-- **Before anybody has worked with it:** the older deployment first, then `undo 0114`, `undo 0112`, `undo 0111` and so on, newest first. Rehearsed to 0077: schema, people and money exactly as before.
+- **Before anybody has worked with it:** the older deployment first, then `undo 0114`, `undo 0113` (`LOGINS_KEPT=yes` when such logins exist, see `STUDENT-LOGINS.md`), `undo 0112` and so on, newest first. Rehearsed to 0077: schema, people and money exactly as before.
 - **After a centre has worked with it:** fix forward. A restore would lose payments and attendance.
 - **A full restore of the hosted project** (database, files, Vault) was not rehearsed: the backup is proved by restoring it into a local database. Before the evening, the CTO tries it once into a new, empty Supabase project.
 

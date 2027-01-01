@@ -36,8 +36,6 @@ refuses "not older than 6 hours" e 0114 BACKUP_AT=29990101T000000Z
 refuses "close the site" e 0114 SITE_CLOSED=
 refuses "nothing was changed" e STAGING
 refuses "only the newest" yes_ 0077 undo 0077
-echo "select 1;" > migrations/0113_student_logins.sql; trap 'rm -rf "$OUT" migrations/0113_student_logins.sql; psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $DB"' EXIT
-refuses "0113 is not part" yes_ 0114 apply; rm migrations/0113_student_logins.sql
 refuses "production is at 0077" bash -c "bash $R after >$OUT/log 2>&1"
 q -c "insert into supabase_migrations.schema_migrations (version, name, statements) values ('29990101000000', '0029_audio_segments', array['x'])"; refuses "not what was rehearsed" yes_ 0114 apply
 q -c "delete from supabase_migrations.schema_migrations where name like '0029%'" -c "insert into supabase_migrations.schema_migrations (version, name, statements) values ('29990101000000', '0050_by_hand', array['x'])"; refuses "not in this checkout" yes_ 0114 apply

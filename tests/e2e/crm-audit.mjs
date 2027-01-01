@@ -134,9 +134,9 @@ await need("enrolment", "students from two months ago, a discount, a full group,
   if (r.some((x) => x.error && !/full/.test(x.error.message))) throw new Error(`another reason: ${r.map((x) => x.error?.message)}`);
   led.invoices.push({ s: "seat", m: M[0], group: "small", amount: 0, due: [plus(M[0], 4), TODAY].sort().at(-1), void: false });
 });
-await step("enrolment", "a file of students: good rows saved, bad rows named, the same file again adds nobody", async () => {
-  const rows = [{ row: 2, full_name: "Import One", phone: phoneOf("61"), parent_name: "P", parent_phone: phoneOf("62"), group_id: A.g2, monthly_fee: 500000, due_day: 10 }, { row: 3, full_name: "Import Two", phone: phoneOf("61") }, { row: 4, full_name: "Import Three", phone: phoneOf("63"), group_id: B.g }];
-  const r = await rpc(P.admin, "import_students", { p_center: A.id, p_rows: rows }); same(r.map((x) => [x.row_no, !!x.student_id]), [[2, true], [3, false], [4, false]], "rows"); S.imp = r[0].student_id; bill("imp", M[0], 500000, 0, "g2", TODAY, 10);
+await step("enrolment", "a file of students: good rows and a brother with the same number saved, bad rows named, the same file again adds nobody", async () => {
+  const rows = [{ row: 2, full_name: "Import One", phone: phoneOf("61"), parent_name: "P", parent_phone: phoneOf("62"), group_id: A.g2, monthly_fee: 500000, due_day: 10 }, { row: 3, full_name: "import  ONE", phone: phoneOf("61") }, { row: 4, full_name: "Import Three", phone: phoneOf("63"), group_id: B.g }, { row: 5, full_name: "Import Brother", phone: phoneOf("61") }];
+  const r = await rpc(P.admin, "import_students", { p_center: A.id, p_rows: rows }); same(r.map((x) => [x.row_no, !!x.student_id]), [[2, true], [3, false], [4, false], [5, true]], "rows"); S.imp = r[0].student_id; bill("imp", M[0], 500000, 0, "g2", TODAY, 10);
   const again = await rpc(P.admin, "import_students", { p_center: A.id, p_rows: rows.slice(0, 1) }); if (again[0].student_id) throw new Error("the same student twice");
 });
 

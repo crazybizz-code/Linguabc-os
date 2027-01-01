@@ -24,3 +24,13 @@ test("every answer of the portals' login form is on its list of texts, in Uzbek 
   const said = [...body.matchAll(/error: (?:"([^"]+)"|(?:counted === "tries" \? )?([A-Z_]+))/g)].map((m) => m[1] ?? m[2]); assert.ok(said.length >= 4);
   for (const s of said) { const text = named[s] ?? s; assert.ok(list.includes(s) || list.includes(text), s); assert.ok(uz[text] && ru[text], text); }
 });
+test("every answer of the two student forms is on their list of texts, in Uzbek and Russian: what is missing there appears in English", () => {
+  const read = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8"), src = read("app/(auth)/actions.ts"), logins = read("lib/auth/logins.ts");
+  const body = (name) => src.slice(src.indexOf(`function ${name}(`), src.indexOf("\nexport async function", src.indexOf(`function ${name}(`) + 10));
+  const said = (code) => [...code.matchAll(/error: ([^}]+)\}/g)].flatMap((m) => [...m[1].matchAll(/"([A-Z][^"]{12,})"|\b(BUSY|LATER)\b/g)].map((x) => x[1] ?? x[2]));
+  const problems = [...logins.slice(logins.indexOf("passwordProblem")).split("\n\n")[0].matchAll(/"([A-Z][^"]{12,})"/g)].map((m) => m[1]);
+  for (const [name, page, extra] of [["signIn", "components/auth/portal-login.tsx", []], ["chooseFirstPassword", "app/(auth)/first-password/page.tsx", problems]]) {
+    const texts = [...said(body(name)), ...extra], list = read(page); assert.ok(texts.length >= 4, name);
+    for (const s of texts) { const text = { BUSY, LATER }[s] ?? s; assert.ok(list.includes(s), `${page}: ${s}`); assert.ok(uz[text] && ru[text], text); }
+  }
+});

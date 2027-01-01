@@ -13,6 +13,9 @@ import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { fullPhone, storedForms } from "@/lib/auth/phone";
 import { BUSY, isBusy, isWeak, LATER, patiently, WEAK } from "@/lib/auth/busy";
 import { guarded, remember, TRIES } from "@/lib/auth/guard";
+import { FIRST_PASSWORD, hasOurLogin, type LoginState } from "@/lib/auth/first-password";
+import { asLogin, loginEmail, ownMailbox, passwordProblem } from "@/lib/auth/logins";
+import { scramble } from "@/lib/auth/student-logins";
 import { siteUrl } from "@/lib/supabase/config";
 
 export type FormState = { error?: string; sent?: string; gone?: true; other?: true } | undefined;
@@ -26,9 +29,6 @@ const BAD_PHONE = "Check the phone number: a digit is missing or there is one to
 
 /** Sign-in address of an account made with a phone only. It is never mailed. */
 const phoneOnlyEmail = (phone: string) => `p${phone.replace(/\D/g, "")}@phone.linguabc.xyz`;
-
-/** Our own address of a phone-only account can't be signed up with. */
-const ownMailbox = (email: string) => !email.endsWith("@phone.linguabc.xyz");
 
 const INVALID_LOGIN = "Invalid email/phone or password.";
 
@@ -80,7 +80,8 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   const next = safeNext(form.get("next"));
   if (!identifier || !password) return { error: INVALID_LOGIN };
 
-  const email = identifier.includes("@") ? identifier.toLowerCase() : await emailForPhone(identifier);
+  const login = asLogin(identifier);
+  const email = identifier.includes("@") ? identifier.toLowerCase() : login ? loginEmail(login) : await emailForPhone(identifier);
   // Same message whether the phone is unknown or the password is wrong,
   // so the form cannot be used to find out who has an account.
   if (!email) {
@@ -97,7 +98,20 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
     if (error?.message?.toLowerCase().includes("email not confirmed")) {
       return { error: "Please confirm your email first — check your inbox for the link." };
     }
-    return { error: INVALID_LOGIN };
+    return { error: login ? "Wrong login or password." : INVALID_LOGIN };
+  }
+  // a temporary password (0113) opens only the page where the student chooses their own
+  if (hasOurLogin(data.user)) {
+    const { data: state } = await supabase.rpc("my_login_state");
+    const temporary = state as LoginState | null;
+    if (temporary?.must_change && temporary.expired) {
+      await supabase.auth.signOut({ scope: "local" });
+      return { error: "This temporary password has run out. Ask your centre for a new one." };
+    }
+    if (temporary?.must_change) {
+      (await cookies()).set(PORTAL_COOKIE, portalCookie("learn", langOf(form.get("lang"))), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+      redirect(FIRST_PASSWORD);
+    }
   }
 
   const problem = await finishOnboarding(supabase, data.user);
@@ -272,6 +286,7 @@ export async function acceptInviteSignedIn(_: FormState, form: FormData): Promis
 export async function requestPasswordReset(_: FormState, form: FormData): Promise<FormState> {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   if (!z.string().email().safeParse(email).success) return { error: "Enter a valid email address." };
+  if (!ownMailbox(email)) return { sent: email };   // nobody can receive it
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: callbackUrl("/reset-password") });
   if (error) console.error("password reset email", error.code ?? error.status);
@@ -296,6 +311,44 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
 }
 
 /**
+ * The student's own password in place of the temporary one (0113). The
+ * database gives the right to set it to one request at a time and opens the
+ * account when it is done; every other device is signed out.
+ */
+export async function chooseFirstPassword(_: FormState, form: FormData): Promise<FormState> {
+  const supabase = await createClient(), admin = createAdminClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/learn/login");
+  const { data: state } = await supabase.rpc("my_login_state");
+  const mine = state as LoginState | null;
+  if (!mine?.must_change) redirect("/");
+  if (mine.expired) return { error: "This temporary password has run out. Ask your centre for a new one." };
+  const password = String(form.get("password") ?? "");
+  const problem = passwordProblem(password, String(form.get("confirm") ?? ""), mine.login);
+  if (problem) return { error: problem };
+  if (!admin) return { error: "This isn't available right now. Ask your centre." };
+
+  const { data: key, error: unclaimed } = await admin.rpc("start_first_password", { p_user: user.id });
+  if (unclaimed || !key) return { error: "Something went wrong. Wait a minute and try again." };
+  // as the student, not with the server's key: Supabase Auth then refuses the temporary password itself
+  const { error: refused } = await patiently(() => supabase.auth.updateUser({ password }));
+  const { data: claims } = await supabase.auth.getClaims();
+  const finish = () => admin.rpc("finish_first_password", { p_user: user.id, p_key: key, p_done: !refused, p_keep: claims?.claims.session_id });
+  let finished = await finish();
+  if (finished.error) finished = await finish();
+  if (refused) {
+    if (isBusy(refused)) return { error: LATER };
+    return { error: refused.code === "same_password" ? "This is the temporary password. Choose another one." : refused.code === "weak_password" ? "This password is too easy to guess. Choose another one." : "We couldn't save this password. Try another one." };
+  }
+  if (!finished.data) {   // the owner made another temporary password at this moment: that one counts
+    await scramble(admin, user.id);
+    await supabase.auth.signOut({ scope: "local" });
+    return { error: "Something went wrong. Ask your centre for a new temporary password." };
+  }
+  redirect("/");
+}
+
+/**
  * A student without an email sets a new password with the link sent to their
  * own Telegram (startPasswordReset). The database checks the code and the phone
  * number and says whose password it is; Supabase Auth sets it. Every session
@@ -311,11 +364,11 @@ export async function recoverWithCode(_: RecoverState, form: FormData): Promise<
   if (!admin) return again("This isn't available right now. Ask your centre.");
 
   // the form in which an account holds this number; the database still decides whether it is the right one
-  const { data, error } = await admin.rpc("claim_password_reset", { p_code: code, p_phone: (await accountOfPhone(admin, phone))?.phone ?? phone });
+  const { data, error } = await admin.rpc("claim_password_reset", { p_code: code, p_phone: asLogin(phone) ?? (await accountOfPhone(admin, phone))?.phone ?? phone });
   if (error) { console.error("recover: claim", error.message); return again("Something went wrong. Try again."); }
   const claim = data?.[0];
   // one answer for a wrong code, an old one and a wrong phone number
-  if (!claim) return again("This link and phone number don't work together. Check the number, or ask your centre to send a new link.");
+  if (!claim) return again("This link and login don't work together. Check the login or phone number, or ask your centre to send a new link.");
 
   const { data: saved, error: refused } = await admin.auth.admin.updateUserById(claim.user_id, { password });
   const finish = () => admin.rpc("finish_password_reset", { p_reset: claim.reset_id, p_done: !refused });

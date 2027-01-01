@@ -99,7 +99,8 @@ export type ImportRow = {
   due_day: number;
 };
 export type Problem = { text: string; vars?: Record<string, string | number> };
-export type Checked = { data: ImportRow; group: string | null; problems: Problem[] };
+/** notes: worth a look, but the row is imported. */
+export type Checked = { data: ImportRow; group: string | null; problems: Problem[]; notes: Problem[] };
 
 const digits = (s: string) => s.replace(/\D/g, "");
 export const phoneKey = (s: string | null | undefined) => (s ? digits(s).slice(-9) || null : null);
@@ -120,6 +121,16 @@ export function phoneLooksRight(raw: string): boolean {
   const d = digits(raw);
   return d.length === 9 || (d.length === 12 && d.startsWith("998")) || (raw.trim().startsWith("+") && d.length >= 10 && d.length <= 15);
 }
+
+/** What tells students apart: `name` normalised, `phone` its last nine digits, `dob` as 2012-05-31. */
+export type Known = { name: string; phone: string | null; dob: string | null };
+/**
+ * The same student, as import_students (0113) sees it: one name and one phone
+ * number, or one name when the row has no number. Two dates of birth that
+ * differ make two people: a family can have both on one number.
+ */
+const samePerson = (there: Known, row: Known) =>
+  there.name === row.name && (row.phone === null || there.phone === row.phone) && !(there.dob && row.dob && there.dob !== row.dob);
 
 /** ISO date from "2012-05-31", "31.05.2012", "31/05/2012" or an Excel day number. */
 export function parseDate(raw: string): string | null | "invalid" {
@@ -146,7 +157,7 @@ const RELATIONSHIP: Record<string, string> = {
 
 export function checkRows(
   rows: { n: number; cells: string[] }[], mapping: Mapping,
-  ctx: { groups: Named[]; branches: Named[]; existingPhones: Set<string>; existingNames: Set<string>; today?: string },
+  ctx: { groups: Named[]; branches: Named[]; existing: Known[]; today?: string },
   p: Parsers,
 ): Checked[] {
   const byName = (list: Named[]) => {
@@ -157,12 +168,11 @@ export function checkRows(
   const groups = byName(ctx.groups);
   const branches = byName(ctx.branches);
   const today = ctx.today ?? todayISO();
-  const seenPhones = new Map<string, number>();
-  const seenNames = new Map<string, number>();
+  const seen: (Known & { row: number })[] = [];
   const cell = (r: string[], f: Field) => (mapping[f] == null ? "" : (r[mapping[f]!] ?? "").trim());
 
   return rows.map(({ n: rowNo, cells: r }) => {
-    const problems: Problem[] = [];
+    const problems: Problem[] = [], notes: Problem[] = [];
     const add = (text: string, vars?: Problem["vars"]) => problems.push({ text, vars });
     const name = cell(r, "full_name").replace(/\s+/g, " ");
     if (name.length < 2) add("Name is missing.");
@@ -171,19 +181,24 @@ export function checkRows(
     const key = phoneKey(phone);
     if (phone && /e\+/i.test(phone)) add("Excel shortened this phone number. Format the column as text and save again.");
     else if (phone && !phoneLooksRight(phone)) add("Phone number doesn't look right. Use 9 digits, or +998 and 9 digits.");
-    if (key && key.length === 9) {
-      if (ctx.existingPhones.has(key)) add("Already a student with this phone number.");
-      else if (seenPhones.has(key)) add("Same phone number as row {row}.", { row: seenPhones.get(key)! });
-      else seenPhones.set(key, rowNo);
-    } else if (name.length >= 2) {
-      const nk = normalise(name);
-      if (ctx.existingNames.has(nk)) add("Already a student with this name.");
-      else if (seenNames.has(nk)) add("Same name as row {row}.", { row: seenNames.get(nk)! });
-      else seenNames.set(nk, rowNo);
-    }
-
     const dob = parseDate(cell(r, "date_of_birth"));
     if (dob === "invalid" || (dob && (dob > today || dob < "1930-01-01"))) add("Date of birth is not a date.");
+
+    if (name.length >= 2) {
+      const me: Known = { name: normalise(name), phone: key && key.length === 9 ? key : null, dob: dob === "invalid" ? null : dob };
+      const there = ctx.existing.find((s) => samePerson(s, me)), before = seen.find((s) => samePerson(s, me));
+      if (there) add(me.phone ? "Already a student with this name and phone number. Somebody else? Give both a date of birth." : "Already a student with this name. Somebody else? Add a phone number, or give both a date of birth.");
+      else if (before) add(me.phone ? "Same name and phone number as row {row}. Two people? Give both a date of birth." : "Same name as row {row}. Two people? Add a phone number, or give both a date of birth.", { row: before.row });
+      else {
+        const named = ctx.existing.some((s) => s.name === me.name), namedRow = seen.find((s) => s.name === me.name);
+        const family = me.phone && ctx.existing.some((s) => s.phone === me.phone), familyRow = me.phone ? seen.find((s) => s.phone === me.phone) : undefined;
+        if (named) notes.push({ text: "Another student has this name. Make sure it isn't the same person." });
+        else if (namedRow) notes.push({ text: "Same name as row {row}. Make sure it isn't the same person.", vars: { row: namedRow.row } });
+        else if (family) notes.push({ text: "Another student has this phone number. Brother or sister?" });
+        else if (familyRow) notes.push({ text: "Same phone number as row {row}. Brother or sister?", vars: { row: familyRow.row } });
+        seen.push({ ...me, row: rowNo });
+      }
+    }
 
     const branchText = cell(r, "branch");
     const branchMatches = branchText ? branches.get(normalise(branchText)) ?? [] : [];
@@ -213,6 +228,7 @@ export function checkRows(
     return {
       group: group?.name ?? null,
       problems,
+      notes,
       data: {
         row: rowNo,
         full_name: name,

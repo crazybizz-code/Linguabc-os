@@ -7,7 +7,8 @@ import { Badge, Card, buttonPrimary, buttonSecondary, cn, inputClass } from "@/c
 import { FormError } from "@/components/workspace/form-dialog";
 import { useT } from "@/i18n/client";
 import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
-import { FIELDS, FIELD_LABEL, checkRows, guessMapping, type Checked, type Field, type Mapping } from "@/lib/import/student-rows";
+import { FIELDS, FIELD_LABEL, checkRows, guessMapping, type Checked, type Field, type Known, type Mapping } from "@/lib/import/student-rows";
+import { LoginMaker } from "../login-maker";
 import { importStudents, readStudentFile, type ImportResult } from "./actions";
 import { CardTable } from "@/components/ui/card-table";
 
@@ -18,8 +19,8 @@ const TEMPLATE = [
   ["Aziza Karimova", "+998 90 123 45 67", "31.05.2012", "Malika Karimova", "+998 91 765 43 21", "mother", "IELTS B2 Evening", "450000", "0", "5", ""],
 ];
 
-export function ImportWizard({ groups, branches, existingPhones, existingNames }: {
-  groups: Group[]; branches: { id: string; name: string }[]; existingPhones: string[]; existingNames: string[];
+export function ImportWizard({ groups, branches, existing, site }: {
+  groups: Group[]; branches: { id: string; name: string }[]; existing: Known[]; site: string;
 }) {
   const t = useT();
   const [file, setFile] = useState<{ name: string; header: string[]; rows: { n: number; cells: string[] }[] } | null>(null);
@@ -27,11 +28,11 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
   const [thisMonth, setThisMonth] = useState<"owed" | "paid" | "">("");
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [error, setError] = useState<string>();
-  const [result, setResult] = useState<Extract<ImportResult, { done: unknown }> & { skipped: number }>();
+  const [result, setResult] = useState<Extract<ImportResult, { done: unknown }> & { skipped: number; names: Map<number, { name: string; group: string | null }> }>();
   const [pending, start] = useTransition();
 
-  const ctx = useMemo(() => ({ groups, branches, existingPhones: new Set(existingPhones), existingNames: new Set(existingNames) }),
-    [groups, branches, existingPhones, existingNames]);
+  const ctx = useMemo(() => ({ groups, branches, existing }),
+    [groups, branches, existing]);
 
   const checked: Checked[] = useMemo(() => {
     if (!file) return [];
@@ -73,18 +74,19 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
     start(async () => {
       const rows = ready.map((c) => c.data);
       const done: { row: number; id: string }[] = [];
+      const names = new Map(ready.map((c) => [c.data.row, { name: c.data.full_name, group: c.group }]));
       const failed: { row: number; error: string }[] = [];
       for (let i = 0; i < rows.length; i += 100) {
         setProgress(i);
         const res = await importStudents(rows.slice(i, i + 100), thisMonth === "paid" ? "paid" : "owed");
         if ("error" in res) {
           setError(res.error);
-          if (done.length) setResult({ done, failed, skipped: checked.length - ready.length + rows.length - i });
+          if (done.length) setResult({ done, failed, names, skipped: checked.length - ready.length + rows.length - i });
           return;
         }
         done.push(...res.done); failed.push(...res.failed);
       }
-      setResult({ done, failed, skipped: checked.length - ready.length });
+      setResult({ done, failed, names, skipped: checked.length - ready.length });
     });
   };
 
@@ -112,9 +114,14 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
           </ul>
         )}
         {result.failed.length + result.skipped > 0 && <p className="mt-4 text-[12.5px] text-muted-foreground">{t("Fix those rows in the file and upload it again. Students already imported are skipped.")}</p>}
+        {result.done.length > 0 && (
+          <div className="mt-5 border-t border-border/60 pt-5">
+            <LoginMaker all site={site} students={result.done.map((d) => ({ id: d.id, name: result.names.get(d.row)?.name ?? "", group: result.names.get(d.row)?.group ?? null }))} />
+          </div>
+        )}
         <div className="mt-5 flex gap-2">
           <Link href="/students" className={buttonPrimary}>{t("Open students")}</Link>
-          <button type="button" className={buttonSecondary} onClick={() => { setResult(undefined); setFile(null); setThisMonth(""); }}>{t("Import another file")}</button>
+          <button type="button" data-leaves className={buttonSecondary} onClick={() => { setResult(undefined); setFile(null); setThisMonth(""); }}>{t("Import another file")}</button>
         </div>
       </Card>
     );
@@ -219,7 +226,7 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames }
                   {visibleFields.map((f) => <td key={f} className="max-w-[180px] truncate px-3 py-2">{show(f, c)}</td>)}
                   <td className="px-3 py-2">
                     {c.problems.length === 0
-                      ? <span className="text-[#3F6B4A]">{t("Ready")}</span>
+                      ? <span className="text-[#3F6B4A]">{t("Ready")}{c.notes.length > 0 && <span className="text-[#9A5B1E]"> · {c.notes.map((p) => t(p.text, p.vars)).join(" ")}</span>}</span>
                       : <span className="text-[#B4483D]">{c.problems.map((p) => t(p.text, p.vars)).join(" ")}</span>}
                   </td>
                 </tr>

@@ -155,7 +155,7 @@ Also after the pilot: somebody with a stolen password can turn on two-step sign-
 ## Questions for the CTO
 1. What are the values of step 1 on staging and on production today?
 2. 600 instead of 150 for sign-ins and renewals: agreed, given the table of guesses?
-3. 0114 with the Library release, **before** the limit is raised? And its number: 0113 stays empty, student logins become 0115 later ([why](MIGRATION-NUMBERS.md)).
+3. 0114 with the Library release, **before** the limit is raised? The order is 0113 (student logins), then 0114 ([numbers](MIGRATION-NUMBERS.md)).
 4. Which Supabase plan are the two projects on? Leaked-password protection on before the pilot, staging first?
 5. Who removes a lost second step, and how do they make sure who is asking?
 

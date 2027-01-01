@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The release of PRODUCTION's database: 0078 to 0114, without 0093 and 0113
-# (docs/MIGRATION-NUMBERS.md), each file
+# The release of PRODUCTION's database: 0078 to 0114, without 0093, each file
 # in one transaction with its line in the history (docs/RELEASE-PRODUCTION.md).
 #
 #   read -rs PRODUCTION_DB_URL; export PRODUCTION_DB_URL
@@ -18,10 +17,9 @@
 # when a table has fewer rows, or when a student, price, invoice or payment changed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; M="$ROOT/supabase/migrations"
-PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0114; NOT_THERE=' 0029 0030 0033 0093 0113 '
+PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0114; NOT_THERE=' 0029 0030 0033 0093 '
 MONEY="students enrollments invoices payments invoice_credits expenses memberships"
 die() { echo "STOP: $*" >&2; exit 1; }
-! ls "$M"/0113_*.sql >/dev/null 2>&1 || die "0113 is not part of this release (docs/MIGRATION-NUMBERS.md)"
 URL="${PRODUCTION_DB_URL:-}"; [ -n "$URL" ] || die "set PRODUCTION_DB_URL first"
 case "$URL" in *"$STAGING"*) die "this is STAGING's address";; esac
 if [ "${REHEARSAL:-}" = local ]; then [[ "$URL" =~ ^postgresql:///[a-z_]+$ ]] || die "REHEARSAL=local takes only postgresql:///name"
@@ -109,7 +107,7 @@ SQL
     f=$(ls "$ROOT/supabase/rollback/$n"_*.sql) || die "no rollback for $n"
     [ -s "$OUT/columns" ] || die "the numbers of before the release are missing in $OUT"
     sure "roll back $n (the older app is back FIRST)" "$n"; counts > "$OUT/undo-$n.before"; money > "$OUT/undo-$n.money.before"
-    ok=(); [ "${SETS_EXPORTED:-}" = yes ] && ok=(-c "set jamy.sets_exported = 'yes'")
+    ok=(); [ "${SETS_EXPORTED:-}" = yes ] && ok=(-c "set jamy.sets_exported = 'yes'"); [ "${LOGINS_KEPT:-}" = yes ] && ok+=(-c "set jamy.student_logins = 'keep'")
     q -1 ${ok[@]+"${ok[@]}"} -f "$f" -c "delete from supabase_migrations.schema_migrations where name like '$n\\_%'" >/dev/null || die "the rollback of $n failed: nothing was changed"
     q -c "notify pgrst, 'reload schema'"; money > "$OUT/undo-$n.money.after"; diff "$OUT/undo-$n.money.before" "$OUT/undo-$n.money.after" >/dev/null || die "students, prices or money changed"
     echo "$(date -u +%FT%TZ) rolled back $n" >> "$OUT/log"; echo "production is at $(last)" ;;

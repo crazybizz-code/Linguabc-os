@@ -17,12 +17,14 @@ import type { GroupOption } from "../add-student";
 import { inviteParentLogin, inviteStudentLogin } from "../../actions";
 import { LoginInvite } from "./login-invite";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ReplacePassword } from "./replace-password";
+import { LoginMaker } from "../login-maker";
 import { ResetPassword } from "./reset-password";
 import { ChangeFee } from "./change-fee";
 import { BillingPlan } from "./billing-plan";
 import { EndEnrollment } from "./end-enrollment";
 import { invoiceLabel } from "@/lib/billing";
-import { localDateISO, todayISO } from "@/lib/dates";
+import { localDateISO, nowMs, todayISO } from "@/lib/dates";
 import { EditStudent, GuardianForm, MoveGroup } from "./manage";
 import { ParentComment } from "./parent-comment";
 import { intlLocale } from "@/i18n";
@@ -131,6 +133,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   // stays so: staff call it to make sure who is asking for a new password.
   const loginPhone = isAdmin && studentLogin?.status === "active" && studentLogin.user_id
     ? (await createAdminClient()?.from("profiles").select("phone").eq("id", studentLogin.user_id).maybeSingle())?.data?.phone ?? null : null;
+  // a login that Jamy made (0113): what it is called, and whether its password is still the temporary one
+  const { data: made } = isAdmin ? await supabase.from("student_logins").select("login, must_change, temp_expires_at, user_id, delivered_at").eq("student_id", id).maybeSingle() : { data: null };
+  const ours = made?.user_id ? made : null;
   const course = active?.groups?.courses?.name;
 
   return (
@@ -159,8 +164,10 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 <InviteLink membershipId={studentLogin.id} link={`${siteUrl()}/join?code=${codes.get(studentLogin.id)}`} expiresAt={studentLogin.invite_expires_at} canReissue />
               </div>
             )}
+            {isAdmin && (!studentLogin || studentLogin.status === "invited" || (ours && !ours.delivered_at)) && <LoginMaker students={[{ id: student.id, name: student.full_name, group: active?.groups?.name ?? null }]} site={siteUrl()} single />}
             {isAdmin && !studentLogin && <LoginInvite label={t("Invite student")} field="student_id" value={student.id} action={inviteStudentLogin} who={student.full_name} />}
-            {isAdmin && studentLogin?.status === "active" && <ResetPassword studentId={student.id} student={student.full_name} />}
+            {isAdmin && studentLogin?.status === "active" && !ours?.must_change && <ResetPassword studentId={student.id} student={student.full_name} />}
+            {isOwner && studentLogin?.status === "active" && ours?.delivered_at && <ReplacePassword studentId={student.id} student={student.full_name} site={siteUrl()} />}
             {isAdmin && primary && !primary.membership_id && <LoginInvite label={t("Invite parent")} field="guardian_id" value={primary.id} action={inviteParentLogin} who={primary.full_name} />}
             {isAdmin && <EnrollExisting studentId={student.id} student={student.full_name} groups={joinable} today={todayLocal} />}
             {isAdmin && <EditStudent s={student} branches={branchList.data ?? []} />}
@@ -260,7 +267,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   [t("Enrolled"), active?.start_date],
                   ...(isAdmin ? [[active && active.billing_mode !== "monthly" ? t("Billing plan") : t("Monthly fee"), active ? `${planText(active)}${Number(active.discount_percent) ? ` · −${Number(active.discount_percent)}%` : ""}` : null]] : []),
                   [t("Contact phone"), student.phone],
-                  ...(isAdmin && studentLogin?.status === "active" ? [[t("Login phone"), loginPhone]] : []),
+                  ...(isAdmin && studentLogin?.status === "active" ? [ours ? [t("Login"), ours.login] : [t("Login phone"), loginPhone]] : []),
+                  ...(ours?.must_change ? [[t("Password"), new Date(ours.temp_expires_at!).getTime() <= nowMs() ? t("temporary, has run out") : t("temporary until {date}", { date: fmtDate(ours.temp_expires_at!) })]] : []),
                   [t("Parent"), primary?.full_name],
                   [t("Parent phone"), primary?.phone],
                 ].map(([k, v]) => (

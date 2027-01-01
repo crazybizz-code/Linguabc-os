@@ -30,8 +30,8 @@ export async function readStudentFile(form: FormData): Promise<ReadResult> {
 
 /** Database messages for a row, in words the page translates. */
 function rowError(message: string): string {
-  if (/already a student with this phone/i.test(message)) return "Already a student with this phone number.";
-  if (/already a student with this name/i.test(message)) return "Already a student with this name.";
+  if (/already a student with this (phone|name and phone)/i.test(message)) return "Already a student with this name and phone number. Somebody else? Give both a date of birth.";
+  if (/already a student with this name/i.test(message)) return "Already a student with this name. Somebody else? Add a phone number, or give both a date of birth.";
   if (/group is full/i.test(message)) return "The group is full.";
   if (/group is archived/i.test(message)) return "That group is archived.";
   if (/group not found/i.test(message)) return "Group not found.";

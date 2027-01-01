@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Check, Loader2, Plus, UserPlus } from "lucide-react";
+import { Check, KeyRound, Loader2, Plus, UserPlus } from "lucide-react";
 import { Dialog, FieldLabel } from "@/components/ui/dialog";
 import { buttonPrimary, buttonSecondary, cn, formatUZS, inputClass } from "@/components/ui/primitives";
 import { FormError } from "@/components/workspace/form-dialog";
@@ -58,7 +59,10 @@ function Wizard({ groups, branches, onClose }: { groups: GroupOption[]; branches
         <p className="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
           {group ? (v.plan === "monthly" ? t("Added to {group}. The first invoice of {amount} was created.", { group: group.name, amount: formatUZS(monthly) }) : `${group.name} · ${payText}`) : t("Saved as a lead — add them to a group when they start.")}
         </p>
-        <button type="button" onClick={onClose} className={cn(buttonPrimary, "mt-5")}>{t("Done")}</button>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {state.id && <Link href={`/students/logins?student=${state.id}`} className={buttonSecondary}><KeyRound className="h-4 w-4" /> {t("Make a login")}</Link>}
+          <button type="button" onClick={onClose} className={buttonPrimary}>{t("Done")}</button>
+        </div>
       </div>
     );
   }

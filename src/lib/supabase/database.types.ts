@@ -2691,6 +2691,28 @@ export type Database = {
           },
         ]
       }
+      student_logins: {
+        Row: {
+          center_id: string
+          changed_at: string | null
+          created_at: string
+          delivered_at: string | null
+          id: string
+          issued_at: string
+          issued_by: string | null
+          login: string
+          membership_id: string | null
+          must_change: boolean
+          request_at: string | null
+          request_key: string | null
+          student_id: string
+          temp_expires_at: string | null
+          user_id: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       students: {
         Row: {
           branch_id: string | null
@@ -3672,6 +3694,15 @@ export type Database = {
       start_recovery_connect: { Args: { p_user: string }; Returns: string }
       claim_password_reset: { Args: { p_code: string; p_phone: string }; Returns: { reset_id: string; user_id: string }[] }
       finish_password_reset: { Args: { p_reset: string; p_done: boolean }; Returns: undefined }
+      my_login_state: { Args: Record<string, never>; Returns: Json }
+      prepare_student_logins: { Args: { p_center: string; p_students: string[]; p_request: string }; Returns: { student_id: string; login_id: string | null; login: string | null; problem: string | null }[] }
+      confirm_student_logins: { Args: { p_center: string; p_request: string; p_students: string[] }; Returns: number }
+      student_login_account: { Args: { p_login: string }; Returns: string | null }
+      finish_student_login: { Args: { p_login: string; p_user: string; p_request: string }; Returns: undefined }
+      start_login_replacement: { Args: { p_student: string; p_checked_by: string; p_telegram_lost: boolean }; Returns: { user_id: string; login: string; request_key: string }[] }
+      finish_login_replacement: { Args: { p_user: string; p_request: string }; Returns: undefined }
+      start_first_password: { Args: { p_user: string }; Returns: string | null }
+      finish_first_password: { Args: { p_user: string; p_key: string; p_done: boolean; p_keep?: string }; Returns: boolean }
       practice_library_item: { Args: { p_item: string; p_answers: Json }; Returns: Json }
       my_practice_blocked: { Args: Record<string, never>; Returns: string[] }
       center_report: { Args: { p_center: string; p_from: string; p_to: string }; Returns: Json }

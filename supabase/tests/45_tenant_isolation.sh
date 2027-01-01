@@ -43,6 +43,7 @@ create table iso.unchecked_ok (sig text primary key, reason text not null);
 insert into iso.unchecked_ok values
   ('invite_preview(text)', 'the code itself is the secret'),
   ('void_invoice(uuid)',   'always raises: a reason is required since 0041'),
+  ('my_login_state()',     'the caller''s own login and whether its password is still temporary: the one answer such an account gets (0113)'),
   ('speaking_ai_on()',     'one yes or no for the whole platform: whether AI marks speaking (0091)');
 
 -- Foreign keys between centre tables that do not carry center_id.
@@ -171,6 +172,9 @@ begin
   execute format('insert into %s (%s) overriding system value values (%s)', p_rel::regclass, substr(v_cols, 3), substr(v_vals, 3));
 end $$;
 
+-- a login as Jamy makes them, already changed: a made-up row would close somebody's account (0113; what that closes: 49v)
+insert into public.student_logins (center_id, student_id, membership_id, user_id, login, must_change)
+  select s.center_id, s.id, m.id, m.user_id, 'jamy-234567', false from students s join memberships m on m.id = s.membership_id, iso.c where s.center_id = a and m.user_id is not null order by s.id limit 1;
 do $$ declare r record; n bigint; v_a uuid := (select a from iso.c); begin
   for r in select * from iso.rel where relkind in ('r', 'p') and ckey = 'center_id' order by relid loop
     execute format('select count(*) from %s where center_id = %L', r.relid::regclass, v_a) into n;
@@ -200,6 +204,7 @@ create function iso.copy_row_sql(p_rel oid) returns text language sql as $$
       when inpk and typ in ('bigint', 'integer') then format('%I + 1000000000', col)
       when typ in ('jsonb', 'json') then format('replace(%I::text, (select a::text from iso.c), (select b::text from iso.c))::%s', col, typ)
       -- values that must be unique across centres (tokens, codes, paths, slugs)
+      when col = 'login' then 'translate(login, ''234567'', ''765432'')'
       when typ in ('text', 'bytea', 'bigint') and exists (select 1 from pg_index i join pg_attribute x on x.attrelid = p_rel and x.attname = col
              where i.indrelid = p_rel and i.indisunique and x.attnum = any (i.indkey)
                and not exists (select 1 from pg_attribute y where y.attrelid = p_rel and y.attname = 'center_id' and y.attnum = any (i.indkey)))

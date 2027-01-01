@@ -78,6 +78,7 @@ export default async function StudentsPage() {
         description={t("Every enrolled student — academic standing, attendance and payment in one row.")}
         actions={isAdmin && <>
           <Link href="/students/import" className={buttonSecondary}>{t("Import from Excel")}</Link>
+          <Link href="/students/logins" className={buttonSecondary}>{t("Student logins")}</Link>
           <AddStudent groups={groupOptions} branches={branches.data ?? []} />
         </>}
       />
