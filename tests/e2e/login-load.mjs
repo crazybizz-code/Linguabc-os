@@ -25,7 +25,7 @@ const cookie = (p) => [...p.jar].map(([k, v]) => `${k}=${v}`).join("; ");
 async function http(p, path, body) {
   const r = await fetch(`${BASE}${path}`, { method: body ? "POST" : "GET", body, redirect: "manual", headers: { cookie: cookie(p), ...(body ? { origin: BASE } : {}) } });
   for (const c of r.headers.getSetCookie()) { const [kv, ...rest] = c.split(";"), i = kv.indexOf("="); if (/max-age=0|1970/i.test(rest.join())) p.jar.delete(kv.slice(0, i)); else p.jar.set(kv.slice(0, i), kv.slice(i + 1)); }
-  return { status: r.status, to: r.headers.get("location") ?? "", text: await r.text() };
+  return { status: r.status, to: r.headers.get("location") ?? "", text: (await r.text()).replace(/<script[\s\S]*?<\/script>/g, "") };   // what is on the page, not its list of texts
 }
 async function send(p, path, field, values) {   // the form as a browser without scripts sends it
   const page = (await http(p, path)).text, form = [...page.matchAll(/<form[\s\S]*?<\/form>/g)].map((m) => m[0]).find((f) => f.includes(`name="${field}"`)); if (!form) return { status: 0, to: "", text: page };
