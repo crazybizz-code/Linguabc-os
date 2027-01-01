@@ -9,7 +9,9 @@ DB=${DB:?run through supabase/tests/run.sh}
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 q() { psql -X -qtA -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
-later=(); for f in migrations/*.sql; do [[ "$f" > "$M" ]] && later+=("$f"); done   # taken away only for the way back
+later() { for f in migrations/*.sql; do [[ "$f" > "$M" ]] && echo "$f"; done; true; }
+back_later() { for f in $(later | sort -r); do q -1 -f "rollback/$(basename "${f%.sql}").down.sql" >/dev/null || fail "the way back of $f"; done; }
+forward_later() { for f in $(later); do q -1 -f "$f" >/dev/null || fail "$f forward again"; done; }
 
 psql -q -v ON_ERROR_STOP=1 -d "$DB" <<'SQL' || fail "0113 behaviour"
 \set QUIET on
@@ -374,7 +376,7 @@ commit;" & done; wait
 [ "$(cat "$OUT"/[1-6] | grep -c mine)" = 1 ] && [ "$(cat "$OUT"/[1-6] | grep -c busy)" = 5 ] || { cat "$OUT"/[1-6]; fail "not exactly one"; }
 
 echo '113j. the way back'
-[ -z "${later[*]:-}" ] || { echo "later migrations exist: add their rollbacks here"; exit 1; }
+back_later   # the newest goes back first, as in the release
 if q -1 -f $R > "$OUT/log" 2>&1; then fail "rolled back with temporary passwords"; fi; grep -q "still have a temporary password" "$OUT/log" || fail "the reason"
 q -c "update student_logins set must_change = false, temp_expires_at = null where user_id <> (select user_id from student_logins order by id limit 1) " -c "update memberships set status = 'suspended' where id in (select membership_id from student_logins where must_change)"
 if q -1 -f $R > "$OUT/log" 2>&1; then fail "rolled back without being told"; fi; grep -q "Read the note" "$OUT/log" || fail "the other reason"
@@ -383,6 +385,7 @@ logins() { q -c "select md5(string_agg(login || user_id || student_id || members
 was=$(rows); had=$(logins)
 q -1 -c "set jamy.student_logins = 'keep'" -f $R > /dev/null || fail "the way back"; [ "$(rows)" = "$was" ] || fail "the rollback changed rows"
 q -1 -f $M > /dev/null || fail "forward again"; [ "$(rows)" = "$was" ] || fail "0113 changed rows"; [ "$(logins)" = "$had" ] || fail "the logins are not found again"
+forward_later
 B=${DB}_base; dump() { pg_dump -s -d "$1" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d' | sort; }
 psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $B" -c "create database $B" >/dev/null
 { cat tests/00_supabase_stub.sql; for f in migrations/*.sql; do [[ "$f" > "$M" || "$f" = "$M" ]] || [[ "${PROD_SHAPE:-0}" = 1 && "$f" =~ /00(29|30)_ ]] || echo "\\i $f"; done; } > "$OUT/base.sql"
