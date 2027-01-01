@@ -7,10 +7,12 @@
 //   set -a; . /tmp/jamy-e2e/env.e2e; set +a; node --no-warnings tests/e2e/recovery-qa.mjs
 import { createRequire } from "node:module";
 import http from "node:http";
+import { createHmac } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { uz } from "../../src/i18n/uz.ts";
 import { centreDay } from "./dates.mjs";
+import { sql } from "./target.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 for (const x of [BASE, API]) if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(x)) throw new Error("local stack only");
@@ -124,6 +126,9 @@ await step("the link on the student's phone: slips don't use it up, a wrong numb
   await recover(fresh, phone, "short"); await fresh.getByText("at least 8 characters").waitFor();
   await recover(fresh, phoneOf(9), SECOND); await fresh.getByText("don't work together").waitFor();
   same(await fresh.inputValue('[name="code"]'), code, "the code is still there");
+  // somebody keeps guessing at this account: its login is closed for 15 minutes (0114), but not for the one who has the link
+  sql(`insert into app.login_attempts (account, client) select '${createHmac("sha256", process.env.SUPABASE_SECRET_KEY).update(`login:account:${email}`).digest("hex")}', md5(i::text) || md5(i::text) from generate_series(1, 50) i`);
+  const late = await page(); await login(late, phone, FIRST); await late.getByText("Too many wrong passwords").first().waitFor(); await late.context().close();
   await recover(fresh, phone.replace(/(\d{2})$/, " $1"), SECOND); await fresh.getByText("Password changed").waitFor();
   if (sent.some((u) => u.includes(code))) throw new Error("the code is in an address sent to a server");
 });

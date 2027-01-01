@@ -1,6 +1,6 @@
 "use server";
 
-import { BUSY, isBusy, patiently } from "@/lib/auth/busy";
+import { BUSY, isBusy, isWeak, LATER, patiently, WEAK } from "@/lib/auth/busy";
 import { guarded, TRIES } from "@/lib/auth/guard";
 import type { Json } from "@/lib/supabase/database.types";
 import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
@@ -216,6 +216,8 @@ export async function changePassword(_: { ok?: boolean; error?: string } | undef
   if (isBusy(wrong)) return { error: BUSY };
   if (wrong) return { error: "The current password is wrong." };
   const { error } = await patiently(() => supabase.auth.updateUser({ password }));
+  if (isBusy(error)) return { error: LATER };
+  if (isWeak(error)) return { error: WEAK };
   if (error) return { error: "Something went wrong. Try again." };
   return { ok: true };
 }

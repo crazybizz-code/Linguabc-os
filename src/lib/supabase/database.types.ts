@@ -3666,7 +3666,7 @@ export type Database = {
       start_password_reset: { Args: { p_student: string; p_checked_by: string }; Returns: { reset_id: string; expires_at: string }[] }
       send_password_reset: { Args: { p_reset: string }; Returns: { code: string; chat_id: number }[] }
       cancel_password_reset: { Args: { p_reset: string }; Returns: undefined }
-      login_attempt_start: { Args: { p_account: string; p_client?: string }; Returns: string | null }
+      login_attempt_start: { Args: { p_account: string; p_client: string | null }; Returns: string | null }
       login_attempt_end: { Args: { p_id: string; p_result: string }; Returns: undefined }
       my_recovery: { Args: Record<string, never>; Returns: Json }
       start_recovery_connect: { Args: { p_user: string }; Returns: string }

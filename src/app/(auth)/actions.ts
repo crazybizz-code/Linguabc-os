@@ -11,8 +11,8 @@ import { afterPortalLogin, isPortal, langOf, loginFromCookie, PORTAL_COOKIE, por
 import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { fullPhone, storedForms } from "@/lib/auth/phone";
-import { BUSY, isBusy, LATER, patiently } from "@/lib/auth/busy";
-import { guarded, TRIES } from "@/lib/auth/guard";
+import { BUSY, isBusy, isWeak, LATER, patiently, WEAK } from "@/lib/auth/busy";
+import { guarded, remember, TRIES } from "@/lib/auth/guard";
 import { siteUrl } from "@/lib/supabase/config";
 
 export type FormState = { error?: string; sent?: string; gone?: true; other?: true } | undefined;
@@ -155,7 +155,7 @@ export async function registerCenter(_: FormState, form: FormData): Promise<Form
       data: { full_name: v.name, pending_phone: fullPhone(v.phone)!, pending_center: v.center },
     },
   }));
-  if (error) return { error: isBusy(error) ? LATER : error.message };
+  if (error) return { error: isBusy(error) ? LATER : isWeak(error) ? WEAK : error.message };
 
   // Email confirmation switched off in Supabase → we already have a session.
   if (data.session && data.user) {
@@ -220,6 +220,7 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
       email: phoneOnlyEmail(phone), password: v.password, email_confirm: true, user_metadata: { ...meta, phone },
     });
     if (createError) {
+      if (isWeak(createError)) return { error: WEAK };
       return { error: /already|registered|exists/i.test(createError.message) ? "This phone number already has an account. Log in with it, then open the invitation link again." : "We couldn't create your account. Try again." };
     }
     // two people with one number at the same moment: the database gave it to the other one
@@ -242,7 +243,7 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
     password: v.password,
     options: { emailRedirectTo: callbackUrl("/"), data: { ...meta, pending_phone: phone } },
   }));
-  if (error) return { error: isBusy(error) ? LATER : error.message };
+  if (error) return { error: isBusy(error) ? LATER : isWeak(error) ? WEAK : error.message };
 
   if (data.session && data.user) {
     const problem = await finishOnboarding(supabase, data.user);
@@ -284,12 +285,13 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
   if (password.length < 8) return { error: "Use at least 8 characters for your password." };
   if (password !== confirm) return { error: "Passwords do not match." };
   const supabase = await createClient();
-  const { error } = await patiently(() => supabase.auth.updateUser({ password }));
+  const { data, error } = await patiently(() => supabase.auth.updateUser({ password }));
   if (isBusy(error)) return { error: LATER };
   // the session is still good after these two: another password will do
   if (error?.code === "same_password") return { error: "Choose a password you haven't used here before: this is the current one." };
-  if (error?.code === "weak_password") return { error: "This password is too easy to guess. Choose another one." };
+  if (isWeak(error)) return { error: WEAK };
   if (error) return { error: "Your reset link has expired. Request a new one." };
+  if (data.user?.email) await remember(data.user.email);
   redirect("/");
 }
 
@@ -315,12 +317,13 @@ export async function recoverWithCode(_: RecoverState, form: FormData): Promise<
   // one answer for a wrong code, an old one and a wrong phone number
   if (!claim) return again("This link and phone number don't work together. Check the number, or ask your centre to send a new link.");
 
-  const { error: refused } = await admin.auth.admin.updateUserById(claim.user_id, { password });
+  const { data: saved, error: refused } = await admin.auth.admin.updateUserById(claim.user_id, { password });
   const finish = () => admin.rpc("finish_password_reset", { p_reset: claim.reset_id, p_done: !refused });
   let { error: unfinished } = await finish();
   if (unfinished) ({ error: unfinished } = await finish());   // it ends the sessions and tells the family: worth a second try
   if (unfinished) console.error("recover: finish", unfinished.message);
-  if (refused) return again(refused.code === "weak_password" ? "This password is too easy to guess. Choose another one." : "We couldn't save this password. Try another one.");
+  if (refused) return again(isWeak(refused) ? WEAK : "We couldn't save this password. Try another one.");
+  if (saved.user?.email) await remember(saved.user.email);   // the link proved who it is: somebody else's wrong guesses don't keep them out now
   return { done: true };
 }
 

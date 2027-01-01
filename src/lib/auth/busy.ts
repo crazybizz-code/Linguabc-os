@@ -8,6 +8,10 @@
 export const BUSY = "Too many people are logging in at this moment. Your password was not checked. Wait a minute and try again.";
 export const LATER = "Too many people are doing this at the same moment. Nothing was changed. Wait a minute and try again.";
 
+export const WEAK = "This password is too easy to guess. Choose another one.";
+
+/** Supabase Auth refuses a password that is too short for its settings or known from a leak (docs/LOGIN-LIMITS.md). */
+export const isWeak = (error: unknown): boolean => (error as { code?: string } | null)?.code === "weak_password";
 export const isBusy = (error: unknown): boolean => (error as { status?: number } | null)?.status === 429;
 
 /** Waits between the tries, each up to half as long again, so that a class doesn't come back at the same moment. */

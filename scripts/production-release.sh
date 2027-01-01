@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# The release of PRODUCTION's database: 0078 to 0112, without 0093, each file
+# The release of PRODUCTION's database: 0078 to 0114, without 0093 and 0113
+# (docs/MIGRATION-NUMBERS.md), each file
 # in one transaction with its line in the history (docs/RELEASE-PRODUCTION.md).
 #
 #   read -rs PRODUCTION_DB_URL; export PRODUCTION_DB_URL
 #   scripts/production-release.sh check        reads only: history, texts, numbers, running jobs
 #   scripts/production-release.sh apply        all that is missing, oldest first; goes on where it stopped
 #   scripts/production-release.sh after        reads only: the safety settings after the release
-#   scripts/production-release.sh undo 0112    one rollback, newest first
+#   scripts/production-release.sh undo 0114    one rollback, newest first
 #
 # apply and undo need, and write down:
 #   RELEASE_COMMIT   the full commit that was approved; this checkout has to be exactly it
@@ -17,9 +18,10 @@
 # when a table has fewer rows, or when a student, price, invoice or payment changed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; M="$ROOT/supabase/migrations"
-PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0112; NOT_THERE=' 0029 0030 0033 0093 '
+PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0114; NOT_THERE=' 0029 0030 0033 0093 0113 '
 MONEY="students enrollments invoices payments invoice_credits expenses memberships"
 die() { echo "STOP: $*" >&2; exit 1; }
+! ls "$M"/0113_*.sql >/dev/null 2>&1 || die "0113 is not part of this release (docs/MIGRATION-NUMBERS.md)"
 URL="${PRODUCTION_DB_URL:-}"; [ -n "$URL" ] || die "set PRODUCTION_DB_URL first"
 case "$URL" in *"$STAGING"*) die "this is STAGING's address";; esac
 if [ "${REHEARSAL:-}" = local ]; then [[ "$URL" =~ ^postgresql:///[a-z_]+$ ]] || die "REHEARSAL=local takes only postgresql:///name"
@@ -96,10 +98,11 @@ select case when ok then 'ok   ' else 'STOP ' end || what from (values
   ('every table has row level security', not exists (select 1 from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity)),
   ('the files of the Library and of homework are private', not exists (select 1 from storage.buckets where public and id not in ('library-podcasts'))),
   ('no answer key can be read by people', not exists (select 1 from unnest(array['library_answer_keys', 'library_test_keys', 'library_set_keys']) t where has_table_privilege('anon', 'public.' || t, 'select'))),
+  ('only the server may count wrong passwords', (select count(*) = 2 and not bool_or(has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('login_attempt_start', 'login_attempt_end'))),
   ('the database and the marking queue share a secret', exists (select 1 from vault.secrets where name = 'assessment_dispatch_secret')),
   ('the marking queue''s address is set', exists (select 1 from vault.secrets where name = 'assessment_dispatch_url'))) v (what, ok);
 SQL
-    cat "$OUT/after"; [ "$(grep -cE '^(ok|STOP)' "$OUT/after")" = 11 ] || die "not every setting was looked at"
+    cat "$OUT/after"; [ "$(grep -cE '^(ok|STOP)' "$OUT/after")" = 12 ] || die "not every setting was looked at"
     ! grep -q '^STOP' "$OUT/after" || die "put these right before the app is opened" ;;
   undo)
     n="${2:-}"; [ "$(last)" = "$n" ] && [[ "$n" > "$START" ]] || die "production is at $(last): only the newest can be rolled back, and nothing up to $START"
