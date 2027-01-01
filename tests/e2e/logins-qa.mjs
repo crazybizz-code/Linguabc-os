@@ -152,7 +152,7 @@ await step("one copy button each; leaving with passwords not copied asks first; 
   let asked = ""; admin.once("dialog", (d) => { asked = d.message(); return d.dismiss(); }); await admin.getByRole("button", { name: T("Done") }).click(); if (!/109/.test(asked)) throw new Error(`asked: ${asked}`); same(await admin.locator("[data-login]").count(), 110, "still there");
   for (const out of [admin.getByRole("link", { name: T("Open students") }), admin.getByRole("button", { name: T("Import another file") })]) { asked = ""; admin.once("dialog", (d) => { asked = d.message(); return d.dismiss(); }); await out.click(); if (!/109/.test(asked)) throw new Error(`a link inside the app: asked "${asked}"`); same(await admin.locator("[data-login]").count(), 110, "still there"); }
   same((await admin.locator("[data-login]").allInnerTexts()).map((x) => x.match(/Pupil \d+/)[0]).join(), names.map((x) => x.slice(0, 9)).join(), "the order of the file");
-  admin.on("dialog", (d) => d.accept().catch(() => {})); await upload(admin); await admin.getByText(T("Already a student with this name and phone number.")).first().waitFor(); same((await admin.getByText(T("{n} ready")).first().innerText()).match(/\d+/)[0], "0", "ready");
+  admin.on("dialog", (d) => d.accept().catch(() => {})); await upload(admin); await admin.getByText(T("Already a student with this name and phone number. Somebody else? Give both a date of birth.")).first().waitFor(); same((await admin.getByText(T("{n} ready")).first().innerText()).match(/\d+/)[0], "0", "ready");
   await admin.goto(`${BASE}/students/logins`); await admin.getByText(T("Every student can log in.")).waitFor();
 });
 for (const [size, o] of [["phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }], ["desktop", { viewport: { width: 1280, height: 900 } }]]) await step(`Uzbek, Russian and English on a ${size}: logging in and choosing a password, mistakes too`, null, async () => {
@@ -160,9 +160,9 @@ for (const [size, o] of [["phone", { viewport: { width: 390, height: 844 }, isMo
     const c = made.get(names[20 + i + (size === "phone" ? 0 : 3)]), p = await page(o), say = (s) => p.getByText(d[s] ?? s).first().waitFor(), q = lang === "uz" ? "" : `?lang=${lang}`; if (lang !== "en" && !d["Choose your own password"]) throw new Error(`no ${lang}`);
     await p.goto(`${BASE}/learn/login${q}`); await say("Login, phone or email"); if (await wide(p) > 0) throw new Error(`${lang}: the login page is too wide`); await p.screenshot({ path: `${OUT}/${size}-${lang}-login.png`, fullPage: true });
     await login(p, c.login, "wrong-password", `/learn/login${q}`); await say("Wrong login or password."); await login(p, c.login, c.password, `/learn/login${q}`); await at(p, /first-password/);
-    for (const s of ["Choose your own password", "New password", "Repeat the password", "Save and continue"]) await say(s); same(await p.locator("html").getAttribute("lang"), lang, "the page's language");
+    for (const s of ["Choose your own password", "New password", "Repeat the password", "Save and continue"]) await say(s); same(await p.locator("body div[lang]").first().getAttribute("lang"), lang, "the page's language");
     await choose(p, "new-pass-123", "new-pass-124"); await say("Passwords do not match."); if (await wide(p) > 0) throw new Error(`${lang}: the password page is too wide`);
-    for (const b of await p.locator('input:not([type=hidden]), button[type="submit"]').all()) if (size === "phone" && (await b.boundingBox()).height < 40) throw new Error(`${lang}: too small for a finger`);
+    for (const b of await p.locator('input:visible, button[type="submit"]:visible').all()) if (size === "phone" && (await b.boundingBox()).height < 40) throw new Error(`${lang}: too small for a finger`);
     await p.screenshot({ path: `${OUT}/${size}-${lang}-password.png`, fullPage: true }); await choose(p, `${lang}-${size}-${RUN}-own`); await at(p, /\/student$/); if (!(await createClient(API, KEY, opts).auth.signInWithPassword({ email: `${c.login}@login.linguabc.xyz`, password: c.password })).error) throw new Error("the temporary password works again"); await p.close();
   }
 });

@@ -31,7 +31,7 @@ async function send(p, path, field, values) {   // the form as a browser without
 }
 const count = (xs) => JSON.stringify(Object.fromEntries([...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map())]));
 const max = (xs) => (Math.max(...xs) / 1000).toFixed(1), all = (f) => Promise.all(people.map(async (p, i) => { await sleep((OVER * 1000 * i) / N); return f(p); }));
-const said = (r, good) => good.test(r.to) ? "in" : /Too many people|bir vaqtda/i.test(r.text) ? "told to wait" : /noto‘g‘ri|noto'g'ri|Wrong login/i.test(r.text) ? "told WRONG PASSWORD" : `other ${r.status} ${r.to}`;
+const said = (r, good) => good.test(r.to) ? "in" : /juda ko(&#x27;|')p odam/i.test(r.text) ? "told to wait" : /noto‘g‘ri|noto'g'ri|Wrong login/i.test(r.text) ? "told WRONG PASSWORD" : `other ${r.status} ${r.to}`;
 let bad = 0;
 async function stage(name, path, field, values, good) {
   const first = await all(async (p) => { const t = Date.now(); let s = said(await send(p, path, field, values(p)), good); const one = { s, t: Date.now() - t }; let tries = 1; while (s !== "in" && tries < 12) { await sleep(15_000 + Math.random() * 5000); s = said(await send(p, path, field, values(p)), good); tries++; } return { ...one, end: s, all: Date.now() - t }; });

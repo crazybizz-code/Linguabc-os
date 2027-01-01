@@ -11,7 +11,7 @@ import { afterPortalLogin, isPortal, langOf, loginFromCookie, PORTAL_COOKIE, por
 import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { fullPhone, storedForms } from "@/lib/auth/phone";
-import { BUSY, isBusy, patiently } from "@/lib/auth/busy";
+import { BUSY, isBusy, LATER, patiently } from "@/lib/auth/busy";
 import { FIRST_PASSWORD, hasOurLogin, type LoginState } from "@/lib/auth/first-password";
 import { asLogin, loginEmail, ownMailbox, passwordProblem } from "@/lib/auth/logins";
 import { scramble } from "@/lib/auth/student-logins";
@@ -29,7 +29,6 @@ const BAD_PHONE = "Check the phone number: a digit is missing or there is one to
 /** Sign-in address of an account made with a phone only. It is never mailed. */
 const phoneOnlyEmail = (phone: string) => `p${phone.replace(/\D/g, "")}@phone.linguabc.xyz`;
 
-const LATER = "Too many people are doing this at the same moment. Nothing was changed. Wait a minute and try again.";
 const INVALID_LOGIN = "Invalid email/phone or password.";
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>;

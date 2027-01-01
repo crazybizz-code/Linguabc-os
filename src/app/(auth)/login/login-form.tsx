@@ -24,7 +24,7 @@ export function LoginForm({ next, portal, lang = "en", labels = {} }: { next: st
           icon={Mail}
           autoFocus
           autoComplete="username"
-          placeholder={portal === "learn" ? "jamy-xxxxxx / +998 90 000 00 00" : portal ? "you@centre.uz / +998 90 000 00 00" : "you@centre.uz or +998 90 000 00 00"}
+          placeholder={portal === "learn" ? "jamy-xxxxxx" : portal ? "you@centre.uz / +998 90 000 00 00" : "you@centre.uz or +998 90 000 00 00"}
           required
         />
         <Field

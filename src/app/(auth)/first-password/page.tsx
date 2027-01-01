@@ -4,6 +4,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { LanguageLinks } from "@/components/auth/language-links";
 import { signOut } from "@/app/(auth)/actions";
 import { translator } from "@/i18n";
+import { LATER } from "@/lib/auth/busy";
 import { FIRST_PASSWORD, type LoginState } from "@/lib/auth/first-password";
 import { langOf, loginFromCookie, PORTAL_COOKIE } from "@/lib/auth/portals";
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +21,7 @@ export default async function FirstPasswordPage({ searchParams }: PageProps<"/fi
   const state = (await supabase.rpc("my_login_state")).data as LoginState | null;
   if (!state?.must_change) redirect("/");
   const lang = langOf((await searchParams).lang, langOf(jar.get(PORTAL_COOKIE)?.value.split(".")[1])), t = translator(lang);
-  const words = ["New password", "Repeat the password", "Saving…", "Save and continue", "At least 8 characters. Don't use your name or birthday.", "Use at least 8 characters for your password.", "Passwords do not match.",
+  const words = ["New password", "Repeat the password", "Saving…", "Save and continue", "At least 8 characters. Don't use your name or birthday.", "Use at least 8 characters for your password.", "Passwords do not match.", LATER,
     "Your login can't be your password.", "This is the temporary password. Choose another one.", "This password is too easy to guess. Choose another one.", "We couldn't save this password. Try another one.",
     "This temporary password has run out. Ask your centre for a new one.", "This isn't available right now. Ask your centre.", "Something went wrong. Wait a minute and try again.", "Something went wrong. Ask your centre for a new temporary password."];
   return (

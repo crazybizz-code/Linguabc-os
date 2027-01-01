@@ -65,7 +65,12 @@ password", and keeps the session of a device whose renewal was refused.
 Measured on the local stack with the limits enforced, 110 students from one address (`tests/e2e/logins-load.mjs`; start the local
 `gotrue` container with `GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For`, `GOTRUE_RATE_LIMIT_TOKEN_REFRESH` and `GOTRUE_RATE_LIMIT_OTP`):
 
-LOADTABLE
+| Limits | 110 arrive within | Signing in | Own password | Back after an hour |
+|---|---|---|---|---|
+| Standard, before this fix | 1 s | 80 told "wrong password" | 60 still without one after 3½ min | 80 logged out |
+| Standard | 1 min | 48 told to wait, all in after 2 min | 75 told to wait, **37 still without one after 6½ min** | nobody logged out |
+| **1,800 / 600** | 20 s | all in at once | 14 told to wait, all done after 36 s | all in at once |
+| 1,800 / 1,800 | 1 s | all in, the last after 19 s | all done, the last after 20 s | all in, the last after 17 s |
 
 The hosted service, Vercel's addresses and the real network were not measured.
 

@@ -6,6 +6,7 @@
  * still too busy we say so. Never "wrong password".
  */
 export const BUSY = "Too many people are logging in at this moment. Your password was not checked. Wait a minute and try again.";
+export const LATER = "Too many people are doing this at the same moment. Nothing was changed. Wait a minute and try again.";
 
 export const isBusy = (error: unknown): boolean => (error as { status?: number } | null)?.status === 429;
 

@@ -42,7 +42,8 @@ await st.addInitScript(() => {
   window.__heard = []; const A = window.Audio;
   window.Audio = function (...a) { const el = new A(...a); for (const e of ["playing", "ended", "error", "pause"]) el.addEventListener(e, () => window.__heard.push({ e, src: el.src.split("?")[0].split("/").pop(), at: el.currentTime, t: Date.now() })); return el; };
 });
-const begin = async (session, skill) => { await st.goto(`${BASE}/exam/${session}/${skill}`); await st.getByRole("button", { name: /start the test/ }).click(); await st.locator("#q-1").waitFor({ timeout: 20000 }); };
+// first: the question to wait for; somebody who comes back to a recording lands on the part that plays by now, not on question 1
+const begin = async (session, skill, first = "#q-1") => { await st.goto(`${BASE}/exam/${session}/${skill}`); await st.getByRole("button", { name: /start the test/ }).click(); await st.locator(first).first().waitFor({ timeout: 20000 }); };
 const clock = async () => { const [m, s] = (await st.locator("header p.tabular-nums, header .tabular-nums p").first().innerText()).trim().split(":").map(Number); return m * 60 + s; };
 /** Answers question n: right, or wrong on purpose. */
 async function answer(test, n, right) {
@@ -121,7 +122,7 @@ await step(st, "Reading, General Training: the time runs out while answering; th
 });
 await step(st, "Listening: coming back goes on where the recording is by now, never from the start", async () => {
   sql(`insert into mock_attempts (center_id, mock_session_id, student_id, skill, test_id, started_at, deadline_at) select center_id, id, '${ALI}', 'listening', '${li.id}', now() - interval '${CLIP + 3 + 1} seconds', now() + interval '30 minutes' from mock_sessions where id='${C}'`);
-  await begin(C, "listening"); const first = await until("a recording", () => st.evaluate(() => window.__heard.find((x) => x.e === "playing")), 15000);
+  await begin(C, "listening", '[id^="q-"]:visible'); const first = await until("a recording", () => st.evaluate(() => window.__heard.find((x) => x.e === "playing")), 15000);
   const second = JSON.parse(sql(`select sections->1->'audio_path' from library_tests where id='${li.id}'`)).split("/").pop(); ok(first.src === second || first.at > 0.5, `starts again: ${JSON.stringify(first)}`);
   return `part 2 at ${first.at.toFixed(1)} s`;
 });
