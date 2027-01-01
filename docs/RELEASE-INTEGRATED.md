@@ -1,6 +1,6 @@
 # Integrated release: Library (0106–0110) and mentor's approval (0111)
 
-> **1 January 2027:** the release is now 0106–0112 (branch `claude/pilot-full-library`, with the mobile, session and date fixes). On staging `scripts/staging-release.sh apply dates` comes after `apply approval`, and the way back starts with `undo 0112`. Backup: `scripts/full-backup.sh make staging`. Production: `RELEASE-PRODUCTION.md`. The Library's content: `LIBRARY-PUBLICATION.md`. The commits below are the older ones.
+> **1 January 2027:** the release is now 0106–0112 (branch `claude/pilot-full-library`) and, if approved, 0114 (branch `claude/login-guard`; [numbers](MIGRATION-NUMBERS.md)), with the mobile, session, date and sign-in fixes. On staging `scripts/staging-release.sh apply dates` comes after `apply approval` and `apply guard` after that; the way back starts with `undo 0114`. Backup: `scripts/full-backup.sh make staging`. Production: `RELEASE-PRODUCTION.md`. The Library's content: `LIBRARY-PUBLICATION.md`. The commits below are the older ones.
 
 _31 December 2026. **Prepared and rehearsed on this computer only. Nothing here has been applied to staging or production, deployed or merged, and no paid call was made.** This page is the one order for everything after C9. `LIBRARY-RELEASE.md` keeps what the Library changes for people, the phone list and the Library's files; `RELEASE-JANUARY-4.md` keeps C0–C9, Telegram, the AI beta and the go/no-go list. Where the order differs, this page is right._
 

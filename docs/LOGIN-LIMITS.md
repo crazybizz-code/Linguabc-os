@@ -18,22 +18,46 @@ Checked in the code of `5b88ee6` and on the local stack:
 | Per address, at Supabase | 150 in 5 min, **shared by all our visitors** | the same, see below |
 | Per account | **none** | 10 wrong from one address, 50 from everywhere, in 15 min |
 | Per visitor of our pages | **none** | 300 wrong in 15 min (a class shares one address) |
-| One visitor using up everybody's sign-ins | **possible** | 300 wrong in 15 min at most per address; several addresses together still can |
+| One visitor using up everybody's sign-ins | **possible** | 300 wrong in 15 min per address; many addresses together still can |
 | Guesses sent **straight to Supabase**, past our pages | only Supabase's limit per address | **the same: 0114 can't see them** |
 
-The public key is in every browser, so anybody can send guesses straight to Supabase from their own address. There the limit we raise is the only one. Per address and day:
+### Past our pages
+**Yes, they can be gone round.** The public key is in every browser, so anybody can send guesses straight to Supabase from their own address. Tried: an account that is closed on our pages still opens there with the right password. Nothing in our app or database sees these guesses. Only Supabase's limit per address counts, and it is the one we want to raise.
 
-| `rate_limit_token_refresh` | Guesses per address and day |
+Measured on the local stack with the limits of hosted projects, one minute, from each of three addresses: **59 guesses looked at with 150, 149 with 600.** In the long run, per address:
+
+| Limit per 5 min | Guesses a day | The 10,000 most used passwords against one account |
+|---|---|---|
+| 150 (standard) | 43,200 | 5½ hours |
+| **600 (proposed)** | **172,800** | 1 hour 25 minutes |
+
+Somebody with a hundred addresses needs minutes in both cases.
+
+**Is 600 still acceptable? Yes, for the pilot, with conditions.** The standard limit doesn't protect a common password either, and a random one is out of reach at both. What decides is the password, not the limit. So:
+1. Leaked-password protection is on **before** the limit is raised (needs the Pro plan).
+2. 0114 is live first.
+3. Owners and administrators choose a new long password (12 characters or more) before the pilot. Recommended too: two-step sign-in, which is in the app already (Profile). With it on, the password alone shows nothing, also past our pages: the database checks. Read "Recovery" below first.
+4. Somebody looks at the Auth log daily in the first week, and the limit goes back to 150 at once when guessing is suspected. With the new app that means waiting, not wrong answers.
+
+Without 1, I would stay at **300**: measured below, a class waits up to 85 seconds after an hour away.
+
+What would close this way: CAPTCHA at Supabase (Turnstile; work in every form and in our server's own checks), after the pilot. Supabase's own hook for counting wrong passwords is for its Team and Enterprise plans only.
+
+### Attacks through our pages, tried one by one (`tests/e2e/login-guard-qa.mjs`, 14 of 14)
+| Attack | What happens |
 |---|---|
-| 150 (standard) | 43,200 |
-| **600 (proposed)** | **172,800** |
-| 1,800 (proposed first, withdrawn) | 518,400 |
+| One account, one address | 10 looked at, also when 40 come at once. Then closed for 15 minutes: at most 960 a day |
+| One account, many addresses | 50 in 15 minutes: at most 4,800 a day. **A password among the most common ones can still be found in days**: see leaked-password protection |
+| Many accounts, one address | 300 in 15 minutes |
+| Many accounts, many addresses | **Not stopped.** Each address has its own 300. Together they can also use up the sign-ins our server has at Supabase (2 a second in the long run at 600, one every 2 seconds at 150): logins then wait, people who are logged in may see the waiting page. For this there is Vercel's firewall (attack challenge mode); not set up or tried |
+| Closing somebody's login on purpose | See below |
 
-Random passwords are out of reach at any of these. Common ones ("12345678") are not, at the standard limit either. What helps there:
-1. **Leaked password protection** (Authentication → Passwords): refuses known passwords when one is chosen. On record as off for production. Doesn't change existing ones.
-2. **Two-step sign-in for owners and administrators.** In the app already; not compulsory.
-3. **CAPTCHA** at Supabase (Turnstile): the only thing that also stops guesses past our pages. Needs work in every form, and our own server-side checks. After the pilot.
-4. Supabase's own hook for counting wrong passwords is for its Team and Enterprise plans only.
+**Closing logins on purpose.** With 0114 alone, a classmate on the same Wi-Fi could close somebody's login with 10 wrong passwords, and the whole Wi-Fi's with 300. Now:
+- A browser in which the person has logged in before counts its own mistakes only. Others' guesses, from the same Wi-Fi or from anywhere, don't close it. The cookie for this (`jamy_known`, 180 days, not readable by scripts) opens nothing and names nobody; copied, it gives ten guesses.
+- Setting a new password with a recovery link (Telegram or email) opens that browser too.
+- Nobody who is logged in is logged out by any of this.
+- **What is left:** the first login on a new device can be kept closed, 15 minutes at a time, for as long as somebody goes on. So on the first day log the students in calmly, before telling them about wrong passwords; recovery works for whoever has an email or has connected Telegram.
+- No migration was needed for this; 0114 is unchanged.
 
 `Sb-Forwarded-For` (Supabase then counts our visitors by their own address) needs a secret key for every sign-in and a switch in the dashboard. It keeps one visitor from using up everybody's sign-ins, but a class on one Wi-Fi still counts as one. After the pilot.
 
@@ -115,18 +139,31 @@ Each step only after the one before passed, 10 minutes apart. It signs in, sets 
 
 Found in the same place, old and not fixed here: a chat message that arrives in the instant somebody opens that chat appears only with the next refresh, up to 30 seconds later. Nothing is lost.
 
+## Leaked passwords and two-step sign-in
+| | Leaked-password protection | Two-step sign-in (authenticator app) |
+|---|---|---|
+| Available | Supabase setting, **Pro plan and above**. On record as off for production; plan and staging to be read by the CTO | Built in since November, optional, staff only (Profile). The database enforces it for whoever turned it on |
+| Costs | Nothing beyond the Pro plan (25 USD a month for the organisation) | App codes are free on every plan. SMS codes cost 75 USD a month for the first project plus each message: not proposed |
+| Does to people | New and changed passwords are refused when they are in known leaks. **Existing ones go on working** and are not reported. Tried locally with a stricter length, which Supabase answers in the same way: signing in works; joining, recovery and changing the password are refused, and the app now says "too easy to guess" everywhere | A 6-digit code at every sign-in |
+| Recovery | Choose another password | **Missing.** Somebody who loses the phone has no way back in the app: no recovery codes. The CTO has to remove the code in Supabase, after making sure who is asking |
+| Before it is turned on | The app with this fix is live. Staging first: join, recover and change with "password123", then with a good one | For everybody by force: a page that makes them set it up, a rule in the database, a written way back with two people, and a second owner or device |
+| Way back | The same switch | Per person: Profile, or the CTO in Supabase |
+| Proposal | **On, before the pilot**, staging first, with approval | **Voluntary now** for owners and administrators, with the CTO ready to help; **compulsory after the pilot** (not built) |
+
+Also after the pilot: somebody with a stolen password can turn on two-step sign-in themselves and keep the owner out. Compulsory set-up closes that.
+
 ## Questions for the CTO
 1. What are the values of step 1 on staging and on production today?
 2. 600 instead of 150 for sign-ins and renewals: agreed, given the table of guesses?
-3. 0114 with the Library release? Recommended **before** the limit is raised. It is the smaller and the earlier one, and the release scripts go by number: then it should become 0113 and student logins 0114. Neither is applied anywhere, so swapping is safe now.
-4. Leaked password protection on, and two-step sign-in compulsory for owners and administrators?
+3. 0114 with the Library release, **before** the limit is raised? And its number: 0113 stays empty, student logins become 0115 later ([why](MIGRATION-NUMBERS.md)).
+4. Which Supabase plan are the two projects on? Leaked-password protection on before the pilot, staging first?
+5. Who removes a lost second step, and how do they make sure who is asking?
 
 ## 0114 in short (`claude/login-guard`, not applied anywhere)
 - `app.login_attempts`: two keyed hashes (account, visitor's address) and the time, kept an hour. Nobody can read it; only the server may call the two functions.
 - Counted **before** the password is checked, one at a time per account: 40 guesses at once, 10 are looked at. Taken back when the password was right or not looked at. Unknown accounts are counted the same, so the answer doesn't say who has an account.
 - Used by the login pages, "change password" and connecting Telegram for recovery.
 - If 0114 is missing or broken, people still log in (an error is logged): the app and the migration can go in any order.
-- **The price:** somebody who keeps guessing can close one person's login for 15 minutes at a time. 10 wrong ones close it only from the same address; closing it everywhere takes 50. Recovery by Telegram or email stays open.
 - The visitor's address comes from Vercel's `x-real-ip`. To check on staging that a visitor can't set it: eleven wrong passwords, each with another made-up `x-real-ip`, must end in "too many wrong passwords".
 - Tests: `supabase/tests/49w_login_guard.sh`, `tests/ts/guard.test.mjs`, `tests/e2e/login-guard-qa.mjs`.
-- Not done until its number is decided: its step in `scripts/staging-release.sh` and `production-release.sh`, and the merge with `claude/student-logins`.
+- In the release: `staging-release.sh apply guard`, `production-release.sh` (one more safety check: only the server may call it). Rehearsed there, back and there again.
