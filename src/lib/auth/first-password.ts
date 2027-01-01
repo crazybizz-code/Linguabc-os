@@ -1,5 +1,5 @@
 /**
- * Accounts with a login made by Jamy (0115) must choose their own password
+ * Accounts with a login made by Jamy (0113) must choose their own password
  * first. The database lets them do nothing before that (app.aal_ok); this only
  * brings them to the page where they do it. Every other account is not asked.
  */

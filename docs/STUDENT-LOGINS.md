@@ -1,4 +1,4 @@
-# Student logins made by Jamy (0115)
+# Student logins made by Jamy (0113)
 
 Status: built and tested on a local stack only. Not on staging, not on production.
 
@@ -44,7 +44,7 @@ parents and the audit log.
 
 ## Before staging or production
 - Set the sign-in limits, see "Many at once". **Without this a class cannot start together.**
-- Apply after the login guard (0114): `scripts/staging-release.sh apply logins`, then the app. The older app works with 0115; the new app without 0115 says "Logins aren't available yet".
+- Apply after 0112: `scripts/staging-release.sh apply logins`, then the app. The older app works with 0113; the new app without 0113 says "Logins aren't available yet".
 
 ## Many at once
 Supabase Auth counts per address ([its table](https://supabase.com/docs/guides/auth/rate-limits)), and everybody reaches it through our
@@ -78,11 +78,11 @@ Measured on the local stack with the limits enforced, 110 students from one addr
 The hosted service, Vercel's addresses and the real network were not measured.
 
 ## The way back
-Put the older app back first. `supabase/rollback/0115_student_logins.down.sql` refuses
+Put the older app back first. `supabase/rollback/0113_student_logins.down.sql` refuses
 1. while an active student still has a temporary password (nothing would make them change it any more);
-2. while other such logins exist, unless told that the centres know: `LOGINS_KEPT=yes scripts/staging-release.sh undo 0115`.
+2. while other such logins exist, unless told that the centres know: `LOGINS_KEPT=yes scripts/staging-release.sh undo 0113`.
 
 Accounts, memberships and results stay. The older app doesn't know logins: those students would sign in with
-`<login>@login.linguabc.xyz` and their own password until 0115 is back. Applied again, it finds every account.
+`<login>@login.linguabc.xyz` and their own password until 0113 is back. Applied again, it finds every account.
 
 Tests: `supabase/tests/49v_student_logins.sh`, `tests/ts/logins.test.mjs`, `tests/e2e/logins-qa.mjs`.

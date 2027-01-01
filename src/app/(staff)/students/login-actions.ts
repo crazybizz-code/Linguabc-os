@@ -10,11 +10,11 @@ import type { ActionState } from "../actions";
 const UUID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const ids = (v: unknown) => Array.isArray(v) && v.length > 0 && v.length <= PER_REQUEST && v.every((x) => typeof x === "string" && UUID.test(x)) ? v as string[] : null;
 const DENIED = "You don't have permission to do that.";
-const NOT_YET = "Logins aren't available yet.";   // app released before 0115
+const NOT_YET = "Logins aren't available yet.";   // app released before 0113
 const say = (e: { code?: string; message: string }) => e.code === "PGRST202" ? NOT_YET : /forbidden|only the owner|permission/i.test(e.message) ? DENIED : publicDbError(e.message);
 
 /**
- * Logins for up to ten students of this centre (0115). The answer is the only
+ * Logins for up to ten students of this centre (0113). The answer is the only
  * place where the temporary passwords are ever seen. The same `request` may be
  * sent again after a lost connection: nobody gets a second account.
  */

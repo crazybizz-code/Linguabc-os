@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# The release of PRODUCTION's database: 0078 to 0115, without 0093 and 0113
-# (docs/MIGRATION-NUMBERS.md), each file
+# The release of PRODUCTION's database: 0078 to 0114, without 0093, each file
 # in one transaction with its line in the history (docs/RELEASE-PRODUCTION.md).
 #
 #   read -rs PRODUCTION_DB_URL; export PRODUCTION_DB_URL
 #   scripts/production-release.sh check        reads only: history, texts, numbers, running jobs
 #   scripts/production-release.sh apply        all that is missing, oldest first; goes on where it stopped
 #   scripts/production-release.sh after        reads only: the safety settings after the release
-#   scripts/production-release.sh undo 0115    one rollback, newest first
+#   scripts/production-release.sh undo 0114    one rollback, newest first
 #
 # apply and undo need, and write down:
 #   RELEASE_COMMIT   the full commit that was approved; this checkout has to be exactly it
@@ -18,10 +17,9 @@
 # when a table has fewer rows, or when a student, price, invoice or payment changed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; M="$ROOT/supabase/migrations"
-PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0115; NOT_THERE=' 0029 0030 0033 0093 0113 '
+PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0114; NOT_THERE=' 0029 0030 0033 0093 '
 MONEY="students enrollments invoices payments invoice_credits expenses memberships"
 die() { echo "STOP: $*" >&2; exit 1; }
-! ls "$M"/0113_*.sql >/dev/null 2>&1 || die "0113 stays unused: student logins are 0115 (docs/MIGRATION-NUMBERS.md)"
 URL="${PRODUCTION_DB_URL:-}"; [ -n "$URL" ] || die "set PRODUCTION_DB_URL first"
 case "$URL" in *"$STAGING"*) die "this is STAGING's address";; esac
 if [ "${REHEARSAL:-}" = local ]; then [[ "$URL" =~ ^postgresql:///[a-z_]+$ ]] || die "REHEARSAL=local takes only postgresql:///name"

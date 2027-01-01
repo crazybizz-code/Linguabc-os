@@ -1,4 +1,4 @@
-/** Logins that Jamy makes for students (0115): the staff screens, the login page and the first password. */
+/** Logins that Jamy makes for students (0113): the staff screens, the login page and the first password. */
 export const logins: Record<string, { uz: string; ru: string }> = {
   "Login, phone or email": { uz: "Login, telefon yoki email", ru: "Логин, телефон или email" },
   "Wrong login or password.": { uz: "Login yoki parol noto'g'ri.", ru: "Неверный логин или пароль." },

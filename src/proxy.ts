@@ -56,7 +56,7 @@ export async function proxy(request: NextRequest) {
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));   // an ended session's cookie goes away too
     return redirect;
   }
-  // A temporary password opens nothing (0115). The database enforces it; here the student is brought to the page where they change it.
+  // A temporary password opens nothing (0113). The database enforces it; here the student is brought to the page where they change it.
   if (signedIn && hasOurLogin(data?.claims)) {
     const go = whileTemporary(path, PUBLIC_PATHS);
     if (go !== "go on" && ((await supabase.rpc("my_login_state")).data as LoginState | null)?.must_change) {

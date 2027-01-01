@@ -7,7 +7,7 @@ _Last updated: 2026-12-31. Update this file at the end of every working session.
 - **Order, app and database pairs, backups, checkpoints, way back, fallback and blockers: `docs/RELEASE-INTEGRATED.md`. Read it first for anything after C9.** C0-C9 run from `claude/lucid-dirac-r9vn8j`.
 - Rehearsed on staging's and production's shape, there and back; every walk passes. New: `supabase/tests/staging_approval.sql` (proves 0111 on staging, rolled back) and `SETS_EXPORTED=yes` in `scripts/staging-release.sh undo`, without which staging cannot go back once the Library walks have run.
 - **Open:** there is no release or backup script for production; the founder's go-ahead for 0111; the choice of fallback.
-- **Next:** C0-C9, then S0-S9. Next free migration: 0116 (0113 stays unused); next test file: 49x.
+- **Next:** C0-C9, then S0-S9. Next free migration: 0112; next test file: 49u.
 
 ## 2026-12-31: the mentor's approval (branch `claude/intelligent-fermat-28ety8`, from the approved release `073f224`)
 - Five faults, all P0 before the pilot, fixed: "Use these marks" raised a Speaking band or score without a change; changed criteria could be stored as "approved"; the student saw the mentor's band beside the AI's; half a form was saved with the AI's criteria; the browser and the database differed by 0.01%. How it works now: `docs/ASSESSMENT-ENGINE.md`, "History, release and KPIs".

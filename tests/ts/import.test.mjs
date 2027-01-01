@@ -107,7 +107,7 @@ test("rows are checked before anything is saved", () => {
   assert.equal(out[0].data.monthly_fee, 450000);
   assert.equal(out[0].data.parent_relationship, "mother");
   assert.equal(out[0].data.row, 2);
-  // brothers and sisters share a number (0115): a note, no problem; the same name and number is the same student
+  // brothers and sisters share a number (0113): a note, no problem; the same name and number is the same student
   assert.deepEqual(texts(1), []); assert.deepEqual(out[1].notes, [{ text: "Same phone number as row {row}. Brother or sister?", vars: { row: 2 } }]);
   assert.deepEqual(out[7].problems, [{ text: "Same name and phone number as row {row}. Two people? Give both a date of birth.", vars: { row: 2 } }]);
   assert.deepEqual(texts(8), []); assert.deepEqual(out[8].notes, [{ text: "Another student has this phone number. Brother or sister?", vars: undefined }].map(({ text }) => ({ text })));
@@ -118,7 +118,7 @@ test("rows are checked before anything is saved", () => {
   assert.deepEqual(texts(6), ["Excel shortened this phone number. Format the column as text and save again."]);
 });
 
-test("two people with one name: told apart by number or dates of birth, and never added twice by accident (0115)", () => {
+test("two people with one name: told apart by number or dates of birth, and never added twice by accident (0113)", () => {
   const existing = [{ name: "ali valiyev", phone: "901111111", dob: "2010-05-01" }, { name: "no date", phone: null, dob: null }];
   const sheet = [["Ali Valiyev", "901111111", "2014-06-02"], ["Ali  VALIYEV", "901111111", "2010-05-01"], ["Ali Valiyev", "901111111", ""], ["Ali Valiyev", "902222222", ""], ["Ali Valiyev", "", ""],
     ["Ali Valiyev", "", "2016-07-03"], ["Ali Valiyev", "901111111", "2014-06-02"], ["No Date", "", "2012-01-01"], ["No Date", "903333333", ""], ["New One", "", "2011-01-01"], ["New One", "", "2012-01-01"]];

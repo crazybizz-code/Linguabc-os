@@ -172,7 +172,7 @@ export async function PortalProfile({ kind }: { kind: PortalKind }) {
   // a student without an email; nothing before 0097 or for anybody else
   const own = kind === "student" ? await recoveryOf(ctx) : null;
   const canConnect = own ? await recoveryReady() : false;
-  // the login that Jamy made for them (0115); null for everybody else
+  // the login that Jamy made for them (0113); null for everybody else
   const login = kind === "student" ? ((await ctx.supabase.rpc("my_login_state")).data as LoginState | null)?.login : null;
   return (
     <>

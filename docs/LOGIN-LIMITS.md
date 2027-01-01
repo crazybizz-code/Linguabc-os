@@ -70,7 +70,7 @@ Local stack, limits enforced, 110 students from one address (`tests/e2e/login-lo
 | 150 / 30 | 1 min | 48 told to wait, all in after 2 min | 75 told to wait, 37 still without one after 6½ min | nobody logged out, all in after 2 min |
 | 300 / 30 | 1 min | 10 told to wait, all in after 37 s | | 54 see the waiting page, all in after 85 s |
 | **600 / 30** (Library release) | 1 min | **all in at once** | | **all in at once** |
-| **600 / 600** (with 0115) | 1 min | **all in at once** | **all at once** | **all in at once** |
+| **600 / 600** (with 0113) | 1 min | **all in at once** | **all at once** | **all in at once** |
 | 600 / 600 | 20 s | 13 told to wait, all in after 37 s | 13 told to wait, all after 36 s | 44 see the waiting page, all in after 35 s |
 | 1,800 / 600 | 20 s | all in at once | 14 told to wait, all after 36 s | all in at once |
 
@@ -79,7 +79,7 @@ Not measured: the hosted service, Vercel's addresses, a real network.
 ## The change, exactly
 Project by project, staging first. Each with its own written approval.
 
-| Setting (Authentication → Rate Limits) | Name in the API | Standard | Full Library release | When 0115 (student logins) goes live |
+| Setting (Authentication → Rate Limits) | Name in the API | Standard | Full Library release | When 0113 (student logins) goes live |
 |---|---|---|---|---|
 | Sign-ins and token refreshes | `rate_limit_token_refresh` | 150 / 5 min | **600** | 600 |
 | Sign-ups, sign-ins, user updates | `rate_limit_otp` | 30 / 5 min | unchanged | **600** for the weeks in which passwords are handed out, then back |
@@ -121,7 +121,7 @@ LOAD_APPROVED=yes QA_BASE=https://staging.jamy.space N=30 OVER=20 node --no-warn
 ```bash
 LOAD_APPROVED=yes QA_BASE=https://staging.jamy.space N=110 OVER=60 node --no-warnings tests/e2e/login-load.mjs
 ```
-Each step only after the one before passed, 10 minutes apart. It signs in, sets a new password, and comes back with a session that has to be renewed. With `rate_limit_otp` still at 30, add `PASSWORDS=no`. When 0115 is on staging, `tests/e2e/logins-load.mjs` does the same with Jamy's own logins (still to be allowed on staging).
+Each step only after the one before passed, 10 minutes apart. It signs in, sets a new password, and comes back with a session that has to be renewed. With `rate_limit_otp` still at 30, add `PASSWORDS=no`. When 0113 is on staging, `tests/e2e/logins-load.mjs` does the same with Jamy's own logins (still to be allowed on staging).
 
 | Passes when | |
 |---|---|
@@ -155,7 +155,7 @@ Also after the pilot: somebody with a stolen password can turn on two-step sign-
 ## Questions for the CTO
 1. What are the values of step 1 on staging and on production today?
 2. 600 instead of 150 for sign-ins and renewals: agreed, given the table of guesses?
-3. 0114 with the Library release, **before** the limit is raised? The order is 0114, then 0115 (student logins) ([numbers](MIGRATION-NUMBERS.md)).
+3. 0114 with the Library release, **before** the limit is raised? The order is 0113 (student logins), then 0114 ([numbers](MIGRATION-NUMBERS.md)).
 4. Which Supabase plan are the two projects on? Leaked-password protection on before the pilot, staging first?
 5. Who removes a lost second step, and how do they make sure who is asking?
 

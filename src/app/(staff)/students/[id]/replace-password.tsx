@@ -10,7 +10,7 @@ import { keepOnError } from "@/lib/forms";
 import { Credential } from "../credential";
 import { replaceStudentPassword } from "../login-actions";
 
-/** The owner makes another temporary password (0115). It stays in the page, not in the window, so a stray tap can't lose it. */
+/** The owner makes another temporary password (0113). It stays in the page, not in the window, so a stray tap can't lose it. */
 export function ReplacePassword({ studentId, student, site }: { studentId: string; student: string; site: string }) {
   const t = useT(), router = useRouter();
   const [open, setOpen] = useState(false);

@@ -2205,7 +2205,7 @@ select * from import_students(:'center_a', jsonb_build_array(
 select tests.assert((select count(*) from imp46 where error is null) = 3, 'three rows imported');
 select tests.assert((select error from imp46 where row_no = 4) like 'group is full%', 'a full group fails only that row');
 select tests.assert((select error from imp46 where row_no = 6) = 'name is missing', 'missing name reported');
-select tests.assert((select error from imp46 where row_no = 7) = 'already a student with this name and phone number', 'the same child with the number in another format is a duplicate (from 0115 brothers and sisters may share a number: 49v)');
+select tests.assert((select error from imp46 where row_no = 7) = 'already a student with this name and phone number', 'the same child with the number in another format is a duplicate (from 0113 brothers and sisters may share a number: 49v)');
 select tests.assert((select error from imp46 where row_no = 8) like 'discount must be%', 'discount with three decimals refused');
 select student_id as imp1 from imp46 where row_no = 2 \gset
 select tests.assert((select status from students where id = :'imp1') = 'active', 'imported student is active');

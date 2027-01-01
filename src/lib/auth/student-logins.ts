@@ -4,7 +4,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 import { loginEmail, temporaryPassword, type MadeLogin } from "./logins.ts";
 
 /**
- * The part of a login that needs the server's key (0115). The database says
+ * The part of a login that needs the server's key (0113). The database says
  * who gets one and keeps the record; here the password is made, given to
  * Supabase Auth, which stores a hash, and returned once. It is never written
  * to a table, a log or an error.

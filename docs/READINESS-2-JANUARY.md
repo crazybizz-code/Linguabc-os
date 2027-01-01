@@ -43,7 +43,7 @@ Off in three places: no centre has it or is allowed it, and the database refuses
 ## GO needs all of these by the evening of 2 January
 | | Who |
 |---|---|
-| The commit approved and pushed; staging's full backup verified on two computers; 0106–0112, 0114 and 0115 and the app on staging; the walks pass | Founder, CTO |
+| The commit approved and pushed; staging's full backup verified on two computers; 0106–0112 (and 0114, if approved) and the app on staging; the walks pass | Founder, CTO |
 | C9 on a real iPhone and a real Android phone, on that version | Founder |
 | `production-release.sh check` passes on production; the invoice query decided | CTO, with the founder's approval |
 | Production's backup made, verified on two computers, and restored once into an empty Supabase project | CTO |

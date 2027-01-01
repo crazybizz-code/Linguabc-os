@@ -1,4 +1,4 @@
-// Logins that Jamy makes for students (0115): how they look, the temporary password, what is open before it is changed,
+// Logins that Jamy makes for students (0113): how they look, the temporary password, what is open before it is changed,
 // and the server's part on a stand-in: an interrupted run, a refusal, and no password in any log.
 import { test } from "node:test";
 import assert from "node:assert/strict";

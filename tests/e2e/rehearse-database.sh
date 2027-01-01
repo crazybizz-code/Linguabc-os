@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."; DB=jamy_rehearsal; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export REHEARSAL=local STAGING_DB_URL="postgresql:///$DB" BACKUP_VERIFIED="rehearsal, no real data" RELEASE_OUT="$T/out"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD"
-STEPS="1 4 6 6b library integrity payroll recovery homework workflow materials ielts levels beta bands storage answers sets approval dates guard logins"
+STEPS="1 4 6 6b library integrity payroll recovery homework workflow materials ielts levels beta bands storage answers sets approval dates logins guard"
 q() { psql -X -qtA -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
 schema() { pg_dump -s -d "$DB" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d' | sort; }
 rows() { q -F' ' -c "$(q -c "select string_agg(format('select %L, count(*) from public.%I', tablename, tablename), ' union all ' order by tablename) from pg_tables where schemaname = 'public'")" | LC_ALL=C sort; }
@@ -35,11 +35,6 @@ for s in $STEPS; do
   a=$(at); schema > "$T/s-$a"; echo "forward: step $s, now at $a. $(grep 'no table lost' "$T/log")"
 done
 rows > "$T/r-top"
-# student logins in use: 0115 goes back only when told that the centres know; 0114 never before it
-q -c "insert into student_logins (center_id, student_id, membership_id, user_id, login, must_change) select s.center_id, s.id, m.id, m.user_id, 'jamy-234567', false from students s join memberships m on m.id = s.membership_id where m.user_id is not null order by s.id limit 1"
-[ "$(q -c "select count(*) from student_logins")" = 1 ] || no "no login to try it with"
-for n in 0114 0115; do if echo STAGING | bash scripts/staging-release.sh undo $n > "$T/log" 2>&1; then no "undo $n was accepted with a login in use"; fi; done; grep -q "nothing was changed" "$T/log" || no "another reason"
-export LOGINS_KEPT=yes; echo "0115 with a login in use: refused until told so; 0114 not before it"
 for n in $(ls supabase/migrations | sed 's/_.*//' | awk -v top="$(at)" '$1 > "0082" && $1 <= top' | sort -r); do
   echo STAGING | bash scripts/staging-release.sh undo "$n" > "$T/log" 2>&1 || { tail -5 "$T/log"; no "undo $n"; }
   a=$(at); same=""; if [ -e "$T/s-$a" ]; then schema > "$T/now"; diff "$T/s-$a" "$T/now" > "$T/d" || { [[ "$a" = 0095 || "$a" = 0096 ]] && [ "$(sed 1d "$T/d")" = "$LEFT_OFF" ]; } && same=", exactly the schema of $a" || { head -20 "$T/d"; no "after undoing $n the schema is not that of $a"; }; fi

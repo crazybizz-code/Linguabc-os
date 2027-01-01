@@ -100,7 +100,7 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
     }
     return { error: login ? "Wrong login or password." : INVALID_LOGIN };
   }
-  // a temporary password (0115) opens only the page where the student chooses their own
+  // a temporary password (0113) opens only the page where the student chooses their own
   if (hasOurLogin(data.user)) {
     const { data: state } = await supabase.rpc("my_login_state");
     const temporary = state as LoginState | null;
@@ -311,7 +311,7 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
 }
 
 /**
- * The student's own password in place of the temporary one (0115). The
+ * The student's own password in place of the temporary one (0113). The
  * database gives the right to set it to one request at a time and opens the
  * account when it is done; every other device is signed out.
  */
