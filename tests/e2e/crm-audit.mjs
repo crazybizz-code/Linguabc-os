@@ -5,7 +5,7 @@
 // every figure the database and the pages show with that.
 //   export NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=… SUPABASE_SECRET_KEY=…
 //   node --no-warnings tests/e2e/crm-audit.mjs
-//   QA_BASE=https://linguabc-os-staging.vercel.app node --no-warnings tests/e2e/crm-audit.mjs   (staging: needs a go-ahead, it writes)
+//   QA_BASE=https://staging.jamy.space node --no-warnings tests/e2e/crm-audit.mjs   (staging: needs a go-ahead, it writes)
 // Local stack or staging only. It makes two centres of its own (qa-crm-…),
 // touches no other row, starts no AI and sends nothing. Needs the
 // database at 0096: the check of late lessons and the last three fail on
@@ -20,7 +20,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const BASE = process.env.QA_BASE ?? "http://localhost:3100", API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SECRET = process.env.SUPABASE_SECRET_KEY;
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
-const target = LOCAL.test(BASE) && LOCAL.test(API) ? "local" : BASE === "https://linguabc-os-staging.vercel.app" && API === "https://lgpxwpbaygwlaakajofb.supabase.co" ? "staging" : null;
+const target = LOCAL.test(BASE) && LOCAL.test(API) ? "local" : BASE === "https://staging.jamy.space" && API === "https://lgpxwpbaygwlaakajofb.supabase.co" ? "staging" : null;
 if (!target) throw new Error("the local stack or staging only, app and database of the same one");
 if (!KEY || !SECRET) throw new Error("set the three Supabase variables");
 const RUN = String(Math.floor(Date.now() / 1000)).slice(-6), OUT = process.env.QA_OUT ?? `release-out/crm-${target}-${RUN}`; mkdirSync(OUT, { recursive: true });

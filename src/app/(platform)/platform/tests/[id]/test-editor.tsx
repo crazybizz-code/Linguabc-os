@@ -179,7 +179,7 @@ function SectionCard({ index, section: s, first, testId, skill, level, voices, e
       )}
       <FieldLabel label={t("Section title")}><input value={s.title} disabled={locked} maxLength={120} onChange={(e) => onChange({ title: e.target.value })} className={inputClass} /></FieldLabel>
       <FieldLabel label={t(listening ? "Listening script" : "Passage")}
-        hint={listening ? t("Write one line per turn as \"Name: words\". A line [pause 30] is 30 seconds of silence. Students hear the recording and see this script only after they submit.") : undefined}>
+        hint={listening ? t("Write one line per turn as \"Name: words\". A line [pause 30] is 30 seconds of silence. Students hear the recording and see this script only together with the right answers.") : undefined}>
         <textarea value={s.passage} disabled={locked} rows={listening ? 10 : 14} maxLength={listening ? MAX_SCRIPT_CHARS : 20000}
           onChange={(e) => onChange({ passage: e.target.value })} className={area} />
       </FieldLabel>

@@ -34,6 +34,10 @@ refuses "starts at 0092" yes_ apply library
 refuses "starts at 0094" yes_ apply integrity
 refuses "starts at 0095" yes_ apply payroll
 refuses "starts at 0096" yes_ apply recovery
+refuses "starts at 0105" yes_ apply answers
+refuses "starts at 0108" yes_ apply sets
+refuses "starts at 0110" yes_ apply approval
+refuses "starts at 0111" yes_ apply dates
 refuses "only the newest" yes_ undo 0082
 [ "$(q -c "select count(*) from supabase_migrations.schema_migrations")" = 79 ] || fail "a refusal changed something"
 for s in 1 4 6 6b; do yes_ apply $s || fail "apply $s"; grep -q "no table lost a row" "$OUT/log" || fail "rows $s"; run check || fail "check after $s"; done

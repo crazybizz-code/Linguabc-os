@@ -57,7 +57,7 @@ node_suite() {
   if (cd .. && DB=$1 node --no-warnings --test "tests/ts/$2") > "$out" 2>&1; then grep -E '^(#|ℹ) (pass|fail)' "$out"; else cat "$out"; return 1; fi
 }
 if command -v node >/dev/null; then
-  for n in telegram.db.e2e.mjs assessment.db.e2e.mjs; do
+  for n in telegram.db.e2e.mjs assessment.db.e2e.mjs approval.db.e2e.mjs; do
     copy="${DB}_${n%%.*}"
     psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $copy" -c "create database $copy template $DB" >/dev/null
     node_suite "$copy" "$n" > "$OUT4/$n" 2>&1 & pids+=($!); names+=("$n")

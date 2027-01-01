@@ -199,7 +199,7 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
           </FieldLabel>
         </div>
         {d.skill === "listening" && !d.mixed ? (
-          <FieldLabel label={t("Listening script")} hint={t("Write one line per turn as \"Name: words\". Students hear the recording and see this script only after they submit.")}>
+          <FieldLabel label={t("Listening script")} hint={t("Write one line per turn as \"Name: words\". Students hear the recording and see this script only together with the right answers.")}>
             <textarea value={d.passage} rows={10} maxLength={MAX_SCRIPT_CHARS} onChange={(e) => setD({ ...d, passage: e.target.value })} className={area} />
           </FieldLabel>
         ) : (
@@ -212,7 +212,7 @@ function DraftEditor({ initial, source, heading = "Check the draft", voices, stu
           <details open={!!(d.script || d.audio_path)} className="rounded-[14px] border border-border/70 bg-white/40 px-4 py-3">
             <summary className="cursor-pointer text-[13px] font-medium">{t("Listening part (optional)")}</summary>
             <div className="mt-3 space-y-4">
-              <FieldLabel label={t("Listening script")} hint={t("Write one line per turn as \"Name: words\". Students hear the recording and see this script only after they submit.")}>
+              <FieldLabel label={t("Listening script")} hint={t("Write one line per turn as \"Name: words\". Students hear the recording and see this script only together with the right answers.")}>
                 <textarea value={d.script ?? ""} rows={6} maxLength={MAX_SCRIPT_CHARS} onChange={(e) => setD({ ...d, script: e.target.value })} className={area} />
               </FieldLabel>
               {audio(d.script ?? "")}

@@ -171,7 +171,7 @@ select assessment_complete(:'j1', :'tk', '{"model":"m","prompt_version":"assess-
 :as_jamy
 select tests.assert((select jsonb_object_agg(r->>'criterion', r->>'off') = '{"Task Achievement":"1.00","Coherence and Cohesion":"0.00","Lexical Resource":"0.00","Grammatical Range and Accuracy":"0.50","Overall":"0.50"}'
   and bool_and((r->>'n')::int = 1 and r->>'scope' = 'ielts_writing') from jsonb_array_elements(platform_ai_agreement()->'rows') r where r->>'version' = 'assess-2027-01.1'), 'compared, without the approval');
-select tests.assert((select (w->>'marked')::int = 3 and (w->>'unmarked')::int = 1 and (w->>'accepted')::int = 0 and (w->>'corrected')::int = 2 from jsonb_array_elements(platform_ai_agreement()->'work') w where w->>'version' = 'assess-2027-01.1'), 'and counted');
+select tests.assert((select (w->>'marked')::int = 3 and (w->>'unmarked')::int = 1 and (w->>'accepted')::int = 1 and (w->>'corrected')::int = 1 from jsonb_array_elements(platform_ai_agreement()->'work') w where w->>'version' = 'assess-2027-01.1'), 'and counted: a note alone is no correction (0111)');
 select tests.assert(jsonb_array_length(ai_calibration_export('assess-2027-01.1')) = 5 and ai_calibration_export('assess-2027-01.1')::text !~* 'ali|visitors|Clear|My note' and position(:'sp' in ai_calibration_export('assess-2027-01.1')::text) = 0, 'numbers only: no text, no name, no id');
 
 \echo '103e. switching off stops the waiting work and refuses the running; keeping: numbers and the mentor''s words stay'

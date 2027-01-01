@@ -38,6 +38,18 @@ create function tests.login(p_user text) returns void language sql as $$
     case when p_user = '' then '' else
       json_build_object('sub', '00000000-0000-0000-0000-0000000000' || p_user, 'role', 'authenticated')::text end, false);
 $$;
+-- What a student sees once the teacher has shown the answers of a closed homework (0108); the homework itself is left as it was.
+create function tests.shown(p_homework uuid) returns jsonb language plpgsql security definer as $$
+declare h homework; r jsonb;
+begin
+  select * into h from homework where id = p_homework;
+  perform set_config('session_replication_role', 'replica', true);
+  update homework set due_at = now() - interval '1 second', answers_released_at = now() where id = p_homework;
+  r := my_homework_result(p_homework);
+  update homework set due_at = h.due_at, answers_released_at = h.answers_released_at where id = p_homework;
+  perform set_config('session_replication_role', 'origin', true);
+  return r;
+end $$;
 create function tests.assert(p_ok boolean, p_msg text) returns void language plpgsql as $$
 begin
   if not coalesce(p_ok, false) then raise exception 'assertion failed: %', p_msg; end if;
@@ -396,9 +408,11 @@ insert into library_items (id, kind, title, skill, level_min, level_max, body_ht
 update library_items set status = 'hidden' where id = 'lib-hidden';
 insert into library_answer_keys (item_id, answers) values ('lib-1', '{"q1":{"answer":1,"explanation":"Because"}}');
 :as_student
-select tests.expect_count($$select * from library_items$$, 2);
+-- since 0108 not for students, unless a mentor put it into the course (41)
+select tests.expect_count($$select * from library_items$$, 0);
 select tests.expect_count($$select * from library_answer_keys$$, 0);
 :as_mentor
+select tests.expect_count($$select * from library_items$$, 2);
 -- since 0098 not even staff: only through library_item_key, for a centre Jamy has opened the Library for (49g)
 select tests.expect_count($$select * from library_answer_keys$$, 0);
 select assign_library_item(:'center_a', 'lib-1', :'group1', now() + interval '2 days', 'Read twice') as hw_lib \gset
@@ -428,7 +442,8 @@ select tests.assert(save_submission(:'hw_lib', '{"q1":0}', false) = 'in_progress
 select tests.assert((select score from submissions s join students st on st.id = s.student_id where s.homework_id = :'hw_lib' and st.id = :'st1') is null, 'no score while in progress');
 select tests.assert(save_submission(:'hw_lib', '{"q1":1}', true) = 'submitted', 'submitted');
 select tests.assert((select score from submissions where homework_id = :'hw_lib' and student_id = :'st1') = 100, 'auto-graded 100');
-select tests.assert((my_homework_result(:'hw_lib')->'key'->'q1'->>'answer') = '1', 'key visible after submitting');
+select tests.assert((select r->'key' = 'null' and r->'marks' = 'null' and r->>'answers_hidden' = 'true' and (r->>'score')::numeric = 100 from (select my_homework_result(:'hw_lib') r) x), 'the score at once, the right answers not yet');
+select tests.assert((tests.shown(:'hw_lib')->'key'->'q1'->>'answer') = '1', 'the key once the teacher shows it');
 select tests.assert((select count(*) from activities where ref_id = :'hw_lib' and detail like '%100%%') = 1, 'score on timeline');
 select tests.expect_fail(format($$select save_submission(%L, '"x"', true)$$, :'hw_lib2'), 'must be an object');
 select save_submission(:'hw_lib2', '{"q1":3}', true);
@@ -466,7 +481,7 @@ select tests.assert((select status from assignments where id = :'ca2') = 'approv
 select tests.assert((select content::text from assignments where id = :'ca1') not like '%"answer"%', 'no key in student view');
 select save_submission(:'hw_c', '{"q1":2,"q2":"My essay text"}', true);
 select tests.assert((select score is null from submissions where homework_id = :'hw_c' and student_id = :'st1'), 'has an essay: no score until reviewed');
-select tests.assert((select (my_homework_result(:'hw_c')->'marks'->'q1'->>'earned')::int = 1), 'the multiple-choice part is still marked');
+select tests.assert((select (tests.shown(:'hw_c')->'marks'->'q1'->>'earned')::int = 1), 'the multiple-choice part is still marked');
 select tests.expect_fail(format($$select save_submission(%L, %L, false)$$, :'hw_c', jsonb_build_object('q2', repeat('x', 100001))), 'too long');
 select tests.expect_fail(format($$select create_custom_assignment(%L, 'Sneaky', 'reading', 'B2', 'ai', null, '[{"id":"q1","type":"open","prompt":"Write"}]', '{}')$$, :'center_a'), 'forbidden');
 select tests.expect_fail(format($$select claim_ai_request(%L, 'generate')$$, :'center_a'), 'forbidden');
@@ -521,9 +536,9 @@ select assign_assignment(:'ca3', :'group1', now() + interval '3 days') as hw_i \
 :as_student
 select save_submission(:'hw_i', $a$ {"q1":1,"q2":[3,0],"q3":"false","q4":"not_given","q5":" In 1897. ","q6":2,"q7":0,"q8":"my essay"} $a$::jsonb, true);
 select tests.assert((select sum((m->>'earned')::int) = sum((m->>'total')::int) and sum((m->>'total')::int) >= 8
-                     from jsonb_each(my_homework_result(:'hw_i')->'marks') e(k, m)), 'all types graded correct');
-select tests.assert((my_homework_result(:'hw_i')->'marks'->'q2'->>'total') = '2', 'multi is worth two marks');
-select tests.assert((my_homework_result(:'hw_i')->'marks'->>'q8') is null, 'open is not auto-marked');
+                     from jsonb_each(tests.shown(:'hw_i')->'marks') e(k, m)), 'all types graded correct');
+select tests.assert((tests.shown(:'hw_i')->'marks'->'q2'->>'total') = '2', 'multi is worth two marks');
+select tests.assert((tests.shown(:'hw_i')->'marks'->>'q8') is null, 'open is not auto-marked');
 
 -- partial and wrong answers
 :as_acad
@@ -537,8 +552,8 @@ select assign_assignment(:'ca4', :'group1', now() + interval '3 days') as hw_j \
 -- one of two multi right, gap over the word limit, tfng wrong -> 1 of 4 marks
 select save_submission(:'hw_j', $a$ {"q1":[0,1],"q2":"a blue whale","q3":"true"} $a$::jsonb, true);
 select tests.assert((select score from submissions where homework_id = :'hw_j' and student_id = :'st1') = 25, 'partial multi, word limit and wrong tfng');
-select tests.assert((my_homework_result(:'hw_j')->'marks'->'q1'->>'earned') = '1', 'one of two selections earned');
-select tests.assert((my_homework_result(:'hw_j')->'marks'->'q2'->>'earned') = '0', 'over the word limit is wrong');
+select tests.assert((tests.shown(:'hw_j')->'marks'->'q1'->>'earned') = '1', 'one of two selections earned');
+select tests.assert((tests.shown(:'hw_j')->'marks'->'q2'->>'earned') = '0', 'over the word limit is wrong');
 
 -- selecting more than asked earns nothing
 :as_acad
@@ -628,7 +643,8 @@ select tests.expect_count(format('select * from storage.objects where name = %L'
 select tests.assert((select content::text from assignments where id = :'la1') not like '%platform four%', 'student cannot read the transcript');
 select tests.assert(my_homework_result(:'hw_l') is null, 'nothing before submitting');
 select save_submission(:'hw_l', '{"q1":"4"}', true);
-select tests.assert((my_homework_result(:'hw_l')->>'transcript') like '%platform four%', 'transcript after submitting');
+select tests.assert(not my_homework_result(:'hw_l') ? 'transcript', 'no script at the moment of handing in');
+select tests.assert((tests.shown(:'hw_l')->>'transcript') like '%platform four%', 'the script with the answers');
 select tests.assert((select score from submissions where homework_id = :'hw_l' and student_id = :'st1') = 100, 'listening marked');
 :as_parent
 select tests.expect_count(format('select * from storage.objects where name = %L', :'audio1'), 1);
@@ -980,7 +996,7 @@ select tests.expect_fail(format($$select save_library_podcast(%L, 'Changed', '',
 select tests.expect_count(format($$select * from library_answer_keys where item_id = %L$$, :'pod'), 0);
 select assign_library_item(:'center_a', :'pod', :'group1', now() + interval '2 days') as hw_pod \gset
 :as_student
-select tests.expect_count(format($$select * from library_items where id = %L and audio_url is not null$$, :'pod'), 1);
+select tests.expect_count(format($$select * from library_items where id = %L$$, :'pod'), 0);   -- its transcript would give the answers away
 select tests.expect_count(format($$select * from library_answer_keys where item_id = %L$$, :'pod'), 0);
 :as_ownerA
 select tests.expect_fail(format($$select delete_library_podcast(%L)$$, :'pod'), 'homework');
@@ -1065,6 +1081,12 @@ insert into library_items (id, kind, title, skill, level_min, level_max, body_ht
   values ('lib-p', 'article', 'Practice me', 'reading', 'B1', 'B2', 'Text',
           '[{"id":"q1","type":"mc","prompt":"Why?","options":["a","b"]},{"id":"q2","type":"gap","prompt":"It is ____.","max_words":1}]');
 insert into library_answer_keys (item_id, answers) values ('lib-p', '{"q1":{"answer":1},"q2":{"accepted":["red"]}}');
+:as_student
+-- closed for now (0108): refused for everyone, and the Library cannot be read either
+select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, 'permission denied');
+select tests.expect_count($$select * from library_items where id = 'lib-p'$$, 0);
+:as_superuser
+grant execute on function practice_library_item(text, jsonb) to authenticated;   -- its rules are kept for the day it opens
 :as_mentor
 select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, 'students only');
 :as_student
@@ -1076,6 +1098,9 @@ select tests.assert(not (:'pr'::jsonb ? 'key') and (:'pr'::jsonb->'correct'->>'q
 select tests.assert((practice_library_item('lib-p', '{"q1":0}')->>'score')::numeric = 0, 'wrong scores 0');
 select practice_library_item('lib-p', '{}');
 select tests.expect_fail($$select practice_library_item('lib-p', '{}')$$, '3 times today');
+:as_superuser
+revoke execute on function practice_library_item(text, jsonb) from authenticated;
+:as_student
 select tests.expect_count('select * from practice_attempts', 3);
 :as_parent
 select tests.expect_count('select * from practice_attempts', 3);
@@ -5174,10 +5199,12 @@ select tests.assert((select bool_and(a.final_score = f.f and a.band = 7 and a.so
                      from frac f join submission_assessments a on a.id = f.ai), 'the AI results are untouched');
 select tests.assert((select score = 80.29 and reviewed_via = 'override' from submissions where id = :'x1'), 'the student''s score is exact');
 select tests.expect_fail(format($$update submission_assessments set final_score = 80 where id = %L$$, :'a1'), '');
--- marked by hand while an AI result existed: judged by the score (newest AI result: 55.56)
+-- marked by hand while an AI result existed: approved only when the band is the same as well (0111; newest AI result: 55.56, band 7)
 :as_mentor
 select review_submission(:'x1', 55.56, 'By hand');
-select tests.assert(tests.rel(:'x1') like 'approved 55.56%', 'same score');
+select tests.assert(tests.rel(:'x1') like 'override 55.56%', 'the same score without the band is another result');
+select review_submission(:'x1', 55.56, 'By hand', 7);
+select tests.assert(tests.rel(:'x1') like 'approved 55.56 7%', 'same score and band');
 select review_submission(:'x1', 56, 'By hand');
 select tests.assert(tests.rel(:'x1') like 'override 56.00%', 'another score');
 :as_superuser

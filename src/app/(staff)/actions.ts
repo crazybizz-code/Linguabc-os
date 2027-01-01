@@ -622,6 +622,20 @@ export async function assignLibraryTest(_: ActionState, form: FormData): Promise
   return { ok: true, id: data ?? undefined };
 }
 
+/** A Library set (0109): one RPC copies it for the centre and sets it. */
+export async function assignLibrarySet(_: ActionState, form: FormData): Promise<ActionState> {
+  const ctx = await staffWith("author");
+  if (!ctx) return { error: ROLE_CANNOT };
+  const f = assignFields(form);
+  if ("error" in f) return f;
+  if (!UUID.test(str(form.get("set_id")))) return { error: "Something went wrong. Reload the page." };
+  const { data, error } = await ctx.supabase.rpc("assign_library_set", { p_center: ctx.workspace.centerId, p_set: str(form.get("set_id")), p_group: str(form.get("group_id")),
+    p_due_at: f.due, p_instructions: f.note, p_students: f.students });
+  if (error) return { error: homeworkError(error.message) };
+  revalidatePath("/homework", "layout");
+  return { ok: true, id: data ?? undefined };
+}
+
 export async function reviewSubmission(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await staffWith("grade");
   if (!ctx) return { error: ROLE_CANNOT };
@@ -632,6 +646,8 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
   if (feedback.length > 2000) return { error: "Keep the note under 2000 characters." };
   const assessment = str(form.get("assessment_id"));
   const bandText = str(form.get("band"));
+  if (str(form.get("criteria")) === "incomplete") return { error: "Some criteria have no mark. Give every criterion a mark, or go back to the marks you started with." };
+  if (bandText === "" && str(form.get("band_was"))) return { error: "The band is empty. Give a band from 0 to 9." };
   const band = bandText === "" ? undefined : Number(bandText);
   if (band !== undefined && !(Number.isFinite(band) && band >= 0 && band <= 9 && band * 2 === Math.floor(band * 2))) {
     return { error: "A band is 0 to 9 in steps of 0.5." };
@@ -644,13 +660,12 @@ export async function reviewSubmission(_: ActionState, form: FormData): Promise<
   } catch { return { error: "The marks by criterion could not be read. Reload the page." }; }
   let error;
   if (assessment && items) {
-    // the mentor's own marks by criterion: a result of its own beside the AI's, which stays as it was (0103)
-    const id = str(form.get("submission_id"));
-    const { data: rel, error: e } = await supabase.from("assessment_releases").select("id, supersedes").eq("submission_id", id);
-    const old = new Set((rel ?? []).map((r) => r.supersedes)), now = (rel ?? []).find((r) => !old.has(r.id))?.id ?? "";
-    if (e) return { error: friendly(e.message) };
-    if (now !== str(form.get("expected_release"))) return { error: "This result was changed by someone else. Reload and try again." };
-    ({ error } = await supabase.rpc("review_submission", { p_submission: id, p_score: score, p_feedback: feedback, p_band: band, p_items: items }));
+    // the mentor's own marks by criterion: a result of its own beside the AI's, which stays as it was. The database fills in
+    // what the mentor left to this AI result, works out the band and the score, and says whether anything changed (0111).
+    ({ error } = await supabase.rpc("correct_assessment", {
+      p_submission: str(form.get("submission_id")), p_assessment: assessment, p_items: items, p_score: score, p_feedback: feedback,
+      p_expected_release: str(form.get("expected_release")) || undefined, p_band: band,
+    }));
   } else if (assessment) {
     // An AI result exists: the mark is recorded as an override of it, and
     // refused if someone else released a result since this dialog opened.

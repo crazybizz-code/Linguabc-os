@@ -76,6 +76,9 @@ export const SPEAK_SECONDS: Readonly<Record<Level, number>> = { A1: 30, A2: 60, 
 const EVERY_LEVEL = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export const asLevel = (v: unknown): Level => EVERY_LEVEL.find((l) => l === v) ?? "B1";
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-/** The percentage of a set of marks out of 5, as app.level_item. */
-export const levelPercent = (marks: number[]): number | null => (marks.length ? round2((marks.reduce((a, b) => a + b, 0) / marks.length) * 20) : null);
+/** The percentage of a set of marks out of 5, as app.level_item: one division of whole numbers. */
+export const levelPercent = (marks: number[]): number | null => {
+  if (!marks.length) return null;
+  const halves = marks.reduce((a, b) => a + Math.round(b * 2), 0) * 1000;
+  return Math.floor((2 * halves + marks.length) / (2 * marks.length)) / 100;
+};

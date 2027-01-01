@@ -1,12 +1,50 @@
 # Current state
 
-_Last updated: 2026-12-29. Update this file at the end of every working session._
+_Last updated: 2026-12-31. Update this file at the end of every working session._
+
+## 2026-12-31: one release for the Library and the mentor's approval (branch `claude/integration-library-approval`)
+- 0106-0110 and 0111 together on the approved base `073f224`, which is unchanged. App and migrations: `c07ce8e`. **Not applied, deployed or merged; no paid call.**
+- **Order, app and database pairs, backups, checkpoints, way back, fallback and blockers: `docs/RELEASE-INTEGRATED.md`. Read it first for anything after C9.** C0-C9 run from `claude/lucid-dirac-r9vn8j`.
+- Rehearsed on staging's and production's shape, there and back; every walk passes. New: `supabase/tests/staging_approval.sql` (proves 0111 on staging, rolled back) and `SETS_EXPORTED=yes` in `scripts/staging-release.sh undo`, without which staging cannot go back once the Library walks have run.
+- **Open:** there is no release or backup script for production; the founder's go-ahead for 0111; the choice of fallback.
+- **Next:** C0-C9, then S0-S9. Next free migration: 0112; next test file: 49u.
+
+## 2026-12-31: the mentor's approval (branch `claude/intelligent-fermat-28ety8`, from the approved release `073f224`)
+- Five faults, all P0 before the pilot, fixed: "Use these marks" raised a Speaking band or score without a change; changed criteria could be stored as "approved"; the student saw the mentor's band beside the AI's; half a form was saved with the AI's criteria; the browser and the database differed by 0.01%. How it works now: `docs/ASSESSMENT-ENGINE.md`, "History, release and KPIs".
+- Migration **0111_mentor_approval**, with its rollback. **Not applied, deployed or merged; no paid call.** 0106-0110 are the Library release's; 0111 works directly after 0105 and after 0110. On staging: `scripts/staging-release.sh apply approval`, with its own go-ahead, **then** the app of this branch: the new form can't save marks by criterion before 0111.
+- **If 0111 goes in before the Library release**, the `answers` step has to accept that; the integrated script puts 0111 last (`docs/RELEASE-INTEGRATED.md`). The migrations themselves work in both orders.
+- No stored result changes. Bands released too high by the old form stay as they are; a mentor can open the work and go back to the AI's marks.
+- Tests: `supabase/tests/49t_mentor_approval.sh`, `tests/ts/approval.test.mjs`, `tests/ts/approval.db.e2e.mjs`, `tests/e2e/approval-qa.mjs` (local stack).
+
+## 2026-12-30: importing the first Library packages with their recordings (branch `claude/brave-cori-roxrlj`)
+- From `claude/library-general-training` (`d20e903`). **No migration. Not merged or deployed; staging and production untouched; no paid call.**
+- New: `scripts/library-import.mjs` (`check`, `plan`, `import`, `verify`): whole packages as drafts, with their MP3s attached. How to use it: `docs/LIBRARY-IMPORT.md`. The packages, keys and recordings stay outside this repository.
+- The first four packages (128 files, 75 recordings) went through it on the local stack, with every question marked and homework set from all of them. `podcast-a1-08` stays a draft: it has no recording.
+- **23 of the 75 recordings differ from their script** (12 of 16 listening sections, 11 podcasts): stray speech, spelled names cut in two, a missing sentence. They are on a hold list and must be made again; until then no listening test can be published. 112 items are ready for review. The recordings also lack the exam's announcements that the stored script has.
+- **Later that day: version 2 of the packages** (outside this repository): accepted answers, answer patterns and recording scripts corrected, checked again on the local stack. 48 podcast recordings stayed; 16 listening sections and 12 podcasts were recorded again (below).
+- **The exam's announcements and pauses come from `frameListening()` at import**, never from the JSON file, and the player adds none. Reading time before part 4 is now 45 seconds. The recording announces the last two minutes but does not contain them: the mock player gives them. The importer refuses a section recorded from the plain script. Tests: `script.test.mjs`, `library-packages.test.mjs`.
+- **All 28 missing recordings were made on 30 December, outside the app** ($2.04 in all, with the founder's approval) and are in version 3 of the packages: 76 recordings, none missing. Checked word for word by two speech recognisers and imported on the local stack. Nothing published; staging and production untouched.
+- **What the app's own recorder does not do yet, and those recordings needed:** a slower voice (`prosody.speed` 0.71–0.88), an announcement at 135–145 words a minute with pauses between sentences, equal loudness between voices, and IELTS as one word. `SAY` in `src/lib/ai/script.ts` still sends "eye-elts", which Fish reads as two words; the phonetic form `<|phoneme_start|>AY1 EH0 L T S<|phoneme_end|>` works. A section recorded again inside Jamy will therefore sound different until this is built.
+- **The app's own recorder is planned, not started:** `docs/RECORDER-PLAN.md`. It begins after C0–C9, on its own branch. Keeping versions is mandatory and comes first. Until then nobody uses Record or "Write with AI" on an imported item: after Save the old recording is lost.
+- **Next:** a person listens to every recording; then the import on staging after 0106–0110 and the Library app, with its own go-ahead.
+
+## 2026-12-29: Library, General Training and the design for more content (branch `claude/library-general-training`)
+- **Apart from the approved release** (0083–0105, app `073f224`), which stays as it is on `claude/lucid-dirac-r9vn8j`.
+- Migration **0106_library_general_training**, with its rollback. **Not applied, deployed or merged.** A Reading test says whether it is Academic or General Training; the reviewer confirms it; the band follows. `docs/LIBRARY-IMPORT.md`.
+- Two tests failed now and then on a busy machine without anything being wrong (49e: a fixed pause; 49f: a random id with "500" in it). Both are fixed here; the release branch still has the old ones.
+- **29 December, later: all five phases are built, 0107–0110.** **Not applied, deployed or merged; no paid call.** What they change, order, conditions, way back, limits: **`docs/LIBRARY-RELEASE.md`**. Authors: `docs/LIBRARY-AUTHORS.md` (schemas and examples: `scripts/library-kit.mjs write`).
+- **0108 changes all graded homework:** right answers only after the deadline or when everyone has handed in, and only when the mentor shows them. The approved release does not have this.
+- **Accepted by the founder on 29 December; the target is all of 0106–0110 in the 4 January pilot, after the approved release, with its own backup and go-ahead.** If time runs out: the smaller pair, database 0108 with app `7769294`. New features are frozen.
+- Students' own practice is closed in 0108 (`src/lib/portal/practice.ts` takes it off the screen). In the approved release it is still open, so publish no article or podcast before 0108.
+- **Staging's address is `https://staging.jamy.space` since 29 December.** What has to be set for it, and the open gates: `docs/RELEASE-JANUARY-4.md`, G1–G7. Links are checked by `tests/e2e/domain-qa.mjs`.
+- The release script has the steps `answers` (0106–0108) and `sets` (0109–0110); `library-qa.mjs` and `library-sets-qa.mjs` run on staging too.
+- **Next:** the approved release first. The 120 General English materials can be written now: authors use the kit and its check. Next free migration: 0111; next test file: 49t.
 
 ## 2026-12-29: getting ready for the pilot on 4 January (branch `claude/lucid-dirac-r9vn8j`)
 - **The pilot at MyFamily Edu moved to Monday, 4 January 2027.** Order, Telegram settings, AI beta, phones and the go/no-go list: **`docs/RELEASE-JANUARY-4.md`. Read it first.**
 - Migrations **0103_visual_and_beta**, **0104_practice_bands**, **0105_storage_cleanup**, with their rollbacks. **Not applied, deployed or merged; no paid call.** Matrix: `docs/HOMEWORK-P0.md`, "Before the release".
 - The whole release was rehearsed on staging's and production's shape, there and back. **After every new migration run both rehearsals** (`tests/e2e/rehearse-database.sh`, `supabase/tests/rehearse_production.sh`): the ordinary test database has 0029, 0030 and 0033, staging and production don't.
-- **Next:** the CTO's backup and the founder's go-ahead for staging; then steps S1–S8.
+- **Next:** gates G1, G3 and G5, then checkpoints C0–C9. The founder approved 0083–0105 (without 0093) and app `073f224` for staging on these conditions; the final "go" is still to come.
 
 ## 2026-12-28 (homework, batch 5 of 5): General English, A1 to C2 (branch `claude/lucid-dirac-r9vn8j`)
 - Migration **0102_homework_levels**, with its rollback. **Not applied, deployed or merged.** On staging: after 0101, with its own go-ahead, `scripts/staging-release.sh apply levels`.

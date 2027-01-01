@@ -43,7 +43,7 @@ await step(am, "IELTS Task 2: the mentor can give a band and the student sees it
   await answer(st, h.hw, ["Homework helps people. ".repeat(60)]);
   await am.goto(`${BASE}/homework/${h.hw}`); await am.getByRole("button", { name: T("Review") }).last().click();
   const d = am.locator("dialog[open]").last(); await d.locator('[name="band"]').fill("6.5"); await d.locator('[name="score"]').fill("72"); await d.getByRole("button", { name: X("Save review") }).click(); await am.waitForTimeout(1500);
-  ok(bandAt(h.hw) === "1", "no band stored"); await st.goto(`${BASE}/student/homework/${h.hw}`); ok(/6\.5/.test(await st.locator("main").innerText()), "the student does not see the band");
+  ok(bandAt(h.hw) === "1", "no band stored"); await st.goto(`${BASE}/student/homework/${h.hw}`); await st.locator("main").getByText(/6\.5/).first().waitFor();
 });
 await step(null, "Library: a new centre sees no answers until it sets the item; Jamy opens it for the centre", async () => {
   sql(`insert into library_items (id,kind,title,skill,level_min,level_max,body_html,questions) values ('qa-bank','article','QA bank item','reading','B1','B2','Text','[{"id":"q1","type":"gap","prompt":"Say ____","max_words":1}]') on conflict do nothing; insert into library_answer_keys values ('qa-bank','{"q1":{"accepted":["topsecret"]}}') on conflict do nothing; delete from center_library_access`);

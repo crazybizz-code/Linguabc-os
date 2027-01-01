@@ -1,4 +1,4 @@
--- One centre on one day (0112). Used by 49o_centre_dates.sh (the centre's day is set by hand) and by
+-- One centre on one day (0112). Used by 49u_centre_dates.sh (the centre's day is set by hand) and by
 -- centre_clock.sh (the real clock is set). Needs :day, the centre's date; answers one line per finding, none = right.
 \set QUIET on
 \set ON_ERROR_STOP on

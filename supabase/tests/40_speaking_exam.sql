@@ -219,9 +219,9 @@ select id as sw2 from submissions where homework_id = :'wh' and student_id = :'s
 :as_student
 select tests.assert(not my_homework_result(:'wh') ? 'assessment', 'not before release');
 select tests.expect_count('select * from submission_assessments', 0);
-select tests.assert(child_exam_results(:'st1') = '{}', 'nothing released');
+select tests.assert(not child_exam_results(:'st1') ?| array[:'wh', :'sh'], 'nothing released');
 :as_parent
-select tests.assert(child_exam_results(:'st1') = '{}', 'nor for the parent');
+select tests.assert(not child_exam_results(:'st1') ?| array[:'wh', :'sh'], 'nor for the parent');
 select tests.expect_fail(format($$select child_exam_results(%L)$$, :'st3'), 'forbidden');   -- somebody else's child
 :as_student2 select tests.expect_fail(format($$select child_exam_results(%L)$$, :'st1'), 'forbidden');
 :as_ownerB  select tests.expect_fail(format($$select child_exam_results(%L)$$, :'st1'), 'forbidden');
@@ -239,7 +239,7 @@ select tests.expect_fail(format($$select review_submission(%L, 50, null, 5.2)$$,
 select review_submission(:'sw2', 50, 'Task 2 is missing.', 4.5);
 :as_student
 select tests.assert((select (x->>'band')::numeric = 6 and (x->'exam'->>'band')::numeric = 6 and jsonb_array_length(x->'exam'->'parts') = 2 from (select my_homework_result(:'wh')->'assessment' x) y), 'the student: band and parts');
-select tests.assert((select (x->>'band')::numeric = 6 and x->'exam'->>'complete' = 'false' and not x->'exam' ? 'band' from (select my_homework_result(:'sh')->'assessment' x) y), 'the mentor''s band; the estimate stays incomplete');
+select tests.assert((select (x->>'band')::numeric = 6 and not x ? 'exam' from (select my_homework_result(:'sh')->'assessment' x) y), 'the mentor''s band, without the AI''s incomplete estimate beside it (0111)');
 :as_parent
 select tests.assert((select x->:'wh'->'estimate'->>'complete' = 'true' and (x->:'sh'->>'band')::numeric = 6 from (select child_exam_results(:'st1') x) y), 'and the parent');
 :as_student2

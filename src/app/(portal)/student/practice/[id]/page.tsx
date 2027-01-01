@@ -4,12 +4,14 @@ import { ChevronLeft } from "lucide-react";
 import { getPortalContext } from "@/lib/portal/context";
 import { PortalCard } from "@/components/portal/cards";
 import { MaterialView } from "@/components/library/material";
+import { PRACTICE_OPEN } from "@/lib/portal/practice";
 import { questionsOf } from "@/lib/questions";
 import { PracticeQuiz } from "./practice-quiz";
 
 export const metadata = { title: "Practice" };
 
 export default async function PracticeItemPage({ params }: PageProps<"/student/practice/[id]">) {
+  if (!PRACTICE_OPEN) notFound();
   const { id } = await params;
   const { supabase, t } = await getPortalContext("student");
   const [{ data: item }, { data: blocked }] = await Promise.all([

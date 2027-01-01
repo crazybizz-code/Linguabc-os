@@ -106,7 +106,7 @@ select tests.assert(not exists (
      and strpos(pg_get_functiondef('app.file_in_use(text,text)'::regprocedure) || pg_get_functiondef('app.audio_run_file(text)'::regprocedure), 'public.' || k.table_name || ' ') = 0
      and k.table_name || '.' || k.column_name not in (  -- never a path of an upload (looked at one by one)
        'audit_log.new_data', 'audit_log.old_data', 'centers.coin_rules', 'enrollment_fee_changes.repriced', 'library_answer_keys.answers', 'library_import_batches.report',
-       'library_test_keys.answers', 'library_test_keys.transcripts', 'live_links.url', 'notifications.data', 'payslips.groups', 'payslips.rule', 'speaking_audio_purges.paths', 'storage_cleanup.name')),
+       'library_test_keys.answers', 'library_test_keys.transcripts', 'library_set_keys.answers', 'library_set_keys.staff_notes', 'live_links.url', 'notifications.data', 'payslips.groups', 'payslips.rule', 'speaking_audio_purges.paths', 'storage_cleanup.name')),
   'a new column can hold a path: add it to app.file_in_use');
 SQL
 

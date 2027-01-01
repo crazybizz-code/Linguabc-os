@@ -7,7 +7,7 @@ import { Avatar, Badge, Card, type Tone } from "@/components/ui/primitives";
 import { intlLocale } from "@/i18n";
 import { content as parseContent, type AnswerKey, type Answers, type Marks } from "@/lib/questions";
 import { ReviewDialog } from "./review";
-import { ChangeDialog, ReturnDialog, WithdrawDialog } from "./manage";
+import { ChangeDialog, ReturnDialog, ShowAnswersDialog, WithdrawDialog, type AnswerState } from "./manage";
 import { EarlierAttempts } from "@/components/homework/attempts";
 import { handedIn, isIn, isReturned } from "@/lib/homework/status";
 import { aiConfigured } from "@/lib/ai/features";
@@ -44,15 +44,17 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
   // automatic assessment: what RLS lets this mentor see for these submissions
   const [{ data: jobs }, { data: versions }, { data: releases }, { data: asked }, { data: attempts }] = subIds.length ? await Promise.all([
     supabase.from("assessment_jobs").select("submission_id, status, hold_reason, last_error, requested_by, created_at").in("submission_id", subIds),
-    supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version, exam").in("submission_id", subIds),
+    supabase.from("submission_assessments").select("id, submission_id, version, source, band, final_score, flags, feedback, items, created_at, redacted_at, prompt_version, exam, by_criteria, based_on").in("submission_id", subIds),
     supabase.from("assessment_releases").select("id, submission_id, kind, assessment_id, supersedes, created_at").in("submission_id", subIds),
     supabase.from("submission_followups").select("submission_id, question_id, prompt").in("submission_id", subIds),
     supabase.from("submission_attempts").select("submission_id, attempt, answers, marks, score, band, feedback, submitted_at, return_note, audio_purged_at").in("submission_id", subIds),
   ]) : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
-  const [{ data: weightRow }, { data: testRows }] = await Promise.all([
+  const [{ data: weightRow }, { data: testRows }, { data: answerRow }] = await Promise.all([
     supabase.from("assignment_weights").select("objective_weight").eq("assignment_id", h.assignment_id).maybeSingle(),
     isObjective(testOf(h.exam)) ? supabase.rpc("homework_test_results", { p_homework: id }) : Promise.resolve({ data: null }),
+    supabase.rpc("homework_answer_state", { p_homework: id }),
   ]);
+  const shown = answerRow as AnswerState | null;   // null before 0108
   const testResults = (testRows ?? {}) as unknown as Record<string, TestResultView>;
   const views = buildViews(jobs ?? [], versions ?? [], releases ?? [], new Map((subs ?? []).map((s) => [s.id, s.returned_at])));
   const body = parseContent(h.assignments?.content);
@@ -163,6 +165,22 @@ export default async function HomeworkDetailPage({ params }: PageProps<"/homewor
               <Link href={`/homework/library/${h.assignments.library_item_id}`} className="mt-3 block text-[12.5px] font-medium text-[#12392B] underline">{t("Open the material")}</Link>
             )}
           </Card>
+          {shown && (shown.answers || shown.models) && (
+            <Card className="p-5">
+              <h2 className="text-[13.5px] font-semibold">{t("Right answers")}</h2>
+              <p className="mt-1.5 text-[12.5px] text-muted-foreground">{!shown.closed
+                ? t("Students see their score, not the right answers. You can show the answers after the deadline, or when everyone has handed in.")
+                : shown.answers && shown.answers_at ? (shown.by_rule ? t("Students see the right answers.") : t("Students see the right answers since {date}.", { date: fmt(shown.answers_at) }))
+                : t("Students don't see the right answers yet.")}</p>
+              {shown.closed && can("grade") && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {shown.answers && <ShowAnswersDialog id={h.id} what="answers" shown={!!shown.answers_at} state={shown} />}
+                  {shown.models && <ShowAnswersDialog id={h.id} what="models" shown={!!shown.models_at} state={shown} />}
+                </div>
+              )}
+              {shown.models && <p className="mt-3 text-[12.5px] text-muted-foreground">{t(shown.models_at && shown.closed ? "Students see the model answers." : "Only teachers see the model answers.")}</p>}
+            </Card>
+          )}
           {h.note && (
             <Card className="p-5">
               <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#5F6B66]">{t("Note for students")}</p>

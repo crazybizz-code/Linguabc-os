@@ -18,7 +18,12 @@
 #   scripts/staging-release.sh apply materials     after workflow, approved on its own: 0100 (pictures, files and own audio in homework)
 #   scripts/staging-release.sh apply workflow      after homework, approved on its own: 0099 (mentors' daily work with homework)
 #   scripts/staging-release.sh apply homework      after that, approved on its own: 0098 (right marking, courses, the guarded answer bank; docs/HOMEWORK-P0.md)
+#   scripts/staging-release.sh apply answers       the Library release, approved on its own: 0106-0108 (docs/RELEASE-INTEGRATED.md). Enough for the smaller app 7769294
+#   scripts/staging-release.sh apply sets          right after answers, for the whole Library: 0109-0110. The Library app needs both steps
+#   scripts/staging-release.sh apply approval      right after sets: 0111 (approving keeps the AI's result). Never before them (docs/RELEASE-INTEGRATED.md)
+#   scripts/staging-release.sh apply dates         right after approval: 0112 (the centre's own day; docs/CENTRE-DATES.md)
 #   scripts/staging-release.sh undo 0092           one rollback; the newest first
+#   SETS_EXPORTED=yes scripts/staging-release.sh undo 0110    with Library sets in the database (docs/RELEASE-INTEGRATED.md, the way back)
 #
 # apply and undo need BACKUP_VERIFIED="who, when" and ask for the word STAGING.
 # Each file and its line in the history are one transaction: both or neither.
@@ -67,13 +72,14 @@ one() { local f=$1 n; n=$(basename "$f" .sql)
     | RELEASE_FILE="$f" q -1 -c "set local lock_timeout = '15s'" -f - >/dev/null || die "$n failed and was not applied. Those before it stay"
   echo "applied $n"; sleep 1; }   # the history's key is the second
 back() { local r; r=$(ls "$ROOT/supabase/rollback/$1"_*.sql) || die "no rollback for $1"
-  q -1 -f "$r" -c "delete from supabase_migrations.schema_migrations where name like '$1\\_%'" >/dev/null || die "the rollback of $1 failed: nothing was changed"; echo "rolled back $1"; }
+  local ok=(); [ "${SETS_EXPORTED:-}" = yes ] && ok=(-c "set jamy.sets_exported = 'yes'")   # 0109 and 0110 ask for it while there are sets
+  q -1 ${ok[@]+"${ok[@]}"} -f "$r" -c "delete from supabase_migrations.schema_migrations where name like '$1\\_%'" >/dev/null || die "the rollback of $1 failed: nothing was changed"; echo "rolled back $1"; }
 
 case "${1:-}" in
   check) check; echo "rows:"; counts ;;
   apply)
     case "${2:-}" in 1) from=0082 list="0083 0084 0085 0086 0087";; 4) from=0087 list="0088 0089";; 6) from=0089 list="0090";; 6b) from=0090 list="0091 0092";;
-      library) from=0092 list="0094"; [ "$(last)" = 0093 ] && from=0093;; integrity) from=0094 list="0095";; payroll) from=0095 list="0096";; recovery) from=0096 list="0097";; homework) from=0097 list="0098";; workflow) from=0098 list="0099";; materials) from=0099 list="0100";; ielts) from=0100 list="0101";; levels) from=0101 list="0102";; beta) from=0102 list="0103";; bands) from=0103 list="0104";; storage) from=0104 list="0105";; *) die "apply 1, 4, 6, 6b, library, integrity, payroll, recovery, homework, workflow, materials, ielts, levels, beta, bands or storage";; esac
+      library) from=0092 list="0094"; [ "$(last)" = 0093 ] && from=0093;; integrity) from=0094 list="0095";; payroll) from=0095 list="0096";; recovery) from=0096 list="0097";; homework) from=0097 list="0098";; workflow) from=0098 list="0099";; materials) from=0099 list="0100";; ielts) from=0100 list="0101";; levels) from=0101 list="0102";; beta) from=0102 list="0103";; bands) from=0103 list="0104";; storage) from=0104 list="0105";; answers) from=0105 list="0106 0107 0108";; sets) from=0108 list="0109 0110";; approval) from=0110 list="0111";; dates) from=0111 list="0112";; *) die "apply 1, 4, 6, 6b, library, integrity, payroll, recovery, homework, workflow, materials, ielts, levels, beta, bands, storage, answers, sets, approval or dates";; esac
     at=$(last); if [ "$at" != "$from" ]; then [[ " $list " == *" $at "* && "$at" != "${list##* }" ]] && list="${list#*"$at" }" || die "staging is at $at; step $2 starts at $from"; fi
     check; sure "apply $list"
     todo() { for n in $list; do one "$(file "$n")"; done; }; around "apply-$2" todo; echo "staging is at $(last). Now do the checks of this step before the next one" ;;
@@ -81,5 +87,5 @@ case "${1:-}" in
     [ "$(last)" = "${2:-}" ] && [[ "$2" > 0082 ]] || die "staging is at $(last): only the newest can be rolled back, and nothing before 0083"
     sure "roll back $2 (put the older app back FIRST)"; mkdir -p "$OUT"; counts > "$OUT/$(date -u +%Y%m%dT%H%M%SZ)-undo-$2.before"
     back "$2"; q -c "notify pgrst, 'reload schema'"; echo "staging is at $(last)" ;;
-  *) die "check | apply 1|4|6|6b|library|integrity|payroll|recovery|homework|workflow|materials|ielts|levels|beta|bands|storage | undo NNNN" ;;
+  *) die "check | apply 1|4|6|6b|library|integrity|payroll|recovery|homework|workflow|materials|ielts|levels|beta|bands|storage|answers|sets|approval|dates | undo NNNN" ;;
 esac

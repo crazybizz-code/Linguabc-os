@@ -10,7 +10,7 @@ The database runs on UTC. Tashkent is five hours ahead, so **from 00:00 to 05:00
 | Browser suites | `centreDay()` | `centreDay(0, Date.parse(x))` |
 | SQL tests | `tests.today()` | |
 
-Never `current_date`, `now()::date`, `x.slice(0, 10)` of a timestamp, or `toLocaleDateString` without `timeZone`. A month's start as a moment is `date_trunc('month', d::timestamp) at time zone tz`; without `::timestamp` a `date` is moved twice. `49o_centre_dates.sh` fails when a function, view or column default uses `current_date` again. Two may: a birthday's upper limit, and the AI price list, which is kept in UTC throughout.
+Never `current_date`, `now()::date`, `x.slice(0, 10)` of a timestamp, or `toLocaleDateString` without `timeZone`. A month's start as a moment is `date_trunc('month', d::timestamp) at time zone tz`; without `::timestamp` a `date` is moved twice. `49u_centre_dates.sh` fails when a function, view or column default uses `current_date` again. Two may: a birthday's upper limit, and the AI price list, which is kept in UTC throughout.
 
 ## What 0112 corrects
 | Was wrong from 00:00 to 05:00 | Effect |
@@ -42,4 +42,4 @@ order by made;
 4. **Way back:** `supabase/rollback/0112_centre_dates.down.sql`, also in one transaction. It restores the functions, defaults, trigger and view exactly and changes no row; the defects are then back.
 
 ## Tests
-`supabase/tests/49o_centre_dates.sh` (in `run.sh`), `supabase/tests/centre_clock.sh` (a real clock at 14 moments; `WITHOUT=0112` shows the defect), `tests/ts/centre-dates.test.mjs`, `tests/e2e/centre-dates-qa.mjs`.
+`supabase/tests/49u_centre_dates.sh` (in `run.sh`), `supabase/tests/centre_clock.sh` (a real clock at 14 moments; `WITHOUT=0112` shows the defect), `tests/ts/centre-dates.test.mjs`, `tests/e2e/centre-dates-qa.mjs`.

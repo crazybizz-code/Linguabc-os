@@ -12,7 +12,7 @@ export type AssessmentItem = {
   /** Marked by the level (levels.ts): criteria have `mark`, out of 5. */
   scale?: "level"; level?: string;
   /** Bands for an IELTS task, percentages for anything else (app.shown_items; asScores for staff). */
-  criteria?: { name: string; band?: number; mark?: number; percent?: number; comment?: string }[];
+  criteria?: { name: string; band?: number; mark?: number; percent?: number; comment?: string; /** In a mentor's marks: left as the AI gave it (0111). */ from?: "ai" }[];
   corrections?: { original: string; better?: string; why?: string }[];
   feedback?: string; words?: number; transcript?: string;
   /** What the AI read in the task's picture (0103). Staff only: app.shown_items leaves it out. */
@@ -32,6 +32,12 @@ export type AssessmentView = {
   release: { id: string; kind: string; assessmentId: string; band: number | null; at: string } | null;   // the current release
   /** The criteria a mentor gave by hand, when that is the current release (0101). */
   mine?: Record<string, AssessmentItem> | null;
+  /** The AI version `mine` corrects. */
+  mineOf?: string | null;
+  /** The items of the current release, when it is a mentor's version: their notes on each task are kept from it. */
+  notes?: Record<string, AssessmentItem> | null;
+  /** What the student has now, the same for everybody who sees it. */
+  final?: { band: number | null; score: number | null; byMentor: boolean } | null;
   history: { version: number; source: string; final: number | null; band: number | null; at: string; released?: string }[];
 };
 
@@ -50,8 +56,10 @@ export const LEVEL_NOTE = "Marks are out of 5 for level {level}: 3 is what the l
 /** The same for work that has no band. */
 export const SCORE_NOTE = "An estimate by the AI. Your teacher's mark is the one that counts.";
 
+/** 6.0, 6.5, and 6.25 for the mean of several answers: never rounded to another half. */
+export const bandText = (n: number) => (Number.isInteger(n * 2) ? n.toFixed(1) : n.toFixed(2));
 const pct = (n: number | undefined) => (n == null ? "—" : `${Math.round(n)}%`);
-export const criterionMark = (c: { band?: number; mark?: number; percent?: number }) => (c.mark != null ? `${c.mark}/5` : c.band != null ? c.band.toFixed(1) : pct(c.percent));
+export const criterionMark = (c: { band?: number; mark?: number; percent?: number }) => (c.mark != null ? `${c.mark}/5` : c.band != null ? bandText(c.band) : pct(c.percent));
 export const itemMark = (it: AssessmentItem, t: (k: string, v?: Record<string, string | number>) => string) =>
   (it.band != null ? t(it.type === "speak" ? "practice estimate {band}" : "estimated band {band}", { band: it.band.toFixed(1) }) : it.percent != null ? pct(it.percent) : "");
 /** What a result that is not an IELTS task shows, also to staff: the same judgement, without a band. */
@@ -148,7 +156,7 @@ export function assessmentBadge(status: string, v: AssessmentView | undefined): 
 export function buildViews(
   jobs: { submission_id: string; status: string; hold_reason: string | null; last_error: string | null; requested_by: string | null; created_at: string }[],
   versions: { id: string; submission_id: string; version: number; source: string; band: number | string | null; final_score: number | string | null;
-    flags: string[] | null; feedback: string | null; items: unknown; created_at: string; redacted_at: string | null; prompt_version?: string | null; exam?: unknown }[],
+    flags: string[] | null; feedback: string | null; items: unknown; created_at: string; redacted_at: string | null; prompt_version?: string | null; exam?: unknown; by_criteria?: boolean | null; based_on?: string | null }[],
   releases: { id: string; submission_id: string; kind: string; assessment_id: string; supersedes: string | null; created_at: string }[],
   /** When each submission was last returned for correction (0099): what was made before that is about the earlier answers. */
   returned: Map<string, string | null> = new Map(),
@@ -167,7 +175,11 @@ export function buildViews(
   for (const a of [...versions].sort((x, y) => x.version - y.version)) {
     const v = view(a.submission_id);
     v.history.push({ version: a.version, source: a.source, final: num(a.final_score), band: num(a.band), at: a.created_at, released: releasedAs.get(a.id) });
-    if (a.source === "mentor" && v.release?.assessmentId === a.id && Object.keys((a.items ?? {}) as object).length) v.mine = a.items as Record<string, AssessmentItem>;
+    if (v.release?.assessmentId === a.id) v.final = { band: num(a.band), score: num(a.final_score), byMentor: a.source === "mentor" };
+    if (a.source === "mentor" && v.release?.assessmentId === a.id && Object.keys((a.items ?? {}) as object).length) {
+      v.notes = a.items as Record<string, AssessmentItem>;
+      if (a.by_criteria || !a.based_on) { v.mine = v.notes; v.mineOf = a.based_on ?? null; }   // otherwise the marks in it are the AI's, or nobody's
+    }
     if (a.source === "ai" && current(a)) v.ai = {
       id: a.id, version: a.version, source: "ai", band: num(a.band), final: num(a.final_score), flags: a.flags ?? [],
       feedback: a.feedback, items: (a.items ?? {}) as Record<string, AssessmentItem>, at: a.created_at, redacted: a.redacted_at != null, made: readStamp(a.prompt_version),

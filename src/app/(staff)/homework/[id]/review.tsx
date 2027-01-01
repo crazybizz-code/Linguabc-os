@@ -14,11 +14,18 @@ import { asScores, assessmentStatus, criterionMark, ESTIMATE_NOTE, FLAG_LABEL, i
 import { isBeta, tasksByQuestion } from "@/lib/assessment/release";
 import { ExamEstimateView } from "@/components/assessment/exam-estimate";
 import { Media } from "@/components/homework/media";
-import { hasBand, hasCriteria, TASK_LABEL } from "@/lib/assessment/tasks";
-import { fromAi, handParts, type HandItems } from "@/lib/assessment/by-hand";
-import { CriteriaByHand } from "./criteria";
+import { hasBand, hasCriteria, speakingIsWhole, TASK_LABEL } from "@/lib/assessment/tasks";
+import { aiMarks, handParts, handState, markByHand, type HandItems, type HandPart } from "@/lib/assessment/by-hand";
+import { CriteriaByHand, type CriteriaState } from "./criteria";
 
 const SCORE_NOTE_STAFF = "AI estimate, not calibrated. Read the work before you approve it.";
+const INCOMPLETE = "Some criteria have no mark. Give every criterion a mark, or go back to the marks you started with.";
+const NO_BAND = "The band is empty. Give a band from 0 to 9.";
+/** The marks given before, as they are sent when the mentor only changes something else. Null when one of them can't be kept. */
+function sentAgain(parts: HandPart[], questions: Question[], auto: { earned: number; total: number; weight?: number | null }, a: AssessmentView, ai: AssessmentView["ai"] | undefined): HandItems | null {
+  const from = ai ? aiMarks(ai.items, parts, questions) : {}, s = handState(a.mine, from, a.notes, !!ai && a.mineOf === ai.id);
+  return markByHand(questions, parts, s.bands, s.feedback, auto, from)?.items ?? null;
+}
 const NO_ASSESSMENT: AssessmentView = { job: null, ai: null, release: null, history: [] };
 
 export function ReviewDialog({ submissionId, student, questions, groups, answers, keyed, marks, score, feedback, reviewed, ai, recordings, assessment, material, weight, course, level, byMentor }: {
@@ -107,9 +114,15 @@ function ReviewFields({ score, feedback, assessment, banded, course, level, ques
   const [typedText, setText] = useState<string>();
   const [typedBand, setBand] = useState<string>();
   const byHand = handParts(course, questions);
-  const [items, setItems] = useState<HandItems | null>(() => (assessment?.mine ?? null) as HandItems | null);
+  // the marks go with the save when they are the mentor's: given before, or changed here
+  const [marks, setMarks] = useState<CriteriaState>();
+  const again = assessment?.mine && !marks;   // opened again and not touched: the same marks as before
   const start = score ?? aiv?.final;
   const band = assessment?.release ? assessment.release.band ?? aiv?.band : aiv?.band;   // what the student has now, else the AI's
+  const opened = again ? sentAgain(byHand, questions, auto, assessment!, aiv) : null;
+  const items: HandItems | null = marks ? (marks.send ? marks.result!.items : null) : opened;
+  const counted = !!items && (again || !!marks?.result?.changed);   // the band comes from the criteria
+  const bandValue = typedBand ?? (band != null ? String(band) : ""), bandWas = banded && band != null;
   const text = typedText ?? feedback ?? aiv?.feedback ?? "";
   return (
     <>
@@ -117,14 +130,19 @@ function ReviewFields({ score, feedback, assessment, banded, course, level, ques
         <input type="hidden" name="assessment_id" value={aiv.id} />
         <input type="hidden" name="expected_release" value={assessment?.release?.id ?? ""} />
       </>}
-      {byHand.length > 0 && <CriteriaByHand parts={byHand} questions={questions} auto={auto} before={assessment?.mine} ai={aiv ? fromAi(aiv.items, byHand) : null} whole={banded} level={level} onUse={(r) => {
-        setItems(r?.items ?? null);
-        if (r) { setBand(r.band != null ? String(r.band) : ""); setScore(String(r.score)); }
-      }} />}
+      {byHand.length > 0 && <CriteriaByHand key={aiv?.id ?? ""} parts={byHand} questions={questions} auto={auto} before={assessment?.mine} notes={assessment?.notes} sameAi={!!aiv && assessment?.mineOf === aiv.id}
+        ai={aiv ? aiMarks(aiv.items, byHand, questions) : null} aiResult={aiv ? { band: aiv.band, score: aiv.final } : null} whole={banded} level={level} onState={(m) => {
+          setMarks(m);
+          if (m.count && m.result) { setBand(m.result.band != null ? String(m.result.band) : ""); setScore(String(m.result.score)); }
+        }} />}
+      {marks?.incomplete && <p role="alert" className="rounded-[10px] bg-[#F8E1DE] px-3 py-2.5 text-[12.5px] text-[#B4483D]">{t(INCOMPLETE)}</p>}
+      <input type="hidden" name="criteria" value={marks?.incomplete || (again && !opened) ? "incomplete" : ""} />
       {items && <input type="hidden" name="items" value={JSON.stringify(items)} />}
+      {bandWas && <input type="hidden" name="band_was" value="1" />}
       {banded && (
-        <FieldLabel label={t("Band")} hint={t(band == null ? "Optional. The band you give for the whole work." : "Optional. Change it only if you disagree with the AI.")}>
-          <input name="band" type="number" min={0} max={9} step={0.5} value={typedBand ?? (band != null ? String(band) : "")} onChange={(e) => setBand(e.target.value)} className={inputClass} />
+        <FieldLabel label={t("Band")} hint={t(counted ? "Worked out from the criteria." : band == null ? "Optional. The band you give for the whole work." : "Optional. Change it only if you disagree with the AI.")}>
+          <input name="band" type="number" min={0} max={9} step={0.5} value={bandValue} readOnly={counted} onChange={(e) => setBand(e.target.value)} className={inputClass} />
+          {bandWas && bandValue === "" && <p role="alert" className="mt-1 text-[12px] text-[#B4483D]">{t(NO_BAND)}</p>}
         </FieldLabel>
       )}
       <FieldLabel label={t("Score (%)")}>
@@ -148,6 +166,7 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
   const { live, text, note } = assessmentStatus(view);
   const a = view.ai;
   const released = view.release && a && view.release.assessmentId === a.id;
+  const spokenPart = !speakingIsWhole(questions);   // criteria and feedback, no band
   const run = <R extends { error?: string }>(fn: () => Promise<R>, ok: (r: R) => string) => start(async () => {
     setMsg(undefined);
     const r = await fn();
@@ -181,6 +200,10 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
           )}
         </span>
       </div>
+      {view.release && view.final && reviewed && (
+        <p className="mt-1 font-medium text-[#17211D]">{t(view.final.band != null ? "The student has: band {band} · {score}%" : "The student has: {score}%", { band: view.final.band?.toFixed(1) ?? "", score: view.final.score ?? "—" })}
+          {" "}<span className="font-normal text-muted-foreground">({t(RELEASED[view.release.kind] ?? "released")})</span></p>
+      )}
       {note && <p className="mt-1 text-[#9A5B1E]">{t(note)}</p>}
       {live && <p className="mt-1 text-muted-foreground">{t("You can mark it yourself now; the student then gets your mark.")}</p>}
       {msg?.error && <p className="mt-2 text-[#B4483D]">{t(msg.error)}</p>}
@@ -195,7 +218,7 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
       {kinds.some((k) => k.guessed) && course !== "general" && <p className="mt-1 text-[11.5px] text-muted-foreground">{t("Some task types were guessed from the question. Set the task type on the question to be sure the right criteria are used.")}</p>}
       {kinds.some((k) => k.task === "writing_academic_t1") && !material && !Object.values(a?.items ?? {}).some((i) => i.visual) && <p className="mt-1 text-[11.5px] text-[#9A5B1E]">{t("The AI had no chart or table data, so check the figures in the Task 1 report yourself.")}</p>}
       {a && released && <p className="mt-1 text-muted-foreground">{view.release!.kind === "auto" ? t("Released automatically. Save a new mark below to override it.") : t("Released. Save a new mark below to override it.")}</p>}
-      {a && !a.redacted && Object.entries(a.items).map(([id, raw]) => [id, raw, banded(id) ? raw : asScores(raw)] as const).map(([id, raw, it]) => (
+      {a && !a.redacted && Object.entries(a.items).map(([id, raw]) => [id, raw, !banded(id) ? asScores(raw) : raw.type === "speak" && spokenPart ? { ...raw, band: undefined, percent: undefined } : raw] as const).map(([id, raw, it]) => (
         <details key={id} className="mt-2 rounded-[8px] bg-white/70 px-2 py-1" open={Object.keys(a.items).length === 1}>
           <summary className="cursor-pointer font-medium">{prompt(id).slice(0, 80)} · {itemMark(it, t)}</summary>
           {tasks[id] && <p className="mt-1 text-[11.5px] text-muted-foreground">{course === "general" ? t("General English") : t(TASK_LABEL[tasks[id].task])}{course !== "general" && tasks[id].guessed ? ` (${t("guessed")})` : ""}</p>}
@@ -219,7 +242,7 @@ function AssessmentPanel({ submissionId, view, canAsk, questions, answers, mater
       ))}
       {a?.made.release && (
         <p className="mt-2 break-words text-[11px] text-muted-foreground">
-          {[...(a.made.rubrics.length ? a.made.rubrics : [t("no rubric recorded")]), a.made.release.prompt, a.made.release.scoring].join(" · ")}
+          {[...(a.made.rubrics.length ? a.made.rubrics : [t("no rubric recorded")]), a.made.release.prompt, a.made.release.scoring, ...(a.exam?.policy ? [a.exam.policy] : [])].join(" · ")}
         </p>
       )}
       {view.history.length > 1 && (

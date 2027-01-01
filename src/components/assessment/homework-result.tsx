@@ -38,7 +38,7 @@ export function HomeworkResult({ res, questions, t }: { res: ResultView; questio
       {res.assessment?.exam && <div className="mt-3"><ExamEstimateView e={res.assessment.exam} t={t} note={false} /></div>}
       {res.feedback && <p className="mt-2 rounded-[11px] bg-[#F5ECE8]/80 px-3 py-2.5 text-[13px]"><span className="font-medium">{t(res.assessment && !res.assessment.by_teacher ? "Feedback:" : "Mentor feedback:")}</span> {res.feedback}</p>}
       {res.assessment && !res.assessment.by_teacher && <p className="mt-2 text-[11.5px] text-muted-foreground">{t("Checked automatically. Your teacher can change this result.")}</p>}
-      {Object.entries(res.assessment?.items ?? {}).map(([qid, it]) => (
+      {Object.entries(res.assessment?.items ?? {}).filter(([, it]) => it.criteria?.length || it.corrections?.length || (it.feedback && !res.feedback?.includes(it.feedback))).map(([qid, it]) => (
         <details key={qid} open={res.assessment?.by_hand} className="mt-3 rounded-[11px] border border-border/60 px-3 py-2 text-[13px]">
           <summary className="cursor-pointer font-medium">{[qid === ALL_SPEAKING ? t("Speaking") : (questions.find((q) => q.id === qid)?.prompt ?? "").slice(0, 70), itemMark(it, t)].filter(Boolean).join(" · ")}</summary>
           {it.scale === "level" && <p className="mt-1.5 text-[11.5px] text-muted-foreground">{t(LEVEL_NOTE, { level: it.level ?? "" })}</p>}

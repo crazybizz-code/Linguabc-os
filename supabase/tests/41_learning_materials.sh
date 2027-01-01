@@ -59,6 +59,7 @@ select tests.expect_fail(format($$insert into learning_units (center_id, group_i
 select tests.expect_count(format('select * from learning_units where group_id = %L', :'g1'), 0);
 select tests.expect_count(format('select * from learning_materials where unit_id = %L', :'u1'), 0);
 select tests.expect_fail(format('select set_material_done(%L, true)', :'m_link'), 'forbidden');
+select tests.expect_count($$select * from library_items where id = 't84'$$, 0);
 :as_mentor
 select publish_learning_unit(:'u1', true);
 select publish_learning_unit(:'u1', true);
@@ -72,6 +73,10 @@ select tests.assert(not exists (select 1 from notifications n join memberships m
 :as_student
 select tests.expect_count(format('select * from learning_units where group_id = %L', :'g1'), 1);
 select tests.assert((select url = 'https://youtu.be/x2' and title = 'Video: airports' and kind = 'link' from learning_materials where id = :'m_link'), 'the edit is seen');
+select tests.assert((select title = 'Coral reefs' from library_items where id = 't84'), 'an article of the Library is read once it is in the course');
+:as_parent
+select tests.expect_count($$select * from library_items where id = 't84'$$, 0);
+:as_student
 
 \echo '84c. done marks, and who sees them'
 select set_material_done(:'m_link', true); select set_material_done(:'m_link', true); select set_material_done(:'m_note', true); select set_material_done(:'m_note', false);

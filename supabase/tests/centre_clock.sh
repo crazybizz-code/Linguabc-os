@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The same scenario as 49o_centre_dates.sh on a real clock: its own throwaway Postgres is started at each moment
+# The same scenario as 49u_centre_dates.sh on a real clock: its own throwaway Postgres is started at each moment
 # (libfaketime), on both sides of midnight in Tashkent and in UTC. Not part of run.sh: it needs `apt-get install faketime`.
 #   bash supabase/tests/centre_clock.sh            every moment must be right
 #   WITHOUT=0112 bash supabase/tests/centre_clock.sh    the same without that migration, to see the defect

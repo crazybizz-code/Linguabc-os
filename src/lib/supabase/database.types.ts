@@ -114,6 +114,8 @@ export type Database = {
       submission_assessments: {
         Row: {
           exam: Json | null
+          scoring_policy: string | null
+          by_criteria: boolean
           id: string
           center_id: string
           submission_id: string
@@ -141,6 +143,8 @@ export type Database = {
         }
         Insert: {
           exam?: Json | null
+          scoring_policy?: string | null
+          by_criteria?: boolean
           id?: string
           center_id: string
           submission_id: string
@@ -168,6 +172,8 @@ export type Database = {
         }
         Update: {
           exam?: Json | null
+          scoring_policy?: string | null
+          by_criteria?: boolean
           id?: string
           center_id?: string
           submission_id?: string
@@ -580,13 +586,26 @@ export type Database = {
         Relationships: []
       }
       library_imports: {
-        Row: { external_id: string; material: string; item_id: string | null; test_id: string | null; revision: number; content_hash: string; saved_fingerprint: string; batch_id: string; imported_by: string | null; imported_at: string; reviewed_by: string | null; reviewed_at: string | null; review_note: string | null; reviewed_fingerprint: string | null }
+        Row: { external_id: string; material: string; item_id: string | null; test_id: string | null; set_id: string | null; revision: number; content_hash: string; saved_fingerprint: string; batch_id: string; imported_by: string | null; imported_at: string; reviewed_by: string | null; reviewed_at: string | null; review_note: string | null; reviewed_fingerprint: string | null }
         Insert: { [_ in never]: never }
         Update: { [_ in never]: never }
         Relationships: [
           { foreignKeyName: "library_imports_item_id_fkey"; columns: ["item_id"]; isOneToOne: true; referencedRelation: "library_items"; referencedColumns: ["id"] },
           { foreignKeyName: "library_imports_test_id_fkey"; columns: ["test_id"]; isOneToOne: true; referencedRelation: "library_tests"; referencedColumns: ["id"] },
+          { foreignKeyName: "library_imports_set_id_fkey"; columns: ["set_id"]; isOneToOne: true; referencedRelation: "library_sets"; referencedColumns: ["id"] },
         ]
+      }
+      library_sets: {
+        Row: { id: string; kind: string; title: string; description: string; topics: string[]; skill: Database["public"]["Enums"]["skill"]; level: Database["public"]["Enums"]["cefr_level"]; course: string; mixed: boolean; content: Json; question_count: number; status: string; created_by: string | null; created_at: string; updated_at: string; published_at: string | null }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
+      library_set_keys: {
+        Row: { set_id: string; answers: Json; transcript: string | null; staff_notes: Json }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
       }
       library_events: {
         Row: { id: number; at: string; actor: string | null; action: string; ref: string; external_id: string | null; title: string; batch_id: string | null; note: string | null }
@@ -788,6 +807,7 @@ export type Database = {
           library_item_id: string | null
           library_test_id: string | null
           library_test_section: string | null
+          library_set_id: string | null
           skill: Database["public"]["Enums"]["skill"]
           source: Database["public"]["Enums"]["assignment_source"]
           status: Database["public"]["Enums"]["assignment_status"]
@@ -1008,6 +1028,7 @@ export type Database = {
           answers: Json
           assignment_id: string
           center_id: string
+          staff_notes: Json
           transcript: string | null
         }
         Insert: {
@@ -1585,6 +1606,10 @@ export type Database = {
       homework: {
         Row: {
           audience: string
+          answers_released_at: string | null
+          answers_released_by: string | null
+          models_released_at: string | null
+          models_released_by: string | null
           withdrawn_at: string | null
           withdrawn_by: string | null
           withdrawn_reason: string | null
@@ -3174,6 +3199,10 @@ export type Database = {
         Args: { p_submission: string }
         Returns: string
       }
+      correct_assessment: {
+        Args: { p_submission: string; p_assessment: string; p_items: Json; p_score?: number | null; p_feedback?: string | null; p_expected_release?: string | null; p_band?: number | null }
+        Returns: string
+      }
       release_assessment: {
         Args: { p_submission: string; p_assessment: string; p_score?: number | null; p_feedback?: string | null; p_expected_release?: string | null; p_band?: number | null }
         Returns: string
@@ -3391,10 +3420,16 @@ export type Database = {
         Returns: string
       }
       assign_library_test: { Args: { p_center: string; p_test: string; p_section: string | null; p_group: string; p_due_at: string; p_instructions?: string; p_students?: string[] }; Returns: string }
+      assign_library_set: { Args: { p_center: string; p_set: string; p_group: string; p_due_at: string; p_instructions?: string; p_students?: string[] }; Returns: string }
+      library_set_key: { Args: { p_center: string; p_set: string }; Returns: Json }
+      set_library_set_status: { Args: { p_id: string; p_status: string }; Returns: undefined }
+      delete_library_set: { Args: { p_id: string }; Returns: undefined }
       homework_test_results: { Args: { p_homework: string }; Returns: Json }
       set_homework: { Args: { p_assignment: string; p_group: string; p_due_at: string; p_note?: string; p_students?: string[] }; Returns: string }
       change_homework: { Args: { p_homework: string; p_due_at: string; p_note?: string }; Returns: undefined }
       withdraw_homework: { Args: { p_homework: string; p_reason?: string }; Returns: undefined }
+      release_homework_answers: { Args: { p_homework: string; p_what: string; p_show?: boolean }; Returns: undefined }
+      homework_answer_state: { Args: { p_homework: string }; Returns: Json }
       return_submission: { Args: { p_submission: string; p_note: string }; Returns: undefined }
       update_custom_assignment: { Args: { p_assignment: string; p_title: string; p_skill: Database["public"]["Enums"]["skill"]; p_level: Database["public"]["Enums"]["cefr_level"]; p_passage: string; p_questions: Json; p_answers: Json; p_groups?: Json; p_audio_url?: string; p_audio_path?: string; p_course?: string; p_revision?: number; p_files?: Json; p_mixed?: boolean; p_transcript?: string }; Returns: string }
       archive_assignment: { Args: { p_assignment: string; p_archived?: boolean }; Returns: undefined }
