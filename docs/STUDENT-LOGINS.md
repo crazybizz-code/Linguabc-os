@@ -52,10 +52,13 @@ server. A centre's Wi-Fi is one address too, so passing on the visitor's address
 
 | Dashboard → Authentication → Rate limits | Counts | Standard | For the pilot |
 |---|---|---|---|
-| Sign-ins and token refreshes (`rate_limit_token_refresh`) | passwords, and every open app once an hour | 150 in 5 minutes | **1,800** |
+| Sign-ins and token refreshes (`rate_limit_token_refresh`) | passwords, and every open app once an hour | 150 in 5 minutes | **600** |
 | Sign-ups, sign-ins and user updates (`rate_limit_otp`) | choosing a new password; registration | 30 in 5 minutes | **600** |
 
 On top of that Supabase always takes 30 at once. Read the values on the project before changing them, and write them down.
+The exact change, and why 600 is enough for the first value, is in `LOGIN-LIMITS.md`. Nothing is raised without its own approval. **Until the
+second value is raised, hand out the logins in groups of about 30, five minutes apart**: with the standard value 37 of 110 still had no
+password of their own after 6½ minutes.
 The price: somebody guessing passwords directly at Supabase gets more tries per address. Temporary passwords have 59 bits, logins are
 random; people's own passwords are the weaker side. After the first weeks the second value can go back down.
 
