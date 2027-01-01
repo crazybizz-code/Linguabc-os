@@ -18,6 +18,7 @@ import { LanguageSwitch } from "@/components/workspace/language-switch";
 import { PrintButton } from "../(staff)/payments/receipt/[id]/print-button";
 import { signOut } from "../(auth)/actions";
 import { SignOutEverywhere } from "@/components/auth/sign-out-everywhere";
+import type { LoginState } from "@/lib/auth/first-password";
 import { recoveryReady } from "@/lib/auth/recovery";
 import { RecoveryForm } from "@/components/portal/recovery-form";
 import { setParentLocale } from "./actions";
@@ -171,11 +172,14 @@ export async function PortalProfile({ kind }: { kind: PortalKind }) {
   // a student without an email; nothing before 0097 or for anybody else
   const own = kind === "student" ? await recoveryOf(ctx) : null;
   const canConnect = own ? await recoveryReady() : false;
+  // the login that Jamy made for them (0113); null for everybody else
+  const login = kind === "student" ? ((await ctx.supabase.rpc("my_login_state")).data as LoginState | null)?.login : null;
   return (
     <>
       <PortalCard title={t("Profile")}>
         <p className="text-[17px] font-semibold">{ctx.workspace.fullName}</p>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t(kind === "parent" ? "Parent" : "Student")} · {ctx.workspace.centerName}</p>
+        {login && <p className="mt-3 text-[12.5px] text-[#3B4A42]">{t("Login")}: <span className="font-mono">{login}</span></p>}
         {ctx.profile?.phone && <p className="mt-3 text-[12.5px] text-[#3B4A42]">{t("Login phone")}: {ctx.profile.phone}</p>}
         {ctx.children.length > 0 && kind === "parent" && (
           <p className="mt-3 text-[12.5px] text-[#3B4A42]">{t("Children")}: {ctx.children.map((c) => c.full_name).join(", ")}</p>

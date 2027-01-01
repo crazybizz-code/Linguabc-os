@@ -100,6 +100,12 @@ For a student who joined with a phone number and no email. Everybody else resets
 - **Records:** audit log `password_resets` (issue, send, not_delivered, wrong_phone, claim, release, use) and `recovery_channels` (connect_start, connect), without codes, tokens or chat ids. Student and parents are told when the password changes.
 - **What it cannot stop:** somebody who already knows the student's password (for example staff who typed it when the account was made) can connect their own Telegram; the family is told. Whoever holds the student's unlocked Telegram gets the link. Links to files already opened (signed addresses) work until they run out by themselves.
 
+## Logins made by Jamy (0113)
+- A student with a temporary password can read and do nothing until they choose their own: `app.aal_ok()` says no, in the database, so it also holds for direct Supabase calls. `my_login_state()` is the one answer they get.
+- Passwords are never stored or logged by us: made in the app's server, kept as a hash by Supabase Auth, shown once.
+- Only the owner can issue another one, only when Telegram can't help. It ends all sessions, tells the student and the parents, and is in `audit_log`.
+- Details and limits: `docs/STUDENT-LOGINS.md`.
+
 ## Payments
 - Whole UZS in `bigint`. Payme's tiyin conversion belongs at the integration boundary.
 - Append-only ledger: payments can't be updated or deleted, even by the owner. Refunds are new rows, and only the owner can make them.

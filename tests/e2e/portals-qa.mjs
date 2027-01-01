@@ -71,7 +71,7 @@ await step("the website's Log in opens the choice of three portals, in the page'
     if (lang === "uz") await p.screenshot({ path: `${OUT}/signin.png` });
     for (const k of Object.keys(NAME)) {
       await p.goto(`${BASE}/signin${q}`); await p.getByRole("link", { name: new RegExp(NAME[k]) }).click(); await p.waitForURL(`${BASE}/${k}/login${q}`);
-      await p.getByRole("heading", { name: t(TITLE[k]), level: 1 }).waitFor(); await p.getByText(t("Email or phone")).waitFor();
+      await p.getByRole("heading", { name: t(TITLE[k]), level: 1 }).waitFor(); await p.getByText(t(k === "learn" ? "Login, phone or email" : "Email or phone")).waitFor();
       same(await p.title(), NAME[k], "title"); await p.screenshot({ path: `${OUT}/${k}-${lang}.png` });
     }
   }

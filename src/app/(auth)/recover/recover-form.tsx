@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useSyncExternalStore } from "react";
-import { KeyRound, Lock, Phone } from "lucide-react";
+import { KeyRound, Lock, User } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Field, FormError, SubmitButton } from "@/components/auth/fields";
 import { recoverWithCode } from "../actions";
@@ -20,7 +20,7 @@ export function RecoverForm() {
   const toLogin = <Link href="/login" className="font-medium text-[#12392B] hover:underline">{state?.done ? "Log in" : "Back to log in"}</Link>;
   if (state?.done) {
     return (
-      <AuthShell title="Password changed" subtitle="Log in with your phone number and the new password. Every other device is signed out." footer={toLogin}>
+      <AuthShell title="Password changed" subtitle="Log in as before, with the new password. Every other device is signed out." footer={toLogin}>
         <p role="status" className="text-[12.5px] text-muted-foreground">Keep the password to yourself. Your centre never needs it.</p>
       </AuthShell>
     );
@@ -30,7 +30,7 @@ export function RecoverForm() {
       <FormError message={state?.error} />
       <form action={action} onReset={keepOnError(state)} className="space-y-3.5">
         <Field key={code} label="Code from the link" name="code" icon={KeyRound} defaultValue={code || state?.code} autoComplete="off" placeholder="From the Telegram message" required />
-        <Field label="Phone number you log in with" name="phone" type="tel" icon={Phone} defaultValue={state?.phone} autoComplete="tel" placeholder="+998 90 123 45 67" required />
+        <Field label="Your login, or the phone number you log in with" name="phone" icon={User} defaultValue={state?.phone} autoComplete="username" placeholder="jamy-xxxxxx / +998 90 123 45 67" required />
         <Field label="New password" name="password" type="password" icon={Lock} autoComplete="new-password" placeholder="••••••••" required />
         <Field label="Confirm" name="confirm" type="password" icon={Lock} autoComplete="new-password" placeholder="••••••••" required />
         <SubmitButton pending="Saving…">Save password</SubmitButton>

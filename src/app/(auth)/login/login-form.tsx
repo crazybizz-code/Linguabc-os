@@ -19,12 +19,12 @@ export function LoginForm({ next, portal, lang = "en", labels = {} }: { next: st
         <input type="hidden" name="next" value={next} />
         {portal && <><input type="hidden" name="portal" value={portal} /><input type="hidden" name="lang" value={lang} /></>}
         <Field
-          label={t("Email or phone")}
+          label={t(portal === "business" || portal === "academic" ? "Email or phone" : "Login, phone or email")}
           name="identifier"
           icon={Mail}
           autoFocus
           autoComplete="username"
-          placeholder={portal ? "you@centre.uz / +998 90 000 00 00" : "you@centre.uz or +998 90 000 00 00"}
+          placeholder={portal === "learn" ? "jamy-xxxxxx / +998 90 000 00 00" : portal ? "you@centre.uz / +998 90 000 00 00" : "you@centre.uz or +998 90 000 00 00"}
           required
         />
         <Field

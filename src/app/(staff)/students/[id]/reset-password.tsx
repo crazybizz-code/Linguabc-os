@@ -20,7 +20,7 @@ export function ResetPassword({ studentId, student }: { studentId: string; stude
       width="max-w-[480px]"
       success={() => (
         <p role="status" className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {t("Sent to the student's Telegram. It works once, for 15 minutes, and asks for the phone number they log in with. Never ask them to show or forward it.")}
+          {t("Sent to the student's Telegram. It works once, for 15 minutes, and asks for the login or phone number they log in with. Never ask them to show or forward it.")}
         </p>
       )}
     >

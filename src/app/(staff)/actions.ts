@@ -13,7 +13,7 @@ import { publicDbError } from "@/lib/db-error";
 import { dueAt, homeworkError } from "@/lib/homework/due";
 import { EXPENSE_CATEGORIES } from "./finance/categories";
 
-export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number } | undefined;
+export type ActionState = { error?: string; errorVars?: Record<string, string | number>; ok?: boolean; link?: string; id?: string; count?: number; made?: { login: string; password: string } } | undefined;
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;

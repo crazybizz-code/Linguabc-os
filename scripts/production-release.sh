@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# The release of PRODUCTION's database: 0078 to 0112, without 0093, each file
+# The release of PRODUCTION's database: 0078 to 0113, without 0093, each file
 # in one transaction with its line in the history (docs/RELEASE-PRODUCTION.md).
 #
 #   read -rs PRODUCTION_DB_URL; export PRODUCTION_DB_URL
 #   scripts/production-release.sh check        reads only: history, texts, numbers, running jobs
 #   scripts/production-release.sh apply        all that is missing, oldest first; goes on where it stopped
 #   scripts/production-release.sh after        reads only: the safety settings after the release
-#   scripts/production-release.sh undo 0112    one rollback, newest first
+#   scripts/production-release.sh undo 0113    one rollback, newest first
 #
 # apply and undo need, and write down:
 #   RELEASE_COMMIT   the full commit that was approved; this checkout has to be exactly it
@@ -17,7 +17,7 @@
 # when a table has fewer rows, or when a student, price, invoice or payment changed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; M="$ROOT/supabase/migrations"
-PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0112; NOT_THERE=' 0029 0030 0033 0093 '
+PRODUCTION=qycffcuuavtlojkxrkiz; STAGING=lgpxwpbaygwlaakajofb; START=0077; TOP=0113; NOT_THERE=' 0029 0030 0033 0093 '
 MONEY="students enrollments invoices payments invoice_credits expenses memberships"
 die() { echo "STOP: $*" >&2; exit 1; }
 URL="${PRODUCTION_DB_URL:-}"; [ -n "$URL" ] || die "set PRODUCTION_DB_URL first"
@@ -106,7 +106,7 @@ SQL
     f=$(ls "$ROOT/supabase/rollback/$n"_*.sql) || die "no rollback for $n"
     [ -s "$OUT/columns" ] || die "the numbers of before the release are missing in $OUT"
     sure "roll back $n (the older app is back FIRST)" "$n"; counts > "$OUT/undo-$n.before"; money > "$OUT/undo-$n.money.before"
-    ok=(); [ "${SETS_EXPORTED:-}" = yes ] && ok=(-c "set jamy.sets_exported = 'yes'")
+    ok=(); [ "${SETS_EXPORTED:-}" = yes ] && ok=(-c "set jamy.sets_exported = 'yes'"); [ "${LOGINS_KEPT:-}" = yes ] && ok+=(-c "set jamy.student_logins = 'keep'")
     q -1 ${ok[@]+"${ok[@]}"} -f "$f" -c "delete from supabase_migrations.schema_migrations where name like '$n\\_%'" >/dev/null || die "the rollback of $n failed: nothing was changed"
     q -c "notify pgrst, 'reload schema'"; money > "$OUT/undo-$n.money.after"; diff "$OUT/undo-$n.money.before" "$OUT/undo-$n.money.after" >/dev/null || die "students, prices or money changed"
     echo "$(date -u +%FT%TZ) rolled back $n" >> "$OUT/log"; echo "production is at $(last)" ;;

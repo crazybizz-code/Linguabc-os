@@ -99,7 +99,8 @@ export type ImportRow = {
   due_day: number;
 };
 export type Problem = { text: string; vars?: Record<string, string | number> };
-export type Checked = { data: ImportRow; group: string | null; problems: Problem[] };
+/** notes: worth a look, but the row is imported. */
+export type Checked = { data: ImportRow; group: string | null; problems: Problem[]; notes: Problem[] };
 
 const digits = (s: string) => s.replace(/\D/g, "");
 export const phoneKey = (s: string | null | undefined) => (s ? digits(s).slice(-9) || null : null);
@@ -146,7 +147,7 @@ const RELATIONSHIP: Record<string, string> = {
 
 export function checkRows(
   rows: { n: number; cells: string[] }[], mapping: Mapping,
-  ctx: { groups: Named[]; branches: Named[]; existingPhones: Set<string>; existingNames: Set<string>; today?: string },
+  ctx: { groups: Named[]; branches: Named[]; existingPhones: Map<string, string[]>; existingNames: Set<string>; today?: string },
   p: Parsers,
 ): Checked[] {
   const byName = (list: Named[]) => {
@@ -157,12 +158,12 @@ export function checkRows(
   const groups = byName(ctx.groups);
   const branches = byName(ctx.branches);
   const today = ctx.today ?? todayISO();
-  const seenPhones = new Map<string, number>();
+  const seenPhones = new Map<string, { row: number; name: string }[]>();
   const seenNames = new Map<string, number>();
   const cell = (r: string[], f: Field) => (mapping[f] == null ? "" : (r[mapping[f]!] ?? "").trim());
 
   return rows.map(({ n: rowNo, cells: r }) => {
-    const problems: Problem[] = [];
+    const problems: Problem[] = [], notes: Problem[] = [];
     const add = (text: string, vars?: Problem["vars"]) => problems.push({ text, vars });
     const name = cell(r, "full_name").replace(/\s+/g, " ");
     if (name.length < 2) add("Name is missing.");
@@ -172,9 +173,16 @@ export function checkRows(
     if (phone && /e\+/i.test(phone)) add("Excel shortened this phone number. Format the column as text and save again.");
     else if (phone && !phoneLooksRight(phone)) add("Phone number doesn't look right. Use 9 digits, or +998 and 9 digits.");
     if (key && key.length === 9) {
-      if (ctx.existingPhones.has(key)) add("Already a student with this phone number.");
-      else if (seenPhones.has(key)) add("Same phone number as row {row}.", { row: seenPhones.get(key)! });
-      else seenPhones.set(key, rowNo);
+      // Brothers and sisters share a parent's number (0113): only the same name and number is the same student.
+      const nk = normalise(name), there = ctx.existingPhones.get(key) ?? [], before = seenPhones.get(key) ?? [];
+      const twice = before.find((b) => b.name === nk);
+      if (there.includes(nk)) add("Already a student with this name and phone number.");
+      else if (twice) add("Same name and phone number as row {row}.", { row: twice.row });
+      else {
+        if (there.length) notes.push({ text: "Another student has this phone number. Brother or sister?" });
+        else if (before.length) notes.push({ text: "Same phone number as row {row}. Brother or sister?", vars: { row: before[0].row } });
+        seenPhones.set(key, [...before, { row: rowNo, name: nk }]);
+      }
     } else if (name.length >= 2) {
       const nk = normalise(name);
       if (ctx.existingNames.has(nk)) add("Already a student with this name.");
@@ -213,6 +221,7 @@ export function checkRows(
     return {
       group: group?.name ?? null,
       problems,
+      notes,
       data: {
         row: rowNo,
         full_name: name,

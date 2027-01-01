@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { LOGIN_PATHS } from "@/lib/auth/portals";
+import { FIRST_PASSWORD, hasOurLogin, whileTemporary, type LoginState } from "@/lib/auth/first-password";
 import { answered, unreachable, unreachablePage } from "@/lib/auth/session-check";
 
 // The voice-worker webhook has no session: it is signed (HMAC) and checked per job (see its route).
@@ -51,6 +52,15 @@ export async function proxy(request: NextRequest) {
     const redirect = NextResponse.redirect(url);
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));   // an ended session's cookie goes away too
     return redirect;
+  }
+  // A temporary password opens nothing (0113). The database enforces it; here the student is brought to the page where they change it.
+  if (signedIn && hasOurLogin(data?.claims)) {
+    const go = whileTemporary(path, PUBLIC_PATHS);
+    if (go !== "go on" && ((await supabase.rpc("my_login_state")).data as LoginState | null)?.must_change) {
+      const answer = go === "refuse" ? NextResponse.json({ error: "Choose your own password first." }, { status: 403 }) : NextResponse.redirect(new URL(FIRST_PASSWORD, request.url), 303);
+      response.cookies.getAll().forEach((c) => answer.cookies.set(c));
+      return answer;
+    }
   }
   return response;
 }

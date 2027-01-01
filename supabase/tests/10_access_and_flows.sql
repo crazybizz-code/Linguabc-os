@@ -2198,14 +2198,14 @@ select * from import_students(:'center_a', jsonb_build_array(
   jsonb_build_object('row', 4, 'full_name', 'Imported Three', 'phone', '904646403', 'group_id', :'g46'),
   jsonb_build_object('row', 5, 'full_name', 'Imported Lead', 'phone', '+998 90 464 64 04'),
   jsonb_build_object('row', 6, 'full_name', 'X'),
-  jsonb_build_object('row', 7, 'full_name', 'Imported Dup', 'phone', '998904646401'),
+  jsonb_build_object('row', 7, 'full_name', 'imported  one', 'phone', '998904646401'),
   jsonb_build_object('row', 8, 'full_name', 'Imported Disc', 'group_id', :'g46', 'discount_percent', 12.345)
 ), 'paid');
 :as_superuser
 select tests.assert((select count(*) from imp46 where error is null) = 3, 'three rows imported');
 select tests.assert((select error from imp46 where row_no = 4) like 'group is full%', 'a full group fails only that row');
 select tests.assert((select error from imp46 where row_no = 6) = 'name is missing', 'missing name reported');
-select tests.assert((select error from imp46 where row_no = 7) = 'already a student with this phone number', 'same number in another format is a duplicate');
+select tests.assert((select error from imp46 where row_no = 7) = 'already a student with this name and phone number', 'the same child with the number in another format is a duplicate (from 0113 brothers and sisters may share a number: 49v)');
 select tests.assert((select error from imp46 where row_no = 8) like 'discount must be%', 'discount with three decimals refused');
 select student_id as imp1 from imp46 where row_no = 2 \gset
 select tests.assert((select status from students where id = :'imp1') = 'active', 'imported student is active');
@@ -3806,7 +3806,7 @@ select tests.expect_fail('select * from ops_uptime_state', 'permission denied');
 :as_superuser
 -- no function may read auth.uid() directly any more, and every RLS table has the rule
 select tests.assert(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname in ('public', 'app') and p.prosrc like '%auth.uid()%' and p.proname not in ('aal_ok', 'current_uid')), 'functions use app.current_uid()');
+  where n.nspname in ('public', 'app') and p.prosrc like '%auth.uid()%' and p.proname not in ('aal_ok', 'current_uid', 'session_ok', 'my_login_state')), 'functions use app.current_uid()');
 select tests.assert(not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity
     and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname and p.policyname = 'aal_required')), 'every RLS table has aal_required');

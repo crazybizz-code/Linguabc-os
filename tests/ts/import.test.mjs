@@ -94,10 +94,12 @@ test("rows are checked before anything is saved", () => {
     ["Same Name", "", "", "", "", "", ""],
     ["same  name", "", "", "", "", "", ""],
     ["Big Phone", "9.98901E+11", "", "", "", "", ""],
+    ["aziza  karimova", "+998 90 123-45-67", "", "", "", "", ""],
+    ["Little Brother", "93 000 00 01", "", "", "", "", ""],
   ];
   const out = checkRows(rows.map((cells, i) => ({ n: i + 2, cells })), guessMapping(header), {
     groups: [{ id: "g1", name: "IELTS B2" }], branches: [],
-    existingPhones: new Set(["930000001"]), existingNames: new Set(),
+    existingPhones: new Map([["930000001", ["old student"]]]), existingNames: new Set(),
   }, parsers);
   const texts = (i) => out[i].problems.map((p) => p.text);
   assert.deepEqual(texts(0), []);
@@ -105,10 +107,12 @@ test("rows are checked before anything is saved", () => {
   assert.equal(out[0].data.monthly_fee, 450000);
   assert.equal(out[0].data.parent_relationship, "mother");
   assert.equal(out[0].data.row, 2);
-  assert.deepEqual(texts(1), ["Same phone number as row {row}."]);
-  assert.equal(out[1].problems[0].vars.row, 2);
+  // brothers and sisters share a number (0113): a note, no problem; the same name and number is the same student
+  assert.deepEqual(texts(1), []); assert.deepEqual(out[1].notes, [{ text: "Same phone number as row {row}. Brother or sister?", vars: { row: 2 } }]);
+  assert.deepEqual(out[7].problems, [{ text: "Same name and phone number as row {row}.", vars: { row: 2 } }]);
+  assert.deepEqual(texts(8), []); assert.deepEqual(out[8].notes, [{ text: "Another student has this phone number. Brother or sister?", vars: undefined }].map(({ text }) => ({ text })));
   assert.deepEqual(texts(2), ["Name is missing.", 'No group called "{name}".', "Monthly fee is not a whole number.", "Discount must be between 0 and 100."]);
-  assert.deepEqual(texts(3), ["Already a student with this phone number."]);
+  assert.deepEqual(texts(3), ["Already a student with this name and phone number."]);
   assert.deepEqual(texts(4), []);
   assert.deepEqual(texts(5), ["Same name as row {row}."]);
   assert.deepEqual(texts(6), ["Excel shortened this phone number. Format the column as text and save again."]);

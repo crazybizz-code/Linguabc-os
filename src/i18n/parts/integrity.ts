@@ -46,7 +46,4 @@ export const integrity: Record<string, { uz: string; ru: string }> = {
     uz: "Havola o'quvchi profilida ulagan Telegramga boradi. Parolni o'quvchining o'zi tanlaydi; siz ikkalasini ham ko'rmaysiz.",
     ru: "Ссылка придёт в Telegram, который ученик подключил в профиле. Пароль он выбирает сам; вы не увидите ни ссылку, ни пароль." },
   "Send the link": { uz: "Havolani yuborish", ru: "Отправить ссылку" },
-  "Sent to the student's Telegram. It works once, for 15 minutes, and asks for the phone number they log in with. Never ask them to show or forward it.": {
-    uz: "O'quvchining Telegramiga yuborildi. U bir marta, 15 daqiqa davomida ishlaydi va kirishda ishlatiladigan telefon raqamini so'raydi. Uni ko'rsatishni yoki yuborishni hech qachon so'ramang.",
-    ru: "Отправлено в Telegram ученика. Ссылка сработает один раз в течение 15 минут и спросит номер телефона для входа. Никогда не просите показать или переслать её." },
 };

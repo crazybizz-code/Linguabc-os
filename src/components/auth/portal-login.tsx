@@ -63,7 +63,7 @@ export async function PortalLogin({ portal, searchParams }: Props) {
   );
 }
 
-const labelsFor = (t: T) => Object.fromEntries(["Email or phone", "Password", "Forgot?", "Log in", "Signing in…", "Your role is set by your centre, not by the portal.",
+const labelsFor = (t: T) => Object.fromEntries(["Email or phone", "Login, phone or email", "Wrong login or password.", "This temporary password has run out. Ask your centre for a new one.", "Password", "Forgot?", "Log in", "Signing in…", "Your role is set by your centre, not by the portal.",
   "Invalid email/phone or password.", "Please confirm your email first — check your inbox for the link."].map((s) => [s, t(s)]));
 
 /** Null: show the login form. Sends on whoever has nothing to decide here. */

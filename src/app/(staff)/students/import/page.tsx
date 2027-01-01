@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { requireAccess } from "@/lib/auth/current";
 import { allRows } from "@/lib/supabase/paging";
 import { PageHeader } from "@/components/ui/primitives";
+import { siteUrl } from "@/lib/supabase/config";
 import { normalise, phoneKey } from "@/lib/import/student-rows";
 import { ImportWizard } from "./import-wizard";
 
@@ -19,12 +20,12 @@ export default async function ImportStudentsPage() {
   ]);
   if (groups.error) throw new Error(groups.error.message);
 
-  // Only what the duplicate check needs (the same as import_students): last nine digits of each phone, and names.
-  const phones: string[] = [];
+  // Only what the duplicate check needs (the same as import_students): last nine digits of each phone with the names, and names.
+  const byPhone = new Map<string, string[]>();
   const names: string[] = [];
   for (const s of students.data) {
     const k = phoneKey(s.phone);
-    if (k && k.length === 9) phones.push(k);
+    if (k && k.length === 9) byPhone.set(k, [...(byPhone.get(k) ?? []), normalise(s.full_name)]);
     names.push(normalise(s.full_name));
   }
 
@@ -43,7 +44,8 @@ export default async function ImportStudentsPage() {
           id: g.id!, name: g.name!, branch_id: g.branch_id, seatsLeft: g.capacity == null ? null : Math.max(0, g.capacity - (g.student_count ?? 0)),
         }))}
         branches={branches.data ?? []}
-        existingPhones={phones}
+        existingPhones={[...byPhone]}
+        site={siteUrl()}
         existingNames={names}
       />
     </div>
