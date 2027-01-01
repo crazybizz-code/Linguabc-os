@@ -12,7 +12,7 @@ export async function openEmailLink(form: FormData) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({ token_hash: link.token_hash, type: link.type });
   // Auth didn't answer, so the link is not used up: the same page again
-  if (error && (!error.status || error.status >= 500)) redirect(`/auth/confirm?${new URLSearchParams({ ...link, again: "1" })}`);
+  if (error && (!error.status || error.status >= 500 || error.status === 429)) redirect(`/auth/confirm?${new URLSearchParams({ ...link, again: "1" })}`);
   if (error || !data.user) redirect(linkFailed(link.type === "recovery"));
   const problem = link.type === "recovery" ? null : await finishOnboarding(supabase, data.user);
   redirect(problem ? `/?notice=${encodeURIComponent(problem)}` : link.next);

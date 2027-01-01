@@ -31,7 +31,9 @@ export function Conversation({ initial, audience }: { initial: ChatPage; audienc
   const last = messages.at(-1)?.seq ?? 0;
 
   const refresh = useCallback(async () => {
-    const p = await chatPage(audience, thread);
+    // asked in the background: no answer (signed out in another tab, offline) is not "no longer in the group"
+    const p = await chatPage(audience, thread).catch(() => undefined);
+    if (p === undefined) return;
     // no longer in the group: nothing of it stays on the screen
     if (!p) { setGone(true); setMessages([]); return; }
     setInfo(p);

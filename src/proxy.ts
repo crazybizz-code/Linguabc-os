@@ -43,7 +43,10 @@ export async function proxy(request: NextRequest) {
   // "/" itself is the public landing page (exact match only: "/" is a prefix of every path)
   const isPublic = path === "/" || PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));
 
-  if (!signedIn && unreachable(error) && (!isPublic || path === "/")) return unreachablePage();
+  if (!signedIn && unreachable(error)) {
+    if (!isPublic || path === "/") return unreachablePage();
+    return NextResponse.next({ request });   // supabase-js forgets the session when it is refused for being one of too many: this device keeps its cookie
+  }
   if (!signedIn && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";

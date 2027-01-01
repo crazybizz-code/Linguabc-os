@@ -9,7 +9,7 @@ export function targetOf(base, api, db) {
   if (LOCAL.test(base) && LOCAL.test(api) && /@127\.0\.0\.1:/.test(db)) return "local";
   return base === "https://staging.jamy.space" && api === `https://${STAGING}.supabase.co` && db.includes(STAGING) ? "staging" : null;
 }
-const target = targetOf(BASE, API, DB);
+export const target = targetOf(BASE, API, DB);
 if (!target) throw new Error("the local stack or staging only: app, API and database of the same one");
 /** One statement. The address goes through the environment, so an error never prints its password. */
 export const sql = (q) => {

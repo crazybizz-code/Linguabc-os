@@ -19,7 +19,7 @@ export function ChatUnreadProvider({ initial, audience, children }: { initial: n
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     // a burst of messages asks once
-    const soon = () => { clearTimeout(timer); timer = setTimeout(async () => { setN(await chatUnread(audience)); }, 800); };
+    const soon = () => { clearTimeout(timer); timer = setTimeout(async () => { const now = await chatUnread(audience).catch(() => null); if (now !== null) setN(now); }, 800); };
     const supabase = createClient();
     const channel = supabase.channel(`chat-unread-${audience}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, soon)

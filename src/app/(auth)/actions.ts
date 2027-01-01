@@ -11,6 +11,7 @@ import { afterPortalLogin, isPortal, langOf, loginFromCookie, PORTAL_COOKIE, por
 import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { fullPhone, storedForms } from "@/lib/auth/phone";
+import { BUSY, isBusy, LATER, patiently } from "@/lib/auth/busy";
 import { siteUrl } from "@/lib/supabase/config";
 
 export type FormState = { error?: string; sent?: string; gone?: true; other?: true } | undefined;
@@ -84,8 +85,9 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   if (!email) return { error: INVALID_LOGIN };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await patiently(() => supabase.auth.signInWithPassword({ email, password }));
   if (error || !data.user) {
+    if (isBusy(error)) return { error: BUSY };
     if (error?.message?.toLowerCase().includes("email not confirmed")) {
       return { error: "Please confirm your email first — check your inbox for the link." };
     }
@@ -139,15 +141,15 @@ export async function registerCenter(_: FormState, form: FormData): Promise<Form
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await patiently(() => supabase.auth.signUp({
     email: v.email,
     password: v.password,
     options: {
       emailRedirectTo: callbackUrl("/"),
       data: { full_name: v.name, pending_phone: fullPhone(v.phone)!, pending_center: v.center },
     },
-  });
-  if (error) return { error: error.message };
+  }));
+  if (error) return { error: isBusy(error) ? LATER : error.message };
 
   // Email confirmation switched off in Supabase → we already have a session.
   if (data.session && data.user) {
@@ -218,7 +220,7 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
     if ((await accountOfPhone(admin, phone))?.id !== made.user.id && await undoAccount(admin, made.user.id)) {
       return { error: "This phone number already has an account. Log in with it, then open the invitation link again." };
     }
-    const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({ email: phoneOnlyEmail(phone), password: v.password });
+    const { data: signedIn, error: signInError } = await patiently(() => supabase.auth.signInWithPassword({ email: phoneOnlyEmail(phone), password: v.password }));
     if (signInError || !signedIn.user) return { error: "Your account was created. Log in with your phone number and password." };
     const { error: refused } = await supabase.rpc("accept_invite", { p_code: meta.invite_code });
     if (refused && await undoAccount(admin, made.user.id)) {
@@ -229,12 +231,12 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
     redirect("/");
   }
 
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await patiently(() => supabase.auth.signUp({
     email: v.email,
     password: v.password,
     options: { emailRedirectTo: callbackUrl("/"), data: { ...meta, pending_phone: phone } },
-  });
-  if (error) return { error: error.message };
+  }));
+  if (error) return { error: isBusy(error) ? LATER : error.message };
 
   if (data.session && data.user) {
     const problem = await finishOnboarding(supabase, data.user);
@@ -276,7 +278,8 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
   if (password.length < 8) return { error: "Use at least 8 characters for your password." };
   if (password !== confirm) return { error: "Passwords do not match." };
   const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await patiently(() => supabase.auth.updateUser({ password }));
+  if (isBusy(error)) return { error: LATER };
   // the session is still good after these two: another password will do
   if (error?.code === "same_password") return { error: "Choose a password you haven't used here before: this is the current one." };
   if (error?.code === "weak_password") return { error: "This password is too easy to guess. Choose another one." };

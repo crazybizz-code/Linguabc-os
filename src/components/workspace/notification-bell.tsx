@@ -30,7 +30,9 @@ export function NotificationBell({ initial, audience, load, markAll, compact = f
   const seen = useRef(new Set(initial.notes.map((n) => n.id)));
 
   const refresh = useCallback(async () => {
-    const next = await load();
+    // asked in the background: signed out in another tab or offline for a moment is nothing to show
+    const next = await load().catch(() => null);
+    if (!next) return;
     const fresh = next.notes.find((n) => !n.read && !seen.current.has(n.id));
     next.notes.forEach((n) => seen.current.add(n.id));
     setData(next);

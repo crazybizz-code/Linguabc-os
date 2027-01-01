@@ -12,7 +12,8 @@ import { integrity } from "./integrity.ts";
 import { latePay } from "./late-pay.ts";
 import { portals } from "./portals.ts";
 import { homework } from "./homework.ts";
+import { limits } from "./limits.ts";
 
-const parts = { ...speaking, ...learning, ...chat, ...centre, ...leadForm, ...library, ...integrity, ...latePay, ...portals, ...homework };
+const parts = { ...speaking, ...learning, ...chat, ...centre, ...leadForm, ...library, ...integrity, ...latePay, ...portals, ...homework, ...limits };
 export const part = (lang: "uz" | "ru"): Record<string, string> =>
   Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v[lang]]));
