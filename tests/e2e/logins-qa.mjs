@@ -5,9 +5,9 @@
 // Local stack only (tests/e2e/local-stack.sh, the app on :3100). Telegram is a stand-in on :8081 (in this script). No AI.
 //   set -a; . /tmp/jamy-e2e/env.e2e; set +a; node --no-warnings tests/e2e/logins-qa.mjs
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import http from "node:http";
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { uz } from "../../src/i18n/uz.ts";
 import { ru } from "../../src/i18n/ru.ts";
@@ -24,15 +24,20 @@ const sql = (s) => execFileSync(process.env.PSQL ?? "psql", [process.env.QA_DB_U
 const tg = [];
 http.createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { if (/sendMessage$/.test(req.url)) tg.push(JSON.parse(b)); res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ ok: true, result: /getMe$/.test(req.url) ? { id: 1, is_bot: true, username: process.env.TELEGRAM_BOT_USERNAME } : { message_id: 1 } })); }); }).listen(8081);
 await new Promise((r) => setTimeout(r, 31_000));   // a failed check of the bot is kept for 30 seconds: as in recovery-qa.mjs
-let bad = 0, n = 0; const problems = [];
+let bad = 0, n = 0; const problems = [], trail = [], cached = new Set(), chosen = [];
 const browser = await chromium.launch();
-async function page(o = {}) { const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...o }); await c.grantPermissions(["clipboard-read", "clipboard-write"]); const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => problems.push(e.message)); return p; }
+async function page(o = {}) { const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...o }); await c.grantPermissions(["clipboard-read", "clipboard-write"]); const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => problems.push(e.message));
+  c.on("request", (r) => trail.push(r.url(), r.headers().referer ?? "")); p.on("console", (m) => trail.push(m.text()));
+  c.on("response", (r) => { if (r.request().method() === "POST" && r.url().startsWith(BASE) && !/no-store/.test(r.headers()["cache-control"] ?? "")) cached.add(new URL(r.url()).pathname); }); return p; }
+// what this browser keeps: cookies, both storages, databases, caches, the address
+const remains = async (p) => { trail.push(p.url(), JSON.stringify(await p.context().storageState({ indexedDB: true })), await p.evaluate(async () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, document.cookie, await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)))]))); };
+
 async function step(name, p, fn) {
   n++; try { await fn(); console.log(`PASS  ${name}`); } catch (e) { bad++; console.log(`FAIL  ${name}: ${String(e.message ?? e).replace(/\s+/g, " ").slice(0, 600)}`); }
   await p?.screenshot({ path: `${OUT}/${String(n).padStart(2, "0")}.png`, fullPage: true }).catch(() => {});
 }
 async function login(p, who, password, door = "/login") { await p.goto(`${BASE}${door}`); await p.fill('[name="identifier"]', who); await p.fill('[name="password"]', password); await p.click('form:has([name="identifier"]) button[type="submit"]'); }
-const choose = async (p, a, b = a) => { await p.fill('[name="password"]', a); await p.fill('[name="confirm"]', b); await p.click('form:has([name="confirm"]) button[type="submit"]'); };
+const choose = async (p, a, b = a) => { chosen.push(a, b); await p.fill('[name="password"]', a); await p.fill('[name="confirm"]', b); await p.click('form:has([name="confirm"]) button[type="submit"]'); };
 const at = async (p, re) => { await p.waitForURL(re); };
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -53,7 +58,7 @@ const TABLES = [...(await (await fetch(`${API}/rest/v1/`, { headers: { apikey: p
 
 const admin = await page(), owner = await page(), kid = await page({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 const ALI = `Ali Valiyev ${RUN}`, OWN = `Own-${RUN}-pass`; let ali, aliId, seenPasswords = [];
-const shown = async (p, login) => { const c = login ? p.locator(`[data-login="${login}"]`) : p.locator("[data-login]").first(); await c.waitFor(); const m = (await c.innerText()).match(/(jamy-[2-9a-hjkmnp-z]{6})[\s\S]*?([2-9a-hjkmnp-z]{4}-[2-9a-hjkmnp-z]{4}-[2-9a-hjkmnp-z]{4})/); if (!m) throw new Error("no login on the page"); seenPasswords.push(m[2]); return { login: m[1], password: m[2], card: c }; };
+const shown = async (p, login) => { const c = login ? p.locator(`[data-login="${login}"]`) : p.locator("[data-login]").first(); await c.waitFor(); const m = (await c.innerText()).match(/(jamy-[2-9a-hjkmnp-z]{6})[\s\S]*?([2-9a-hjkmnp-z]{4}-[2-9a-hjkmnp-z]{4}-[2-9a-hjkmnp-z]{4})/); if (!m) throw new Error("no login on the page"); seenPasswords.push(m[2]); await remains(p); return { login: m[1], password: m[2], card: c }; };
 
 // ------------------------------------------------------------ one student
 await step("Add student without phone or email, and a login from there: shown once, copied as a message", admin, async () => {
@@ -65,7 +70,8 @@ await step("Add student without phone or email, and a login from there: shown on
   await ali.card.getByRole("button").click(); const text = await admin.evaluate(() => navigator.clipboard.readText());
   for (const part of [`${BASE}/learn/login`, ali.login, ali.password]) if (!text.includes(part)) throw new Error(`the message lacks ${part}: ${text}`);
   await admin.getByRole("button", { name: T("Done") }).click(); await admin.getByText(T("Every student can log in.")).waitFor();
-  await admin.goto(`${BASE}/students/${aliId}`); await admin.getByText(ali.login).waitFor(); same((await admin.content()).includes(ali.password), false, "the password is still there");
+  await remains(admin); await admin.goto(`${BASE}/students/${aliId}`); await admin.getByText(ali.login).waitFor(); same((await admin.content()).includes(ali.password), false, "the password is still there");
+  await admin.goBack(); await admin.waitForLoadState(); same((await admin.content()).includes(ali.password), false, "the password comes back with the Back button");
 });
 await step("nothing keeps the password: no table, no log of the app; the login is not the name", null, async () => {
   const log = await must(service.from("audit_log").select("action, new_data").eq("table_name", "student_logins").eq("center_id", center), "log"); same(log.map((l) => l.action), ["login_created"], "log"); if (JSON.stringify(log).includes(ali.password)) throw new Error("in the log");
@@ -100,7 +106,7 @@ await step("the new password: slips and the temporary one are refused, then the 
   await choose(kid, "new-pass-123", "new-pass-124"); await kid.getByText(uz["Passwords do not match."]).waitFor();
   await choose(kid, ali.login); await kid.getByText(uz["Your login can't be your password."]).waitFor();
   await choose(kid, ali.password); await kid.getByText(uz["This is the temporary password. Choose another one."]).waitFor();
-  await choose(kid, OWN); await at(kid, /\/student$/); await kid.goto(`${BASE}/student/profile`); await kid.getByText(ali.login).waitFor(); await kid.goto(`${BASE}/first-password`); await at(kid, /\/student$/);
+  await choose(kid, OWN); await at(kid, /\/student$/); await remains(kid); await kid.goto(`${BASE}/student/profile`); await kid.getByText(ali.login).waitFor(); await kid.goto(`${BASE}/first-password`); await at(kid, /\/student$/);
   const r = await other.from("students").select("id"); same(r.data?.length ?? 0, 0, "another device with the temporary password"); if (!(await createClient(API, KEY, opts).auth.signInWithPassword({ email: `${ali.login}@login.linguabc.xyz`, password: ali.password })).error) throw new Error("the temporary password still works");
   if (await wide(kid) > 0) throw new Error("wider than the phone");
 });
@@ -131,7 +137,7 @@ await step("their logins: the connection breaks twice (before and after the serv
   await admin.unroute("**/students/import"); if (call < 11) throw new Error(`the breaks were not tried (${call} calls)`);
   const cards = admin.locator("[data-login]"); same(await cards.count(), 110, "logins on the page");
   for (const text of await cards.allInnerTexts()) { const m = text.match(/(Pupil \d+ \d+)[\s\S]*?(jamy-\w{6})[\s\S]*?((?:\w{4}-){2}\w{4})/); made.set(m[1], { login: m[2], password: m[3] }); seenPasswords.push(m[3]); }
-  const all = (await rows()).filter((r) => r.login !== ali.login); same([made.size, all.length, new Set(all.map((r) => r.user_id)).size, all.filter((r) => r.delivered_at).length, all.every((r) => r.must_change)], [110, 110, 110, 110, true], "names, logins, accounts, shown, temporary");
+  await remains(admin); const all = (await rows()).filter((r) => r.login !== ali.login); same([made.size, all.length, new Set(all.map((r) => r.user_id)).size, all.filter((r) => r.delivered_at).length, all.every((r) => r.must_change)], [110, 110, 110, 110, true], "names, logins, accounts, shown, temporary");
   same(new Set([...made.values()].map((m) => m.password)).size, 110, "different passwords"); console.log(`      110 logins in ${Math.round((Date.now() - t0) / 1000)} s`);
 });
 await step("every one of the 110 passwords on the screen works, for its own student and nobody else", null, async () => {
@@ -148,6 +154,17 @@ await step("one copy button each; leaving with passwords not copied asks first; 
   same((await admin.locator("[data-login]").allInnerTexts()).map((x) => x.match(/Pupil \d+/)[0]).join(), names.map((x) => x.slice(0, 9)).join(), "the order of the file");
   admin.on("dialog", (d) => d.accept().catch(() => {})); await upload(admin); await admin.getByText(T("Already a student with this name and phone number.")).first().waitFor(); same((await admin.getByText(T("{n} ready")).first().innerText()).match(/\d+/)[0], "0", "ready");
   await admin.goto(`${BASE}/students/logins`); await admin.getByText(T("Every student can log in.")).waitFor();
+});
+for (const [size, o] of [["phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }], ["desktop", { viewport: { width: 1280, height: 900 } }]]) await step(`Uzbek, Russian and English on a ${size}: logging in and choosing a password, mistakes too`, null, async () => {
+  for (const [i, [lang, d]] of [["uz", uz], ["ru", ru], ["en", {}]].entries()) {
+    const c = made.get(names[20 + i + (size === "phone" ? 0 : 3)]), p = await page(o), say = (s) => p.getByText(d[s] ?? s).first().waitFor(), q = lang === "uz" ? "" : `?lang=${lang}`; if (lang !== "en" && !d["Choose your own password"]) throw new Error(`no ${lang}`);
+    await p.goto(`${BASE}/learn/login${q}`); await say("Login, phone or email"); if (await wide(p) > 0) throw new Error(`${lang}: the login page is too wide`); await p.screenshot({ path: `${OUT}/${size}-${lang}-login.png`, fullPage: true });
+    await login(p, c.login, "wrong-password", `/learn/login${q}`); await say("Wrong login or password."); await login(p, c.login, c.password, `/learn/login${q}`); await at(p, /first-password/);
+    for (const s of ["Choose your own password", "New password", "Repeat the password", "Save and continue"]) await say(s); same(await p.locator("html").getAttribute("lang"), lang, "the page's language");
+    await choose(p, "new-pass-123", "new-pass-124"); await say("Passwords do not match."); if (await wide(p) > 0) throw new Error(`${lang}: the password page is too wide`);
+    for (const b of await p.locator('input:not([type=hidden]), button[type="submit"]').all()) if (size === "phone" && (await b.boundingBox()).height < 40) throw new Error(`${lang}: too small for a finger`);
+    await p.screenshot({ path: `${OUT}/${size}-${lang}-password.png`, fullPage: true }); await choose(p, `${lang}-${size}-${RUN}-own`); await at(p, /\/student$/); if (!(await createClient(API, KEY, opts).auth.signInWithPassword({ email: `${c.login}@login.linguabc.xyz`, password: c.password })).error) throw new Error("the temporary password works again"); await p.close();
+  }
 });
 await step("brother and sister with one phone number: each in their own account", null, async () => {
   const pair = [names[0], names[1]], ids = [];
@@ -222,6 +239,14 @@ await step("the staff pages on a phone: nothing is cut off, buttons can be hit",
   for (const u of ["/students", "/students/logins", `/students/${aliId}`]) { await p.goto(`${BASE}${u}`); if (await wide(p) > 0) throw new Error(`${u} is too wide`); }
   await p.goto(`${BASE}/students/logins`); await p.getByRole("button", { name: T("Choose all {n}") }).click(); await p.getByRole("button", { name: T("Make {n} logins") }).click(); await p.locator("[data-login]").nth(S3.length - 1).waitFor(); await p.getByRole("button", { name: T("Done") }).waitFor(); if (await wide(p) > 0) throw new Error("the logins are too wide");
   const h = await p.locator("[data-login] button").first().evaluate((b) => b.getBoundingClientRect().height); if (h < 44) throw new Error(`the copy button is ${h} high`); await p.screenshot({ path: `${OUT}/phone-logins.png`, fullPage: true }); await p.close();
+});
+await step(`no password anywhere afterwards: addresses, this browser's storage, its console, every table, every log`, null, async () => {
+  const secret = [...new Set([...seenPasswords, ...chosen.filter((x) => x.length > 11)])]; if (secret.length < 120 || trail.length < 500) throw new Error("the check is blind");
+  const look = (where, text) => { if (text.length < 50) throw new Error(`${where}: nothing to look at`); const k = secret.filter((s) => text.includes(s) || text.includes(encodeURIComponent(s)) || text.includes(Buffer.from(s).toString("base64").replace(/=+$/, ""))); if (k.length) throw new Error(`${k.length} passwords in ${where}`); };
+  look("addresses, storage or console", trail.join("\n")); const run = (c, a) => { const r = spawnSync(c, a, { maxBuffer: 1 << 30 }); return `${r.stdout}${r.stderr}`; };
+  look("the database", run("docker", ["exec", "supabase_db_sb", "pg_dump", "-U", "supabase_admin", "--data-only", "--inserts", "postgres"]));
+  for (const c of ["auth", "db", "kong", "rest"]) look(`the log of ${c}`, run("docker", ["logs", "--since", "20m", `supabase_${c}_sb`])); if (process.env.QA_APP_LOG) look("the app's log", readFileSync(process.env.QA_APP_LOG, "utf8"));
+  same([...cached], [], "answers that a cache may keep");
 });
 await browser.close(); if (problems.length) { bad++; console.log("FAIL  errors in the browser:", [...new Set(problems)].slice(0, 5)); }
 if (!readdirSync(OUT).length) bad++;

@@ -99,7 +99,7 @@ test("rows are checked before anything is saved", () => {
   ];
   const out = checkRows(rows.map((cells, i) => ({ n: i + 2, cells })), guessMapping(header), {
     groups: [{ id: "g1", name: "IELTS B2" }], branches: [],
-    existingPhones: new Map([["930000001", ["old student"]]]), existingNames: new Set(),
+    existing: [{ name: "old student", phone: "930000001", dob: null }],
   }, parsers);
   const texts = (i) => out[i].problems.map((p) => p.text);
   assert.deepEqual(texts(0), []);
@@ -109,13 +109,23 @@ test("rows are checked before anything is saved", () => {
   assert.equal(out[0].data.row, 2);
   // brothers and sisters share a number (0113): a note, no problem; the same name and number is the same student
   assert.deepEqual(texts(1), []); assert.deepEqual(out[1].notes, [{ text: "Same phone number as row {row}. Brother or sister?", vars: { row: 2 } }]);
-  assert.deepEqual(out[7].problems, [{ text: "Same name and phone number as row {row}.", vars: { row: 2 } }]);
+  assert.deepEqual(out[7].problems, [{ text: "Same name and phone number as row {row}. Two people? Give both a date of birth.", vars: { row: 2 } }]);
   assert.deepEqual(texts(8), []); assert.deepEqual(out[8].notes, [{ text: "Another student has this phone number. Brother or sister?", vars: undefined }].map(({ text }) => ({ text })));
   assert.deepEqual(texts(2), ["Name is missing.", 'No group called "{name}".', "Monthly fee is not a whole number.", "Discount must be between 0 and 100."]);
-  assert.deepEqual(texts(3), ["Already a student with this name and phone number."]);
+  assert.deepEqual(texts(3), ["Already a student with this name and phone number. Somebody else? Give both a date of birth."]);
   assert.deepEqual(texts(4), []);
-  assert.deepEqual(texts(5), ["Same name as row {row}."]);
+  assert.deepEqual(texts(5), ["Same name as row {row}. Two people? Add a phone number, or give both a date of birth."]);
   assert.deepEqual(texts(6), ["Excel shortened this phone number. Format the column as text and save again."]);
+});
+
+test("two people with one name: told apart by number or dates of birth, and never added twice by accident (0113)", () => {
+  const existing = [{ name: "ali valiyev", phone: "901111111", dob: "2010-05-01" }, { name: "no date", phone: null, dob: null }];
+  const sheet = [["Ali Valiyev", "901111111", "2014-06-02"], ["Ali  VALIYEV", "901111111", "2010-05-01"], ["Ali Valiyev", "901111111", ""], ["Ali Valiyev", "902222222", ""], ["Ali Valiyev", "", ""],
+    ["Ali Valiyev", "", "2016-07-03"], ["Ali Valiyev", "901111111", "2014-06-02"], ["No Date", "", "2012-01-01"], ["No Date", "903333333", ""], ["New One", "", "2011-01-01"], ["New One", "", "2012-01-01"]];
+  const out = checkRows(sheet.map((cells, i) => ({ n: i + 2, cells })), guessMapping(["Name", "Phone", "Date of birth"]), { groups: [], branches: [], existing }, { parseFee, parseDiscount, parseDueDay });
+  assert.deepEqual(out.map((r) => r.problems.length === 0), [true, false, false, true, false, false, false, false, true, true, true]);
+  assert.match(out[2].problems[0].text, /^Already a student .* date of birth\.$/); assert.match(out[6].problems[0].text, /^Same name and phone number as row/);
+  for (const i of [0, 3, 8, 10]) assert.match(out[i].notes[0].text, /Make sure it isn't the same person/, String(i));
 });
 
 test("a title row above the header is skipped", () => {
@@ -132,7 +142,7 @@ test("discounts formatted as a percentage, and groups sharing a name", () => {
   const out = checkRows([
     { n: 2, cells: ["Ali Valiyev", "IELTS", "Yunusobod", "0.1"] },
     { n: 3, cells: ["Vali Aliyev", "IELTS", "", "15%"] },
-  ], guessMapping(header), { groups, branches, existingPhones: new Set(), existingNames: new Set() }, parsers);
+  ], guessMapping(header), { groups, branches, existing: [] }, parsers);
   assert.equal(out[0].data.discount_percent, 10);
   assert.equal(out[0].data.group_id, "g2");
   assert.deepEqual(out[0].problems, []);

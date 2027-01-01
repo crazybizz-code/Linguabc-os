@@ -10,6 +10,7 @@ import { fullPhone, storedForms } from "../../src/lib/auth/phone.ts";
 import * as notices from "../../src/lib/auth/notices.ts";
 import * as first from "../../src/lib/auth/first-password.ts";
 import * as logins from "../../src/lib/auth/logins.ts";
+import * as busy from "../../src/lib/auth/busy.ts";
 import * as phones from "../../src/lib/auth/phone.ts";
 
 const require = createRequire(import.meta.url);
@@ -80,7 +81,7 @@ function world() {
     "next/headers": { cookies: async () => ({ get: () => undefined, set() {}, delete() {} }) },
     "next/navigation": { redirect: (to) => { throw Object.assign(new Error("redirect"), { to }); } },
     "@/lib/safe-next": { safeNext: () => "/" }, "@/lib/supabase/server": { createClient: async () => client }, "@/lib/supabase/admin": { createAdminClient: () => admin },
-    "@/lib/auth/workspace": workspace, "@/lib/auth/portals": { isPortal: () => false }, "@/lib/auth/access": {}, "@/lib/auth/notices": notices, "@/lib/auth/phone": phones, "@/lib/auth/logins": logins, "@/lib/auth/first-password": first, "@/lib/auth/student-logins": {},
+    "@/lib/auth/workspace": workspace, "@/lib/auth/portals": { isPortal: () => false }, "@/lib/auth/access": {}, "@/lib/auth/notices": notices, "@/lib/auth/phone": phones, "@/lib/auth/logins": logins, "@/lib/auth/busy": busy, "@/lib/auth/first-password": first, "@/lib/auth/student-logins": {},
     "@/lib/supabase/config": { siteUrl: () => "https://qa.test" },
   });
   const send = async (action, fields) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.set(k, v); try { return await actions[action](undefined, f); } catch (e) { if (e.to) return { to: e.to }; throw e; } };

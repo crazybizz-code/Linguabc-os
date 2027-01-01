@@ -1,4 +1,5 @@
 import "server-only";
+import { isBusy, patiently } from "./busy.ts";
 import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { siteUrl, supabaseConfig } from "@/lib/supabase/config";
@@ -32,12 +33,12 @@ export async function sendRecoveryLink(resetId: string): Promise<boolean> {
   return false;
 }
 
-/** Is this the password of that login? Checked in a sign-in of its own, which is ended at once. */
-export async function isPasswordOf(email: string, password: string): Promise<boolean> {
+/** Is this the password of that login? Checked in a sign-in of its own, which is ended at once. "busy": it couldn't be checked. */
+export async function isPasswordOf(email: string, password: string): Promise<boolean | "busy"> {
   const { url, publishableKey } = supabaseConfig();
   const once = createClient(url, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { error } = await once.auth.signInWithPassword({ email, password });
-  if (error) return false;
+  const { error } = await patiently(() => once.auth.signInWithPassword({ email, password }));
+  if (error) return isBusy(error) ? "busy" : false;
   await once.auth.signOut({ scope: "local" });
   return true;
 }

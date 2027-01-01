@@ -27,14 +27,23 @@ declare
   v_import text := pg_get_functiondef('public.import_students(uuid, jsonb, text)'::regprocedure);
   v_new text := 'not app.reset_name_ok(r.user_id, p_phone)';
   v_same text := $n$= v_digits
-              and lower(regexp_replace(btrim(s.full_name), '\s+', ' ', 'g')) = lower(regexp_replace(v_name, '\s+', ' ', 'g'))) then
+              and lower(regexp_replace(btrim(s.full_name), '\s+', ' ', 'g')) = lower(regexp_replace(v_name, '\s+', ' ', 'g'))
+              and (s.date_of_birth is null or nullif(v_row->>'date_of_birth', '') is null or s.date_of_birth = (v_row->>'date_of_birth')::date)) then
         raise exception 'already a student with this name and phone number';$n$;
+  v_name text := $n$lower(regexp_replace(btrim(s.full_name), '\s+', ' ', 'g')) = lower(regexp_replace(v_name, '\s+', ' ', 'g'))
+              and (s.date_of_birth is null or nullif(v_row->>'date_of_birth', '') is null or s.date_of_birth = (v_row->>'date_of_birth')::date)) then$n$;
+  v_start text := $n$v_today := app.local_today();
+  perform pg_advisory_xact_lock(hashtextextended('import_students:' || p_center::text, 0));$n$;
 begin
-  if (length(v_claim) - length(replace(v_claim, v_new, ''))) <> length(v_new) or (length(v_import) - length(replace(v_import, v_same, ''))) <> length(v_same) then
+  if (length(v_claim) - length(replace(v_claim, v_new, ''))) <> length(v_new) or (length(v_import) - length(replace(v_import, v_same, ''))) <> length(v_same)
+     or (length(v_import) - length(replace(v_import, v_name, ''))) <> 2 * length(v_name) or (length(v_import) - length(replace(v_import, v_start, ''))) <> length(v_start) then
     raise exception '0113 rollback: the functions are not the version 0113 left'; end if;
   execute replace(v_claim, v_new, 'app.normalize_phone(p_phone) is distinct from (select phone from public.profiles where id = r.user_id)');
-  execute replace(v_import, v_same, $o$= v_digits) then
+  -- v_same first: it holds the text of v_name too
+  v_import := replace(v_import, v_same, $o$= v_digits) then
         raise exception 'already a student with this phone number';$o$);
+  v_import := replace(v_import, v_name, 'lower(s.full_name) = lower(v_name)) then');
+  execute replace(v_import, v_start, 'v_today := app.local_today();');
 end $p$;
 
 create or replace function app.password_reset_block(p_user uuid, p_center uuid) returns text

@@ -7,7 +7,7 @@ import { Badge, Card, buttonPrimary, buttonSecondary, cn, inputClass } from "@/c
 import { FormError } from "@/components/workspace/form-dialog";
 import { useT } from "@/i18n/client";
 import { parseDiscount, parseDueDay, parseFee } from "@/lib/fees";
-import { FIELDS, FIELD_LABEL, checkRows, guessMapping, type Checked, type Field, type Mapping } from "@/lib/import/student-rows";
+import { FIELDS, FIELD_LABEL, checkRows, guessMapping, type Checked, type Field, type Known, type Mapping } from "@/lib/import/student-rows";
 import { LoginMaker } from "../login-maker";
 import { importStudents, readStudentFile, type ImportResult } from "./actions";
 import { CardTable } from "@/components/ui/card-table";
@@ -19,8 +19,8 @@ const TEMPLATE = [
   ["Aziza Karimova", "+998 90 123 45 67", "31.05.2012", "Malika Karimova", "+998 91 765 43 21", "mother", "IELTS B2 Evening", "450000", "0", "5", ""],
 ];
 
-export function ImportWizard({ groups, branches, existingPhones, existingNames, site }: {
-  groups: Group[]; branches: { id: string; name: string }[]; existingPhones: [string, string[]][]; existingNames: string[]; site: string;
+export function ImportWizard({ groups, branches, existing, site }: {
+  groups: Group[]; branches: { id: string; name: string }[]; existing: Known[]; site: string;
 }) {
   const t = useT();
   const [file, setFile] = useState<{ name: string; header: string[]; rows: { n: number; cells: string[] }[] } | null>(null);
@@ -31,8 +31,8 @@ export function ImportWizard({ groups, branches, existingPhones, existingNames, 
   const [result, setResult] = useState<Extract<ImportResult, { done: unknown }> & { skipped: number; names: Map<number, { name: string; group: string | null }> }>();
   const [pending, start] = useTransition();
 
-  const ctx = useMemo(() => ({ groups, branches, existingPhones: new Map(existingPhones), existingNames: new Set(existingNames) }),
-    [groups, branches, existingPhones, existingNames]);
+  const ctx = useMemo(() => ({ groups, branches, existing }),
+    [groups, branches, existing]);
 
   const checked: Checked[] = useMemo(() => {
     if (!file) return [];

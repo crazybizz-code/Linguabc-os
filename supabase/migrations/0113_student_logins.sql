@@ -334,13 +334,23 @@ declare
   v_import text := pg_get_functiondef('public.import_students(uuid, jsonb, text)'::regprocedure);
   v_same text := $o$= v_digits) then
         raise exception 'already a student with this phone number';$o$;
+  v_name text := 'lower(s.full_name) = lower(v_name)) then';
+  v_start text := 'v_today := app.local_today();';
 begin
   if (length(v_claim) - length(replace(v_claim, v_phone, ''))) <> length(v_phone) then raise exception '0113: claim_password_reset is not the version this was written for'; end if;
   execute replace(v_claim, v_phone, 'not app.reset_name_ok(r.user_id, p_phone)');
-  if (length(v_import) - length(replace(v_import, v_same, ''))) <> length(v_same) then raise exception '0113: import_students is not the version this was written for'; end if;
-  execute replace(v_import, v_same, $n$= v_digits
-              and lower(regexp_replace(btrim(s.full_name), '\s+', ' ', 'g')) = lower(regexp_replace(v_name, '\s+', ' ', 'g'))) then
+  if (length(v_import) - length(replace(v_import, v_same, ''))) <> length(v_same) or (length(v_import) - length(replace(v_import, v_name, ''))) <> length(v_name)
+     or (length(v_import) - length(replace(v_import, v_start, ''))) <> length(v_start) then raise exception '0113: import_students is not the version this was written for'; end if;
+  -- two people can have one name: then a phone number of their own or two dates of birth tell them apart
+  v_import := replace(v_import, v_same, $n$= v_digits
+              and lower(regexp_replace(btrim(s.full_name), '\s+', ' ', 'g')) = lower(regexp_replace(v_name, '\s+', ' ', 'g'))
+              and (s.date_of_birth is null or nullif(v_row->>'date_of_birth', '') is null or s.date_of_birth = (v_row->>'date_of_birth')::date)) then
         raise exception 'already a student with this name and phone number';$n$);
+  v_import := replace(v_import, v_name, $n$lower(regexp_replace(btrim(s.full_name), '\s+', ' ', 'g')) = lower(regexp_replace(v_name, '\s+', ' ', 'g'))
+              and (s.date_of_birth is null or nullif(v_row->>'date_of_birth', '') is null or s.date_of_birth = (v_row->>'date_of_birth')::date)) then$n$);
+  -- the same file sent twice at one moment: the second one sees the first one's students
+  execute replace(v_import, v_start, $n$v_today := app.local_today();
+  perform pg_advisory_xact_lock(hashtextextended('import_students:' || p_center::text, 0));$n$);
 end $p$;
 
 -- ------------------------------------------------ who may call what

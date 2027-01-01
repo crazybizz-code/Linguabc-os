@@ -36,7 +36,7 @@ test("today and this month are the centre's at 00:00 on the 1st, also in a sprea
   mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T00:00:00+05:00") });
   try {
     assert.equal(todayISO(), "2027-01-01"); assert.equal(monthStartISO(), "2027-01-01");
-    const head = ["Name", "Date of birth"], ctx = { groups: [], branches: [], existingPhones: new Set(), existingNames: new Set() };
+    const head = ["Name", "Date of birth"], ctx = { groups: [], branches: [], existing: [] };
     const parsers = { fee: () => null, discount: () => 0, due: () => 5, parseFee: () => null, parseDiscount: () => 0, parseDueDay: () => 5 };
     const [today, tomorrow] = checkRows([["Ali Valiyev", "2027-01-01"], ["Vali Aliyev", "2027-01-02"]].map((cells, i) => ({ n: i + 2, cells })), guessMapping(head), ctx, parsers);
     const wrong = (r) => JSON.stringify(r).includes("Date of birth is not a date");

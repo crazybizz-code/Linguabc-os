@@ -11,6 +11,7 @@ import { afterPortalLogin, isPortal, langOf, loginFromCookie, PORTAL_COOKIE, por
 import { ACTIVE_MEMBERSHIP_COOKIE } from "@/lib/auth/access";
 import { inviteProblem, NOTICES } from "@/lib/auth/notices";
 import { fullPhone, storedForms } from "@/lib/auth/phone";
+import { BUSY, isBusy, patiently } from "@/lib/auth/busy";
 import { FIRST_PASSWORD, hasOurLogin, type LoginState } from "@/lib/auth/first-password";
 import { asLogin, loginEmail, ownMailbox, passwordProblem } from "@/lib/auth/logins";
 import { scramble } from "@/lib/auth/student-logins";
@@ -28,6 +29,7 @@ const BAD_PHONE = "Check the phone number: a digit is missing or there is one to
 /** Sign-in address of an account made with a phone only. It is never mailed. */
 const phoneOnlyEmail = (phone: string) => `p${phone.replace(/\D/g, "")}@phone.linguabc.xyz`;
 
+const LATER = "Too many people are doing this at the same moment. Nothing was changed. Wait a minute and try again.";
 const INVALID_LOGIN = "Invalid email/phone or password.";
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
@@ -85,8 +87,9 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   if (!email) return { error: INVALID_LOGIN };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await patiently(() => supabase.auth.signInWithPassword({ email, password }));
   if (error || !data.user) {
+    if (isBusy(error)) return { error: BUSY };
     if (error?.message?.toLowerCase().includes("email not confirmed")) {
       return { error: "Please confirm your email first — check your inbox for the link." };
     }
@@ -153,15 +156,15 @@ export async function registerCenter(_: FormState, form: FormData): Promise<Form
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await patiently(() => supabase.auth.signUp({
     email: v.email,
     password: v.password,
     options: {
       emailRedirectTo: callbackUrl("/"),
       data: { full_name: v.name, pending_phone: fullPhone(v.phone)!, pending_center: v.center },
     },
-  });
-  if (error) return { error: error.message };
+  }));
+  if (error) return { error: isBusy(error) ? LATER : error.message };
 
   // Email confirmation switched off in Supabase → we already have a session.
   if (data.session && data.user) {
@@ -232,7 +235,7 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
     if ((await accountOfPhone(admin, phone))?.id !== made.user.id && await undoAccount(admin, made.user.id)) {
       return { error: "This phone number already has an account. Log in with it, then open the invitation link again." };
     }
-    const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({ email: phoneOnlyEmail(phone), password: v.password });
+    const { data: signedIn, error: signInError } = await patiently(() => supabase.auth.signInWithPassword({ email: phoneOnlyEmail(phone), password: v.password }));
     if (signInError || !signedIn.user) return { error: "Your account was created. Log in with your phone number and password." };
     const { error: refused } = await supabase.rpc("accept_invite", { p_code: meta.invite_code });
     if (refused && await undoAccount(admin, made.user.id)) {
@@ -243,12 +246,12 @@ export async function joinWithInvite(_: FormState, form: FormData): Promise<Form
     redirect("/");
   }
 
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await patiently(() => supabase.auth.signUp({
     email: v.email,
     password: v.password,
     options: { emailRedirectTo: callbackUrl("/"), data: { ...meta, pending_phone: phone } },
-  });
-  if (error) return { error: error.message };
+  }));
+  if (error) return { error: isBusy(error) ? LATER : error.message };
 
   if (data.session && data.user) {
     const problem = await finishOnboarding(supabase, data.user);
@@ -291,7 +294,8 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
   if (password.length < 8) return { error: "Use at least 8 characters for your password." };
   if (password !== confirm) return { error: "Passwords do not match." };
   const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await patiently(() => supabase.auth.updateUser({ password }));
+  if (isBusy(error)) return { error: LATER };
   // the session is still good after these two: another password will do
   if (error?.code === "same_password") return { error: "Choose a password you haven't used here before: this is the current one." };
   if (error?.code === "weak_password") return { error: "This password is too easy to guess. Choose another one." };
@@ -320,12 +324,13 @@ export async function chooseFirstPassword(_: FormState, form: FormData): Promise
   const { data: key, error: unclaimed } = await admin.rpc("start_first_password", { p_user: user.id });
   if (unclaimed || !key) return { error: "Something went wrong. Wait a minute and try again." };
   // as the student, not with the server's key: Supabase Auth then refuses the temporary password itself
-  const { error: refused } = await supabase.auth.updateUser({ password });
+  const { error: refused } = await patiently(() => supabase.auth.updateUser({ password }));
   const { data: claims } = await supabase.auth.getClaims();
   const finish = () => admin.rpc("finish_first_password", { p_user: user.id, p_key: key, p_done: !refused, p_keep: claims?.claims.session_id });
   let finished = await finish();
   if (finished.error) finished = await finish();
   if (refused) {
+    if (isBusy(refused)) return { error: LATER };
     return { error: refused.code === "same_password" ? "This is the temporary password. Choose another one." : refused.code === "weak_password" ? "This password is too easy to guess. Choose another one." : "We couldn't save this password. Try another one." };
   }
   if (!finished.data) {   // the owner made another temporary password at this moment: that one counts

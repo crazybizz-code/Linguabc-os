@@ -11,7 +11,9 @@ The centre sends both to the student in a private Telegram chat. Accounts from i
 - Each password is shown **once**, with its own copy button (address, login and password as one message). Leaving with passwords not copied asks first.
 - If the connection breaks, press *Continue*. Nobody gets two accounts.
 - **Password forgotten:** if the student connected Telegram, *Reset password* sends the link there, as before (owner or administrator). If not, only the **owner** can press *New temporary password*.
-- Brothers and sisters may share one phone number. The import refuses only the same name with the same number, and points out a shared number.
+- Brothers and sisters may share one phone number. The import refuses the same name with the same number (or the same name without a number), says what to do when it is somebody else, and points out a shared name or number.
+- Two different people with one name and one number: with two different dates of birth the import takes both. The same file sent twice, also at the same moment, adds nobody twice.
+- Guides to hand out, in Uzbek, Russian and English: `docs/guides/administrator.html`, `docs/guides/student.html` (print as PDF).
 
 ## For the student
 Jamy Learn → login and temporary password → choose an own password (8 characters or more). Nothing else opens before that.
@@ -41,9 +43,31 @@ to log in the same day. An owner who replaces a password can get into that stude
 parents and the audit log.
 
 ## Before staging or production
-- Supabase → Authentication → Rate limits: all sign-ins go through our server, so they share its addresses. Look at the limit before a
-  lesson in which 110 students log in for the first time.
+- Set the sign-in limits, see "Many at once". **Without this a class cannot start together.**
 - Apply after 0112: `scripts/staging-release.sh apply logins`, then the app. The older app works with 0113; the new app without 0113 says "Logins aren't available yet".
+
+## Many at once
+Supabase Auth counts per address ([its table](https://supabase.com/docs/guides/auth/rate-limits)), and everybody reaches it through our
+server. A centre's Wi-Fi is one address too, so passing on the visitor's address (`Sb-Forwarded-For`) would not help a class.
+
+| Dashboard → Authentication → Rate limits | Counts | Standard | For the pilot |
+|---|---|---|---|
+| Sign-ins and token refreshes (`rate_limit_token_refresh`) | passwords, and every open app once an hour | 150 in 5 minutes | **1,800** |
+| Sign-ups, sign-ins and user updates (`rate_limit_otp`) | choosing a new password; registration | 30 in 5 minutes | **600** |
+
+On top of that Supabase always takes 30 at once. Read the values on the project before changing them, and write them down.
+The price: somebody guessing passwords directly at Supabase gets more tries per address. Temporary passwords have 59 bits, logins are
+random; people's own passwords are the weaker side. After the first weeks the second value can go back down.
+
+The app (`src/lib/auth/busy.ts`, `session-check.ts`) asks again for up to 18 seconds, then says "too many people", never "wrong
+password", and keeps the session of a device whose renewal was refused.
+
+Measured on the local stack with the limits enforced, 110 students from one address (`tests/e2e/logins-load.mjs`; start the local
+`gotrue` container with `GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For`, `GOTRUE_RATE_LIMIT_TOKEN_REFRESH` and `GOTRUE_RATE_LIMIT_OTP`):
+
+LOADTABLE
+
+The hosted service, Vercel's addresses and the real network were not measured.
 
 ## The way back
 Put the older app back first. `supabase/rollback/0113_student_logins.down.sql` refuses

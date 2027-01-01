@@ -16,18 +16,12 @@ export default async function ImportStudentsPage() {
   const [groups, branches, students] = await Promise.all([
     supabase.from("group_overview").select("id, name, branch_id, capacity, student_count").eq("center_id", center).eq("status", "active").order("name"),
     supabase.from("branches").select("id, name").eq("center_id", center).eq("status", "active").order("name"),
-    allRows((from, to) => supabase.from("students").select("full_name, phone").eq("center_id", center).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("students").select("full_name, phone, date_of_birth").eq("center_id", center).order("id").range(from, to)),
   ]);
   if (groups.error) throw new Error(groups.error.message);
 
-  // Only what the duplicate check needs (the same as import_students): last nine digits of each phone with the names, and names.
-  const byPhone = new Map<string, string[]>();
-  const names: string[] = [];
-  for (const s of students.data) {
-    const k = phoneKey(s.phone);
-    if (k && k.length === 9) byPhone.set(k, [...(byPhone.get(k) ?? []), normalise(s.full_name)]);
-    names.push(normalise(s.full_name));
-  }
+  // Only what the duplicate check needs (the same as import_students)
+  const existing = students.data.map((s) => ({ name: normalise(s.full_name), phone: phoneKey(s.phone), dob: s.date_of_birth }));
 
   return (
     <div className="space-y-6">
@@ -44,9 +38,8 @@ export default async function ImportStudentsPage() {
           id: g.id!, name: g.name!, branch_id: g.branch_id, seatsLeft: g.capacity == null ? null : Math.max(0, g.capacity - (g.student_count ?? 0)),
         }))}
         branches={branches.data ?? []}
-        existingPhones={[...byPhone]}
+        existing={existing}
         site={siteUrl()}
-        existingNames={names}
       />
     </div>
   );

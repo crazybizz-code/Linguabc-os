@@ -10,6 +10,8 @@ test("no answer is not a signed-out person; a refusal is", async () => {
   assert.equal(unreachable((await answered(new Promise(() => {}), 5)).error), true);
   for (const code of ["refresh_token_not_found", "refresh_token_already_used", "session_not_found"]) assert.equal(unreachable(new AuthApiError("no", 400, code)), false, code);
   assert.equal(unreachable(null), false);
+  // one of too many at a moment: says nothing about the session (docs/STUDENT-LOGINS.md)
+  assert.equal(unreachable(new AuthApiError("Request rate limit reached", 429, "over_request_rate_limit")), true);
 });
 test("an answer in time is passed on as it is", async () => {
   const r = { data: { claims: { sub: "x" } }, error: null };

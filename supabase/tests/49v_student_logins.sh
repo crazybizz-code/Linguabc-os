@@ -340,6 +340,8 @@ select tests.assert((select count(*) from claim_password_reset(:'k5', :'n3')) = 
 \echo '113h. a spreadsheet with brothers and sisters, and 110 students'
 :as_admin
 select tests.assert((select array_agg(error is null order by row_no) from import_students(:'c', '[{"row":1,"full_name":"Sis A","phone":"+998 93 222 22 22"},{"row":2,"full_name":"Bro B","phone":"932222222"},{"row":3,"full_name":"sis  a","phone":"+998932222222"},{"row":4,"full_name":"Ali One","phone":"901111111"},{"row":5,"full_name":"Kid","phone":"901111111"}]')) = '{t,t,f,f,t}', 'one number, two children; the same child only once');
+select tests.assert((select array_agg(error is null order by row_no) from import_students(:'c', '[{"row":1,"full_name":"Same Name","phone":"935550000","date_of_birth":"2010-01-01"},{"row":2,"full_name":"same  name","phone":"935550000","date_of_birth":"2013-02-02"},{"row":3,"full_name":"Same Name","phone":"935550000"},{"row":4,"full_name":"Same Name","phone":"935550000","date_of_birth":"2013-02-02"},{"row":5,"full_name":"Same Name","phone":"935550001"},{"row":6,"full_name":"Same Name"},{"row":7,"full_name":"Same Name","date_of_birth":"2015-03-03"},{"row":8,"full_name":"Same Name","date_of_birth":"2015-03-03"}]')) = '{t,t,f,f,t,f,f,f}', 'one name and one number: two people only with two dates of birth; without a number a known student without a date may be the same');
+select tests.assert((select count(*) from students where center_id = :'c' and lower(full_name) ~ '^same +name$') = 3, 'three people with one name');
 create temp table many as select student_id, row_number() over (order by row_no) as n from import_students(:'c', (select jsonb_agg(jsonb_build_object('row', i, 'full_name', 'Pupil ' || i, 'phone', '+9989400000' || lpad((i / 3)::text, 2, '0'))) from generate_series(1, 110) i));
 grant all on many to public;
 select tests.assert((select count(student_id) from many) = 110, '110 rows, three to a phone number');
@@ -358,6 +360,11 @@ q -c "set session_replication_role = replica" -c "insert into student_logins (ce
 q -c "set role authenticated" -c "select set_config('request.jwt.claims', '{\"sub\":\"00000000-0000-0000-0000-000000000072\",\"role\":\"authenticated\"}', false)" -c "select * from prepare_student_logins((select id from centers where slug = 'logins'), array(select id from students where full_name = 'Kid'), gen_random_uuid())" > "$OUT/log" 2>&1 && fail "no limit for a day"
 grep -q "Too many logins today" "$OUT/log" || { cat "$OUT/log"; fail "another error than the limit"; }
 q -c "delete from student_logins where user_id is null"
+
+# one file sent by two windows at once: every student once
+F="select set_config('request.jwt.claims', '{\"sub\":\"00000000-0000-0000-0000-000000000072\",\"role\":\"authenticated\"}', false); set role authenticated; select count(student_id) from import_students((select id from centers where slug = 'logins'), (select jsonb_agg(jsonb_build_object('row', i, 'full_name', 'Twin file ' || i, 'phone', '+9989' || (70000000 + i / 2))) from generate_series(1, 60) i))"
+for i in 1 2 3; do q -c "$F" > "$OUT/imp$i" & done; wait
+[ "$(q -c "select count(*) from students where full_name like 'Twin file %'")" = 60 ] || fail "one file at the same moment: $(q -c "select count(*) from students where full_name like 'Twin file %'") students instead of 60"
 
 echo '113i. two administrators at the same moment: one login each'
 KID=$(q -c "select id from students where full_name = 'Kid'"); C=$(q -c "select id from centers where slug = 'logins'")
