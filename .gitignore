@@ -67,3 +67,19 @@ article-[abc][12]-[0-9][0-9]*.json
 podcast-[abc][12]-[0-9][0-9]*.json
 reading-mock-[0-9][0-9]*.json
 listening-mock-[0-9][0-9]*.json
+grammar-[abc][12]-[0-9][0-9]*.json
+vocabulary-[abc][12]-[0-9][0-9]*.json
+mixed-[abc][12]-[0-9][0-9]*.json
+passage-[abc][12]-[0-9][0-9]*.json
+section-[abc][12]-[0-9][0-9]*.json
+writing-[abc][12]-[0-9][0-9]*.json
+speaking-[abc][12]-[0-9][0-9]*.json
+*.m4a
+*.wav
+!tests/ts/fixtures/audio/*
+/library-import*/
+/library-import*.zip
+# logs of an import (scripts/library-guard.mjs); they belong outside the repository
+local-*.jsonl
+staging-*.jsonl
+production-*.jsonl
