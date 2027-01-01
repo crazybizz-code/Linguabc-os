@@ -133,7 +133,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   // stays so: staff call it to make sure who is asking for a new password.
   const loginPhone = isAdmin && studentLogin?.status === "active" && studentLogin.user_id
     ? (await createAdminClient()?.from("profiles").select("phone").eq("id", studentLogin.user_id).maybeSingle())?.data?.phone ?? null : null;
-  // a login that Jamy made (0113): what it is called, and whether its password is still the temporary one
+  // a login that Jamy made (0115): what it is called, and whether its password is still the temporary one
   const { data: made } = isAdmin ? await supabase.from("student_logins").select("login, must_change, temp_expires_at, user_id, delivered_at").eq("student_id", id).maybeSingle() : { data: null };
   const ours = made?.user_id ? made : null;
   const course = active?.groups?.courses?.name;

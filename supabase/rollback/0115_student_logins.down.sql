@@ -1,21 +1,21 @@
--- Rollback of 0113_student_logins. Put the older app back FIRST. Restores the
+-- Rollback of 0115_student_logins. Put the older app back FIRST. Restores the
 -- schema exactly. Checked by supabase/tests/49v_student_logins.sh.
 --
--- It refuses while a student still has a temporary password: without 0113
+-- It refuses while a student still has a temporary password: without 0115
 -- nothing would make them change it. They change it first, or their access is
 -- switched off.
 -- It also refuses while other logins made by Jamy exist, unless it is told that
 -- the centres know:   set jamy.student_logins = 'keep';
 -- Those accounts STAY and lose nothing. The older app doesn't know logins: until
--- 0113 is back they sign in with  jamy-7k3q9x@login.linguabc.xyz  and their own
--- password, and nobody can give them a new one. Applied again, 0113 finds them.
+-- 0115 is back they sign in with  jamy-7k3q9x@login.linguabc.xyz  and their own
+-- password, and nobody can give them a new one. Applied again, 0115 finds them.
 do $$
 begin
   if exists (select 1 from public.student_logins l join public.memberships m on m.id = l.membership_id where l.must_change and m.status = 'active') then
-    raise exception '0113 rollback: some students still have a temporary password';
+    raise exception '0115 rollback: some students still have a temporary password';
   end if;
   if exists (select 1 from public.student_logins where user_id is not null) and coalesce(current_setting('jamy.student_logins', true), '') <> 'keep' then
-    raise exception '0113 rollback: students have logins made by Jamy. Read the note in this file first';
+    raise exception '0115 rollback: students have logins made by Jamy. Read the note in this file first';
   end if;
 end $$;
 update auth.users u set raw_app_meta_data = u.raw_app_meta_data || jsonb_build_object('own_password', not l.must_change)
@@ -37,7 +37,7 @@ declare
 begin
   if (length(v_claim) - length(replace(v_claim, v_new, ''))) <> length(v_new) or (length(v_import) - length(replace(v_import, v_same, ''))) <> length(v_same)
      or (length(v_import) - length(replace(v_import, v_name, ''))) <> 2 * length(v_name) or (length(v_import) - length(replace(v_import, v_start, ''))) <> length(v_start) then
-    raise exception '0113 rollback: the functions are not the version 0113 left'; end if;
+    raise exception '0115 rollback: the functions are not the version 0115 left'; end if;
   execute replace(v_claim, v_new, 'app.normalize_phone(p_phone) is distinct from (select phone from public.profiles where id = r.user_id)');
   -- v_same first: it holds the text of v_name too
   v_import := replace(v_import, v_same, $o$= v_digits) then

@@ -125,7 +125,7 @@ export function phoneLooksRight(raw: string): boolean {
 /** What tells students apart: `name` normalised, `phone` its last nine digits, `dob` as 2012-05-31. */
 export type Known = { name: string; phone: string | null; dob: string | null };
 /**
- * The same student, as import_students (0113) sees it: one name and one phone
+ * The same student, as import_students (0115) sees it: one name and one phone
  * number, or one name when the row has no number. Two dates of birth that
  * differ make two people: a family can have both on one number.
  */

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 0113: logins that Jamy makes for students. Who may make them, an interrupted run, nothing before the password is
+# 0115: logins that Jamy makes for students. Who may make them, an interrupted run, nothing before the password is
 # changed (every table and every function), the owner's replacement, Telegram recovery, brothers and sisters with one
 # phone number, 110 at once, two at the same time, and the rollback. Own copy of the database ($DB).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-M=migrations/0113_student_logins.sql; R=rollback/0113_student_logins.down.sql
+M=migrations/0115_student_logins.sql; R=rollback/0115_student_logins.down.sql
 DB=${DB:?run through supabase/tests/run.sh}
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
@@ -13,7 +13,7 @@ later() { for f in migrations/*.sql; do [[ "$f" > "$M" ]] && echo "$f"; done; tr
 back_later() { for f in $(later | sort -r); do q -1 -f "rollback/$(basename "${f%.sql}").down.sql" >/dev/null || fail "the way back of $f"; done; }
 forward_later() { for f in $(later); do q -1 -f "$f" >/dev/null || fail "$f forward again"; done; }
 
-psql -q -v ON_ERROR_STOP=1 -d "$DB" <<'SQL' || fail "0113 behaviour"
+psql -q -v ON_ERROR_STOP=1 -d "$DB" <<'SQL' || fail "0115 behaviour"
 \set QUIET on
 \o /dev/null
 \set as_owner   'reset role; select tests.login(''71''); set role authenticated;'
@@ -63,7 +63,7 @@ begin
 end $$;
 grant execute on all functions in schema tests to public;
 
-\echo '113a. who may make logins: owner and administrators, their own centre, and no secret in the answer'
+\echo '115a. who may make logins: owner and administrators, their own centre, and no secret in the answer'
 :as_acad
 select tests.expect_fail(format('select * from prepare_student_logins(%L, array[%L]::uuid[], gen_random_uuid())', :'c', :'s1'), 'forbidden');
 :as_mentor
@@ -90,7 +90,7 @@ select tests.expect_fail(x, 'permission denied') from unnest(array['select start
 :as_super
 select tests.assert((select count(*) from student_logins) = 0, 'the refused calls left nothing');
 
-\echo '113b. a login for two children with one phone number, one without, and an open invitation'
+\echo '115b. a login for two children with one phone number, one without, and an open invitation'
 :as_admin
 select membership_id as m2 from invite_member(:'c', 'student', 'Vali One', p_student => :'s2') \gset
 select invite_code as code2 from invite_codes(:'c') where membership_id = :'m2' \gset
@@ -127,7 +127,7 @@ select tests.expect_fail(format('select accept_invite(%L)', :'code2'), 'invalid 
 select tests.assert(confirm_student_logins(:'c', gen_random_uuid(), array[:'s1', :'s2', :'s3']::uuid[]) = 0 and confirm_student_logins(:'c', :'k1', array[:'s1']::uuid[]) = 1 and confirm_student_logins(:'c', :'k1', array[:'s1', :'s2', :'s3']::uuid[]) = 2 and confirm_student_logins(:'c', :'k1', array[:'s1']::uuid[]) = 0, 'shown, once, and only those that were shown');
 select tests.assert((select array_agg(distinct problem) from prepare_student_logins(:'c', array[:'s1', :'s2', :'s3']::uuid[], :'k1')) = '{has_login}', 'nobody gets a second password this way');
 
-\echo '113c. with the temporary password: nothing at all'
+\echo '115c. with the temporary password: nothing at all'
 :as_super
 select tests.session_of(:'u1');
 select current_setting('request.jwt.claims') as j1 \gset
@@ -136,7 +136,7 @@ select tests.assert(my_login_state() = jsonb_build_object('login', :'n1', 'must_
 select tests.assert(app.current_uid() is null and not app.aal_ok(), 'the database knows nobody');
 SQL
 
-# 113c: every table and every function the browser can reach, as this account; compared with the same account afterwards
+# 115c: every table and every function the browser can reach, as this account; compared with the same account afterwards
 cat > "$OUT/reach.sql" <<'SQL'
 \set QUIET on
 select user_id as u from student_logins l join students s on s.id = l.student_id where s.full_name = 'Ali One' \gset
@@ -186,7 +186,7 @@ q -f "$OUT/calls.sql" > "$OUT/closed"
 q -c "select 1" -f <(sed "s/select tests.session_of(:'u')/select tests.login('')/; s/set role authenticated/set role authenticated/" "$OUT/calls.sql") | tail -n +2 > "$OUT/nobody"
 diff "$OUT/nobody" "$OUT/closed" > "$OUT/log" || { cat "$OUT/log"; fail "these functions answer an account with a temporary password"; }
 
-psql -q -v ON_ERROR_STOP=1 -d "$DB" <<'SQL' || fail "0113 behaviour, second part"
+psql -q -v ON_ERROR_STOP=1 -d "$DB" <<'SQL' || fail "0115 behaviour, second part"
 \set QUIET on
 \o /dev/null
 \set as_owner   'reset role; select tests.login(''71''); set role authenticated;'
@@ -201,7 +201,7 @@ select l.id as l2, l.user_id as u2, l.student_id as s2 from student_logins l joi
 select l.id as l3, l.user_id as u3, l.student_id as s3 from student_logins l join students s on s.id = l.student_id where s.full_name = 'No phone' \gset
 select id as s_old from students where full_name = 'Old account' and center_id = :'c' \gset
 
-\echo '113d. the student''s own password: one claim at a time, sessions over, and the account is open'
+\echo '115d. the student''s own password: one claim at a time, sessions over, and the account is open'
 select tests.session_of(:'u1'); select current_setting('request.jwt.claims') as j1 \gset
 select tests.session_of(:'u1'); select current_setting('request.jwt.claims') as j2 \gset
 :as_server
@@ -229,7 +229,7 @@ select tests.assert((my_login_state() ->> 'expired') = 'true' and app.current_ui
 :as_server
 select tests.assert(start_first_password(:'u2') is null, 'and it can''t be changed any more');
 
-\echo '113e. an interrupted run'
+\echo '115e. an interrupted run'
 :as_super
 insert into students (center_id, full_name, status) select :'c', 'Broken ' || i, 'active' from generate_series(1, 3) i;
 create temp table br as select id, full_name from students where full_name like 'Broken%' and center_id = :'c'; grant all on br to public;
@@ -266,7 +266,7 @@ select tests.expect_fail(format('select finish_student_login(%L, %L, %L)', (sele
 :as_super
 update memberships set status = 'active' where id = (select id from tests.who2 where u = '72');
 
-\echo '113f. another temporary password: the owner only, without Telegram only'
+\echo '115f. another temporary password: the owner only, without Telegram only'
 :as_admin
 select tests.expect_fail(format('select * from start_login_replacement(%L, ''in_person'', true)', :'s1'), 'only the owner');
 :as_parent
@@ -316,7 +316,7 @@ select finish_login_replacement(:'u1', :'rk2');
 select user_id from start_login_replacement(:'s1', 'parent', false); select user_id from start_login_replacement(:'s1', 'parent', false); select user_id from start_login_replacement(:'s1', 'parent', false);
 select tests.expect_fail(format('select * from start_login_replacement(%L, ''parent'', false)', :'s1'), 'Too many');
 
-\echo '113g. Telegram recovery: with the login, or the phone number of an older account'
+\echo '115g. Telegram recovery: with the login, or the phone number of an older account'
 :as_super
 update student_logins set request_key = null, request_at = null, temp_expires_at = now() + interval '1 day' where id in (:'l1', :'l3');
 insert into recovery_channels (user_id, telegram_user_id, connected_at) values (:'u3', 503, now()), ('00000000-0000-0000-0000-000000000075', 505, now());
@@ -339,7 +339,7 @@ select tests.assert((select user_id from claim_password_reset(:'k3', upper(repla
 select finish_password_reset(:'r3', true);
 select tests.assert((select count(*) from claim_password_reset(:'k5', :'n3')) = 0 and (select right(user_id::text, 2) from claim_password_reset(:'k5', '+998770000005')) = '75', 'an older account: its phone number, as before');
 
-\echo '113h. a spreadsheet with brothers and sisters, and 110 students'
+\echo '115h. a spreadsheet with brothers and sisters, and 110 students'
 :as_admin
 select tests.assert((select array_agg(error is null order by row_no) from import_students(:'c', '[{"row":1,"full_name":"Sis A","phone":"+998 93 222 22 22"},{"row":2,"full_name":"Bro B","phone":"932222222"},{"row":3,"full_name":"sis  a","phone":"+998932222222"},{"row":4,"full_name":"Ali One","phone":"901111111"},{"row":5,"full_name":"Kid","phone":"901111111"}]')) = '{t,t,f,f,t}', 'one number, two children; the same child only once');
 select tests.assert((select array_agg(error is null order by row_no) from import_students(:'c', '[{"row":1,"full_name":"Same Name","phone":"935550000","date_of_birth":"2010-01-01"},{"row":2,"full_name":"same  name","phone":"935550000","date_of_birth":"2013-02-02"},{"row":3,"full_name":"Same Name","phone":"935550000"},{"row":4,"full_name":"Same Name","phone":"935550000","date_of_birth":"2013-02-02"},{"row":5,"full_name":"Same Name","phone":"935550001"},{"row":6,"full_name":"Same Name"},{"row":7,"full_name":"Same Name","date_of_birth":"2015-03-03"},{"row":8,"full_name":"Same Name","date_of_birth":"2015-03-03"}]')) = '{t,t,f,f,t,f,f,f}', 'one name and one number: two people only with two dates of birth; without a number a known student without a date may be the same');
@@ -368,14 +368,14 @@ F="select set_config('request.jwt.claims', '{\"sub\":\"00000000-0000-0000-0000-0
 for i in 1 2 3; do q -c "$F" > "$OUT/imp$i" & done; wait
 [ "$(q -c "select count(*) from students where full_name like 'Twin file %'")" = 60 ] || fail "one file at the same moment: $(q -c "select count(*) from students where full_name like 'Twin file %'") students instead of 60"
 
-echo '113i. two administrators at the same moment: one login each'
+echo '115i. two administrators at the same moment: one login each'
 KID=$(q -c "select id from students where full_name = 'Kid'"); C=$(q -c "select id from centers where slug = 'logins'")
 for i in 1 2 3 4 5 6; do psql -X -qtA -d "$DB" > "$OUT/$i" 2>&1 <<<"set role authenticated; select set_config('request.jwt.claims', '{\"sub\":\"00000000-0000-0000-0000-00000000007$((i % 2 + 1))\",\"role\":\"authenticated\"}', false) \\g /dev/null
 begin; select coalesce(problem, 'mine') from prepare_student_logins('$C', array['$KID']::uuid[], gen_random_uuid()); select pg_sleep(0.2) \\g /dev/null
 commit;" & done; wait
 [ "$(cat "$OUT"/[1-6] | grep -c mine)" = 1 ] && [ "$(cat "$OUT"/[1-6] | grep -c busy)" = 5 ] || { cat "$OUT"/[1-6]; fail "not exactly one"; }
 
-echo '113j. the way back'
+echo '115j. the way back'
 back_later   # the newest goes back first, as in the release
 if q -1 -f $R > "$OUT/log" 2>&1; then fail "rolled back with temporary passwords"; fi; grep -q "still have a temporary password" "$OUT/log" || fail "the reason"
 q -c "update student_logins set must_change = false, temp_expires_at = null where user_id <> (select user_id from student_logins order by id limit 1) " -c "update memberships set status = 'suspended' where id in (select membership_id from student_logins where must_change)"
@@ -384,7 +384,7 @@ rows() { q -c "select (select count(*) from students), (select count(*) from mem
 logins() { q -c "select md5(string_agg(login || user_id || student_id || membership_id || must_change, ',' order by login)) from student_logins where user_id is not null"; }
 was=$(rows); had=$(logins)
 q -1 -c "set jamy.student_logins = 'keep'" -f $R > /dev/null || fail "the way back"; [ "$(rows)" = "$was" ] || fail "the rollback changed rows"
-q -1 -f $M > /dev/null || fail "forward again"; [ "$(rows)" = "$was" ] || fail "0113 changed rows"; [ "$(logins)" = "$had" ] || fail "the logins are not found again"
+q -1 -f $M > /dev/null || fail "forward again"; [ "$(rows)" = "$was" ] || fail "0115 changed rows"; [ "$(logins)" = "$had" ] || fail "the logins are not found again"
 forward_later
 B=${DB}_base; dump() { pg_dump -s -d "$1" | grep -vE '^(--|\\restrict|\\unrestrict)' | sed '/^$/d' | sort; }
 psql -q -d postgres -c "set client_min_messages = warning" -c "drop database if exists $B" -c "create database $B" >/dev/null
@@ -394,4 +394,4 @@ dump "$B" > "$OUT/before"
 for f in "$M" "$R"; do psql -q -1 -v ON_ERROR_STOP=1 -d "$B" -f "$f" >/dev/null; done
 diff "$OUT/before" <(dump "$B") > "$OUT/log" || { head -30 "$OUT/log"; fail "the way back leaves another schema"; }
 psql -q -d postgres -c "drop database $B" >/dev/null
-echo "113a-113j. logins: who makes them, one account each, nothing before the password is changed, the owner's replacement, recovery, families, 110, the way back"
+echo "115a-115j. logins: who makes them, one account each, nothing before the password is changed, the owner's replacement, recovery, families, 110, the way back"

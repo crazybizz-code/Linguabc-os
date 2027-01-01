@@ -1,5 +1,5 @@
 -- =====================================================================
--- 0113: logins that Jamy makes for students
+-- 0115: logins that Jamy makes for students
 --
 -- A centre gives a student a login (jamy-7k3q9x) and a temporary password,
 -- without an email, a phone number or an invitation link.
@@ -20,7 +20,7 @@
 --
 -- Accounts that exist today have no row here and work as before.
 -- Needs the app of the same branch; the older app works with it, without logins.
--- Rollback: supabase/rollback/0113_student_logins.down.sql
+-- Rollback: supabase/rollback/0115_student_logins.down.sql
 -- =====================================================================
 
 -- ------------------------------------------------ 1. the logins
@@ -337,10 +337,10 @@ declare
   v_name text := 'lower(s.full_name) = lower(v_name)) then';
   v_start text := 'v_today := app.local_today();';
 begin
-  if (length(v_claim) - length(replace(v_claim, v_phone, ''))) <> length(v_phone) then raise exception '0113: claim_password_reset is not the version this was written for'; end if;
+  if (length(v_claim) - length(replace(v_claim, v_phone, ''))) <> length(v_phone) then raise exception '0115: claim_password_reset is not the version this was written for'; end if;
   execute replace(v_claim, v_phone, 'not app.reset_name_ok(r.user_id, p_phone)');
   if (length(v_import) - length(replace(v_import, v_same, ''))) <> length(v_same) or (length(v_import) - length(replace(v_import, v_name, ''))) <> length(v_name)
-     or (length(v_import) - length(replace(v_import, v_start, ''))) <> length(v_start) then raise exception '0113: import_students is not the version this was written for'; end if;
+     or (length(v_import) - length(replace(v_import, v_start, ''))) <> length(v_start) then raise exception '0115: import_students is not the version this was written for'; end if;
   -- two people can have one name: then a phone number of their own or two dates of birth tell them apart
   v_import := replace(v_import, v_same, $n$= v_digits
               and lower(regexp_replace(btrim(s.full_name), '\s+', ' ', 'g')) = lower(regexp_replace(v_name, '\s+', ' ', 'g'))

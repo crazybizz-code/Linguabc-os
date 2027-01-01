@@ -12,7 +12,7 @@ import { FirstPasswordForm } from "./first-password-form";
 
 export const metadata = { title: "Choose your password", robots: { index: false } };
 
-/** A student with a temporary password (0113) sees this page and nothing else. */
+/** A student with a temporary password (0115) sees this page and nothing else. */
 export default async function FirstPasswordPage({ searchParams }: PageProps<"/first-password">) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();

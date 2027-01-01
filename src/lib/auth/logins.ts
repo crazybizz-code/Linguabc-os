@@ -1,5 +1,5 @@
 /**
- * Logins that Jamy makes for students (0113): jamy-7k3q9x and a temporary
+ * Logins that Jamy makes for students (0115): jamy-7k3q9x and a temporary
  * password. Pure, for the tests and for the browser.
  */
 

@@ -43,7 +43,7 @@ create table iso.unchecked_ok (sig text primary key, reason text not null);
 insert into iso.unchecked_ok values
   ('invite_preview(text)', 'the code itself is the secret'),
   ('void_invoice(uuid)',   'always raises: a reason is required since 0041'),
-  ('my_login_state()',     'the caller''s own login and whether its password is still temporary: the one answer such an account gets (0113)'),
+  ('my_login_state()',     'the caller''s own login and whether its password is still temporary: the one answer such an account gets (0115)'),
   ('speaking_ai_on()',     'one yes or no for the whole platform: whether AI marks speaking (0091)');
 
 -- Foreign keys between centre tables that do not carry center_id.
@@ -172,7 +172,7 @@ begin
   execute format('insert into %s (%s) overriding system value values (%s)', p_rel::regclass, substr(v_cols, 3), substr(v_vals, 3));
 end $$;
 
--- a login as Jamy makes them, already changed: a made-up row would close somebody's account (0113; what that closes: 49v)
+-- a login as Jamy makes them, already changed: a made-up row would close somebody's account (0115; what that closes: 49v)
 insert into public.student_logins (center_id, student_id, membership_id, user_id, login, must_change)
   select s.center_id, s.id, m.id, m.user_id, 'jamy-234567', false from students s join memberships m on m.id = s.membership_id, iso.c where s.center_id = a and m.user_id is not null order by s.id limit 1;
 do $$ declare r record; n bigint; v_a uuid := (select a from iso.c); begin
