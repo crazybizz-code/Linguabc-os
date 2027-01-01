@@ -9,6 +9,7 @@ const RUN = String(Date.now()).slice(-5), title = (s) => `Day ${s} ${RUN}`, TODA
 const ALI = sql("select s.id from students s join memberships m on m.id=s.membership_id join auth.users u on u.id=m.user_id where u.email='qa.student@linguabc.test' limit 1");
 const group = JSON.parse(sql(`select row_to_json(g) from (select g.id, g.name from groups g join enrollments e on e.group_id=g.id where e.student_id='${ALI}' and e.status='active' order by g.created_at limit 1) g`));
 const started = sql(`select start_date from enrollments where student_id='${ALI}' and group_id='${group.id}' and status='active'`);
+const BEFORE = sql(`select coalesce(string_agg(quote_literal(id), ','), 'null') from enrollments where group_id='${group.id}'`);
 const CASES = [["evening before", add(DAY, -1), "23:59", false], ["midnight", DAY, "00:00", true], ["half past two", DAY, "02:30", true], ["just before five", DAY, "04:59", true], ["noon", DAY, "12:00", true]];
 
 await step(mentor, "five homeworks: the evening before the student joined, and 00:00, 02:30, 04:59 and 12:00 of the day itself", async () => {
@@ -53,4 +54,6 @@ await step(null, "the owner's own calls: a lead and an existing student without 
   sql(`select app.auto_bill_center('${center}'), app.auto_bill_center('${center}')`);
   for (const n of [n1, n2]) ok(firstDay(n) === want, `${n}: ${firstDay(n)}, not ${want}`);
 });
+// the group goes back to who was in it: later suites set homework for it and read one answer
+sql(`update enrollments set status='dropped', end_date=start_date where group_id='${group.id}' and id not in (${BEFORE})`);
 await done();
