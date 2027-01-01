@@ -1,6 +1,6 @@
 // A class logs in at once: N students sign in at the real pages, choose a new password, and come back an hour later,
 // all from ONE address, as the sign-in service sees them behind our server. Plain forms, no browser.
-//   N=110 OVER=20 node --no-warnings tests/e2e/login-load.mjs     OVER: seconds in which they arrive
+//   N=110 OVER=20 node --no-warnings tests/e2e/login-load.mjs     OVER: seconds in which they arrive; PASSWORDS=no: without the new passwords
 // Where: the LOCAL stack, or STAGING's own app and API (target.mjs refuses anything else), with the three Supabase
 // variables of the same place. Locally limits per address work only when the service was started with
 // GOTRUE_RATE_LIMIT_HEADER. On staging only with written approval: docs/LOGIN-LIMITS.md, "Load test on staging".
@@ -44,7 +44,7 @@ async function stage(name, path, field, values, good) {
 }
 console.log(`${N} students from one address, arriving over ${OVER} s`);
 await stage("sign in        ", "/learn/login?lang=en", "identifier", (p) => ({ identifier: p.login, password: p.password }), /\/student|\/$/);
-await stage("own password   ", "/reset-password", "confirm", (p) => ({ password: `own-${p.password}`, confirm: `own-${p.password}` }), /\/$|\/student/);
+if (process.env.PASSWORDS !== "no") await stage("own password   ", "/reset-password", "confirm", (p) => ({ password: `own-${p.password}`, confirm: `own-${p.password}` }), /\/$|\/student/);
 // an hour later the short token has run out, and everybody opens the app again
 for (const p of people) {
   const name = [...p.jar.keys()].find((k) => /auth-token(\.0)?$/.test(k)).replace(/\.0$/, ""), raw = p.jar.get(name) ?? [0, 1, 2, 3, 4].map((i) => p.jar.get(`${name}.${i}`) ?? "").join("");

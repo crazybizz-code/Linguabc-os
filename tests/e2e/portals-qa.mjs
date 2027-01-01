@@ -208,5 +208,10 @@ await step("a session ended elsewhere: the portal shows its form again; other ta
   await enter(p, "learn", mail("parent")); await p.waitForURL(`${BASE}/parent`); sql(`delete from auth.sessions where user_id = (select id from auth.users where email = '${mail("parent")}')`);
   await p.goto(`${BASE}/learn/login?lang=en`); await p.locator('[name="password"]').waitFor(); await submit(p, mail("parent")); await p.waitForURL(`${BASE}/parent`);
 });
+await step("the session ends while the page is open: the bell and the chat badge ask in the background and break nothing", async (mine) => {
+  const p = await mine(); await enter(p, "learn", mail("parent")); await p.waitForURL(`${BASE}/parent`); await p.waitForLoadState("networkidle"); const before = problems.length; await p.context().clearCookies();
+  const asked = []; p.on("request", (r) => { if (r.method() === "POST") asked.push(r.url()); }); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await p.waitForTimeout(2500);
+  if (!asked.length) throw new Error("nothing was asked"); if (problems.length > before) throw new Error(`in the browser: ${problems.slice(before)}`);
+});
 await browser.close(); if (problems.length) { bad++; console.log("FAIL  errors in the browser:", [...new Set(problems)].slice(0, 5)); }
 console.log(`${n - Math.min(bad, n)}/${n} passed (${OUT})`); process.exit(bad ? 1 : 0);
