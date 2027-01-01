@@ -62,7 +62,7 @@ export function Conversation({ initial, audience }: { initial: ChatPage; audienc
     end.current?.scrollIntoView({ block: "nearest" });
     if (last <= read.current || document.hidden) return;
     read.current = last;
-    void readChat(audience, thread, last).then(() => window.dispatchEvent(new Event(CHAT_READ)));
+    void readChat(audience, thread, last).then(() => window.dispatchEvent(new Event(CHAT_READ)), () => { /* said again with the next message */ });
   }, [last, audience, thread]);
 
   const older = () => start(async () => {

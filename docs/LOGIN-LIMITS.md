@@ -111,7 +111,9 @@ Each step only after the one before passed, 10 minutes apart. It signs in, sets 
 - **After:** the limits stay or go back (section 3). Remove the test centre and accounts as in `docs/SECURITY.md`, "How to delete a QA centre", with its own approval: the script prints the names.
 
 ## The browser error found on the way
-"An unexpected response was received from the server", once in a portal walk under load. Cause: the bell and the chat badge ask the server in the background every 30 to 60 seconds and when the window gets the focus. If the session has just ended (or the sign-in service is silent), the answer is the login page, which that code can't read, and nobody caught the error. Made to happen every time on the old code; the three places now ignore it and ask again later. Nothing was lost or shown to the wrong person. Pressing a button in a portal after the session has ended still gives the browser's error page instead of the login page; reloading leads to the login.
+"An unexpected response was received from the server", once in a portal walk under load. Cause: the bell and the chat badge ask the server in the background every 30 to 60 seconds and when the window gets the focus. If the session has just ended (or the sign-in service is silent), the answer is the login page, which that code can't read, and nobody caught the error. Made to happen every time on the old code; the bell, the badge and the open chat now ignore it and ask again later. Nothing was lost or shown to the wrong person. Pressing a button in a portal after the session has ended still gives the browser's error page instead of the login page; reloading leads to the login.
+
+Found in the same place, old and not fixed here: a chat message that arrives in the instant somebody opens that chat appears only with the next refresh, up to 30 seconds later. Nothing is lost.
 
 ## Questions for the CTO
 1. What are the values of step 1 on staging and on production today?

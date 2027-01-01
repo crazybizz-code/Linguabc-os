@@ -21,6 +21,7 @@ const closed = async (p, path) => { await p.goto(BASE + path); await p.getByText
 await step(pa, "parent: opens the chat with the centre by tapping, writes, and the mentor reads it", async () => {
   await pa.goto(`${BASE}/parent/chat`); await pa.locator(`a[href="/parent/chat/${mine}"]`).tap(); await pa.waitForURL(/\/parent\/chat\//);
   const text = `Parent hello ${RUN}`; await pa.locator("textarea").fill(text); await pa.getByRole("button", { name: X("Send") }).tap(); await pa.getByText(text).waitFor();
+  await pa.waitForFunction(() => !document.querySelector("textarea").value);   // sent: until then the words on the page are only the ones typed in
   await mentor.goto(`${BASE}/chat/${mine}`); await mentor.getByText(text).waitFor();
   await mentor.locator("textarea").fill(`Mentor answers ${RUN}`); await mentor.getByRole("button", { name: X("Send") }).tap(); await mentor.getByText(`Mentor answers ${RUN}`).waitFor();
   await pa.reload(); await pa.getByText(`Mentor answers ${RUN}`).waitFor();
