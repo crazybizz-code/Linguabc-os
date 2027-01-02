@@ -25,13 +25,13 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { generateJson } from "../src/lib/ai/gemini.ts";
-import { routeOf } from "../src/lib/ai/routes.ts";
 import { ENGINES } from "../src/lib/assessment/engines.ts";
 import { BETA_LEVEL_VERSION, BETA_VERSION } from "../src/lib/assessment/release.ts";
 import { toWav } from "../src/lib/assessment/speech/convert.ts";
 import { readPicture, visualPlan } from "../src/lib/assessment/visual.ts";
 import { PRODUCTION_PROJECT_REF } from "../src/lib/supabase/config-check.ts";
-import { ledger, NotRegistered } from "./calibration/ledger.mjs";
+import { ledger } from "./calibration/ledger.mjs";
+import { paidRun } from "./prelaunch/paid.mjs";
 import { probeOk, summary, valueOf } from "./prelaunch/score.mjs";
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -72,20 +72,9 @@ if (cmd === "check") {
   const todo = [...set.samples, ...set.probes].filter((s) => s.scope === scope);
   if (!todo.length) die("no samples for this scope");
   let book; try { book = await ledger(); } catch (e) { die(e.message); }
-  const money = { spent: 0 }, models = new Set(), rows = [], started = Date.now();
-  const most = (c) => { const x = routeOf(c.model)?.maxPrice; return Math.max(0.05, x ? (c.input * x.prompt + c.output * x.completion + c.audio * 7) / 1e6 : 0.12); };
-  let calls = 0;
-  const call = async (c) => {
-    if (money.spent + most(c) > max) throw new NotRegistered(`$${money.spent.toFixed(4)} spent, the limit is $${max}`);
-    const open = await book.start(c.model, c.input, c.output, c.audio);
-    calls++;
-    let x;
-    try { x = await c.send(); } catch (e) { money.spent += e?.usage?.cost ?? most(c); await open.finish(e, false); throw e; }
-    money.spent += x.usage.cost ?? most(c); models.add(x.usage.model); await open.finish(x.usage, true);
-    return x.data;
-  };
+  const money = paidRun(book, max), { models, call } = money, rows = [], started = Date.now();
   for (const s of todo) {
-    const before = calls, row = { id: s.id, visual: !!s.visual };
+    const before = money.calls, row = { id: s.id, visual: !!s.visual };
     try {
       let pictures, m;
       const source = { data: false, pictures: s.visual ? [s.visual] : [], files: [], documents: 0 };
@@ -101,7 +90,7 @@ if (cmd === "check") {
       if (e?.name === "NotRegistered") die(`Stopped, nothing recorded: ${e.message}`);
       row.error = e?.code ?? e?.name ?? "error";
     }
-    row.calls = calls - before;
+    row.calls = money.calls - before;
     rows.push(row);
     const probe = set.probes.includes(s);
     console.log(`${s.id.padEnd(18)} ${row.error ? `error ${row.error}` : row.value ?? "no mark"}  ${probe ? (probeOk(s, row) ? "probe ok" : "PROBE FAILED") : `teachers ${s.range.join("-")}`}  ${(row.flags ?? []).join(",")}`);

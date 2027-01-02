@@ -18,8 +18,12 @@ const ALL = [["Mark alone. Do not show or discuss the work or your marks, and do
   ["Press \"Save the file\" after every sitting, and send the last one when the counter is full. Do not forward this page to anyone.", "Har safar ishni tugatganda \"Save the file\" tugmasini bosing; hammasi tugagach oxirgi faylni yuboring. Bu sahifani hech kimga yubormang."]];
 
 const safe = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
-export function markingPage(name, type, rows, seed) {
-  const data = safe({ name, type, rows, criteria: names(type), how: [...ALL.slice(0, 1), ...HOW[type], ...ALL.slice(1)], store: `jamy-marks:${name}:${seed}` });
+/**
+ * `as`, for other sheets than the mentors' (scripts/writing-validation.mjs): { criteria, top, overall, how }. Marks go from
+ * `top` down to 0 in halves (`step` 1: whole marks); overall false: no mark for the whole. A row may have a `picture` (a data URL).
+ */
+export function markingPage(name, type, rows, seed, as = {}) {
+  const data = safe({ name, type, rows, top: 9, step: 0.5, overall: true, criteria: names(type), how: [...ALL.slice(0, 1), ...HOW[type], ...ALL.slice(1)], ...as, store: `jamy-marks:${name}:${seed}` });
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${name}: marking</title>
 <style>
@@ -36,20 +40,20 @@ nav{display:flex;flex-wrap:wrap;gap:5px}nav button{padding:3px 8px;font-size:13p
 <div class="work"><section id="work"></section><section id="marks"></section></div><section><nav id="all"></nav></section></main>
 <script>
 const D=${data};
-const BAND="Overall band",FIELDS=[...D.criteria,BAND,"minutes","notes"],$=(i)=>document.getElementById(i),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const BAND="Overall band",NEED=[...D.criteria,...(D.overall?[BAND]:[])],FIELDS=[...NEED,"minutes","notes"],$=(i)=>document.getElementById(i),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 let marks={},at=0;try{marks=JSON.parse(localStorage.getItem(D.store))||{}}catch{}
-const done=(r)=>[...D.criteria,BAND].every((f)=>marks[r.number]?.[f]);
+const done=(r)=>NEED.every((f)=>marks[r.number]?.[f]);
 const keep=()=>{try{localStorage.setItem(D.store,JSON.stringify(marks))}catch{$("say").textContent="This browser does not remember your marks: press Save the file often."}};
 const cell=(v)=>'"'+String(v??"").replace(/^[=+\\-@\\t\\r]/,"'$&").replace(/"/g,'""')+'"';
 function csv(){return "\\uFEFF"+[["number",...FIELDS],...D.rows.map((r)=>[r.number,...FIELDS.map((f)=>marks[r.number]?.[f]??"")])].map((r)=>r.map(cell).join(",")).join("\\r\\n")+"\\r\\n"}
 function read(t){const rows=[[]];let c="",q=false;t=t.replace(/^\\uFEFF/,"");for(let i=0;i<t.length;i++){const x=t[i];if(q){if(x=='"'&&t[i+1]=='"'){c+='"';i++}else if(x=='"')q=false;else c+=x}else if(x=='"')q=true;else if(x==","){rows.at(-1).push(c);c=""}else if(x=="\\n"){rows.at(-1).push(c.replace(/\\r$/,""));c="";rows.push([])}else c+=x}const[h,...b]=rows;return b.filter((r)=>r.length>1).map((r)=>Object.fromEntries(h.map((k,i)=>[k,r[i]??""])))}
 function count(){const n=D.rows.filter(done).length;$("count").textContent=D.name+": "+n+" of "+D.rows.length+" marked";[...$("all").children].forEach((b,i)=>{b.className=(done(D.rows[i])?"done ":"")+(i==at?"now":"")})}
 function show(i){at=Math.max(0,Math.min(D.rows.length-1,i));const r=D.rows[at],m=marks[r.number]??={};
- $("work").replaceChildren(el("h2",{textContent:r.number+" · "+r.task}),el("p",{className:"text",textContent:r.question}),...(r.material?[el("h2",{textContent:"Material"}),el("p",{className:"text",textContent:r.material})]:[]),
+ $("work").replaceChildren(el("h2",{textContent:r.number+" · "+r.task}),el("p",{className:"text",textContent:r.question}),...(r.picture?[el("img",{src:r.picture,alt:"The picture of the task",style:"max-width:100%"})]:[]),...(r.material?[el("h2",{textContent:"Material"}),el("p",{className:"text",textContent:r.material})]:[]),
   ...(D.type=="speak"?[el("audio",{controls:true,src:r.recording})]:[el("h2",{textContent:"Answer · "+r.answer.trim().split(/\\s+/).length+" words"}),el("p",{className:"text",id:"answer",textContent:r.answer})]));
  const avg=el("small"),tell=()=>{const v=D.criteria.map((f)=>m[f]).filter(Boolean).map(Number);avg.textContent=v.length==D.criteria.length?"Average of the four: "+v.reduce((a,b)=>a+b,0)/4:""};
- const inputs=FIELDS.map((f)=>{const band=D.criteria.includes(f)||f==BAND,x=band?el("select",{},el("option",{value:"",textContent:"–"}),...Array.from({length:19},(_,k)=>el("option",{value:String(9-k/2),textContent:9-k/2}))):f=="notes"?el("textarea",{rows:2}):el("input",{type:"number",min:0,max:120});
-  x.name=f;x.value=m[f]??"";x.onchange=()=>{m[f]=x.value;x.classList.remove("missing");tell();keep();count()};return el("label",{},f+(f=="minutes"||f=="notes"?" (optional)":""),x,...(f==BAND?[avg]:[]))});
+ const inputs=FIELDS.map((f)=>{const band=NEED.includes(f),x=band?el("select",{},el("option",{value:"",textContent:"–"}),...Array.from({length:D.top/D.step+1},(_,k)=>el("option",{value:String(D.top-k*D.step),textContent:D.top-k*D.step}))):f=="notes"?el("textarea",{rows:2}):el("input",{type:"number",min:0,max:120});
+  x.name=f;x.value=m[f]??"";x.onchange=()=>{m[f]=x.value;x.classList.remove("missing");tell();keep();count()};return el("label",{},f+(f=="minutes"||f=="notes"?" (optional)":""),x,...(f==NEED.at(-1)?[avg]:[]))});
  const go=(d)=>el("button",{textContent:d<0?"← Back":"Next →",className:d<0?"":"main",onclick:()=>{if(d>0&&!done(r)){for(const s of $("marks").querySelectorAll("select"))s.classList.toggle("missing",!s.value);if(!confirm("Not all bands are chosen. Go on and come back later?"))return}show(at+d);scrollTo(0,0)}});
  $("marks").replaceChildren(...inputs,go(-1)," ",go(1));tell();count()}
 $("rules").append(...D.how.map(([a,b])=>el("li",{},a,el("small",{lang:"uz",textContent:b}))));$("all").append(...D.rows.map((r,i)=>el("button",{textContent:r.number,onclick:()=>show(i)})));
