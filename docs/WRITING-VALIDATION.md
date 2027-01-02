@@ -44,7 +44,8 @@ On the CTO's computer, this branch, Node 22, `npm ci`. Nothing else may use stag
 2. OpenRouter: only zero-retention providers, without Safety Retention, for both keys (`SECURITY.md`, "AI providers").
 3. Limits at OpenRouter, on top of what each key has already spent: Writing **$1.50** (33 calls), Homework **$0.50** (11 calls). Together they cannot pass $2, whatever our code does. Raise them for step 4 only.
 4. In that terminal only: `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` of staging, `AI_WRITING_EXAM_OPENROUTER_API_KEY`, `AI_HOMEWORK_MARKING_OPENROUTER_API_KEY`, `AI_REQUIRE_FEATURE_KEYS=on`, `AI_STUDENT_PRIVACY=confirmed`. Do not set them on Vercel for this.
-5. Free: `node scripts/zdr-check.mjs openai/gpt-6.1-terra` names `azure` as strict, and `writing-validation.mjs check` says 36 cases, 44 calls.
+5. Free: `node scripts/writing-validation/keys.mjs` asks OpenRouter about the two keys in this terminal: limit, no reset, never used, zero retention, no training, the model open to them. All `ok`, or stop. Vercel's copies cannot be read back, so take the keys from where they were saved; the run uses this terminal's keys, not Vercel's.
+   Also free: `node scripts/zdr-check.mjs openai/gpt-6.1-terra` names `azure` as strict, and `writing-validation.mjs check` says 36 cases, 44 calls.
 6. The founder authorises the run. Then `writing-validation.mjs run --max-usd 2 --approved "name, date"`.
 7. Send back `calibration/writing-validation/results.json` and what was printed. Unset the variables.
 
