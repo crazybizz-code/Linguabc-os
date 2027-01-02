@@ -26,6 +26,8 @@ _1 January 2027. Plan; nothing is imported. Details of the tool: `LIBRARY-IMPORT
 ## Production
 Only after the release (up to 0114, with its app) is on production and stable, and the same packages have passed steps 3 to 6 on staging. The tool is not part of the release: it runs from its own commit, and `src/` and the migrations there are those of the release.
 
+**0. Similar texts:** `check --similar similar.csv <packages…>`; a person answers for each pair (`LIBRARY-IMPORT.md`).
+
 **1. Approve in writing:** the package number that `check` prints (it stands for every text, key, file and held recording), the full commit of the tool, who and when. Another file or another `--hold` list is another number and needs another approval.
 
 **2. On the computer with the packages**, in a clean checkout of exactly that commit:
@@ -39,7 +41,7 @@ export LIBRARY_APPROVED="<who, when>" LIBRARY_DIGEST=<package number> TOOL_COMMI
 ```
 **3. Plan.** Signs in and asks the database about every item. It makes no item and stores no file; the result of each check is kept in the history on production.
 ```bash
-node --no-warnings scripts/library-import.mjs plan --production --hold hold.txt <packages…>
+node --no-warnings scripts/library-import.mjs plan --production --hold hold.txt --similar similar.csv <packages…>
 ```
 **4. Backup**, restored and checked, not older than 6 hours:
 ```bash
@@ -47,7 +49,7 @@ export BACKUP_VERIFIED="<who, when, sha256>" BACKUP_AT=<time in its name, as 202
 ```
 **5. Import**, within a day of the plan. It asks to type `PRODUCTION <items> <first 8 of the number>`:
 ```bash
-node --no-warnings scripts/library-import.mjs import --production --hold hold.txt <packages…>
+node --no-warnings scripts/library-import.mjs import --production --hold hold.txt --similar similar.csv <packages…>
 ```
 **6. Compare:**
 ```bash
@@ -59,7 +61,7 @@ node --no-warnings scripts/library-import.mjs verify --production --hold hold.tx
 - **STOP or WRONG:** go on only when the reason is understood. Never change `SHA256SUMS`, a manifest or the log.
 - **Way back:** nobody reviews meanwhile; a fresh backup as in 4, then `undo --production <log file>`. It asks for `PRODUCTION UNDO <drafts> <first 8>`.
 
-The tool stops by itself when: the address is not exactly production's; the key is a secret one or of another project; the server that answers signs with another name; the account is not a platform admin; anything of the approval is missing or about other files; there is no plan; a draft would be changed without `--update`; a text repeats another without `--accept-similar`.
+The tool stops by itself when: the address is not exactly production's; the key is a secret one or of another project; the server that answers signs with another name; the account is not a platform admin; anything of the approval is missing or about other files; there is no plan; a draft would be changed without `--update`; a pair of similar texts has no answer of a person.
 
 ## Open
 1. The tool has not met the real packages in its new form, staging or production: `check` on all packages and a run on staging come first.

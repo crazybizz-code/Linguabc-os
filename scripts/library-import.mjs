@@ -13,7 +13,7 @@
 //     --hold list.txt     recordings NOT to attach: a name a line (podcast-a1-01, listening-mock-01-s2), then a reason if you like
 //     --update            on production: also correct drafts that are there already (a higher revision). An undo cannot bring the old text back
 //     --replace           put a corrected recording in place of another one, drafts only
-//     --accept-similar    after a person compared the texts the database named
+//     --similar list.csv  texts that repeat another one: written here pair by pair, and a person answers for each pair in it. There is no way to accept them all
 //     --report file.json  what happened to each item. Has no question, answer, text or address in it
 //
 // It signs in as a Jamy platform admin with the PUBLISHABLE key and does what the pages do, through the same
@@ -30,6 +30,7 @@ import { MAX_BYTES, MAX_FILES, readLibraryFile } from "../src/lib/library/import
 import { prepareFile } from "../src/lib/library/files.ts";
 import { isSetMaterial } from "../src/lib/library/sets.ts";
 import { approvalProblems, checkout, digestOf, exposed, issuerProblem, keyProblem, openLog, planned, readLog, seal, sha, sumsProblems, SUMS, targetOf, walk } from "./library-guard.mjs";
+import { openPairs, readDecisions, similarPairs, storedEntry, writePairs } from "./library-similar.mjs";
 
 export { sha, targetOf };
 /** The name a recording is stored under, made from its content as src/lib/library/files.ts does: the same file is stored once. */
@@ -163,13 +164,17 @@ const lost = (e) => /fetch failed|network|timeout|socket|ECONN|50[234]/i.test(sa
 async function again(fn) { for (let i = 0; ; i++) { let r; try { r = await fn(); } catch (e) { r = { error: e }; } if (!r.error || i >= 3 || !lost(r.error)) return r; await new Promise((ok) => setTimeout(ok, 1000 * 2 ** i)); } }
 const need = async (fn) => { const { data, error } = await again(fn); if (error) throw new Error(say(error)); return data; };
 
-/** Asks the database about every batch (dry run), or imports it. An import stops at the first batch that is refused. */
-export async function importItems(db, items, { dryRun, acceptSimilar = false, log = NOLOG }) {
+const SIMILAR = "The text repeats another one. Look at both, then confirm.";
+/** Asks the database about every batch (dry run), or imports it. An import stops at the first batch that is refused.
+ *  known(external_id, title): a person has said that these two are different. The database is told so only for a batch in which it asked about such pairs and nothing else. */
+export async function importItems(db, items, { dryRun, known = () => false, log = NOLOG }) {
   const lines = [], dropped = []; let ok = true;
+  const asked = (r) => r.report.flatMap((l) => (l.similar ?? []).map((s) => [l.external_id, s.title])), settled = (r) => asked(r).length > 0 && asked(r).every(([id, title]) => known(id, title)) && r.report.every((l) => l.action !== "refused" || (l.errors.length === 1 && l.errors[0] === SIMILAR));
   for (const b of batchesOf(items)) {
-    const p_batch = randomUUID();
-    if (!dryRun) { await each(b.items.flatMap((x) => x.files), 4, (f) => store(db, f, f, log)); log.add({ kind: "batch", batch: p_batch, items: b.items.map((x) => x.external_id) }); }
-    const r = await need(() => db.rpc("import_library_batch", { p_batch, p_dry_run: dryRun, p_accept_similar: acceptSimilar, p_items: b.items.map((x) => x.entry), p_errors: [] }));
+    if (!dryRun) await each(b.items.flatMap((x) => x.files), 4, (f) => store(db, f, f, log));
+    const send = (accept) => { const p_batch = randomUUID(); if (!dryRun) log.add({ kind: "batch", batch: p_batch, items: b.items.map((x) => x.external_id) }); return need(() => db.rpc("import_library_batch", { p_batch, p_dry_run: dryRun, p_accept_similar: accept, p_items: b.items.map((x) => x.entry), p_errors: [] })); };
+    let r = await send(false); if (!dryRun && r.outcome === "refused" && settled(r)) r = await send(true);
+    for (const [id, title] of asked(r)) if (!known(id, title)) { r.outcome = "refused"; lines.push({ external_id: id, errors: [`the database finds text of "${title}" in it, and nobody has answered for this pair`] }); }
     lines.push(...r.report); dropped.push(...(r.dropped_audio ?? [])); if (r.outcome === "refused") { ok = false; if (!dryRun) break; }
   }
   return { ok, lines, dropped };
@@ -256,6 +261,12 @@ export async function snapshot(db, except = []) {
   for (const r of await pages(() => db.from("library_imports").select("*").order("external_id"))) if (!skip.has(r.external_id)) out.set(`${r.external_id} review`, sha(JSON.stringify(r)));
   return out;
 }
+/** The Library's items that are not of this package, for the comparison of texts. */
+async function otherEntries(db, except) {
+  const skip = new Set(except.flatMap((x) => [`jamy-${x}`, md5id(x)])), out = [], names = new Map((await pages(() => db.from("library_imports").select("external_id, item_id, test_id, set_id").order("external_id"))).map((l) => [l.item_id ?? l.test_id ?? l.set_id, l.external_id]));
+  for (const [table, keys, id] of KINDS) { const k = table === "library_items" ? new Map() : new Map((await pages(() => db.from(keys).select(table === "library_tests" ? "test_id, transcripts" : "set_id, transcript").order(id))).map((r) => [r[id], r])); for (const r of await pages(() => db.from(table).select("*").order("id"))) if (!skip.has(r.id)) out.push({ external_id: names.get(r.id) ?? `in the Library: ${r.id}`, title: r.title, entry: storedEntry(table, r, k.get(r.id)) }); }
+  return out;
+}
 const differs = (a, b) => [...a].filter(([k, v]) => b.get(k) !== v).map(([k]) => k);
 
 /** What an undo of these log lines would remove, and what it leaves alone and why. Reads only. */
@@ -305,12 +316,20 @@ export async function signIn(createClient, api, key, email, password, code) {
 }
 
 const say3 = (lines) => ["create", "update", "unchanged", "refused"].map((a) => `${lines.filter((l) => l.action === a).length} ${a}`).join(", ");
-const lineOut = (l) => { for (const e of l.errors ?? []) console.log(`WRONG  ${l.external_id}: ${e}`); for (const s of l.similar ?? []) console.log(`look   ${l.external_id}: ${s.percent}% of it is also in "${s.title}"`); };
+const lineOut = (l) => { for (const e of l.errors ?? []) console.log(`WRONG  ${l.external_id}: ${e}`); };
+/** Names every pair of similar texts, puts the new ones into the list, and says which are open. */
+function similarOut(pairs, file) {
+  const open = openPairs(pairs, file ? readDecisions(file) : []), added = file ? writePairs(file, pairs) : 0;
+  for (const p of pairs) console.log(`look   ${p.a} and ${p.b}: ${p.percent[0]}% and ${p.percent[1]}% of their text, ${p.questions} same questions; ${p.rest}% without the usual instructions: ${open.find((o) => o.code === p.code)?.why ?? "read, they are different"}`);
+  console.log(`Similar texts: ${pairs.length} pairs, ${open.length} open${added ? `. ${added} written into ${file}` : ""}`);
+  if (open.length) console.log(`WRONG  a person reads each open pair and answers in the list${file ? "" : " (--similar list.csv makes it)"}`); return open;
+}
 
 async function main() {
   const args = process.argv.slice(2), on = (n) => args.includes(`--${n}`), flag = (n) => (on(n) ? args[args.indexOf(`--${n}`) + 1] : undefined), stop = (m) => { console.error(`STOP: ${m}`); process.exit(2); };
-  const [cmd, ...more] = args.filter((a, i) => !a.startsWith("--") && !["--hold", "--report"].includes(args[i - 1]));
-  const known = ["--staging", "--production", "--hold", "--update", "--replace", "--accept-similar", "--report"], odd = args.find((a) => a.startsWith("--") && !known.includes(a)); if (odd) stop(`there is no ${odd}`);
+  const [cmd, ...more] = args.filter((a, i) => !a.startsWith("--") && !["--hold", "--report", "--similar"].includes(args[i - 1]));
+  const known = ["--staging", "--production", "--hold", "--update", "--replace", "--similar", "--report"], odd = args.find((a) => a.startsWith("--") && !known.includes(a)); if (odd) stop(`there is no ${odd}`);
+  const list = flag("similar"); if (on("similar") && (!list || list.startsWith("--"))) stop("--similar: the file for the list");
   if (!["seal", "check", "plan", "import", "verify", "undo"].includes(cmd) || !more.length) stop("seal | check | plan | import | verify, then the package folders; undo, then the log files");
   if (cmd === "seal") { for (const d of more) console.log(`${d}: ${seal(d)} files written into ${SUMS}`); return; }
 
@@ -324,7 +343,7 @@ async function main() {
     const r = await readPackages(more, hold), count = (f) => r.items.reduce((n, x) => n + f(x), 0); items = r.items;
     for (const n of r.notes) console.log(`note   ${n}`); for (const p of r.problems) console.log(`WRONG  ${p}`);
     console.log(`${items.length} items, ${count((x) => x.audio.length + x.files.filter((f) => f.mime.startsWith("audio/")).length)} recordings, ${count((x) => x.files.filter((f) => !f.mime.startsWith("audio/")).length)} pictures and documents, ${count((x) => x.missing.length)} without a recording, ${hold.size} held back: ${r.problems.length ? `${r.problems.length} to correct` : "the packages are right"}`);
-    if (r.problems.length || !items.length) process.exit(1); digest = digestOf(items); console.log(`Package number: ${digest}`); if (cmd === "check") return;
+    if (r.problems.length || !items.length) process.exit(1); digest = digestOf(items); console.log(`Package number: ${digest}`); if (cmd === "check") { if (similarOut(similarPairs(items), list).length) process.exit(1); return; }
   }
 
   // ---------------------------------------------- where, and who allowed it
@@ -356,17 +375,17 @@ async function main() {
       console.log(`${all.length - bad} of ${all.length} are as in the packages; ${all.reduce((n, [, r]) => n + (r.sound ?? 0), 0)} files compared byte for byte; ${by("status")}; ${all.filter(([, r]) => r.reviewed).length} reviewed; not ready to publish: ${all.filter(([, r]) => !r.ready).map(([x]) => x.external_id).join(", ") || "none"}`);
     } else {
       // every batch is asked about before the first one is imported
-      const dry = await importItems(db, items, { dryRun: true, acceptSimilar: on("accept-similar") }), similar = dry.lines.filter((l) => l.similar).length; dry.lines.forEach(lineOut); console.log(`The database: ${say3(dry.lines)}`);
-      const updates = dry.lines.filter((l) => l.action === "update").map((l) => l.external_id); let ok = dry.ok;
+      const pairs = similarPairs(items, await otherEntries(db, mine)), open = similarOut(pairs, list), answers = list ? readDecisions(list) : [], known = (id, title) => pairs.some((p) => (p.a === id && p.titles[1] === title) || (p.b === id && p.titles[0] === title));
+      const dry = await importItems(db, items, { dryRun: true, known }); dry.lines.forEach(lineOut); console.log(`The database: ${say3(dry.lines)}`);
+      const updates = dry.lines.filter((l) => l.action === "update").map((l) => l.external_id); let ok = dry.ok && !open.length;
       if (updates.length && target === "production" && !on("update")) { ok = false; console.log(`WRONG  would change drafts that are there already: ${updates.join(", ")} (--update)`); }
-      if (similar && !on("accept-similar")) { ok = false; console.log(`WRONG  ${similar} texts repeat another one: compare them, then --accept-similar`); }
       if (!ok) { bad++; console.log("Nothing was imported."); }
       if (cmd === "plan") { note("plan", { ok, items: items.length }); console.log(`${ok ? "Nothing was imported. Next: import\n" : ""}Log: ${log.file}`); }
       else if (ok) {
         const before = await snapshot(db, mine), others = [...before.keys()].filter((k) => !/ (key|review)$/.test(k)).length;
         if (await sure(`${dry.lines.filter((l) => l.action === "create").length} new drafts for ${target}, where the Library has ${others} other items.`, String(items.length))) {
-          note("import", { items: items.length, options: ["update", "replace", "accept-similar"].filter(on) }); console.log(`Log: ${log.file}`);
-          const done = await importItems(db, items, { dryRun: false, acceptSimilar: on("accept-similar"), log }); done.lines.forEach(lineOut); for (const l of done.lines) report.items[l.external_id] = { import: l.action }; console.log(`Imported: ${say3(done.lines)}`);
+          note("import", { items: items.length, options: ["update", "replace"].filter(on), similar: pairs.map((p) => ({ a: p.a, b: p.b, code: p.code, by: answers.find((d) => d.code === p.code)?.by })) }); console.log(`Log: ${log.file}`);
+          const done = await importItems(db, items, { dryRun: false, known, log }); done.lines.forEach(lineOut); for (const l of done.lines) report.items[l.external_id] = { import: l.action }; console.log(`Imported: ${say3(done.lines)}`);
           if (done.dropped.length) console.log(`note   ${done.dropped.length} files of the corrected drafts are not used any more. They stay in storage`);
           if (!done.ok) { bad++; console.log("A batch was refused; the ones before it are in. Correct it and run this again."); }
           else {

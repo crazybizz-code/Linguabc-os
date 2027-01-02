@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { batchesOf, mp3Seconds, readPackages, targetOf, uuidOf } from "../../scripts/library-import.mjs";
+import { openPairs, readDecisions, similarPairs, writePairs } from "../../scripts/library-similar.mjs";
 import { approvalProblems, digestOf, exposed, issuerProblem, keyProblem, openLog, planned, PRODUCTION, readLog, seal, sha } from "../../scripts/library-guard.mjs";
+import { readLibraryFile } from "../../src/lib/library/import.ts";
 import { prepareFile } from "../../src/lib/library/files.ts";
 import { createHash } from "node:crypto";
 import { article, listening, podcast, reading, setFile } from "./fixtures/library.mjs";
@@ -81,7 +83,7 @@ test("the command line stops before it signs in", () => {
     assert.match(go({ ...prod, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_secret_x" }, "import", "--production"), /PUBLISHABLE/); assert.match(go({ ...prod, NEXT_PUBLIC_SUPABASE_URL: `${PROD}.example.com` }, "import", "--production"), /must be exactly/);
     assert.match(go({ NEXT_PUBLIC_SUPABASE_URL: "https://lgpxwpbaygwlaakajofb.supabase.co", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x" }, "import"), /say --staging/);
     assert.match(go({ NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:1", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "x" }, "import", "--production"), /this is not production/);
-    assert.match(go({ NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:1", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "x", LIBRARY_RUNS: join(ROOT, "tests") }, "plan"), /outside this public repository/); assert.match(go({}, "check", "--publish"), /there is no --publish/);
+    assert.match(go({ NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:1", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "x", LIBRARY_RUNS: join(ROOT, "tests") }, "plan"), /outside this public repository/); assert.match(go({}, "check", "--publish"), /there is no --publish/); assert.match(go({}, "check", "--accept-similar"), /there is no --accept-similar/);
     assert.deepEqual(readdirSync(runs), []);
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(runs, { recursive: true, force: true }); }
 });
@@ -113,6 +115,21 @@ test("a manifest names the files of a set too", async () => {
   const { items, problems } = await make([right]); assert.deepEqual(problems, []); assert.equal(items[0].files.length, 1);
   assert.match((await make([])).problems.join(), /the manifest does not name it/); assert.match((await make([{ ...right, sha256: H }])).problems.join(), /checksum/);
 });
+test("similar texts: every pair of the package and the Library, both ways, and a person answers for each", async () => {
+  const LONG = Array.from({ length: 24 }, (_, i) => `harbour${i}`).join(" "), w = (n, prompt) => ({ ...setFile("writing_task", "A1", n), prompt }), read = (fs) => fs.map((f) => { const [c] = readLibraryFile("x", JSON.stringify(f)); assert.deepEqual(c.errors, []); return { external_id: c.external_id, title: c.title, entry: c.entry }; });
+  const [a, b, c, d] = read([w("01", `Write to a friend. ${LONG}.`), w("02", `Tell your teacher about it. ${LONG}. ${Array.from({ length: 90 }, (_, i) => `meadow${i}`).join(" ")}`), w("03", "Describe your street in a short message to a new neighbour."), w("04", "Describe your school in a short message to a new classmate.")]);
+  const [p, ...more] = similarPairs([a, c, b, d]); assert.equal(more.length, 0); assert.deepEqual([p.a, p.b, p.percent[0] >= 70, p.percent[1] >= 15], ["writing-a1-001", "writing-a1-002", true, true]); assert.match(p.shared.join(), /harbour0 .* harbour23/); assert.ok(p.rest > 50);
+  assert.equal(similarPairs([b, c], [a]).length, 1); assert.equal(similarPairs([c], [a, b]).length, 0, "two of the Library are not asked about");
+  const g = read([setFile("grammar_set", "B1", "05")])[0]; assert.ok(similarPairs([g, { ...g, external_id: "grammar-b1-099" }])[0].questions >= 3);
+  const dir = mkdtempSync(join(tmpdir(), "library-similar-")), file = join(dir, "list.csv"), answer = (cells) => writeFileSync(file, readFileSync(file, "utf8").replace(/"","",""\r\n$/, `${cells.map((x) => `"${x}"`).join(",")}\r\n`)); try {
+    assert.equal(writePairs(file, [p]), 1); assert.equal(writePairs(file, [p]), 0); assert.match(openPairs([p], readDecisions(file))[0].why, /nobody has answered/); const blank = readFileSync(file, "utf8");
+    for (const [cells, re] of [[["repeat", "Reader, 2 January", "the same task"], /take one of them out/], [["yes", "Reader, 2 January", "fine to me"], /not an answer/], [["different", "Reader", "other tasks"], /the date/], [["different", "Reader, 2 January", ""], /say why/]]) { writeFileSync(file, blank); answer(cells); assert.match(openPairs([p], readDecisions(file))[0].why, re); }
+    writeFileSync(file, blank); answer(["different", "Reader, 2 January", "other tasks"]); assert.deepEqual(openPairs([p], readDecisions(file)), []);
+    const other = similarPairs([a, { ...b, entry: { ...b.entry, title: "Changed" } }]); assert.match(openPairs(other, readDecisions(file))[0].why, /nobody/, "an answer is for exactly these two texts"); assert.equal(writePairs(file, other), 1); assert.equal(readDecisions(file)[0].decision, "different"); assert.equal(readDecisions(file).length, 2);
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll('","', ";").replace(/^(\uFEFF?)"|"(\r?\n)"?/gm, "$1$2")); assert.deepEqual(openPairs([p], readDecisions(file)), [], "as Excel in Russian saves it");
+    assert.throws(() => writePairs(join(ROOT, "list.csv"), [p]), /outside this public repository/); writeFileSync(file, "a,b\n1,2\n"); assert.throws(() => readDecisions(file), /not a list/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 test("the log survives a cut, and holds no text", () => {
   const d = mkdtempSync(join(tmpdir(), "library-runs-")); try {
     const log = openLog("local", H, d); log.add({ kind: "upload", path: "sets/x.mp3" }); appendFileSync(log.file, '{"kind":"upl'); assert.equal(readLog(log.file).length, 1); const again = openLog("local", H, d); again.add({ kind: "end" }); assert.deepEqual(readLog(log.file).map((l) => l.kind), ["upload", "end"]);
@@ -121,7 +138,7 @@ test("the log survives a cut, and holds no text", () => {
 });
 test("a package inside this repository has to be ignored by git; the tool has no way to review or publish", () => {
   assert.ok(exposed(join(ROOT, "tests/ts/fixtures"))); assert.ok(!exposed(tmpdir()));
-  for (const f of ["library-import.mjs", "library-guard.mjs"]) assert.doesNotMatch(readFileSync(join(ROOT, "scripts", f), "utf8"), /review_library_import|set_library_\w+_status|SUPABASE_SECRET|service_role/);
+  for (const f of ["library-import.mjs", "library-guard.mjs", "library-similar.mjs"]) assert.doesNotMatch(readFileSync(join(ROOT, "scripts", f), "utf8"), /review_library_import|set_library_\w+_status|SUPABASE_SECRET|service_role/);
   for (const n of ["section-b1-001.json", "grammar-a1-001.json", "vocabulary-c2-010.json", "mixed-a2-003.json", "passage-b2-012.json", "writing-c1-001.json", "speaking-b1-007.json", "podcast-a1-01.json", "x/section-b1-001.m4a", "x/section-b1-001.wav", "x/section-b1-001.mp3", "library-import/a.json", "library-import-with-replacements.zip", "production-0123456789abcdef.jsonl"]) assert.equal(spawnSync("git", ["check-ignore", "-q", "--no-index", n], { cwd: ROOT }).status, 0, n);
 });
 test("no recording and no package is in this public repository", () => {

@@ -66,7 +66,7 @@ It asks for the email, the password and the authenticator code. For staging add 
 | `--hold list.txt` | Recordings that must not be attached yet, one name a line (`listening-mock-01-s2  # why`). The item stays a draft that can't be published |
 | `--update` | On production only: also corrects drafts that are there already. An undo does not bring the old text back |
 | `--replace` | A new take of a recording that is already attached. Without it, refused |
-| `--accept-similar` | Imports a text that shares 15% with another, after a person compared them |
+| `--similar list.csv` | Texts that repeat another one, see below |
 | `--report file.json` | The result for each item. No question or answer in it |
 
 - **Again, or after a lost connection:** run the same command. What is there is recognised by its content; only what is missing is added.
@@ -76,6 +76,11 @@ It asks for the email, the password and the authenticator code. For staging add 
 - **A listening section is recorded from its stored script, never from the plain one in the file.** The import adds the exam's announcements and pauses (`src/lib/ai/listening-frame.ts`): the opening, 30 seconds to read before each five questions (45 before part 4), half a minute to check after parts 1–3. So the file must stay plain (written in it, they would be heard twice), and `script_sha256` of a section is that of the script with them. A recording made from the plain script is refused. The two minutes at the end are announced but not in the recording: the mock starts its own two-minute clock when the last recording ends, and homework runs on the rest of the 40 minutes.
 
 **On staging, after the approved release, 0106–0110 and the Library app, with its own go-ahead:** `check`, `plan --staging`, `import --staging --hold list.txt`, `verify --staging`. Then a person hears, reviews and publishes each item. Way back: a draft is deleted on its page.
+
+### Similar texts
+`check` compares every item of the package with every other, and `plan` and `import` also with the whole Library, by the database's own rules: 15% of the five-word runs, or three same questions. Nothing is stored while a pair is open. **There is no way to accept them all at once.**
+
+`--similar list.csv` writes the pairs into a file outside the repository, with the text they share and how much is left without the usual exam instructions. A person reads both items and fills in, for each pair: `different` or `repeat`, who and when (`name, 2 January`), and why. Then the same command with the same file. An answer holds for exactly these two texts; a changed one is asked about again. `repeat` stops the import until one of the two is taken out. It compares words: the same idea in other words is for the reviewer to notice.
 
 ### The log and the way back
 Every import writes a log: `~/.jamy-library-runs/<project>-<package number>.jsonl`, or in the folder `LIBRARY_RUNS`. It names ids, paths and checksums, no text and no key; each line is written before the thing is done. **Keep it: the undo needs it.** The same package again goes on in the same log.
